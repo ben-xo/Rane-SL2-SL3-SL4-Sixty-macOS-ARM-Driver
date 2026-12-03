@@ -28,8 +28,16 @@
  * Everything above those — the connect queries, the status, 'sixh', 'sixq' and its notifications, the MIDI
  * settings, the device's properties, the clock line GetZeroTimeStamp reads — is the driver's own code, run
  * as it is with a mixer.
+ *
+ * A replay (sixtysim replay, docs/SIMULATOR.md, "Replay") switches it on as a tester's mixer instead: the
+ * facts the tester's results give lie over the facts file's, their reports are sent again at their times, and
+ * their audio clips stand in for the tones. sixtysim reads, checks and scrubs the results zip in user space and
+ * hands over only numbers, reports and samples ('sixS' replay-begin, replay-events, replay-audio,
+ * replay-start): nothing here reads a file or parses JSON. The device is then named " (SIMULATED REPLAY)",
+ * and the status's simulated is SIXTY_SIMULATED_REPLAY.
  */
 #include "simdata.h"
+#include "simreplay.h"
 
 /* The ⚠ commands, which the simulator refuses (docs/SIXTY-COMMANDS.md; AGENTS.md, "Safety first"): flash
    write, end of update, enter the updater, and the alternate product ID and back. */
@@ -59,6 +67,89 @@ static _Atomic uint32_t g_sim_injected, g_sim_dropped, g_sim_refused;
 static dispatch_queue_t g_sim_q;            /* the mixer's own sends, in order, and what sixtysim injects */
 
 static bool sim_on(void) { return atomic_load_explicit(&g_sim_on, memory_order_acquire); }
+
+/* ============================================================================
+ * A replay's facts (sixtysim replay): a tester's mixer, from their results
+ *
+ * Each fact a replay takes from the results sets its bit in g_sim_rpf.have and lies over the facts file's; the
+ * ones it lacks stay the facts file's (sixtysim replay status says which are which). They are written on the
+ * hot-plug queue while the simulator is off (sim_rp_install), under g_hid_mtx for what the commands answer
+ * and on g_sim_q for the state dump and the player, so no reader meets half of them.
+ * ============================================================================ */
+enum {   /* the limits sixtysim keeps too (tools/sim/simreplay.h) */
+    SIM_RP_EVENTS_MAX   = SIMREPLAY_EVENTS_MAX,
+    SIM_RP_AUDIO_MAX    = SIMREPLAY_AUDIO_MAX,
+    SIM_RP_DUMP_MAX     = SIMREPLAY_DUMP_MAX,
+    SIM_RP_REPLY_MAX_MS = SIMREPLAY_REPLY_MAX_MS,
+    SIM_RP_EVENT_BYTES  = SIMREPLAY_EVENT_BYTES,
+    SIM_RP_LOOP_GAP_MS  = SIMREPLAY_LOOP_GAP_MS,
+};
+_Static_assert(SIM_RP_EVENT_BYTES == 8 + HID_REPORT_LEN, "a replayed report is its time and the 64 bytes");
+enum {
+    SIM_RP_FIRMWARE = 1u << 0,    /* 0x01's version */
+    SIM_RP_STAMP    = 1u << 1,    /* 0x01's build stamp */
+    SIM_RP_PORT     = 1u << 2,    /* this Mac's USB port, 0x45 */
+    SIM_RP_OTHER    = 1u << 3,    /* a computer on the other port at the start, 0x45 */
+    SIM_RP_SPEED    = 1u << 4,    /* 0x0a */
+    SIM_RP_BOOT     = 1u << 5,    /* 0x13 */
+    SIM_RP_HUB      = 1u << 6,    /* the hub depth, in the status */
+    SIM_RP_REPLY    = 1u << 7,    /* the time to answer a command */
+    SIM_RP_DUMP     = 1u << 8,    /* the state dump's messages and spacing */
+    SIM_RP_REPORTS  = 1u << 9,    /* the reports, sent again at their times */
+    SIM_RP_AUDIO    = 1u << 10,   /* the capture, from the tester's clips */
+    SIM_RP_ON       = 1u << 31,   /* a replay is on, whichever of the above it has */
+};
+static const struct { uint32_t bit; const char *key; } kSimRpFacts[] = {
+    { SIM_RP_FIRMWARE, "firmware" }, { SIM_RP_STAMP, "build_stamp" }, { SIM_RP_PORT, "usb_port" },
+    { SIM_RP_OTHER, "other_port" }, { SIM_RP_SPEED, "port_speed" }, { SIM_RP_BOOT, "boot_device" },
+    { SIM_RP_HUB, "hub_depth" }, { SIM_RP_REPLY, "reply_ms" }, { SIM_RP_DUMP, "state_dump" },
+    { SIM_RP_REPORTS, "reports" }, { SIM_RP_AUDIO, "audio" },
+};
+typedef struct { uint32_t t_us; uint8_t n, b[SIM_HIDI_MAX]; } SimRpDump;   /* a message of the dump, t_us after the request */
+typedef struct {
+    uint32_t have;
+    uint8_t  fw_maj, fw_min, stamp[4], port_speed, boot_device, hub_depth;
+    bool     other;
+    double   reply_ms;
+    int      ndump;
+    SimRpDump dump[SIM_RP_DUMP_MAX];
+    char     label[64];                 /* the results' model and date, for the log */
+} SimRpFacts;
+typedef struct { float *x; uint32_t frames, nch; bool loop; } SimRpAudio;
+/* A replay as sixtysim hands it over, until replay-start takes it (g_sim_rp_mtx): its facts, model and port,
+   and its reports and audio, each filled in by chunks. */
+typedef struct {
+    SimRpFacts f;
+    const SixtyModel *m;
+    bool     z;
+    int      port;
+    uint8_t *ev;
+    uint32_t nev, ev_got;
+    SimRpAudio audio;
+    uint32_t audio_got;
+    double   speed;
+    bool     loop;
+} SimRpLoad;
+static pthread_mutex_t g_sim_rp_mtx = PTHREAD_MUTEX_INITIALIZER;
+static SimRpLoad *g_sim_rp_load;
+static SimRpFacts g_sim_rpf;                   /* in force; have is 0 for the plain simulator */
+static _Atomic uint32_t g_sim_rp_have;         /* g_sim_rpf.have, for readers on any thread */
+/* The player, on g_sim_q: the reports, and its clock. */
+static uint8_t *g_sim_rp_ev;
+static uint32_t g_sim_rp_nev;
+static double   g_sim_rp_speed = 1;
+static bool     g_sim_rp_loop;
+static uint64_t g_sim_rp_t0;                   /* mach time of this pass's first report */
+static dispatch_source_t g_sim_rp_timer;       /* the next report's time: strict, so a long wait isn't coalesced late */
+static _Atomic uint32_t g_sim_rp_next, g_sim_rp_sent, g_sim_rp_dropped, g_sim_rp_loops;
+static _Atomic bool g_sim_rp_playing, g_sim_rp_done;
+static _Atomic(SimRpAudio *) g_sim_rp_audio;   /* the tester's capture, read on the clock's queue */
+
+static bool sim_rp(uint32_t bit) { return (atomic_load_explicit(&g_sim_rp_have, memory_order_acquire) & bit) != 0; }
+
+/* The marking the driver shows: the device's name after the model's, and the status's simulated. */
+static const char *sim_name_mark(void) { return sim_rp(SIM_RP_ON) ? " (SIMULATED REPLAY)" : " (SIMULATED)"; }
+static uint32_t sim_status_mark(void) { return sim_rp(SIM_RP_ON) ? SIXTY_SIMULATED_REPLAY : SIXTY_SIMULATED; }
 
 /* ============================================================================
  * The mixer's reports
@@ -91,17 +182,18 @@ static void sim_note_midi(const uint8_t *b, size_t n) {
 }
 
 /* The mixer sends a report: only while its reports are on, as the mixer drops those raised while they are off
-   [inferred]; then as a report read from the HID pipe. On g_sim_q. */
-static void sim_send(const uint8_t r[HID_REPORT_LEN]) {
+   [inferred]; then as a report read from the HID pipe. On g_sim_q. False if it was dropped. */
+static bool sim_send(const uint8_t r[HID_REPORT_LEN]) {
     if (!atomic_load(&g_sim_reports)) {
         if (atomic_fetch_add(&g_sim_dropped, 1) == 0)
             LOG("SIMULATOR: a report was dropped: the mixer's reports are off (0x36). The driver turns them on at "
                 "connect and again 2 s later; later drops aren't logged");
-        return;
+        return false;
     }
     if (r[0] == SIXTY_REPORT_HIDI) sim_note_midi(r + 6, r[5] <= SIM_HIDI_MAX ? r[5] : SIM_HIDI_MAX);
     atomic_fetch_add(&g_sim_injected, 1);
     hid_report(r);
+    return true;
 }
 
 /* Send a report after ms, unless the session has ended by then. */
@@ -117,9 +209,17 @@ static void sim_send_later(const uint8_t r[HID_REPORT_LEN], double ms, uint32_t 
 static void sim_state_dump(void) {
     const SixtyModel *m = sixty_model();
     uint32_t session = atomic_load(&g_sim_session);
+    uint8_t r[HID_REPORT_LEN];
+    /* A replay's: the tester's dump as it came, its messages at their times. */
+    if (sim_rp(SIM_RP_DUMP)) {
+        for (int i = 0; i < g_sim_rpf.ndump; i++) {
+            sim_hidi_report(g_sim_rpf.dump[i].b, g_sim_rpf.dump[i].n, r);
+            sim_send_later(r, g_sim_rpf.dump[i].t_us / 1000.0, session);
+        }
+        return;
+    }
     SimdataCtl ctl[64];
     int n = simdata_controls(m, ctl, 64), k = 0;
-    uint8_t r[HID_REPORT_LEN];
     for (int i = 0; i < n; i++) {
         if (ctl[i].c->cls == SIMDATA_BUTTON) continue;
         uint8_t v = atomic_load_explicit(&g_sim_cc[ctl[i].status & 0x0F][ctl[i].number], memory_order_relaxed);
@@ -174,12 +274,13 @@ static bool sim_answer(const uint8_t q[HID_REPORT_LEN], uint8_t r[HID_REPORT_LEN
         case SIXTY_CMD_NO_REPLY:
             return false;
         case SIXTY_CMD_VERSION:
-            /* Rane's last firmware for the model, and an obviously fake build stamp. */
-            r[5] = m->fw_maj; r[6] = m->fw_min;
-            memcpy(r + 7, kSimdataBuildStamp, 4);
+            /* Rane's last firmware for the model, and an obviously fake build stamp; or a replay's. */
+            r[5] = sim_rp(SIM_RP_FIRMWARE) ? g_sim_rpf.fw_maj : m->fw_maj;
+            r[6] = sim_rp(SIM_RP_FIRMWARE) ? g_sim_rpf.fw_min : m->fw_min;
+            memcpy(r + 7, sim_rp(SIM_RP_STAMP) ? g_sim_rpf.stamp : kSimdataBuildStamp, 4);
             return true;
-        case SIXTY_CMD_PORT_SPEED:   r[5] = SIMDATA_PORT_SPEED; return true;
-        case SIXTY_CMD_BOOT_DEVICE:  r[5] = SIMDATA_BOOT_DEVICE; return true;
+        case SIXTY_CMD_PORT_SPEED:   r[5] = sim_rp(SIM_RP_SPEED) ? g_sim_rpf.port_speed : SIMDATA_PORT_SPEED; return true;
+        case SIXTY_CMD_BOOT_DEVICE:  r[5] = sim_rp(SIM_RP_BOOT) ? g_sim_rpf.boot_device : SIMDATA_BOOT_DEVICE; return true;
         case SIXTY_CMD_REPORTS:
             /* Exactly 1 turns the reports on; anything else, off. */
             atomic_store(&g_sim_reports, q[5] == 1);
@@ -228,7 +329,7 @@ static bool sim_hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *re
     /* The answer; a command the mixer never answers gets a reply of its own opcode and tag, as from hid_cmd. */
     bool accepted = true;
     if (sim_answer(q, r)) {
-        usleep(SIMDATA_REPLY_MS * 1000);
+        usleep((useconds_t)((sim_rp(SIM_RP_REPLY) ? g_sim_rpf.reply_ms : SIMDATA_REPLY_MS) * 1000));
         accepted = !reply_refused(r[0]);
     }
     if (reply_out) {
@@ -263,27 +364,151 @@ static void sim_log_guesses(void) {
 }
 
 static void sim_turn_off(bool rescan);
+static void sim_rp_audio_free(SimRpAudio *a);
 
-/* A simulated mixer of model m arrives on port `port` (0 = A): the driver connects to it as to a mixer. */
-static void sim_turn_on(const SixtyModel *m, bool z, int port) {
+/* ---- A replay: its facts in force, and the player ---- */
+
+static void sim_rp_load_free(SimRpLoad *l) {
+    if (!l) return;
+    free(l->ev);
+    free(l->audio.x);
+    free(l);
+}
+
+/* Put a replay's facts, reports and audio in force (l), or take them away (NULL): on the hot-plug queue, with
+   the simulator off. l's reports and audio pass to the player and the clock; l itself is freed. */
+static void sim_rp_install(SimRpLoad *l) {
+    /* The facts and the reports, under the commands' lock and on the dump's and the player's queue. */
+    pthread_mutex_lock(&g_hid_mtx);
+    dispatch_sync(g_sim_q, ^{
+        if (g_sim_rp_timer) { dispatch_source_cancel(g_sim_rp_timer); g_sim_rp_timer = NULL; }
+        free(g_sim_rp_ev);
+        g_sim_rp_ev = l ? l->ev : NULL;
+        g_sim_rp_nev = l ? l->nev : 0;
+        g_sim_rp_speed = l ? l->speed : 1;
+        g_sim_rp_loop = l && l->loop;
+        if (l) g_sim_rpf = l->f; else memset(&g_sim_rpf, 0, sizeof g_sim_rpf);
+        atomic_store(&g_sim_rp_next, 0);
+        atomic_store(&g_sim_rp_sent, 0);
+        atomic_store(&g_sim_rp_dropped, 0);
+        atomic_store(&g_sim_rp_loops, 0);
+        atomic_store(&g_sim_rp_playing, false);
+        atomic_store(&g_sim_rp_done, false);
+        atomic_store_explicit(&g_sim_rp_have, g_sim_rpf.have, memory_order_release);
+    });
+    pthread_mutex_unlock(&g_hid_mtx);
+    /* The audio, for the clock (the old one freed once no tick can be reading it). */
+    SimRpAudio *a = NULL;
+    if (l && l->audio.x) {
+        a = malloc(sizeof *a);
+        if (a) { *a = l->audio; a->loop = l->loop; }
+        else free(l->audio.x);
+    }
+    sim_rp_audio_free(atomic_exchange(&g_sim_rp_audio, a));
+    free(l);
+}
+
+static uint64_t sim_rp_t(uint32_t i) {
+    const uint8_t *e = g_sim_rp_ev + (size_t)i * SIM_RP_EVENT_BYTES;
+    uint64_t t = 0;
+    for (int k = 7; k >= 0; k--) t = t << 8 | e[k];
+    return t;
+}
+
+/* Send every report due by now, then come back when the next one is due (on g_sim_q). The times are the
+   tester's, from the first report, divided by the speed; the clock is the pass's start, so lateness doesn't
+   add up. With --loop the reports start again SIM_RP_LOOP_GAP_MS after the last. */
+static void sim_rp_step(uint32_t session) {
+    if (!sim_on() || atomic_load(&g_sim_session) != session || !g_sim_rp_ev) return;
+    const double speed = g_sim_rp_speed;
+    double el = (double)(int64_t)(mach_absolute_time() - g_sim_rp_t0) / ticks_per_ms() * 1000.0 * speed;   /* the tester's µs */
+    uint32_t i = atomic_load(&g_sim_rp_next);
+    /* Every report due, in order. A computer on the other port comes and goes as its reports say, so 0x45 agrees. */
+    for (; i < g_sim_rp_nev && (double)sim_rp_t(i) <= el; i++) {
+        const uint8_t *r = g_sim_rp_ev + (size_t)i * SIM_RP_EVENT_BYTES + 8;
+        if (r[0] == SIXTY_REPORT_OTHER_CAME || r[0] == SIXTY_REPORT_OTHER_GONE)
+            atomic_store(&g_sim_other, r[0] == SIXTY_REPORT_OTHER_CAME);
+        atomic_fetch_add(sim_send(r) ? &g_sim_rp_sent : &g_sim_rp_dropped, 1);
+    }
+    atomic_store(&g_sim_rp_next, i);
+    /* The last one sent: done, or the next pass. */
+    if (i == g_sim_rp_nev) {
+        if (!g_sim_rp_loop) {
+            atomic_store(&g_sim_rp_playing, false);
+            atomic_store(&g_sim_rp_done, true);
+            LOG("SIMULATOR REPLAY: every report sent (%u sent, %u dropped while the mixer's reports were off)",
+                atomic_load(&g_sim_rp_sent), atomic_load(&g_sim_rp_dropped));
+            return;
+        }
+        double pass_us = (double)sim_rp_t(g_sim_rp_nev - 1) + SIM_RP_LOOP_GAP_MS * 1000.0;
+        g_sim_rp_t0 += (uint64_t)(pass_us / speed / 1000.0 * ticks_per_ms());
+        el -= pass_us;
+        i = 0;
+        atomic_store(&g_sim_rp_next, 0);
+        atomic_fetch_add(&g_sim_rp_loops, 1);
+    }
+    /* Again when the next one is due. */
+    double wait_us = ((double)sim_rp_t(i) - el) / speed;
+    dispatch_source_set_timer(g_sim_rp_timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait_us > 0 ? wait_us * NSEC_PER_USEC : 0)),
+                              DISPATCH_TIME_FOREVER, 50 * NSEC_PER_USEC);
+}
+
+/* Start the player (on g_sim_q), once the driver has finished connecting: its clock starts at the first report. */
+static void sim_rp_start(uint32_t session) {
+    if (!sim_on() || atomic_load(&g_sim_session) != session || !g_sim_rp_ev || !g_sim_rp_nev) return;
+    if (g_sim_rp_timer) dispatch_source_cancel(g_sim_rp_timer);
+    g_sim_rp_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, g_sim_q);
+    dispatch_source_set_event_handler(g_sim_rp_timer, ^{ sim_rp_step(session); });
+    dispatch_source_set_timer(g_sim_rp_timer, DISPATCH_TIME_FOREVER, DISPATCH_TIME_FOREVER, 0);
+    dispatch_resume(g_sim_rp_timer);
+    g_sim_rp_t0 = mach_absolute_time();
+    atomic_store(&g_sim_rp_playing, true);
+    LOG("SIMULATOR REPLAY: playing %u reports over %.1f s at %gx%{public}s", g_sim_rp_nev,
+        sim_rp_t(g_sim_rp_nev - 1) / 1e6, g_sim_rp_speed, g_sim_rp_loop ? ", looped" : "");
+    sim_rp_step(session);
+}
+
+/* Log which facts are the tester's and which the facts file's. */
+static void sim_rp_log(void) {
+    char from[256] = "", rest[256] = "";
+    for (size_t i = 0; i < sizeof kSimRpFacts / sizeof kSimRpFacts[0]; i++) {
+        char *to = sim_rp(kSimRpFacts[i].bit) ? from : rest;
+        strlcat(to, *to ? ", " : "", 256);
+        strlcat(to, kSimRpFacts[i].key, 256);
+    }
+    LOG("SIMULATOR REPLAY of %{public}s: from the results: %{public}s; from the facts file: %{public}s", g_sim_rpf.label,
+        *from ? from : "none", *rest ? rest : "none");
+}
+
+/* ---- On and off ---- */
+
+/* A simulated mixer of model m arrives on port `port` (0 = A): the driver connects to it as to a mixer. With
+   rp, it is a replay of a tester's mixer (rp passes to it; freed if it can't come on). */
+static void sim_turn_on(const SixtyModel *m, bool z, int port, SimRpLoad *rp) {
     /* Never beside a real mixer. */
     if (atomic_load(&g_box_present) || atomic_load(&g_boot_mode)) {
         LOG("SIMULATOR not switched on: a mixer is attached");
+        sim_rp_load_free(rp);
         return;
     }
-    /* Already on as another model or on another port: that one leaves first, as a cable is moved. */
+    /* Already on as another model, on another port, or as a replay or not: that one leaves first, as a cable
+       is moved. */
     if (sim_on()) {
-        if (sixty_model() == m && atomic_load(&g_sim_z) == z && atomic_load(&g_sim_port) == port) return;
+        if (!rp && !sim_rp(SIM_RP_ON) && sixty_model() == m && atomic_load(&g_sim_z) == z && atomic_load(&g_sim_port) == port) return;
         sim_turn_off(false);
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), g_hotplug_q, ^{ sim_turn_on(m, z, port); });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), g_hotplug_q, ^{ sim_turn_on(m, z, port, rp); });
         return;
     }
-    /* A new session: the model, and the mixer as it starts (its reports off, its controls at their defaults). */
+    /* A new session: the model, and the mixer as it starts (its reports off, its controls at their defaults);
+       a replay's facts over the facts file's. */
     uint32_t session = atomic_fetch_add(&g_sim_session, 1) + 1;
     usb_set_model(m);
+    bool other = rp && (rp->f.have & SIM_RP_OTHER) && rp->f.other;
+    uint32_t hub = rp && (rp->f.have & SIM_RP_HUB) ? rp->f.hub_depth : 0;
+    sim_rp_install(rp);
     atomic_store(&g_sim_z, z);
     atomic_store(&g_sim_port, m->usb_ports == 1 ? 0 : port);
-    atomic_store(&g_sim_other, false);
+    atomic_store(&g_sim_other, m->usb_ports > 1 && other);
     atomic_store(&g_sim_reports, false);
     atomic_store(&g_sim_injected, 0);
     atomic_store(&g_sim_dropped, 0);
@@ -296,22 +521,24 @@ static void sim_turn_on(const SixtyModel *m, bool z, int port) {
         if (ctl[i].c->cls != SIMDATA_BUTTON) atomic_store(&g_sim_cc[ctl[i].status & 0x0F][ctl[i].number], ctl[i].c->def);
     atomic_store(&g_early_state, EARLY_UNKNOWN);
     atomic_store(&g_in_dropouts, 0);
-    atomic_store(&g_hub_depth, 0);
+    atomic_store(&g_hub_depth, hub);
     ST_LOCK();
     memset(g_st.serial, 0, sizeof g_st.serial);
     memcpy(g_st.serial, SIMDATA_SERIAL, strlen(SIMDATA_SERIAL));
     ST_UNLOCK();
     atomic_store(&g_sim_on, true);
-    LOG("SIMULATOR on: a simulated %{public}s%{public}s on port %{public}s, no USB device (facts %{public}s)", m->name,
-        z ? " (as a Sixty-Two Z)" : "", atomic_load(&g_sim_port) ? "B" : "A", SIMDATA_SHA);
+    LOG("SIMULATOR on: a simulated %{public}s%{public}s%{public}s on port %{public}s, no USB device (facts %{public}s)", m->name,
+        z ? " (as a Sixty-Two Z)" : "", sim_rp(SIM_RP_ON) ? ", a REPLAY of a tester's results" : "",
+        atomic_load(&g_sim_port) ? "B" : "A", SIMDATA_SHA);
     sim_log_guesses();
+    if (sim_rp(SIM_RP_ON)) sim_rp_log();
     /* The driver's own connect: its queries and the reports' enable, answered by the simulator. */
     pthread_mutex_lock(&g_mutex);
     refresh_hw_status();
     atomic_store(&g_hw_connected, true);
     pthread_mutex_unlock(&g_mutex);
     /* The mixer turns its reports off again as it finishes starting up [inferred]; the driver's settle check
-       turns them on again, as settle_check does for a mixer. */
+       turns them on again, as settle_check does for a mixer. A replay's reports start then. */
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)SIMDATA_REPORTS_OFF_AFTER_MS * NSEC_PER_MSEC), g_sim_q, ^{
         if (atomic_load(&g_sim_session) == session) atomic_store(&g_sim_reports, false);
     });
@@ -320,14 +547,15 @@ static void sim_turn_on(const SixtyModel *m, bool z, int port) {
         pthread_mutex_lock(&g_mutex);
         request_state();
         pthread_mutex_unlock(&g_mutex);
+        if (sim_rp(SIM_RP_REPORTS)) dispatch_async(g_sim_q, ^{ sim_rp_start(session); });
     });
     /* Listed, as a mixer is when it arrives. */
     in_safety_apply();
     notify_device_list_changed();
 }
 
-/* The simulated mixer leaves, as when a mixer is unplugged; then, if `rescan`, a real one attached meanwhile
-   is taken, as if it had just arrived. */
+/* The simulated mixer leaves, as when a mixer is unplugged, and a replay with it; then, if `rescan`, a real
+   one attached meanwhile is taken, as if it had just arrived. */
 static void sim_turn_off(bool rescan) {
     if (!sim_on()) return;
     atomic_fetch_add(&g_sim_session, 1);
@@ -338,8 +566,10 @@ static void sim_turn_off(bool rescan) {
     atomic_store(&g_sim_on, false);
     atomic_store(&g_hw_connected, false);
     pthread_mutex_unlock(&g_mutex);
+    bool replay = sim_rp(SIM_RP_ON);
+    if (replay) sim_rp_install(NULL);
     notify_device_list_changed();
-    LOG("SIMULATOR off");
+    LOG("SIMULATOR off%{public}s", replay ? ", and its replay" : "");
     if (!rescan) return;
     CFMutableDictionaryRef md = usb_matching();
     io_iterator_t it = 0;
@@ -371,6 +601,7 @@ static bool sim_holds_usb(io_iterator_t iter) {
  * input dropout counted, for a frame not made yet). WriteMix puts the program mix of the Deck output pairs,
  * each through its channel's fader, into a loop ring by output position; the capture's Record In pair takes
  * it back loop_delay frames later: the latency the driver reports, plus the facts' loop_extra_frames.
+ * A replay with audio makes every channel from the tester's clips instead (sim_make_frame).
  * ============================================================================ */
 #define SIM_RING_FRAMES 16384               /* a power of two: 0.34 s */
 #define SIM_RING_MASK   (SIM_RING_FRAMES - 1)
@@ -389,8 +620,16 @@ static uint8_t  g_sim_fader_ch[4], g_sim_fader_cc[4];
 static uint64_t g_sim_loop_delay;
 static double   g_sim_tone_amp;
 
-/* Capture frame p: each input pair's tone, Record In's loopback, then the DSP's copy of bit 0 (FMT-04). */
-static void sim_make_frame(uint64_t p, float *x, int nch) {
+/* Capture frame p: each input pair's tone, Record In's loopback, then the DSP's copy of bit 0 (FMT-04). With a
+   replay's audio, its frame p instead, on every channel (looped, or silence once played): the tester's own
+   samples, bit 0 as their mixer made it. */
+static void sim_make_frame(uint64_t p, float *x, int nch, const SimRpAudio *a) {
+    if (a && a->nch == (uint32_t)nch && a->frames) {
+        uint64_t i = a->loop ? p % a->frames : p;
+        if (i < a->frames) memcpy(x, a->x + i * (uint64_t)nch, (size_t)nch * sizeof(float));
+        else memset(x, 0, (size_t)nch * sizeof(float));
+        return;
+    }
     for (int c = 0; c + 1 < nch; c += 2) {
         float l = 0, r = 0;
         if (c == g_sim_rec_in) {
@@ -422,7 +661,8 @@ static void sim_tick(uint32_t gen) {
     if (due <= from) return;
     if (due - from > SIM_RING_FRAMES / 2) from = due - SIM_RING_FRAMES / 2;   /* a late timer: what's left in reach */
     int nch = atomic_load_explicit(&g_io_nch_in, memory_order_relaxed);
-    for (uint64_t p = from; p < due; p++) sim_make_frame(p, &g_sim_cap[(p & SIM_RING_MASK) * nch], nch);
+    const SimRpAudio *a = atomic_load_explicit(&g_sim_rp_audio, memory_order_acquire);
+    for (uint64_t p = from; p < due; p++) sim_make_frame(p, &g_sim_cap[(p & SIM_RING_MASK) * nch], nch, a);
     /* The input meters, in up to two runs of the ring. */
     if (meter_active())
         for (uint64_t p = from; p < due;) {
@@ -479,6 +719,17 @@ static bool sim_io_start(void) {
     LOG("Streaming started on %{public}s (SIMULATED: the simulator's clock, %.0f Hz; loopback %llu frames)", m->product, g_sr,
         g_sim_loop_delay);
     return true;
+}
+
+/* Free a replay's audio once no tick can still be reading it: after any tick already on the clock's queue. */
+static void sim_rp_audio_free(SimRpAudio *a) {
+    if (!a) return;
+    if (g_sim_clock_q) {
+        dispatch_async(g_sim_clock_q, ^{ free(a->x); free(a); });
+    } else {
+        free(a->x);
+        free(a);
+    }
 }
 
 /* Stop it (from usb_stop_streaming). The rings are static, so an IO cycle still running finds them whole. */
@@ -552,8 +803,18 @@ static OSStatus sim_do_io(UInt32 op, AudioObjectID sid, UInt32 frames, const Aud
  *   hidi    "bytes": 1-58 bytes of MIDI the mixer sends, as one Hidi report (0x40)
  *   report  "bytes": one 64-byte report the mixer sends: 0x40, 0x43, 0x46 or 0x49
  *   other   "on": a computer connects to the other USB port, or leaves it (0x49 or 0x46)
- * on and off happen on the hot-plug queue, as a mixer arriving and leaving: read the property to see them
- * done. Read, it is a dictionary of the simulator's state (sim_status_copy).
+ * A replay (sixtysim replay), handed over in parts, all numbers, reports and samples:
+ *   replay-begin   "pid", "z", "port" as for on; "label"; "events": how many reports; "audio_frames" and
+ *                  "audio_channels" (the model's capture channels); "facts": the results' facts, each one
+ *                  given lying over the facts file's ("fw_maj" and "fw_min", "stamp" 4 bytes, "port_speed",
+ *                  "boot_device", "hub_depth", "reply_ms", "other", "usb_port" true if the port is the
+ *                  results', "dump": [{"t_us", "bytes"}]). Replaces a replay begun and not started
+ *   replay-events  "offset", "bytes": the next reports, SIM_RP_EVENT_BYTES each, in time order
+ *   replay-audio   "offset", "bytes": the next capture frames, 32-bit float, interleaved
+ *   replay-start   "speed" (0.01-1000), "loop": the replay, all of it handed over, comes on as the mixer
+ *   replay-off     the replay goes, and the plain simulator comes back as the same model on port A
+ * on, off, replay-start and replay-off happen on the hot-plug queue, as a mixer arriving and leaving: read the
+ * property to see them done. Read, it is a dictionary of the simulator's state (sim_status_copy).
  * ============================================================================ */
 
 static CFDictionaryRef sim_status_copy(void) {
@@ -567,7 +828,174 @@ static CFDictionaryRef sim_status_copy(void) {
         @"injected": @(atomic_load(&g_sim_injected)), @"dropped": @(atomic_load(&g_sim_dropped)),
         @"refused": @(atomic_load(&g_sim_refused)),
     };
+    /* A replay: which facts are the results', and how far it has played. */
+    if (on && sim_rp(SIM_RP_ON)) {
+        NSMutableDictionary *md = [d mutableCopy];
+        NSMutableArray *from = [NSMutableArray array];
+        for (size_t i = 0; i < sizeof kSimRpFacts / sizeof kSimRpFacts[0]; i++)
+            if (sim_rp(kSimRpFacts[i].bit)) [from addObject:@(kSimRpFacts[i].key)];
+        __block uint32_t nev = 0;
+        __block double len = 0, pos = 0, speed = 1;
+        __block bool loop = false;
+        __block NSString *label = @"";
+        dispatch_sync(g_sim_q, ^{
+            nev = g_sim_rp_nev;
+            uint32_t next = atomic_load(&g_sim_rp_next);
+            len = nev ? sim_rp_t(nev - 1) / 1e6 : 0;
+            pos = next ? sim_rp_t(next - 1) / 1e6 : 0;
+            speed = g_sim_rp_speed;
+            loop = g_sim_rp_loop;
+            label = @(g_sim_rpf.label);
+        });
+        SimRpAudio *a = atomic_load(&g_sim_rp_audio);
+        [md addEntriesFromDictionary:@{
+            @"replay": @YES, @"replay_label": label, @"replay_facts": from,
+            @"replay_events": @(nev), @"replay_next": @(atomic_load(&g_sim_rp_next)),
+            @"replay_sent": @(atomic_load(&g_sim_rp_sent)), @"replay_dropped": @(atomic_load(&g_sim_rp_dropped)),
+            @"replay_loops": @(atomic_load(&g_sim_rp_loops)), @"replay_playing": @(atomic_load(&g_sim_rp_playing)),
+            @"replay_done": @(atomic_load(&g_sim_rp_done)), @"replay_pos_s": @(pos), @"replay_len_s": @(len),
+            @"replay_speed": @(speed), @"replay_loop": @(loop), @"replay_audio_frames": @(a ? a->frames : 0),
+        }];
+        d = md;
+    }
     return (__bridge_retained CFDictionaryRef)d;
+}
+
+/* A number in d under k, within [lo, hi]. */
+static bool sim_num(NSDictionary *d, NSString *k, double lo, double hi, double *out) {
+    NSNumber *n = [d isKindOfClass:[NSDictionary class]] ? d[k] : nil;
+    if (![n isKindOfClass:[NSNumber class]] || !(n.doubleValue >= lo && n.doubleValue <= hi)) return false;
+    *out = n.doubleValue;
+    return true;
+}
+
+/* replay-begin: a new replay to fill in, its facts from the results; any earlier one not started is dropped. */
+static OSStatus sim_rp_begin(NSDictionary *d) {
+    double pid, port, nev, frames, nch, v, v2;
+    if (!sim_num(d, @"pid", 1, 0xFFFF, &pid) || !sim_num(d, @"port", 0, 1, &port) || !sim_num(d, @"events", 0, SIM_RP_EVENTS_MAX, &nev) ||
+        !sim_num(d, @"audio_frames", 0, SIM_RP_AUDIO_MAX, &frames) || !sim_num(d, @"audio_channels", 0, SIXTY_NCH_IN_MAX, &nch))
+        return kAudioHardwareIllegalOperationError;
+    const SixtyModel *m = sixty_model_for_pid((int)pid);
+    if (!m || (port == 1 && m->usb_ports == 1) || (frames > 0 && nch != m->nch_in)) return kAudioHardwareIllegalOperationError;
+    NSDictionary *f = d[@"facts"];
+    if (f && ![f isKindOfClass:[NSDictionary class]]) return kAudioHardwareIllegalOperationError;
+    /* The replay, its reports and audio to come. */
+    SimRpLoad *l = calloc(1, sizeof *l);
+    if (!l) return kAudioHardwareUnspecifiedError;
+    l->m = m;
+    l->z = [d[@"z"] isKindOfClass:[NSNumber class]] && [d[@"z"] boolValue];
+    l->port = (int)port;
+    l->nev = (uint32_t)nev;
+    l->ev = l->nev ? calloc(l->nev, SIM_RP_EVENT_BYTES) : NULL;
+    l->audio.frames = (uint32_t)frames;
+    l->audio.nch = l->audio.frames ? (uint32_t)nch : 0;
+    l->audio.x = l->audio.frames ? calloc((size_t)l->audio.frames * l->audio.nch, sizeof(float)) : NULL;
+    l->speed = 1;
+    if ((l->nev && !l->ev) || (l->audio.frames && !l->audio.x)) { sim_rp_load_free(l); return kAudioHardwareUnspecifiedError; }
+    /* Its facts: each one the results give. */
+    SimRpFacts *x = &l->f;
+    if (sim_num(f, @"fw_maj", 0, 255, &v) && sim_num(f, @"fw_min", 0, 255, &v2)) { x->fw_maj = (uint8_t)v; x->fw_min = (uint8_t)v2; x->have |= SIM_RP_FIRMWARE; }
+    NSData *stamp = f[@"stamp"];
+    if ([stamp isKindOfClass:[NSData class]] && stamp.length == 4) { memcpy(x->stamp, stamp.bytes, 4); x->have |= SIM_RP_STAMP; }
+    if (sim_num(f, @"port_speed", 0, 255, &v)) { x->port_speed = (uint8_t)v; x->have |= SIM_RP_SPEED; }
+    if (sim_num(f, @"boot_device", 0, 255, &v)) { x->boot_device = (uint8_t)v; x->have |= SIM_RP_BOOT; }
+    if (sim_num(f, @"hub_depth", 0, 15, &v)) { x->hub_depth = (uint8_t)v; x->have |= SIM_RP_HUB; }
+    if (sim_num(f, @"reply_ms", 0, SIM_RP_REPLY_MAX_MS, &v)) { x->reply_ms = v; x->have |= SIM_RP_REPLY; }
+    if ([f[@"other"] isKindOfClass:[NSNumber class]]) { x->other = [f[@"other"] boolValue]; x->have |= SIM_RP_OTHER; }
+    if ([f[@"usb_port"] isKindOfClass:[NSNumber class]] && [f[@"usb_port"] boolValue]) x->have |= SIM_RP_PORT;
+    NSArray *dump = f[@"dump"];
+    if ([dump isKindOfClass:[NSArray class]])
+        for (NSDictionary *e in dump) {
+            NSData *b = [e isKindOfClass:[NSDictionary class]] ? e[@"bytes"] : nil;
+            if (x->ndump == SIM_RP_DUMP_MAX || !sim_num(e, @"t_us", 0, 10e6, &v) || ![b isKindOfClass:[NSData class]] ||
+                b.length < 1 || b.length > SIM_HIDI_MAX) { sim_rp_load_free(l); return kAudioHardwareIllegalOperationError; }
+            x->dump[x->ndump] = (SimRpDump){ .t_us = (uint32_t)v, .n = (uint8_t)b.length };
+            memcpy(x->dump[x->ndump++].b, b.bytes, b.length);
+        }
+    if (x->ndump) x->have |= SIM_RP_DUMP;
+    if (l->nev) x->have |= SIM_RP_REPORTS;
+    if (l->audio.frames) x->have |= SIM_RP_AUDIO;
+    x->have |= SIM_RP_ON;
+    NSString *label = d[@"label"];
+    snprintf(x->label, sizeof x->label, "%s", [label isKindOfClass:[NSString class]] ? label.UTF8String : "");
+    /* In place of any earlier one. */
+    pthread_mutex_lock(&g_sim_rp_mtx);
+    SimRpLoad *old = g_sim_rp_load;
+    g_sim_rp_load = l;
+    pthread_mutex_unlock(&g_sim_rp_mtx);
+    sim_rp_load_free(old);
+    return 0;
+}
+
+/* replay-events and replay-audio: the next part, in order. A report must be one the mixer sends (as 'report'
+   takes), and in time order. */
+static OSStatus sim_rp_part(NSDictionary *d, bool events) {
+    NSData *b = d[@"bytes"];
+    double off;
+    if (![b isKindOfClass:[NSData class]]) return kAudioHardwareIllegalOperationError;
+    OSStatus e = kAudioHardwareIllegalOperationError;
+    pthread_mutex_lock(&g_sim_rp_mtx);
+    SimRpLoad *l = g_sim_rp_load;
+    if (l && events && sim_num(d, @"offset", l->ev_got, l->ev_got, &off) && b.length % SIM_RP_EVENT_BYTES == 0 &&
+        b.length / SIM_RP_EVENT_BYTES <= l->nev - l->ev_got) {
+        uint32_t n = (uint32_t)(b.length / SIM_RP_EVENT_BYTES);
+        uint8_t *to = l->ev + (size_t)l->ev_got * SIM_RP_EVENT_BYTES;
+        memcpy(to, b.bytes, b.length);
+        uint64_t last = 0;
+        if (l->ev_got) for (int k = 7; k >= 0; k--) last = last << 8 | to[k - SIM_RP_EVENT_BYTES];
+        bool ok = true;
+        for (uint32_t i = 0; i < n && ok; i++) {
+            const uint8_t *ev = to + (size_t)i * SIM_RP_EVENT_BYTES, *r = ev + 8;
+            uint64_t t = 0;
+            for (int k = 7; k >= 0; k--) t = t << 8 | ev[k];
+            ok = t >= last && (r[0] == SIXTY_REPORT_HIDI ? r[5] >= 1 && r[5] <= SIM_HIDI_MAX :
+                               r[0] == SIXTY_REPORT_BRIDGE || r[0] == SIXTY_REPORT_OTHER_GONE || r[0] == SIXTY_REPORT_OTHER_CAME);
+            last = t;
+        }
+        if (ok) { l->ev_got += n; e = 0; }
+    } else if (l && !events && l->audio.frames && sim_num(d, @"offset", l->audio_got, l->audio_got, &off) &&
+               b.length % (l->audio.nch * sizeof(float)) == 0 && b.length / (l->audio.nch * sizeof(float)) <= l->audio.frames - l->audio_got) {
+        memcpy(l->audio.x + (size_t)l->audio_got * l->audio.nch, b.bytes, b.length);
+        l->audio_got += (uint32_t)(b.length / (l->audio.nch * sizeof(float)));
+        e = 0;
+    }
+    pthread_mutex_unlock(&g_sim_rp_mtx);
+    return e;
+}
+
+/* replay-start: the replay, every part handed over, comes on as the mixer. */
+static OSStatus sim_rp_go(NSDictionary *d) {
+    double speed = 1;
+    if (d[@"speed"] && !sim_num(d, @"speed", 0.01, 1000, &speed)) return kAudioHardwareIllegalOperationError;
+    pthread_mutex_lock(&g_sim_rp_mtx);
+    SimRpLoad *l = g_sim_rp_load;
+    bool whole = l && l->ev_got == l->nev && l->audio_got == l->audio.frames;
+    if (whole) g_sim_rp_load = NULL;
+    pthread_mutex_unlock(&g_sim_rp_mtx);
+    if (!whole) return kAudioHardwareIllegalOperationError;
+    if (atomic_load(&g_box_present) || atomic_load(&g_boot_mode)) { sim_rp_load_free(l); return kAudioHardwareIllegalOperationError; }
+    l->speed = speed;
+    l->loop = [d[@"loop"] isKindOfClass:[NSNumber class]] && [d[@"loop"] boolValue];
+    dispatch_async(g_hotplug_q, ^{ sim_turn_on(l->m, l->z, l->port, l); });
+    return 0;
+}
+
+/* Drop a replay handed over and not started. */
+static void sim_rp_drop_load(void) {
+    pthread_mutex_lock(&g_sim_rp_mtx);
+    SimRpLoad *l = g_sim_rp_load;
+    g_sim_rp_load = NULL;
+    pthread_mutex_unlock(&g_sim_rp_mtx);
+    sim_rp_load_free(l);
+}
+
+/* replay-off: the replay goes, and the plain simulator comes back as the same model on port A. */
+static void sim_rp_off(void) {
+    sim_rp_drop_load();
+    dispatch_async(g_hotplug_q, ^{
+        if (!sim_on() || !sim_rp(SIM_RP_ON)) return;
+        sim_turn_on(sixty_model(), atomic_load(&g_sim_z), 0, NULL);
+    });
 }
 
 static OSStatus sim_command(CFPropertyListRef plist) {
@@ -585,11 +1013,21 @@ static OSStatus sim_command(CFPropertyListRef plist) {
         if (!m || p < 0 || p > 1 || (p == 1 && m->usb_ports == 1)) return kAudioHardwareIllegalOperationError;
         if (atomic_load(&g_box_present) || atomic_load(&g_boot_mode)) return kAudioHardwareIllegalOperationError;
         bool isz = [z isKindOfClass:[NSNumber class]] && z.boolValue;
-        dispatch_async(g_hotplug_q, ^{ sim_turn_on(m, isz, p); });
+        dispatch_async(g_hotplug_q, ^{ sim_turn_on(m, isz, p, NULL); });
         return 0;
     }
     if ([cmd isEqual:@"off"]) {
+        sim_rp_drop_load();
         dispatch_async(g_hotplug_q, ^{ sim_turn_off(true); });
+        return 0;
+    }
+    /* A replay, handed over in parts, then started; or stopped. */
+    if ([cmd isEqual:@"replay-begin"]) return sim_rp_begin(d);
+    if ([cmd isEqual:@"replay-events"]) return sim_rp_part(d, true);
+    if ([cmd isEqual:@"replay-audio"]) return sim_rp_part(d, false);
+    if ([cmd isEqual:@"replay-start"]) return sim_rp_go(d);
+    if ([cmd isEqual:@"replay-off"]) {
+        sim_rp_off();
         return 0;
     }
     /* The events need the simulated mixer. */

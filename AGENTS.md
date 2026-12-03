@@ -48,7 +48,7 @@ been checked on a mixer, and say in the docs when it has, with the test configur
 | `tools/sixtyapitest.c` | An Api framework checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/tests/` | Host-side tests that need no mixer (`make captest`, `sixctest`, `apisettest`, `miditest`, `midipushtest`, `sixstest`) |
 | `tools/kit/` | The community test kit, `sixtykit` (`make kit`): its steps, its safety gate on what it sends, the real backend and the simulation; `kittest.py` (`make kittest`), `ingest.py` for maintainers, and the results schema (`docs/COMMUNITY-TESTING.md`, `docs/KIT-RESULTS.md`) |
-| `tools/sim/` | The simulated mixer's facts, `simdata.json`, made a C header at build time by `gen-simdata.py` and read through `simdata.h` by the debug driver's simulator, `sixtysim` (`make sixtysim`, which drives it) and the test kit's simulation (`docs/SIMULATOR.md`) |
+| `tools/sim/` | The simulated mixer's facts, `simdata.json`, made a C header at build time by `gen-simdata.py` and read through `simdata.h` by the debug driver's simulator, `sixtysim` (`make sixtysim`, which drives it) and the test kit's simulation; and `sixtysim`'s replay of a tester's results, `replay.m`, which reads and scrubs a results zip in user space (`docs/SIMULATOR.md`) |
 | `tools/sixtydiag.sh` | The diagnostic, `sixtydiag`: one text file for a tester's issue |
 | `.github/ISSUE_TEMPLATE/` | The issue forms: one per model, and a catch-all |
 | `tools/check-txlists.sh`, `tools/check-package.sh`, `tools/check-sim.sh` | Build checks: the transaction lists' alignment, the built package, and whether a binary holds the simulated mixer |
@@ -67,6 +67,16 @@ target in the `Makefile` says what it builds.
   a whole sector at its first page), `0x16` ends an update and restarts the mixer, `0x1a` reconnects it under
   another product ID until it is power-cycled or sent `0x1b`. Never send them to a working mixer to "see what
   happens". Only `sixtyflash` sends `0x14`, `0x16` and `0x17`; nothing sends `0x1a` or `0x1b`.
+- **`sixtyflash` acts only when told to by name** (Ben, 2026-12-03: "flashers should need an explicit
+  command! safety first!"): exactly one action, `--update`, `--check` (`--dry-run`), `--backup-only` or
+  `--leave-updater`; with none it prints its usage and exits 2, before reading an image or looking for a
+  mixer. Writing needs `--update`. `make flashargstest` checks the rules on a build that touches no device.
+- **No flasher binary runs in any form while a box is attached** (an SL box or a mixer: review lens 40),
+  outside a run plan Ben has approved. That includes `--help`, `--check` and usage errors. The kit and
+  `sixtydiag` never run `sixtyflash`; `tools/firmware/check-firmware-tools.sh` refuses to run with a Rane USB
+  device attached, or when it can't read the USB tree (`rane-attached.sh`, which fails closed; any new script
+  that runs a flasher binary sources it; `test-rane-attached.sh` checks it against a stand-in `ioreg`);
+  `test-sixtyflash-args.sh` builds its own copy that stops after parsing.
 - **Recovery from an interrupted update is [inferred], never tried:** the updater lives in flash it refuses
   to write and checks every section at each reset, so an interrupted update should leave the mixer in the
   updater, where `sixtyflash` can write it again. `sixtyflash` keeps Rane's sequence and every check the SL
@@ -264,7 +274,7 @@ three drivers", read the SL drivers and this one: the same rules hold here.
 
 - **Without a mixer**, every change can still be built and checked: `make plugin` and `make plugin DEBUG=1`
   (each runs `check-txlists`), `make api midi panel dump flash controlpanel latency apitest`, the host-side
-  tests `make captest sixctest apisettest miditest midipushtest kittest sixstest` (`kittest` builds `make kit`), and
+  tests `make captest sixctest apisettest miditest midipushtest kittest sixstest flashargstest` (`kittest` builds `make kit`), and
   `make package` (which runs `tools/check-package.sh`). Build every slice: arm64 and x86_64, with no warnings.
 - **With no mixer, run the driver and its clients against the simulated mixer** (`docs/SIMULATOR.md`):
   `make package-sim` builds the debug run-through package, with `sixtysim`, marked "DEBUG / SIMULATOR BUILD: not

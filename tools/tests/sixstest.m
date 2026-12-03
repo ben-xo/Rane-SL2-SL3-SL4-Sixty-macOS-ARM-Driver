@@ -22,10 +22,23 @@
  *     copy of bit 0 is there, and playback on the leftmost channel's pair comes back on Record In, through
  *     its fader, the loop delay later; with the fader down, Record In is silent;
  *   - switching the model takes the device away and brings it back as the new model; off takes it away.
+ * Then a replay of the kit's own simulated results (sixtykit --simulate, made here), loaded by sixtysim's
+ * loader (tools/sim/replay.m) into a cache in a temporary folder and handed over through 'sixS' as sixtysim
+ * does, with the Sixty-Eight zip's config and records changed so that its facts differ from the facts file's:
+ *   - the device presents the zip's model and facts (the version, build stamp, port, other port, port speed,
+ *     boot device, hub depth), and the summary says which facts are the results' and which the facts file's;
+ *   - it is marked: named " (SIMULATED REPLAY)", the status's simulated SIXTY_SIMULATED_REPLAY;
+ *   - its reports reach 'sixq' in order, with their relative times (at 40x) within a tolerance, none dropped;
+ *   - the capture is the zip's clips, frame for frame;
+ *   - a zip with a home path, a user name and a computer's name planted is taken with them scrubbed or not
+ *     kept (none of them in the cache); one with a planted serial number, MIDI unique ID or link is refused,
+ *     and so is one that breaks the schema, each leaving no cache;
+ *   - replay-off brings back the plain simulator, with the facts file's facts, and the cache is removed.
  * The Makefile also checks that a release build of the same source has no sim_ symbols and no 'sixS'.
  * Prints PASS or FAIL and exits 0 or 1.
  */
 #include "../../plugin/SixtyDevice.m"
+#include "replay.h"
 #include <stdio.h>
 
 static int g_fails;
@@ -213,6 +226,219 @@ static void check_audio(const SixtyModel *m) {
     CHECK(status().streaming == 0 && !atomic_load(&g_sim_io), "StopIO didn't stop the simulator's stream");
 }
 
+/* ---- A replay: the kit's simulated results, changed and replayed ---- */
+
+static NSString *g_tmp;
+
+/* Run a tool in dir; true if it exited 0. */
+static bool run_in(NSString *dir, NSString *tool, NSArray *args) {
+    NSTask *t = [NSTask new];
+    t.executableURL = [NSURL fileURLWithPath:tool];
+    t.arguments = args;
+    if (dir) t.currentDirectoryURL = [NSURL fileURLWithPath:dir];
+    t.standardOutput = t.standardError = [NSFileHandle fileHandleWithNullDevice];
+    t.standardInput = [NSFileHandle fileHandleWithNullDevice];
+    if (![t launchAndReturnError:nil]) return false;
+    [t waitUntilExit];
+    return t.terminationStatus == 0;
+}
+
+/* The kit's simulated run of a model: its results zip. */
+static NSString *kit_zip(NSString *model) {
+    NSString *out = [g_tmp stringByAppendingPathComponent:model], *ans = [g_tmp stringByAppendingPathComponent:@"answers.json"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:out withIntermediateDirectories:YES attributes:nil error:nil];
+    [@"{}" writeToFile:ans atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    if (!run_in(nil, [[NSFileManager defaultManager].currentDirectoryPath stringByAppendingPathComponent:@"sixtykit"],
+                @[ @"--simulate", model, @"--answers", ans, @"--out", out ])) return nil;
+    for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:out error:nil])
+        if ([f.pathExtension isEqual:@"zip"]) return [out stringByAppendingPathComponent:f];
+    return nil;
+}
+
+/* A copy of zip, named name, changed by edit (given the unpacked folder). */
+static NSString *edited_zip(NSString *zip, NSString *name, void (^edit)(NSString *root)) {
+    NSString *dir = [g_tmp stringByAppendingPathComponent:name];
+    if (!run_in(nil, @"/usr/bin/unzip", @[ @"-qq", zip, @"-d", dir ])) return nil;
+    NSString *top = zip.lastPathComponent.stringByDeletingPathExtension;
+    edit([dir stringByAppendingPathComponent:top]);
+    NSString *out = [[g_tmp stringByAppendingPathComponent:name] stringByAppendingPathExtension:@"zip"];
+    return run_in(dir, @"/usr/bin/zip", @[ @"-qry", out, top ]) ? out : nil;
+}
+
+/* Edit a JSON file in place. */
+static void edit_json(NSString *path, void (^edit)(NSMutableDictionary *j)) {
+    NSMutableDictionary *j = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:path] options:NSJSONReadingMutableContainers error:nil];
+    edit(j);
+    [[NSJSONSerialization dataWithJSONObject:j options:NSJSONWritingPrettyPrinted error:nil] writeToFile:path atomically:YES];
+}
+
+static NSString *cache_dir(void) { return [[g_tmp stringByAppendingPathComponent:@"cache"] stringByAppendingPathComponent:@"replay"]; }
+
+/* Hand a loaded replay over as sixtysim does, and wait for it to come on as the model. */
+static bool replay_on(NSDictionary *r, double speed, bool loop) {
+    if (replay_hand_over(r, speed, loop, ^OSStatus(NSDictionary *cmd) { return sim_set(cmd); })) return false;
+    return wait_for(^bool { NSDictionary *d = sim_get(); return [d[@"replay"] boolValue] && [d[@"pid"] intValue] == [r[@"pid"] intValue] && listed(); });
+}
+
+static uint64_t ev_t(NSData *ev, NSUInteger i) {
+    const uint8_t *e = (const uint8_t *)ev.bytes + i * SIMREPLAY_EVENT_BYTES;
+    uint64_t t = 0;
+    for (int k = 7; k >= 0; k--) t = t << 8 | e[k];
+    return t;
+}
+
+static void check_replay(void) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    g_tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"sixstest-replay-%d", getpid()]];
+    [fm removeItemAtPath:g_tmp error:nil];
+    [fm createDirectoryAtPath:g_tmp withIntermediateDirectories:YES attributes:nil error:nil];
+    CHECK([replay_cache_dir() hasPrefix:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Caches/"]] &&
+          [replay_cache_dir() hasSuffix:@"/replay"], "sixtysim's replay cache isn't under the user's Library/Caches: %s", replay_cache_dir().UTF8String);
+    NSString *z68 = kit_zip(@"sixty-eight"), *z61 = kit_zip(@"sixty-one");
+    CHECK(z68 && z61, "the kit's simulated runs made no results zips (make kit)");
+    if (!z68 || !z61) return;
+
+    /* The Sixty-Eight's results, as a tester's whose facts differ from the facts file's. */
+    NSString *tester = edited_zip(z68, @"tester", ^(NSString *root) {
+        edit_json([root stringByAppendingPathComponent:@"results.json"], ^(NSMutableDictionary *j) {
+            [j[@"config"] addEntriesFromDictionary:@{ @"firmware": @"1.23", @"firmware_build_stamp": @"0badcafe", @"usb_port": @"B",
+                                                       @"hub_depth": @1, @"usb_link": @"full speed" }];
+            j[@"records"][@"FW-02"][@"value"] = [@{ @"boot_device": @{ @"byte5": @3 } } mutableCopy];
+            j[@"records"][@"PORT-01"][@"value"][@"start_port"][@"other_port_byte"] = @1;
+            j[@"records"][@"HID-02"][@"value"][@"round_trip"][@"queries"][@"0x01"][@"median_ms"] = @4.5;
+        });
+    });
+    NSString *why = nil;
+    NSDictionary *r = tester ? replay_load(tester, cache_dir(), @"all", &why) : nil;
+    CHECK(r, "the tester's zip wasn't loaded: %s", why.UTF8String);
+    if (!r) return;
+    NSDictionary *sum = replay_summary(cache_dir());
+    NSMutableSet *from = [NSMutableSet set];
+    for (NSDictionary *f in sum[@"facts"]) if ([f[@"from"] isEqual:@"results"]) [from addObject:f[@"fact"]];
+    CHECK([from containsObject:@"firmware (0x01)"] && [from containsObject:@"USB port (0x45)"] && [from containsObject:@"state dump (F0 17 04 F7)"] &&
+          [from containsObject:@"the mixer's reports"] && [from containsObject:@"capture audio"] && ![from containsObject:@"USB serial"],
+          "the summary doesn't say which facts are the results' (%lu are)", (unsigned long)from.count);
+    CHECK([[fm contentsOfDirectoryAtPath:cache_dir() error:nil] isEqual:@[ @"replay.plist" ]], "the cache holds more than the replay's summary");
+
+    /* On as their mixer: marked, with their facts. */
+    sixq();
+    double speed = 40;
+    CHECK(replay_on(r, speed, false), "the replay didn't come on");
+    CHECK([device_name() isEqual:@"SIXTY-EIGHT (SIMULATED REPLAY)"], "the replay is named %s", device_name().UTF8String);
+    SixtyStatusPacket st = status();
+    CHECK(st.simulated == SIXTY_SIMULATED_REPLAY && st.model_pid == 0x0004, "the status's simulated is %u, not SIXTY_SIMULATED_REPLAY", st.simulated);
+    CHECK(st.version_maj == 1 && st.version_min == 23 && st.port_a == 2 && st.port_b == 1 && st.usb_link == 1 && st.hub_depth == 1,
+          "the status hasn't the results' facts: firmware %u.%02u, port %u/%u, link %u, hubs %u", st.version_maj, st.version_min, st.port_a,
+          st.port_b, st.usb_link, st.hub_depth);
+    uint8_t q[64];
+    CHECK(query(0x01, q) && q[5] == 1 && q[6] == 23 && !memcmp(q + 7, "\x0b\xad\xca\xfe", 4), "0x01 isn't the results' version and stamp");
+    CHECK(query(0x13, q) && q[5] == 3 && query(0x45, q) && q[5] == 1 && q[6] == 1, "0x13 or 0x45 aren't the results'");
+    uint64_t t0 = mach_absolute_time();
+    query(0x0a, q);
+    double reply_ms = (mach_absolute_time() - t0) / ticks_per_ms();
+    CHECK(q[5] == 1 && reply_ms >= 4.4, "0x0a isn't the results' port speed (%u), or it answered in %.1f ms, not their 4.5", q[5], reply_ms);
+    NSArray *facts = sim_get()[@"replay_facts"];
+    CHECK([facts containsObject:@"firmware"] && [facts containsObject:@"reports"] && [facts containsObject:@"audio"], "'sixS' doesn't list the results' facts");
+
+    /* Their reports, in order, at their relative times; none dropped. */
+    NSData *ev = r[@"events"];
+    NSUInteger n = ev.length / SIMREPLAY_EVENT_BYTES, got = 0;
+    NSMutableArray *at = [NSMutableArray array];
+    uint64_t start = mach_absolute_time(), limit = (uint64_t)((ev_t(ev, n - 1) / 1e3 / speed + 5000) * ticks_per_ms());
+    while (got < n && mach_absolute_time() - start < limit) {
+        NSData *in = sixq();
+        double now = (mach_absolute_time() - start) / ticks_per_ms();
+        for (NSUInteger off = 0; off + 64 <= in.length && got < n; off += 64)
+            if (!memcmp((const uint8_t *)in.bytes + off, (const uint8_t *)ev.bytes + got * SIMREPLAY_EVENT_BYTES + 8, 64)) {
+                [at addObject:@(now - ev_t(ev, got) / 1e3 / speed)];
+                got++;
+            }
+        usleep(300);
+    }
+    double lo = 1e9, hi = -1e9;
+    for (NSNumber *d in at) { lo = fmin(lo, d.doubleValue); hi = fmax(hi, d.doubleValue); }
+    CHECK(got == n, "%lu of the %lu reports reached 'sixq' in order", (unsigned long)got, (unsigned long)n);
+    CHECK(got && hi - lo < 25.0, "the reports' times strayed %.1f ms from the results' (at %gx)", hi - lo, speed);
+    CHECK(wait_for(^bool { return [sim_get()[@"replay_done"] boolValue]; }) && [sim_get()[@"replay_sent"] unsignedIntValue] == n &&
+          [sim_get()[@"replay_dropped"] unsignedIntValue] == 0, "the replay didn't finish with every report sent");
+    printf("      replay: %lu reports over %.1f s at %gx, within %.1f ms of their times\n", (unsigned long)n, ev_t(ev, n - 1) / 1e6, speed, hi - lo);
+
+    /* The capture: their clips, frame for frame. */
+    NSData *audio = r[@"audio"];
+    const int nin = sixty_model_for_pid(0x0004)->nch_in;
+    CHECK(audio.length && SIXTY_StartIO(NULL, kObjDevice, 1) == 0, "no audio in the replay, or StartIO refused");
+    usleep(100000);
+    uint64_t p = now_pos();
+    static float in[2000 * SIXTY_NCH_IN_MAX];
+    wait_head(p + 2000);
+    io(kAudioServerPlugInIOOperationReadInput, p, in, 2000);
+    CHECK(p + 2000 <= audio.length / (nin * 4) && !memcmp(in, (const float *)audio.bytes + p * nin, 2000 * nin * sizeof(float)),
+          "the capture isn't the results' clips at frame %llu", p);
+    SIXTY_StopIO(NULL, kObjDevice, 1);
+
+    /* Replay off: the plain simulator, with the facts file's facts; the cache goes. */
+    CHECK(sim_set(@{ @"cmd": @"replay-off" }) == 0 && replay_clean(cache_dir()), "replay-off refused, or the cache wasn't removed");
+    CHECK(wait_for(^bool { NSDictionary *d = sim_get(); return [d[@"on"] boolValue] && ![d[@"replay"] boolValue] && listed(); }) &&
+          [device_name() isEqual:@"SIXTY-EIGHT (SIMULATED)"], "replay-off didn't bring back the plain simulator (%s)", device_name().UTF8String);
+    st = status();
+    const SixtyModel *m68 = sixty_model_for_pid(0x0004);
+    CHECK(st.simulated == SIXTY_SIMULATED && st.version_maj == m68->fw_maj && st.version_min == m68->fw_min && st.port_a == 1 && st.hub_depth == 0 &&
+          query(0x01, q) && !memcmp(q + 7, kSimdataBuildStamp, 4), "after replay-off the facts aren't the facts file's");
+    CHECK(![fm fileExistsAtPath:cache_dir()], "the replay's cache is still there after replay off");
+
+    /* Planted: a home path, a user name and a computer's name are scrubbed or not kept. */
+    NSString *planted = edited_zip(z61, @"planted", ^(NSString *root) {
+        edit_json([root stringByAppendingPathComponent:@"results.json"], ^(NSMutableDictionary *j) {
+            j[@"config"][@"serato_version"] = @"/Users/jdoe/Music/Serato";
+            j[@"config"][@"mac_model"] = @"jdoe's MacBook Pro";
+            j[@"config"][@"home"] = @"/Users/jdoe";
+        });
+        NSString *log = [root stringByAppendingPathComponent:@"driver-log.txt"];
+        [[[NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil] stringByAppendingString:
+          @"2026-12-03 10:30:00.000 Df coreaudiod[123:456] read /Users/jdoe/Library/Preferences on jdoe-mbp.local\n"]
+            writeToFile:log atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    });
+    r = planted ? replay_load(planted, cache_dir(), @"none", &why) : nil;
+    CHECK(r, "the zip with a planted home path and names was refused (%s), not scrubbed", why.UTF8String);
+    NSData *plist = [NSData dataWithContentsOfFile:[cache_dir() stringByAppendingPathComponent:@"replay.plist"]];
+    NSString *text = [[NSString alloc] initWithData:plist encoding:NSUTF8StringEncoding];
+    sum = replay_summary(cache_dir());
+    CHECK(text && ![text containsString:@"jdoe"] && ![text containsString:@"/Users/"] && [sum[@"config"][@"mac_model"] isEqual:@"<scrubbed>"] &&
+          !sum[@"config"][@"home"] && [sum[@"not_kept"] count] >= 2, "the planted home path or names are in the replay's cache, or not noted");
+    CHECK(r && replay_on(r, 1000, false) && [device_name() isEqual:@"Sixty-One (SIMULATED REPLAY)"] && [sim_get()[@"z"] boolValue] == NO,
+          "the Sixty-One's replay didn't come on as it (%s)", device_name().UTF8String);
+    CHECK(sim_set(@{ @"cmd": @"on", @"pid": @0x0004 }) == 0 &&
+          wait_for(^bool { NSDictionary *d = sim_get(); return [d[@"pid"] intValue] == 0x0004 && ![d[@"replay"] boolValue] && listed(); }) &&
+          [device_name() isEqual:@"SIXTY-EIGHT (SIMULATED)"], "on as another model didn't end the replay");
+    replay_clean(cache_dir());
+
+    /* Refused: a planted serial number, a MIDI unique ID, a link, or a results.json that breaks the schema. */
+    NSDictionary *refuse = @{
+        @"serial": ^(NSString *root) {
+            NSString *f = [root stringByAppendingPathComponent:@"captures/usb-registry.json"];
+            edit_json(f, ^(NSMutableDictionary *j) { j[@"props"][@"kUSBSerialNumberString"] = @"C02XK1ABJG5H"; });
+        },
+        @"unique ID": ^(NSString *root) {
+            edit_json([root stringByAppendingPathComponent:@"captures/midi-device.json"], ^(NSMutableDictionary *j) { j[@"uniqueID"] = @123456789; });
+        },
+        @"link": ^(NSString *root) {
+            [fm createSymbolicLinkAtPath:[root stringByAppendingPathComponent:@"captures/hosts.txt"] withDestinationPath:@"/etc/hosts" error:nil];
+        },
+        @"schema": ^(NSString *root) {
+            edit_json([root stringByAppendingPathComponent:@"results.json"], ^(NSMutableDictionary *j) { j[@"records"][@"USB-01"][@"status"] = @"probably"; });
+        },
+    };
+    for (NSString *what in [refuse.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+        NSString *bad = edited_zip(z61, [what stringByReplacingOccurrencesOfString:@" " withString:@"-"], refuse[what]);
+        why = nil;
+        CHECK(bad && !replay_load(bad, cache_dir(), @"all", &why) && ![fm fileExistsAtPath:cache_dir()],
+              "a zip with a planted %s wasn't refused, or left its cache", what.UTF8String);
+        CHECK(![what isEqual:@"schema"] || [why containsString:@"schema"], "the schema-breaking zip was refused for another reason: %s", why.UTF8String);
+        CHECK(![what isEqual:@"link"] || [why containsString:@"link"], "the zip with a link was refused for another reason: %s", why.UTF8String);
+    }
+    [fm removeItemAtPath:g_tmp error:nil];
+}
+
 int main(void) {
     @autoreleasepool {
         /* The plug-in as Initialize sets it up, without its USB hot-plug and power monitors. */
@@ -310,6 +536,9 @@ int main(void) {
         usleep(2200000);   /* past the reports' start-up gap and the driver's settle check */
         CHECK([sim_get()[@"reports"] boolValue], "the Sixty-One's reports aren't on after the settle check");
         check_audio(m61);
+
+        /* A replay of a tester's results. */
+        check_replay();
 
         /* Off. */
         CHECK(sim_set(@{ @"cmd": @"off" }) == 0, "'sixS' off refused");

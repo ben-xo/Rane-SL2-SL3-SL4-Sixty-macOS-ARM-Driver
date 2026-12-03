@@ -209,6 +209,8 @@ static bool sim_holds_usb(io_iterator_t iter);
 static OSStatus sim_do_io(UInt32 op, AudioObjectID sid, UInt32 frames, const AudioServerPlugInIOCycleInfo *ci, float *buf);
 static CFDictionaryRef sim_status_copy(void);
 static OSStatus sim_command(CFPropertyListRef plist);
+static const char *sim_name_mark(void);   /* " (SIMULATED)", or " (SIMULATED REPLAY)" for a replay */
+static uint32_t sim_status_mark(void);    /* the status's simulated: SIXTY_SIMULATED or SIXTY_SIMULATED_REPLAY */
 #endif
 
 static AudioServerPlugInHostRef g_host = NULL;
@@ -2738,10 +2740,11 @@ static CFStringRef device_uid_copy(void) {
 }
 
 /* The device's name or model name: the model's, with " (SIMULATED)" while the simulator stands in for the
-   mixer, so every app shows it (the caller releases it). */
+   mixer, or " (SIMULATED REPLAY)" while it replays a tester's results, so every app shows it (the caller
+   releases it). */
 static CFStringRef device_name_copy(const char *name) {
 #if SIXTY_DEBUG
-    if (sim_on()) return CFStringCreateWithFormat(NULL, NULL, CFSTR("%s (SIMULATED)"), name);
+    if (sim_on()) return CFStringCreateWithFormat(NULL, NULL, CFSTR("%s%s"), name, sim_name_mark());
 #endif
     return CFStringCreateWithCString(NULL, name, kCFStringEncodingUTF8);
 }
@@ -3047,7 +3050,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.hub_depth = atomic_load(&g_hub_depth);
                 g_st.in_dropouts = atomic_load(&g_in_dropouts);
 #if SIXTY_DEBUG
-                g_st.simulated = sim_on() ? 1 : 0;
+                g_st.simulated = sim_on() ? sim_status_mark() : 0;
 #endif
                 SixtyStatusPacket copy = g_st;
                 ST_UNLOCK();

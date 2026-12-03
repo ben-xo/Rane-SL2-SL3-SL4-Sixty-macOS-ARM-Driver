@@ -4,33 +4,46 @@
  * update sequence. It has never been used on a mixer: everything below comes from Rane's driver code
  * and firmware.
  *
- *   sixtyflash [--model MODEL] [--firmware PATH] [--check] [--force] [--yes] [--wait SECONDS]
- *   sixtyflash --leave-updater [--check] [--yes] [--wait SECONDS]
- *   sixtyflash --check [--model MODEL] [--force] IMAGE
+ *   sixtyflash --update | --check | --backup-only | --leave-updater [options]
+ *   sixtyflash --check [--model MODEL] IMAGE
+ *
+ *   Exactly one action. With none, sixtyflash prints its usage and does nothing: it never changes the
+ *   mixer unless asked to by name.
+ *     --update         write the image for the attached mixer's model, if it is newer than what the mixer
+ *                      runs (it says what it will do and asks for a typed "yes" first)
+ *     --check          check the image and the mixer and say what --update would do; change nothing
+ *                      (--dry-run is the same)
+ *     --backup-only    save the summary table of a mixer already in its updater to
+ *                      <model>-table-backup-<date>.bin. It never writes the mixer's flash and sends no
+ *                      command that changes it: it opens the updater and reads the table (0x15) only.
+ *                      This platform has no bootstrap stage to load first (c.f. the SL 2 and SL 3). A
+ *                      running mixer's table can be read only in its updater, which only 0x17 starts
+ *                      (and 0x17 changes the mixer), so a running mixer is refused. Needs no image
+ *     --leave-updater  UNTESTED. For a mixer left in its updater by 0x17 alone (an update that
+ *                      stopped before writing anything): repair the summary table's own CRC and
+ *                      restart the mixer into the firmware it already holds, without a reflash
+ *   Options, with any action:
  *     --model MODEL    sixty-one, sixty-two, sixty-four or sixty-eight: refuse unless the mixer (or,
  *                      with IMAGE, the image) is that model
  *     --firmware PATH  the firmware image, or a directory holding it (*.bin, recognised by its
  *                      header; the one for the attached mixer's model is taken);
  *                      default: /Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware
- *     --check          check the image and the mixer and say what would be done; change nothing.
- *                      A running mixer is only asked 0x01, 0x13, 0x45 and 0x0a; a mixer already
- *                      in its updater is also read its summary table (0x15). --dry-run is the same
- *     --force          write an image that is not newer than the firmware the mixer runs, or that
- *                      is not Rane's known build for the model (it must still pass every check
- *                      Rane makes, and be for the attached model)
- *     --yes            don't ask before changing the mixer
  *     --wait SECONDS   wait up to this long for a mixer to be connected
- *     --leave-updater  UNTESTED. For a mixer left in its updater by 0x17 alone (an update that
- *                      stopped before writing anything): repair the summary table's own CRC and
- *                      restart the mixer into the firmware it already holds, without a reflash
+ *   Options for the actions that change the mixer (--update writes its flash; --leave-updater rewrites
+ *   its table and restarts it; --check and --backup-only change nothing, so they take neither):
+ *     --force          (--update) write an image that is not newer than the firmware the mixer runs, or
+ *                      that is not Rane's known build for the model (it must still pass every check
+ *                      Rane makes, and be for the attached model)
+ *     --yes            (--update, --leave-updater) don't ask before changing the mixer
+ *   --check asks a running mixer only 0x01, 0x13, 0x45 and 0x0a, and a mixer already in its updater
+ *   also its summary table (0x15).
  *     --help           say what sixtyflash does and how far it can be trusted
- *     IMAGE            check that image file alone, as sixtyflash checks an image before writing it,
- *                      and never look for a mixer: for the model --model names, or else the one its
- *                      header names. Only with --check. Exit status 0 if sixtyflash would write it
- *                      (with --force, if that is what it takes), 1 if not
+ *     IMAGE            with --check: check that image file alone, as sixtyflash checks an image before
+ *                      writing it, and never look for a mixer: for the model --model names, or else the
+ *                      one its header names. Exit status 0 if --update would write it, 1 if not
  *
- *   Exit status: 0 done, or nothing to do; 1 failed or refused; 2 bad arguments; 3 (--check only)
- *   the mixer would be written.
+ *   Exit status: 0 done, or nothing to do; 1 failed or refused; 2 bad arguments (no action included);
+ *   3 (--check only) the mixer would be written.
  *
  * The mixers. The Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight are built on the SL 4's platform
  * (PLAN.md, section 1): an ARM7 with 512 KiB of flash, a USB controller (FX2) per USB port, and an
@@ -659,8 +672,8 @@ static void print_device_table(const devtable_t *t, const image_t *im) {
 }
 
 /* Save the box's table sector page to <model>-table-backup-<date>.bin here. It is the only part of
-   the flash the protocol can read. */
-static void save_table_backup(const devtable_t *t, const flash_model_t *m) {
+   the flash the protocol can read. True if it was saved; for --update it is informational only. */
+static bool save_table_backup(const devtable_t *t, const flash_model_t *m, bool informational) {
     char fmt[64], name[80];
     time_t now = time(NULL);
     snprintf(fmt, sizeof fmt, BACKUP_NAME, m->arg);
@@ -678,10 +691,14 @@ static void save_table_backup(const devtable_t *t, const flash_model_t *m) {
     /* A failed backup is removed, so a short file is never taken for one. */
     if (err) {
         if (f) unlink(name);
-        printf("(could not save the mixer's summary table to %s (%s); continuing: it is informational only)\n", name, strerror(err));
-        return;
+        if (informational)
+            printf("(could not save the mixer's summary table to %s (%s); continuing: it is informational only)\n", name, strerror(err));
+        else
+            printf("could not save the mixer's summary table to %s (%s)\n", name, strerror(err));
+        return false;
     }
     printf("saved the mixer's summary table as it was to %s\n", name);
+    return true;
 }
 
 
@@ -815,7 +832,7 @@ static bool finish_and_check(const flash_model_t *m, uint64_t updater_id, const 
     if (bcd < 0) { printf("the mixer did not come back within 45 s; unplug it, plug it in again and run sixtyflash --check\n"); return false; }
     if (bcd == BCD_UPDATER) {
         printf("the mixer came back in its updater: its boot program found a section whose CRC doesn't match the table.\n"
-               "Nothing is lost: it stays in its updater, which can be written again; run sixtyflash again.\n");
+               "Nothing is lost: it stays in its updater, which can be written again; run sixtyflash --update again.\n");
         return false;
     }
     printf("the mixer is back running its firmware (bcdDevice 0x%04x)\n", bcd);
@@ -841,7 +858,7 @@ static int leave_updater(const flash_model_t *m, uint64_t updater_id, const devt
     uint8_t fixed[PAGE];
     if (dev->valid_crc) {
         printf("the mixer's summary table is valid, so it is in its updater because a section fails its CRC check\n"
-               "(an update that did not finish): only writing the firmware brings it back. Run sixtyflash without --leave-updater.\n");
+               "(an update that did not finish): only writing the firmware brings it back. Run sixtyflash --update.\n");
         return 1;
     }
     if (!table_only_marked_by_0x17(dev, fixed)) {
@@ -873,9 +890,23 @@ static int leave_updater(const flash_model_t *m, uint64_t updater_id, const devt
 /* ---- main ---- */
 
 static void usage(FILE *out, const char *argv0) {
-    fprintf(out, "usage: %s [--model MODEL] [--firmware PATH] [--check] [--force] [--yes] [--wait SECONDS]\n"
-                    "       %s --leave-updater [--check] [--yes] [--wait SECONDS]   (untested)\n"
-                    "       %s --check [--model MODEL] [--force] IMAGE\n", argv0, argv0, argv0);
+    fprintf(out, "usage: %s --update | --check | --backup-only | --leave-updater [options]\n"
+                    "       %s --check [--model MODEL] IMAGE\n"
+                    "actions (exactly one; with none, nothing is done):\n"
+                    "  --update         write the image for the mixer's model, if newer (asks first)\n"
+                    "  --check          say what --update would do; change nothing (--dry-run is the same)\n"
+                    "  --backup-only    save the table of a mixer already in its updater (a read, 0x15); never writes\n"
+                    "                   the flash; a running mixer is refused (its table is read only in the updater)\n"
+                    "  --leave-updater  UNTESTED: restart a mixer that 0x17 alone left in its updater\n"
+                    "options, with any action: --model MODEL, --firmware PATH, --wait SECONDS\n"
+                    "options for the actions that change the mixer: --force, --yes with --update; --yes with\n"
+                    "--leave-updater (--check and --backup-only change nothing, and take neither)\n", argv0, argv0);
+}
+/* A usage error: why, then the usage, on stderr; exit status 2. */
+static int usage_error(const char *argv0, const char *why) {
+    fprintf(stderr, "%s: %s\n\n", argv0, why);
+    usage(stderr, argv0);
+    return 2;
 }
 
 /* --help: what it does, and that it is untried. */
@@ -890,7 +921,8 @@ static void help(const char *argv0) {
            "\n");
     usage(stdout, argv0);
     printf("\n"
-           "  (no options)     update the mixer connected, if the image for its model is newer than what it runs;\n"
+           "  (no action)      nothing: sixtyflash changes the mixer only when told to by name\n"
+           "  --update         update the mixer connected, if the image for its model is newer than what it runs;\n"
            "                   it says what it will do and asks for a typed \"yes\" first\n"
            "  --firmware PATH  the image, or a folder holding images; the default is\n"
            "                   %s\n"
@@ -899,16 +931,20 @@ static void help(const char *argv0) {
            "                   mixer is asked only 0x01, 0x13, 0x45 and 0x0a\n"
            "  --check IMAGE    check that image file alone, as sixtyflash checks an image before writing it;\n"
            "                   no mixer is looked for\n"
-           "  --force          also write an image that is older than or the same as what the mixer runs, or\n"
-           "                   that isn't Rane's known build for the model (it must still pass every other check)\n"
-           "  --yes            don't ask before changing the mixer\n"
+           "  --backup-only    save the summary table of a mixer already in its updater: it opens the updater and\n"
+           "                   reads the table (0x15), and never writes the flash (no bootstrap stage on this\n"
+           "                   platform). A running mixer is refused: its table can be read only in the updater,\n"
+           "                   which only 0x17 starts, and 0x17 changes the mixer\n"
+           "  --force          with --update: also write an image that is older than or the same as what the mixer\n"
+           "                   runs, or that isn't Rane's known build for the model (it must pass every other check)\n"
+           "  --yes            with --update or --leave-updater: don't ask before changing the mixer\n"
            "  --wait SECONDS   wait up to this long for the mixer to be connected\n"
            "  --leave-updater  UNTESTED: restart a mixer that 0x17 alone left in its updater, without a reflash\n"
            "  --help           this\n"
            "\n"
            "Images come from your own copy of Rane's drivers: tools/firmware/extract-sixty-firmware.py. Exit status:\n"
-           "0 done or nothing to do (or, with IMAGE, the image would be written); 1 failed or refused; 2 bad\n"
-           "arguments; 3 (--check) the mixer would be written. See tools/firmware/README.md.\n", kDefaultFirmware);
+           "0 done or nothing to do (or, with IMAGE, --update would write the image); 1 failed or refused; 2 bad\n"
+           "arguments, no action included; 3 (--check) the mixer would be written. See tools/firmware/README.md.\n", kDefaultFirmware);
 }
 
 /* The model --model names, or NULL. */
@@ -920,8 +956,8 @@ static const flash_model_t *model_for_arg(const char *arg) {
 
 /* --check IMAGE: the checks sixtyflash makes of an image before it writes one, on that file alone,
    for model m (or, if m is NULL, the model its header names). No mixer is looked for: nothing here
-   touches USB or the driver. 0 if sixtyflash would write it (with --force, if force), 1 if not. */
-static int check_image_only(const char *path, const flash_model_t *m, bool force) {
+   touches USB or the driver. 0 if --update would write it (without --force), 1 if not. */
+static int check_image_only(const char *path, const flash_model_t *m) {
     printf("checking the image %s alone: no mixer is looked for\n", path);
     if (!m) {
         NSData *d = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:path]];
@@ -934,12 +970,11 @@ static int check_image_only(const char *path, const flash_model_t *m, bool force
     }
     image_t im = {0};
     if (!load_image(path, m, &im)) return 1;
-    if (!im.known && !force) {
-        printf("check: sixtyflash would not write it: it isn't Rane's known build for the %s (--force writes it anyway)\n", m->name);
+    if (!im.known) {
+        printf("check: --update would not write it: it isn't Rane's known build for the %s (--update --force writes it anyway)\n", m->name);
         return 1;
     }
-    printf("check: the image passes every check sixtyflash makes before writing a %s%s\n", m->name,
-           im.known ? "" : " (with --force: it isn't Rane's known build)");
+    printf("check: the image passes every check sixtyflash makes before writing a %s\n", m->name);
     return 0;
 }
 
@@ -948,14 +983,19 @@ int main(int argc, char **argv) {
     if (!models_consistent()) { printf("sixtyflash: its model table doesn't match plugin/SixtyModels.h (a build error); not running\n"); return 1; }
     const char *fw = kDefaultFirmware, *image_only = NULL;
     const flash_model_t *want = NULL;
-    bool check = false, force = false, yes = false, leave = false, fw_given = false, wait_given = false;
-    int waitsecs = 0;
+    bool update = false, check = false, backup_only = false, leave = false;
+    bool force = false, yes = false, fw_given = false, wait_given = false;
+    int actions = 0, waitsecs = 0;
+    /* The arguments: exactly one action, and the options that go with it. Nothing below runs until they
+       are valid, so a mistyped or missing action never reaches the mixer. */
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { help(argv[0]); return 0; }
-        else if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) check = true;
+        else if (!strcmp(argv[i], "--update")) { update = true; actions++; }
+        else if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) { check = true; actions++; }
+        else if (!strcmp(argv[i], "--backup-only")) { backup_only = true; actions++; }
+        else if (!strcmp(argv[i], "--leave-updater")) { leave = true; actions++; }
         else if (!strcmp(argv[i], "--force")) force = true;
         else if (!strcmp(argv[i], "--yes")) yes = true;
-        else if (!strcmp(argv[i], "--leave-updater")) leave = true;
         else if (!strcmp(argv[i], "--firmware") && i + 1 < argc) { fw = argv[++i]; fw_given = true; }
         else if (!strcmp(argv[i], "--wait") && i + 1 < argc) { waitsecs = atoi(argv[++i]); wait_given = true; }
         else if (!strcmp(argv[i], "--model") && i + 1 < argc) {
@@ -965,18 +1005,28 @@ int main(int argc, char **argv) {
             }
         }
         else if (argv[i][0] != '-' && !image_only) image_only = argv[i];
-        else { usage(stderr, argv[0]); return 2; }
+        else return usage_error(argv[0], "unknown argument");
     }
+    if (actions == 0) return usage_error(argv[0], "no action given: name one (sixtyflash never changes the mixer unless asked to)");
+    if (actions > 1) return usage_error(argv[0], "more than one action given: name exactly one");
+    /* --force and --yes change how the mixer is changed, so they go only with an action that changes it:
+       --force with --update; --yes with --update or --leave-updater. */
+    if (force && !update) return usage_error(argv[0], "--force goes with --update only");
+    if (yes && !update && !leave) return usage_error(argv[0], "--yes goes with --update or --leave-updater only");
+    if (image_only && (!check || fw_given || wait_given))
+        return usage_error(argv[0], "an IMAGE argument is only for --check (with --model), and checks that file alone; "
+                                    "to write an image, give it with --firmware");
+#ifdef SIXTYFLASH_ARGS_ONLY
+    /* The argument test's build (tools/firmware/test-sixtyflash-args.sh): report what was parsed and stop,
+       before any image is read or any device is looked for. */
+    printf("action %s; force %d; yes %d; model %s; firmware %s; wait %d; image %s\n",
+           update ? "update" : check ? "check" : backup_only ? "backup-only" : "leave-updater", force, yes,
+           want ? want->arg : "-", fw_given ? fw : "-", waitsecs, image_only ? image_only : "-");
+    return 0;
+#endif
 
     /* --check IMAGE: that file alone, before anything looks for a mixer. */
-    if (image_only) {
-        if (!check || leave || fw_given || wait_given) {
-            fprintf(stderr, "an IMAGE argument is only for --check (with --model and --force), and checks that file alone;\n"
-                            "to write an image, give it with --firmware\n");
-            return 2;
-        }
-        return check_image_only(image_only, want, force);
-    }
+    if (image_only) return check_image_only(image_only, want);
 
     /* Find the mixer: exactly one Sixty-series USB device, running its firmware (reached through the
        driver's device for its model) or in its updater (opened directly). */
@@ -1019,8 +1069,8 @@ int main(int argc, char **argv) {
 
     /* The image for its model (--leave-updater writes none, but compares with one if there is one). */
     image_t im = {0};
-    bool have_image = load_image(fw, model, &im);
-    if ((!have_image && !leave) || (have_image && !im.known && !force && !leave && !check)) {
+    bool have_image = !backup_only && load_image(fw, model, &im);
+    if ((!have_image && !leave && !backup_only) || (have_image && !im.known && !force && update)) {
         if (have_image) printf("not writing an image that isn't Rane's known build for the %s without --force\n", model->name);
         release_boxes(b, n);
         return 1;
@@ -1035,6 +1085,12 @@ int main(int argc, char **argv) {
     if (!was_updater) {
         /* A running box: what it runs, and whether anything stands in the way. */
         if (leave) { printf("the %s is running its firmware, not its updater: nothing to leave\n", model->name); return 0; }
+        if (backup_only) {
+            printf("the %s is running its firmware: its summary table can be read only in its updater, which only 0x17\n"
+                   "starts (and 0x17 changes the mixer), so --backup-only reads nothing; nothing changed. --update saves the\n"
+                   "table first, before it writes anything.\n", model->name);
+            return 1;
+        }
         running_t r;
         if (!query_running(hal, &r)) { printf("the %s doesn't answer its version and updater flag (0x01, 0x13)\n", model->name); return 1; }
         printf("%s running firmware %u.%02u", model->name, r.maj, r.min);
@@ -1085,20 +1141,21 @@ int main(int argc, char **argv) {
                 printf("the mixer did not enter its updater and is still running %u.%02u; nothing was written\n", maj, min);
             else
                 printf("the mixer did not come back in its updater within 45 s. Unplug it, plug it in again, and run\n"
-                       "sixtyflash again (if 0x17 took effect it comes up in its updater, and sixtyflash continues from there)\n");
+                       "sixtyflash --update again (if 0x17 took effect it comes up in its updater, and sixtyflash continues from there)\n");
             return 1;
         }
         printf("the mixer is in its updater (bcdDevice 0x9900)\n");
     } else {
         printf("%s in its firmware updater (bcdDevice 0x9900): no firmware is running", model->name);
-        printf(leave ? "\n" : "; sixtyflash writes every section (the version it would replace can't be read)\n");
+        printf(leave || backup_only ? "\n" : "; sixtyflash writes every section (the version it would replace can't be read)\n");
     }
 
     /* 2: open the updater; its flag and version (informational: the updater answers its own). */
     bool opened = updater_open(updater_svc);
     IOObjectRelease(updater_svc);
     if (!opened) {
-        printf("the mixer stays in its updater; run sixtyflash again%s\n", was_updater ? "" : " (it continues from there)");
+        printf("the mixer stays in its updater; run sixtyflash %s again%s\n", leave ? "--leave-updater" : backup_only ? "--backup-only" : "--update",
+               was_updater ? "" : " (it continues from there)");
         return 1;
     }
     uint8_t req[SIXTY_REPORT] = { SIXTY_CMD_BOOT_DEV }, reply[SIXTY_REPORT];
@@ -1111,10 +1168,18 @@ int main(int argc, char **argv) {
     devtable_t dev;
     bool have_dev = read_device_table(&dev);
     if (have_dev) print_device_table(&dev, have_image ? &im : NULL);
-    else printf("could not read the mixer's summary table%s\n", leave ? "" : "; every section will be written");
+    else printf("could not read the mixer's summary table%s\n", leave || backup_only ? "" : "; every section will be written");
 
+    /* --backup-only: the table's sector page, saved; nothing written to the mixer. */
+    if (backup_only) {
+        updater_close();
+        if (!have_dev) { printf("nothing saved; nothing changed\n"); return 1; }
+        bool saved = save_table_backup(&dev, model, false);
+        printf("nothing changed on the mixer\n");
+        return saved ? 0 : 1;
+    }
     if (leave) {
-        int rc = have_dev ? leave_updater(model, box_id, &dev, check, yes) : 1;
+        int rc = have_dev ? leave_updater(model, box_id, &dev, false, yes) : 1;
         updater_close();
         return rc;
     }
@@ -1126,10 +1191,10 @@ int main(int argc, char **argv) {
         updater_close();
         return EXIT_WOULD_WRITE;
     }
-    if (have_dev) save_table_backup(&dev, model);
+    if (have_dev) save_table_backup(&dev, model, true);
     if (was_updater) {
         printf("\nsixtyflash will write every section of %u.%02u, table first, read the table back, send 0x16 and check the\n"
-               "mixer comes back running it. If anything fails it stays in its updater and sixtyflash can be run again.\n"
+               "mixer comes back running it. If anything fails it stays in its updater and sixtyflash --update can be run again.\n"
                "This is from the analysis of Rane's code and has never been tried on a Sixty-series mixer.\n", im.maj, im.min);
         if (!confirm(yes)) { updater_close(); printf("nothing changed\n"); return 1; }
     }
@@ -1137,7 +1202,7 @@ int main(int argc, char **argv) {
     /* 3: the sections; 4: the table read back, 0x16, the result. */
     if (!write_sections(&im, have_dev && !was_updater ? &dev : NULL, was_updater) || !verify_table(&im)) {
         updater_close();
-        printf("FAILED. The mixer stays in its updater (it has no audio until updated); run sixtyflash again.\n");
+        printf("FAILED. The mixer stays in its updater (it has no audio until updated); run sixtyflash --update again.\n");
         return 1;
     }
     if (!finish_and_check(model, box_id, &im)) return 1;
