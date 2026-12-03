@@ -64,6 +64,8 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `tools/SixtyPassthrough.h`, `tools/SixtyPassthrough.m` | `tools/SL4Passthrough.h`, `tools/SL4Passthrough.m` | `35ad7ae` | — |
 | `tools/sixtydump.m` | `tools/sl4dump.m` | `35ad7ae` | — |
 | `tools/sixtypanel.m` | `tools/sl4panel.m` | `35ad7ae` | — |
+| `tools/latency/sixtydbg.c` | `tools/latency/sl4dbg.c` | `35ad7ae` | — |
+| `tools/latency/`: `README.md`, `common.h`, `chrec.c`, `chtone.c`, `devprobe.c`, `meters.c`, `rtlat.c`, `setrate.c`, `sinetest.c`, `startcheck.c`, `dptest.sh`, `logq.sh`, `restartcheck.sh`, `envelope.py` | same | `35ad7ae` | — |
 | `tools/firmware/sixtyflash.m` | `tools/firmware/sl4flash.m` | `35ad7ae` | — |
 | `tools/firmware/extract-sixty-firmware.py` | `tools/firmware/extract-sl4-firmware.py` | `35ad7ae` | — |
 | `tools/firmware/sixty-firmware-install.sh` | `tools/firmware/sl4-firmware-install.sh` | `35ad7ae` | — |
@@ -71,6 +73,12 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `tools/controlpanel/SixtyControlPanel.swift` | `tools/controlpanel/SL4ControlPanel.swift` | `35ad7ae` | — |
 | `tools/controlpanel/Info.plist`, `build-app.sh`, `make-icon.swift` | same | `35ad7ae` | — |
 | `Makefile` | `Makefile` | `35ad7ae` | only the `plugin`, `check-txlists`, `api`, `apitest`, `dump`, `flash`, `package` and `clean` targets so far |
+
+Not ported, because the mixers don't have what they test:
+- `tools/latency/volctl.c`, which sets the driver's output volume and mute: the driver has none (`PLAN.md`,
+  decision 6);
+- `tools/latency/ratetest.sh`, which times speech while someone flips the SL 4's 48/96 kHz switch: the mixers
+  run at 48 kHz only.
 
 `35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is
 waiting for its release. When 1.4.0 is released, this table moves to its tag.
