@@ -82,6 +82,23 @@ typedef enum {
     KitAskYesNo,      /* y/s or n */
 } KitAskKind;
 
+/* How long a prompt that waits on a condition gives the tester: at least KIT_WAIT_PERSON for anything a person
+   walks over to do, at the mixer or the Mac (review lens 36); KIT_WAIT_FETCH for an optional step that may
+   mean fetching another device (a hub, a second computer or mixer, an SL box). A typed answer waits without
+   limit. */
+#define KIT_WAIT_PERSON 300.0
+#define KIT_WAIT_FETCH  600.0
+
+/* Every prompt, whichever backend shows it, in the format shared by the kit and the hwtest scripts (AGENTS.md,
+   "Testing"): two lines, newline-terminated and flushed before the kit waits,
+       >>> [PROMPT <key> wait=<n>s] <text>        (wait=none: no limit)
+           <hint>
+   The marker is never translated; the text and the hint are in the tester's language, and the hint ends
+   with the reminder to keep the monitors down. kit_prompt_ask is for an answer (it waits without limit);
+   kit_prompt_wait for a condition the kit watches for, up to seconds. */
+void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind);
+void kit_prompt_wait(NSString *key, NSString *text, double seconds);
+
 @protocol KitBackend <NSObject>
 - (BOOL)isSimulation;
 /* A debug driver's simulated mixer stands in for the mixer (its status says simulated: docs/SIMULATOR.md, which
@@ -205,7 +222,7 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
 - (BOOL)mixerReady:(NSString **)why;
 - (BOOL)statusNow:(SixtyStatusPacket *)st;
 
-/* The tester. Every guided prompt reminds them to keep the faders and monitors down first. */
+/* The tester, through the backend (kit_prompt_ask, kit_prompt_wait). */
 - (NSString *)ask:(NSString *)key en:(NSString *)en es:(NSString *)es kind:(KitAskKind)kind;
 - (BOOL)waitFor:(NSString *)key en:(NSString *)en es:(NSString *)es until:(BOOL (^)(void))cond timeout:(double)s;
 - (void)sayEn:(NSString *)en es:(NSString *)es;

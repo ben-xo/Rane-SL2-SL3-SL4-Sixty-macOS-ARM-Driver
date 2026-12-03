@@ -32,6 +32,33 @@ NSArray<NSString *> *kit_user_strings(void) {
 }
 NSString *kit_l(NSString *en, NSString *es) { return g_kit_es ? es : en; }
 
+/* ---- Prompts: the shared format (kit.h) ---- */
+
+static NSString *one_line(NSString *s) {
+    return [[s componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]] componentsJoinedByString:@" "];
+}
+
+static void kit_prompt(NSString *key, NSString *text, NSString *hint, double seconds) {
+    NSString *wait = seconds < 0 ? @"none" : [NSString stringWithFormat:@"%.0fs", ceil(seconds)];
+    NSString *reminder = kit_l(@"(Monitors and master down; raise a fader only when a step asks.)",
+                               @"(Monitores y master al minimo; sube un fader solo cuando un paso lo pida.)");
+    printf("\n>>> [PROMPT %s wait=%s] %s\n    %s %s\n", key.UTF8String, wait.UTF8String, one_line(text).UTF8String,
+           one_line(hint).UTF8String, reminder.UTF8String);
+    fflush(stdout);
+}
+
+void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind) {
+    NSString *hint = kind == KitAskDo ? kit_l(@"[ENTER when done; x and ENTER if you can't do this]", @"[ENTER cuando termines; x y ENTER si no puedes hacerlo]")
+                   : kind == KitAskYesNo ? kit_l(@"[y or n, then ENTER; x if you can't tell]", @"[s o n, y ENTER; x si no lo sabes]")
+                                         : kit_l(@"[type your answer and ENTER; x if you can't do this]", @"[escribe tu respuesta y ENTER; x si no puedes hacerlo]");
+    kit_prompt(key, text, hint, -1);
+}
+
+void kit_prompt_wait(NSString *key, NSString *text, double seconds) {
+    kit_prompt(key, text, kit_l(@"[the kit carries on by itself when it sees it; x and ENTER to skip]",
+                                @"[el kit sigue solo cuando lo detecta; x y ENTER para saltarlo]"), seconds);
+}
+
 const KitModelName kKitModels[5] = {
     { "sixty-one",   "Sixty-One",   KM61,  0x0011, "SixtyOneApi",    "RH61_" },
     { "sixty-two",   "Sixty-Two",   KM62,  0x0009, "SixtyTwoApi",    "RH62_" },
@@ -303,19 +330,12 @@ static NSArray *between(NSArray *list, NSLock *lock, double t0, double t1) {
 
 /* ---- The tester ---- */
 
-static NSString *kit_reminder(void) {
-    return kit_l(@"(Monitors and master down; raise a fader only when a step asks.)",
-                 @"(Monitores y master al minimo; sube un fader solo cuando un paso lo pida.)");
-}
-
 - (NSString *)ask:(NSString *)key en:(NSString *)en es:(NSString *)es kind:(KitAskKind)kind {
-    NSString *text = [NSString stringWithFormat:@"%@\n%@", kit_l(en, es), kit_reminder()];
-    return [self.be ask:key text:text kind:kind];
+    return [self.be ask:key text:kit_l(en, es) kind:kind];
 }
 
 - (BOOL)waitFor:(NSString *)key en:(NSString *)en es:(NSString *)es until:(BOOL (^)(void))cond timeout:(double)s {
-    NSString *text = [NSString stringWithFormat:@"%@\n%@", kit_l(en, es), kit_reminder()];
-    return [self.be waitFor:key text:text until:cond timeout:s];
+    return [self.be waitFor:key text:kit_l(en, es) until:cond timeout:s];
 }
 
 - (void)sayEn:(NSString *)en es:(NSString *)es { [self.be say:kit_l(en, es)]; }

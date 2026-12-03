@@ -1321,10 +1321,10 @@ static BOOL mixer_back(KitRun *k) {
 /* Unplug, then replug: YES with the time the mixer was back, or NO if the tester skipped. */
 static BOOL replug(KitRun *k, NSString *key, NSString *enUnplug, NSString *esUnplug, double *tBack, double *tGone) {
     __weak KitRun *w = k;
-    if (![k waitFor:[key stringByAppendingString:@".unplug"] en:enUnplug es:esUnplug until:^BOOL { return mixer_gone(w); } timeout:180]) return NO;
+    if (![k waitFor:[key stringByAppendingString:@".unplug"] en:enUnplug es:esUnplug until:^BOOL { return mixer_gone(w); } timeout:KIT_WAIT_PERSON]) return NO;
     if (tGone) *tGone = [k.be now];
     if (![k waitFor:[key stringByAppendingString:@".replug"] en:@"Plug it back in, into the same jack on the mixer."
-                 es:@"Vuelve a conectarlo, en el mismo conector del mezclador." until:^BOOL { return mixer_back(w); } timeout:180]) return NO;
+                 es:@"Vuelve a conectarlo, en el mismo conector del mezclador." until:^BOOL { return mixer_back(w); } timeout:KIT_WAIT_PERSON]) return NO;
     if (tBack) *tBack = [k.be now];
     return YES;
 }
@@ -1456,7 +1456,7 @@ static void step_sleep(KitRun *k) {
                      until:^BOOL {
         NSArray *ev = [w.be powerEventsSince:t0];
         return [ev containsObject:@"Sleep"] && [ev.lastObject isEqual:@"Wake"];
-    } timeout:300];
+    } timeout:KIT_WAIT_PERSON];
     if (!woke) {
         [k part:@"SYS-04" name:@"sleep" status:SKP value:nil evidence:nil notes:nil];
         [k check:@"the mixer after the Mac sleeps" result:@"skip" detail:@""];
@@ -1488,7 +1488,7 @@ static void step_ports(KitRun *k) {
     int done = 0;
     for (int j = 0; j < 2; j++) {
         NSString *jack = j ? @"B" : @"A";
-        if (!replug(k, [NSString stringWithFormat:@"phys.port%@", jack],
+        if (!replug(k, [NSString stringWithFormat:@"phys.port%@", jack.lowercaseString],
                     [NSString stringWithFormat:@"Unplug the USB cable from the mixer, to plug it into the jack labelled %@ next.", jack],
                     [NSString stringWithFormat:@"Desconecta el cable USB del mezclador, para conectarlo despues en el conector %@.", jack], NULL, NULL)) {
             v[jack] = @"skipped";
@@ -1523,9 +1523,9 @@ static void step_usb11(KitRun *k) {
     __weak KitRun *w = k;
     if (![k waitFor:@"phys.usb11.unplug" en:@"Optional: if you have a USB 1.1 (full-speed) hub, unplug the mixer now to connect it through the hub. Otherwise type x."
                  es:@"Opcional: si tienes un hub USB 1.1 (full speed), desconecta ahora el mezclador para conectarlo a traves del hub. Si no, escribe x."
-              until:^BOOL { return mixer_gone(w); } timeout:180] ||
+              until:^BOOL { return mixer_gone(w); } timeout:KIT_WAIT_FETCH] ||
         ![k waitFor:@"phys.usb11.replug" en:@"Connect the mixer through the USB 1.1 hub." es:@"Conecta el mezclador a traves del hub USB 1.1."
-              until:^BOOL { return [w.be usbDevices].count == 1; } timeout:180]) {
+              until:^BOOL { return [w.be usbDevices].count == 1; } timeout:KIT_WAIT_PERSON]) {
         [k part:@"USB-05" name:@"full_speed" status:SKP value:nil evidence:nil notes:@"no USB 1.1 hub"];
         return;
     }
@@ -1546,7 +1546,7 @@ static void step_other_computer(KitRun *k) {
     __weak KitRun *w = k;
     BOOL came = [k waitFor:@"phys.other.connect" en:@"Optional: connect a second computer (any kind, switched on) to the mixer's other USB port. Otherwise type x."
                         es:@"Opcional: conecta un segundo ordenador (cualquiera, encendido) al otro puerto USB del mezclador. Si no, escribe x."
-                     until:^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && s.port_b; } timeout:180];
+                     until:^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && s.port_b; } timeout:KIT_WAIT_FETCH];
     if (!came) {
         for (NSString *q in @[ @"PORT-03", @"PORT-04" ]) [k part:q name:@"other_computer" status:SKP value:nil evidence:nil notes:@"no second computer"];
         if (k.model->bit == KM68) [k part:@"PORT-06" name:@"port_change" status:SKP value:nil evidence:nil notes:@"no second computer"];
@@ -1555,7 +1555,7 @@ static void step_other_computer(KitRun *k) {
     uint8_t r1[KIT_REPORT_LEN] = { 0 }, r2[KIT_REPORT_LEN] = { 0 };
     [k query:0x45 reply:r1];
     [k waitFor:@"phys.other.disconnect" en:@"Now unplug the second computer." es:@"Ahora desconecta el segundo ordenador."
-         until:^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && !s.port_b; } timeout:180];
+         until:^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && !s.port_b; } timeout:KIT_WAIT_PERSON];
     [k query:0x45 reply:r2];
     NSArray *reps = [k reportsFrom:t0 to:[k.be now]];
     NSArray *came49 = reports_op(reps, 0x49), *gone46 = reports_op(reps, 0x46), *bridge = reports_op(reps, 0x43);
@@ -1606,13 +1606,13 @@ static void step_swap_models(KitRun *k) {
     uint16_t mine = k.sm->pid;
     BOOL swapped = [k waitFor:@"phys.swap" en:@"Optional: if you have a Sixty-series mixer of another model, unplug this one while the tone plays and plug the other in. Otherwise type x."
                            es:@"Opcional: si tienes un mezclador Sixty de otro modelo, desconecta este mientras suena el tono y conecta el otro. Si no, escribe x."
-                        until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p != mine; } timeout:240];
+                        until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p != mine; } timeout:KIT_WAIT_FETCH];
     [k.be audioStop];
     if (!swapped) { [k part:@"SYS-06" name:@"swap" status:SKP value:nil evidence:nil notes:@"no second model"]; return; }
     uint16_t other = 0;
     [k.be driverDevice:&other];
     [k waitFor:@"phys.swap.back" en:@"Now put the first mixer back." es:@"Ahora vuelve a conectar el primer mezclador."
-         until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p == mine && mixer_back(w); } timeout:240];
+         until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p == mine && mixer_back(w); } timeout:KIT_WAIT_PERSON];
     NSString *ev = [k writeText:[k scrub:[k.be driverLogSince:t0]] name:@"captures/driver-log-swap.txt"];
     [k part:@"SYS-06" name:@"swap" status:ANS value:@{ @"other_model": [NSString stringWithFormat:@"0x%04x", other], @"coreaudiod_survived": @((BOOL)(pid0 == [k.be coreaudiodPid])) }
    evidence:@[ ev ] notes:nil];
@@ -1623,7 +1623,7 @@ static void step_sl_box(KitRun *k) {
     __weak KitRun *w = k;
     BOOL both = [k waitFor:@"phys.slbox" en:@"Optional: if you have a Rane SL 2, SL 3 or SL 4 with its driver, connect it too. Otherwise type x."
                         es:@"Opcional: si tienes un Rane SL 2, SL 3 o SL 4 con su driver, conectalo tambien. Si no, escribe x."
-                     until:^BOOL { return [[w.be audioDeviceInfo][@"rane_clock_domains"] count] > 0; } timeout:180];
+                     until:^BOOL { return [[w.be audioDeviceInfo][@"rane_clock_domains"] count] > 0; } timeout:KIT_WAIT_FETCH];
     if (!both) { [k part:@"SYS-07" name:@"clock_domains" status:SKP value:nil evidence:nil notes:@"no SL box"]; return; }
     NSDictionary *d = [k.be audioDeviceInfo];
     BOOL differ = ![d[@"rane_clock_domains"] containsObject:d[@"clock_domain"] ?: @0];
@@ -1722,7 +1722,7 @@ static void step_serato_controls(KitRun *k) {
         __weak KitRun *w = k;
         BOOL onB = [k waitFor:@"serato.portb" en:@"Move the USB cable to the mixer's jack labelled B (if it isn't there), and wait for Serato to find the mixer. Or type x."
                            es:@"Pasa el cable USB al conector B del mezclador (si no esta ya), y espera a que Serato encuentre el mezclador. O escribe x."
-                        until:^BOOL { SixtyStatusPacket st; return [w statusNow:&st] && st.connected && st.port_a == 2; } timeout:240];
+                        until:^BOOL { SixtyStatusPacket st; return [w statusNow:&st] && st.connected && st.port_a == 2; } timeout:KIT_WAIT_PERSON];
         NSString *b = onB ? [k ask:@"serato.portb.selector" en:[NSString stringWithFormat:@"Switch the input selector of %@: does Serato follow?", channel_name(k, 1)]
                                          es:[NSString stringWithFormat:@"Cambia el selector de entrada de %@: lo sigue Serato?", channel_name(k, 1)] kind:KitAskYesNo] : nil;
         [k part:@"SERATO-05" name:@"port_b" status:b ? ANS : SKP value:@{ @"follows_on_b": b ? @([b isEqual:@"y"]) : [NSNull null] } evidence:nil notes:nil];

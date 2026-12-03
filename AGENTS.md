@@ -289,7 +289,7 @@ three drivers", read the SL drivers and this one: the same rules hold here.
   up front, with timings, not one prompt at a time. Nothing that needs a person to move waits less than 300 s;
   a typed answer waits without limit. `make hwtest` works this way: the steps at the mixer come last, behind
   a gate (Enter, or `touch` the ready file it names), and are skipped, not failed, if nobody comes.
-- **The shared prompt format**, for the test kit and every `hwtest` of the four drivers (the SL 2,
+- **The shared prompt format**, the same in the test kit and every `hwtest` of the four drivers (the SL 2,
   SL 3 and SL 4 copy it from here). Every instruction that waits on a person is two lines, each
   newline-terminated and flushed at once, before the tool blocks on input or on a condition:
 
@@ -302,4 +302,5 @@ three drivers", read the SL drivers and this one: the same rules hold here.
   `phys.replug.idle.unplug`). The text and the hint are in the tester's language (English or Spanish,
   `docs/LOCALISATION.md`); the marker, `>>> [PROMPT <id> wait=…]`, is never translated, so one pattern finds
   every prompt in any language: `^>>> \[PROMPT [a-z0-9._-]+ wait=([0-9]+s|none)\] .+$`. Nothing else
-  starts a line with `>>>`. `tools/check-package.sh` (check 11) checks hwtest's prompts.
+  starts a line with `>>>`. `tools/check-package.sh` (check 11) checks hwtest's prompts, and `make kittest`
+  the kit's, in every simulated model's run.

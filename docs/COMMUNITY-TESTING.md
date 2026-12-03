@@ -178,7 +178,11 @@ It has never been run on a mixer.
 - A guided step asks one short thing at a time: "move the fader of the second channel from the left all
   the way up and down", "press FX on", "a quiet tone is playing on output pair 2: which of the mixer's
   channels shows it on its meter? (its place from the left and its label)", "play something into the
-  leftmost channel". Every prompt reminds the tester to keep the master and monitors down. A channel is
+  leftmost channel". Every prompt is two lines in the format the kit shares with `hwtest`
+  (`AGENTS.md`, "Testing"): `>>> [PROMPT <id> wait=<n>s] <text>`, or `wait=none` for a typed answer, which
+  waits without limit, then its hint, which reminds the tester to keep the master and monitors down. A step
+  that waits for the tester to do something gives them 300 s, or 600 s where an optional step may mean
+  fetching another device. A channel is
   always named by its place from the left and, where known, the mixer's label, never by a Serato deck
   number; the kit asks which deck numbering the tester's Serato uses (four decks: 1-2 on the leftmost pair
   of channels, or on the centre pair) and records it.

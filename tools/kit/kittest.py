@@ -16,6 +16,8 @@
    - everything the kit sent (captures/sent.txt) is, by this file's own reading, what the kit may send:
      the queries 0x01, 0x0a, 0x13, 0x45 alone, and the model's init_midi_string, its messages, the halves
      of F0 17 04 F7, and on the Sixty-Four the handshake request's format.
+   - every prompt is in the shared format (AGENTS.md, "Testing"): each line starting ">>>" matches
+     PROMPT_RE and is followed by its hint line, indented; and every wait is 300 s or more, or none.
 4. tools/kit/ingest.py on a simulated zip: it refuses it without --allow-simulated, and with it shows every
    question in the document's order, drafts the [measured] tag and names each "Used in", changes no file,
    and refuses a results.json that breaks the schema.
@@ -45,6 +47,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 KIT = ROOT / "sixtykit"
 MODELS = ["sixty-one", "sixty-two", "sixty-two-z", "sixty-four", "sixty-eight"]
 FAILS = []
+# The shared prompt format: the marker line (its hint follows, indented).
+PROMPT_RE = re.compile(r"^>>> \[PROMPT [a-z0-9._-]+ wait=([0-9]+s|none)\] .+$")
 
 
 def load(name):
@@ -119,6 +123,30 @@ def private_strings():
     except OSError:
         pass
     return home, {n for n in names if len(n) >= 3}, serials
+
+
+def check_prompts(tag, out):
+    """Every prompt in a run's output in the shared format, with its hint, and no wait for a person under 300 s.
+    Returns the prompts, as (line number, key, wait)."""
+    lines = out.splitlines()
+    prompts, bad, nohint, short = [], [], [], []
+    for i, line in enumerate(lines):
+        if not line.startswith(">>>"):
+            continue
+        m = PROMPT_RE.match(line)
+        if not m:
+            bad.append(line)
+            continue
+        key = line.split()[2]
+        prompts.append((i, key, m.group(1)))
+        if i + 1 >= len(lines) or not re.match(r"^    \S", lines[i + 1]):
+            nohint.append(key)
+        if m.group(1) != "none" and int(m.group(1)[:-1]) < 300:
+            short.append(f"{key} {m.group(1)}")
+    check(prompts and not bad, f"{tag} every prompt is in the shared format ({len(prompts)} prompts)" + (f" (not: {bad[:2]})" if bad else ""))
+    check(not nohint, f"{tag} every prompt is followed by its hint line" + (f" (not: {nohint[:3]})" if nohint else ""))
+    check(not short, f"{tag} every prompt waits 300 s or more, or without limit" + (f" (not: {short[:3]})" if short else ""))
+    return prompts
 
 
 def check_zip(model, zpath, schema, init, private, skipped_keys):
@@ -222,6 +250,7 @@ def main():
                 print(r.stdout[-2000:], r.stderr[-2000:])
                 continue
             res = check_zip(model, zpath, schema, inits[model], private, skipped)
+            check_prompts(f"{model}:", r.stdout)
             st = {}
             for rec in res["records"].values():
                 st[rec["status"]] = st.get(rec["status"], 0) + 1

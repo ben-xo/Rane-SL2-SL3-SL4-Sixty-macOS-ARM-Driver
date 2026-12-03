@@ -92,6 +92,9 @@ The diagnostic and the one-click test kit follow the same rule with the same cod
 - **results that come back to the maintainers stay English** whatever the user's language: the report's
   field names, values and log lines, so reports from every user can be read and parsed the same way. Only
   what the user is told and asked is localised;
+- **a prompt's marker is never translated**: in the test kit and every `hwtest`, each prompt is
+  `>>> [PROMPT <id> wait=<n>s|none] <text>` and its hint (`AGENTS.md`, "Testing"); only the text and the hint
+  are in the user's language, so one pattern finds every prompt in either;
 - their commands are listed in both instruction files (check 9 fails otherwise), each with its meaning in
   English in `README-INSTRUCTIONS.txt` if its name is Spanish;
 - the GitHub issue forms that ask for their files (`.github/ISSUE_TEMPLATE`) are English only: maintainers
