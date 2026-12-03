@@ -447,26 +447,18 @@ nothing claims to be. In each phase, "without a mixer" lists what the phase can 
 | **6. Firmware tools** (done, except a real update, and a recovery from an interrupted one, on a mixer) | `sixtydump` (read-only: it reads the updater's table with `0x15`, as the SL 4's does, but never sends `0x14`, `0x16`, `0x17` or `0x1a`/`0x1b`, and the flasher's code for them isn't built into it); the extractor; `sixtyflash` with the per-model table and every flasher safety check from the SL 4 and SL 2 #38: a typed yes, known-image hashes, the header ID check, `--check` (and `--check IMAGE`, with no mixer), verifying the whole image before finishing, distinct failure messages, the table backup. Both ship in the package in `/usr/local/bin`, and `tools/firmware` in the zip; their docs, `--help` and the LEEME say plainly that `sixtyflash` hasn't been used on a mixer. `docs/SIXTY-COMMANDS.md` begins with the firmware and updater commands | The extractor finds and checks the images in a user's copy of Rane's frameworks (headers, CRCs, versions 1.20/2.53/1.11/1.40); `sixtyflash --check IMAGE` passes on those images and refuses a corrupted copy, another model's image and a truncated file, each with its own message (`tools/firmware/check-firmware-tools.sh`, run by hand on Rane's frameworks); `check-package.sh` finds no firmware image in the package or the zip. Nothing is written to a mixer |
 | **7. Control panel and tests** (done, except what needs a mixer: the app, `sixtypanel`, `hwtest.sh` and the latency tools run with one, and the loopback route through the record bus confirmed) | The Sixty Control Panel (`make controlpanel`): the attached model, firmware, USB port, driver status, level meters by the model's channels, the MIDI channels and beat clock where the model has them, the Audio MIDI Setup link, "not yet tested on hardware"; no volume, thru or rate. Its icon is a plain mixer, and the installer's background is drawn from it. `sixtypanel` (`make panel`). Both in the package, with `Panel-Control-Sixty.command` in the zip. The latency tools (`make latency`: the attached model's device, channel counts from the device, 48 kHz, captured samples compared allowing the lowest mantissa bit) for a loopback through the mixer, [inferred] in `tools/latency/README.md`; `hwtest.sh` (`make hwtest`) per model; `install-sixty.sh`, `restart-audio.sh`; `AGENTS.md` and `CLAUDE.md`; `CHANGELOG.md` | The app builds for both slices and runs with no driver ("driver not loaded"); `sixtypanel --help`, and "No Sixty-series mixer connected" with none; `hwtest.sh` runs its no-mixer checks (the transaction lists, the frameworks' exports), then stops with exit 2; the latency tools report no device for `mixer`; `make package` and `check-package.sh` pass with the app and `sixtypanel` in the payload |
 | **First release** | `docs/RELEASING.md`, modelled on the SL 4's (written with phase 5); the first version, released as a test build for phase 8. **From here on, every change is a PR, and users get released versions** (Ben, 2026-12-03) | The release builds from a clean checkout, and installs and uninstalls on a Mac with no mixer |
-| **8. Community testing** | Placeholder: see below | — |
+| **8. Community testing** (proposed: `docs/COMMUNITY-TESTING.md`) | See below | — |
 
-### Phase 8: community testing (placeholder)
+### Phase 8: community testing (proposed)
 
-Ben will ask Sixty-series owners to test and report back. Once phases 1–7 have gone as far as they can, this
-phase designs how to make that easy. The detailed design comes later. The obvious ingredients:
-
-- **One diagnostic command:**
-  - it collects the USB descriptors, the firmware and driver versions, the driver's log and the
-    MIDI and audio device lists;
-  - it leaves out personal details (user names, serial numbers, other devices' names, paths in the home
-    folder);
-  - it writes one file to attach to an issue.
-- **GitHub issue templates per model,** asking for that file and the test results.
-- **Test builds people can install and uninstall cleanly:** the installer removes Rane's own driver, and the
-  uninstaller leaves nothing of this project behind.
-- **A short test script per model:**
-  - first what needs no cabling (detection, the firmware version, MIDI controls in a MIDI monitor);
-  - then audio out and in;
-  - then Serato DJ Pro 2.5.5.
+Ben will ask Sixty-series owners to test and report back. The design is a proposal for him in
+`docs/COMMUNITY-TESTING.md`, not built yet:
+- a one-command diagnostic, writing one file that collects only this driver's and the mixer's facts;
+- an issue form per model;
+- a test script per model, from no cables to audio to Serato DJ Pro 2.5.5, each step saying what it proves;
+- safe pre-release installs;
+- results recorded as [measured] with the test configuration, never the tester's details;
+- a list of what may never be asked: no firmware writes, no ⚠ commands.
 
 ---
 
