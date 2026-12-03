@@ -220,7 +220,7 @@ static _Atomic bool g_boot_mode = false;     /* a box in its firmware updater is
 static _Atomic bool g_box_present = false;   /* a box with running firmware is attached */
 /* The attached mixer's model (SixtyModels.h). The first mixer to arrive with none attached sets it
    (usb_set_model), and it stays until a mixer of another model arrives with none attached: one mixer
-   at a time, as the SL 4's engine drives one box. It changes only while the device is out of the
+   at a time (c.f. the SL 4's engine, which drives one box). It changes only while the device is out of the
    HAL's list and nothing streams. */
 static const SixtyModel *_Atomic g_model = &kSixtyModels[0];
 static const SixtyModel *sixty_model(void) { return atomic_load_explicit(&g_model, memory_order_relaxed); }
@@ -2196,8 +2196,8 @@ static void relist_if_safety_changed(void) {
 }
 
 /* The reports can be off again after connect_box has enabled them [inferred]: the box finishes
-   starting up after it is configured, and it is suspended and resumed when the Mac sleeps, and the
-   SL 4 lost what the driver had set at connect at both. So a while after connecting, and after the
+   starting up after it is configured, and it is suspended and resumed when the Mac sleeps (c.f. the
+   SL 4, which loses what the driver set at connect at both [measured on an SL 4]). So a while after connecting, and after the
    Mac wakes, the driver enables them again, streaming or not. */
 #define SETTLE_CHECK_MS  2000
 static void settle_check(void) {
