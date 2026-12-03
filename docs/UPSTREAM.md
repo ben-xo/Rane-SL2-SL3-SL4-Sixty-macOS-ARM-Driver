@@ -153,6 +153,9 @@ Changes to the ported panel, latency tools and hwtest that aren't about the Sixt
       `SixtyControlPanelMain`, which starts `SixtyControlPanelApp` (`Window`,
       `.windowResizability(.contentSize)`, marked `@available(macOS 13, *)`) or `SixtyControlPanelApp12`
       (a `WindowGroup` without the New Window command);
+    - the SL 3 only: its deck table uses `Grid`/`GridRow` (macOS 13), gated with rows of the same cells
+      on macOS 12 (found by the SL 3's port, its PR #25). The SL 2's, the SL 4's and this panel use no
+      `Grid`;
   - `tools/check-package.sh` expects macOS 12.0 for the app as for every other binary;
   - the docs say macOS 12 for the app: the README, `AGENTS.md`, the `CHANGELOG.md` entry, the `Makefile`,
     `build-pkg.sh`, the installer's Welcome pages and `LEEME-INSTRUCCIONES.txt`; `docs/RELEASING.md`'s
