@@ -20,6 +20,7 @@ the difference here. A fix made here goes back to the SL 4 through the same tabl
 | SL 4 | Here |
 |---|---|
 | `SL4Device`, `SL4Status`, `SL4Passthrough`, `SL4Api` | `SixtyDevice`, `SixtyStatus`, `SixtyPassthrough`, `SixtyApi` |
+| the control panel: its source, executable and app type `SL4ControlPanel…`, the app's name `SL 4 Control Panel`, and its driver namespace `SL4Driver` | `SixtyControlPanel…`, `Sixty Control Panel`, `SixtyDriver` |
 | `SL4_` (macros, constants, the HAL entry points) | `SIXTY_` |
 | `kSL4Prop…` | `kSixtyProp…` |
 | HAL property codes `'sl4h'`, `'sl4i'`, `'sl4m'`, `'sl4q'`, `'sl4s'` | `'sixh'`, `'sixi'`, `'sixm'`, `'sixq'`, `'sixs'` |
@@ -66,6 +67,8 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `tools/firmware/extract-sixty-firmware.py` | `tools/firmware/extract-sl4-firmware.py` | `35ad7ae` | — |
 | `tools/firmware/sixty-firmware-install.sh` | `tools/firmware/sl4-firmware-install.sh` | `35ad7ae` | — |
 | `tools/firmware/README.md`, `tools/firmware/.gitignore` | same | `35ad7ae` | — |
+| `tools/controlpanel/SixtyControlPanel.swift` | `tools/controlpanel/SL4ControlPanel.swift` | `35ad7ae` | — |
+| `tools/controlpanel/Info.plist`, `build-app.sh`, `make-icon.swift` | same | `35ad7ae` | — |
 | `Makefile` | `Makefile` | `35ad7ae` | only the `plugin`, `check-txlists`, `api`, `apitest`, `dump`, `flash`, `package` and `clean` targets so far |
 
 `35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is
