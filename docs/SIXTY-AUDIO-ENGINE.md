@@ -1,0 +1,89 @@
+# The Sixty-series audio engine: how it differs from the SL 4's
+
+The driver's engine (`plugin/SixtyDevice.m`) is the Rane SL 4 driver's, adapted to the Sixty-series mixers
+(`docs/UPSTREAM.md`). The SL 4's engine doc, `docs/SL4-AUDIO-ENGINE.md` in
+[pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver), describes the
+design they share: the deep-scheduled late-write playback, the early-read capture, the clock and the
+page-aligned transaction lists. This doc gives only what differs, and this driver's own bug catalogue.
+
+**Nothing here has been checked on a mixer.** Facts are marked [read] (from Rane's drivers, Api frameworks or
+firmware, or Serato DJ Pro 2.5.5, with the binary and address), [inferred] or [unknown]. Firmware addresses
+are in the images inside Rane's 2.0.0b3 Api frameworks (for example `SIXTY-EIGHTApi`), in the section named.
+
+## What differs
+
+| | Sixty-series | Why |
+|---|---|---|
+| Models | One driver for the Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight, one mixer at a time; the model comes from the product ID at attach (`plugin/SixtyModels.h`) | `PLAN.md`, section 3 |
+| Samples | 32-bit float, little-endian, ±1.0 both ways: playback clamps and stores the float; capture takes it, with any non-finite sample made silence | [read] descriptors and Rane's kext; "Capture samples" below |
+| Channels and packets | 8 or 10 out, 12 in; at most 7 frames per microframe (224 or 280 bytes out, 336 in) | [read] descriptors |
+| Rate | 48 kHz only; no rate following | [read] clock descriptor, kexts |
+| Thru | none | the mixers have no thru |
+| Volume | none in the driver: the mixers have their own volume controls | Ben, 2026-12-03 |
+| Clock domain | `'RAN6'`, so a mixer and an SL box on one Mac aren't taken for one clock | bug catalogue entry 1 |
+| Early-read fill template | one exact signalling NaN per 4-byte slot, compared byte by byte | "Capture samples" below; the comment at "Early read" in the code |
+
+## Capture samples
+
+Where the samples the Mac receives come from, and whether one can be a NaN or infinity or look like the
+fill template. From static analysis of the firmware images; the Sixty-Eight in detail, the other three
+checked.
+
+- **A floating-point DSP makes them.** The section that starts `TIPASX` (flash `0x38000`; the Sixty-Four's at
+  `0x50000`) is a TI AIS boot script for a TMS320C672x. Its main code is float arithmetic throughout
+  (508 `ADDSP`, 454 `MPYSP` on the Sixty-Eight) [read].
+  - **ADC to float:** a 24-bit mask, `INTSP`, then a multiply by 2^-31 (Sixty-Eight `0x1002AB64`) [read].
+  - **Capture frames:** a routing copy (`0x1002ED54`, then `0x1002CC1C`) fills a double buffer at
+    `0x10029538` [read].
+  - **To the FPGA:** the DSP's dMAX engine moves one 48-byte frame (12 channels) per event to the FPGA at
+    `0x90001000` (setup `0x10033894`, interrupt routine `0x10034C00`) [read].
+- **The FX2 only moves bytes.** It is set as a synchronous slave FIFO with the FPGA as master (`IFCONFIG`
+  `0xA3`, `EP2FIFOCFG` `0x05`, every model) [read]; it never touches a sample [inferred from that set-up].
+  The ARM (LPC2xxx, no floating-point unit) handles control only [inferred].
+- **Can a sample be non-finite? Not from its inputs; not ruled out from its processing.**
+  - An integer to float conversion is always finite.
+  - The DSP sanitises USB *playback* before mixing: a sample with a biased exponent above `0x86` (size 256
+    or more, infinity, NaN) becomes 0 (Sixty-Eight `0x1002DE1C`, Sixty-Two `0x10030C48`) [read]. The
+    Sixty-Two also zeroes sizes below 2^-23 [read].
+  - The *capture* writers (`0x1002ED54`, `0x1002CC1C`, `0x1002B268`) copy words, with no clamp, saturation or
+    NaN check [read]. The audio code has no reciprocal or square-root instructions [read]. It calls the
+    DSP's on-chip ROM maths routines (`0x2C560` and others), which aren't in the image [unknown]. So a
+    NaN or infinity on capture would take a fault inside the DSP's filters or effects: unlikely [inferred],
+    but not ruled out. The driver turns any non-finite captured sample into silence (`cap_sample`), so none
+    reaches a client.
+- **Firmware fills in the stream, and the fill template.** None can match a template slot, which needs a
+  low byte of `0xA5` and an exponent of all ones:
+  - the FX2 zeroes its buffer memory once at start-up (Sixty-Eight FX2 `CODE:1BFC`, from `1790`) [read];
+  - when the stream starts (alt 0 → 1) the FX2 commits two 288-byte packets (`CODE:141B`–`1477`) [read],
+    holding zeros after power-up and earlier samples otherwise [inferred]. The engine discards the first
+    millisecond of capture for this, as on the SL 4;
+  - the DSP zero-fills its capture buffer at start-up (`0x1003349C`) [read];
+  - on every other frame the DSP copies bit 0 of channel 2k into channel 2k+1 (Sixty-Eight `0x1002C6A4`)
+    [read], so capture isn't bit-exact. Its purpose is [unknown]. A loopback test must allow a difference
+    in the lowest mantissa bit;
+  - the FPGA's behaviour on underrun, at start-up and between streams is [unknown]: the bitstream isn't
+    read.
+- **The models differ in their DSP blocks:** 8 frames on the Sixty-One and Sixty-Two, 16 on the Sixty-Four
+  and Sixty-Eight [read]. The Sixty-One's FPGA section isn't in Xilinx format (part unknown); the Sixty-Two
+  has its own XC3S100E bitstream, the Sixty-Four and Sixty-Eight share one [read].
+
+## Bug catalogue
+
+Fixes to the engine, connect and status handling, and the client interfaces: symptom → cause → fix → test →
+commit. Numbered for this driver; the SL 4's catalogue holds the fixes made before the port.
+
+1. **A Sixty and an SL box on one Mac would share a clock domain.** Symptom (expected): CoreAudio could treat
+   a mixer and an SL box as one clock, and aggregate devices would skip drift correction between them.
+   Cause: the clock domain `'RAN4'` came with the port. Fix: `'RAN6'`. Test: Audio MIDI Setup's aggregate
+   device offers drift correction between them. Commit `3787902`.
+2. **A late IO cycle could overrun the HAL's buffer after a model change.** Symptom (expected): with a mixer
+   of another model taking the place of the one streaming, ReadInput, ProcessMix and WriteMix could use the
+   new model's channel count on the HAL's buffers, made for the old one. Cause: the IO paths read the
+   model each cycle. Fix: the channel counts are fixed when the first client starts IO (`g_io_nch_out`,
+   `g_io_nch_in`), and WriteMix strides the HAL's buffer by them. Test: swap a Sixty-One for a Sixty-Eight
+   while a tone plays; no crash. Commits `b3d240b`, `027cd42`.
+3. **A NaN or infinity on capture would reach clients.** Symptom (possible): one non-finite sample poisons a
+   client's mix bus. Cause: the converters copied the bits as they were, as Rane's driver does; the mixer's
+   DSP doesn't clamp capture ("Capture samples"), and the fill template is NaNs. Fix: `cap_sample` makes any
+   non-finite sample silence in both converters, the only path from the mixer's bytes to the input ring.
+   Test: `make captest`. Commit `b2924b0`.

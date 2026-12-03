@@ -1243,7 +1243,9 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  *   captest checks this). (c.f. the SL 2, which marks the low byte of each 4-byte slot with
  *   0xFF, a byte its 24-bit samples always leave 0; and the SL 3 and SL 4, whose patterned templates
  *   use top bytes 0x7E and 0x81, which suit 24-bit samples: as a float, 0x81 there is a negative
- *   value of 2.4e-38 to 9.4e-38 in size, which a DSP's decaying filter tail can produce.)
+ *   value of 2.4e-38 to 9.4e-38 in size, which a DSP's decaying filter tail can produce.) Nothing
+ *   the mixer's firmware writes into the stream can match a slot: its fills are zeros, and stale or
+ *   bit-0-altered finite samples (docs/SIXTY-AUDIO-ENGINE.md, "Capture samples").
  * - The written part of a packet ends where the template stops matching. If that is on a frame
  *   boundary, that is the frame count. If not (a frame caught part-written), the packet is counted
  *   from the kernel's completeCount if the kernel has already filled it in, and is otherwise left to
@@ -1326,7 +1328,9 @@ static void dbg_er_log(const char *what) {
 
 /* A captured sample's bits as the float a client gets: the float itself, or silence (0) if it isn't
    finite. Every byte from the mixer reaches the input ring through here, so no NaN or infinity reaches
-   a client, whose mix one NaN would poison: not one the mixer sent, and not the capture fill template
+   a client, whose mix one NaN would poison: not one the mixer sent (its DSP's float processing doesn't
+   clamp the capture side, so one would take an internal fault, but can't be ruled out:
+   docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"), and not the capture fill template
    (whose every sample is a NaN, see "Early read"), should the kernel ever count bytes as written that
    the controller didn't write. A float is finite unless its exponent bits are all ones. */
 static inline float cap_sample(uint32_t u) {
