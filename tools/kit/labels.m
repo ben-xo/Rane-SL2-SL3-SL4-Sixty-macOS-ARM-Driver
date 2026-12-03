@@ -231,6 +231,7 @@ static NSString *expand(const KitModelName *m, int port, int ch, NSString *ph, B
         NSString *id = [ph substringFromIndex:2];
         if ([id hasPrefix:@"ch."]) id = [NSString stringWithFormat:@"channel%d.%@", ch, [id substringFromIndex:3]];
         else if ([id hasPrefix:@"ch"] && id.length > 2 && isdigit([id characterAtIndex:2])) id = [@"channel" stringByAppendingString:[id substringFromIndex:2]];
+        if ([id isEqual:@"fx.usb_insert"] && port == 2 && kit_has_control(m, @"fx.usb_insert_b")) id = @"fx.usb_insert_b";
         const SimdataLabel *l = label_of(m, id);
         return l && l->label && l->label[0] && strcmp(l->label, "?") ? quoted(l->label, es) : nil;
     }

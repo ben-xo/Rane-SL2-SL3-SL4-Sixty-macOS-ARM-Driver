@@ -153,10 +153,10 @@
           "record_source": { "none_en": "the Sixty-One has no record source control on its panel: only Rane's control panel sets its record sources, and this driver has no such setting",
             "none_es": "el Sixty-One no tiene en su panel ningun control de la fuente de grabacion: solo el panel de control de Rane la ajusta, y este driver no tiene ese ajuste",
             "tag": "read", "page": "pp. 17-18" },
-          "usb_insert": { "en": "press {ch.flexfx} so it lights bright blue, then {fx.usb_insert}, and slide {fx.dry_wet} to 'WET'",
-            "es": "pulsa {ch.flexfx} hasta que se encienda en azul brillante, despues {fx.usb_insert}, y lleva {fx.dry_wet} a 'WET'", "tag": "read", "page": "p. 16" },
-          "usb_insert_off": { "en": "press {fx.usb_insert} again, press {ch.flexfx} again (dim), and slide {fx.dry_wet} back to 'DRY'",
-            "es": "pulsa otra vez {fx.usb_insert} y {ch.flexfx} (tenue), y devuelve {fx.dry_wet} a 'DRY'", "tag": "read", "page": "p. 16" },
+          "usb_insert": { "en": "press its {q:ch.flexfx} button so it lights bright blue, then {fx.usb_insert}, and slide {fx.dry_wet} to 'WET'",
+            "es": "pulsa su boton {q:ch.flexfx} hasta que se encienda en azul brillante, despues {fx.usb_insert}, y lleva {fx.dry_wet} a 'WET'", "tag": "read", "page": "p. 16" },
+          "usb_insert_off": { "en": "press {fx.usb_insert} again, press its {q:ch.flexfx} button again (dim), and slide {fx.dry_wet} back to 'DRY'",
+            "es": "pulsa otra vez {fx.usb_insert} y su boton {q:ch.flexfx} (tenue), y devuelve {fx.dry_wet} a 'DRY'", "tag": "read", "page": "p. 16" },
           "mic_off": { "en": "{mic.level} at 0 (the mic has no on button)", "es": "{mic.level} a 0 (el micro no tiene boton de encendido)", "tag": "read", "page": "p. 15" },
           "through": { "en": "{xfader} in the middle, {ch.reverse} off", "es": "{xfader} en el centro, {ch.reverse} apagado", "tag": "read", "page": "p. 10" }
         }
@@ -204,10 +204,10 @@
           "record_source": { "en": "hold {shift} (on older Sixty-Twos it may be labelled Delete, says the manual) and press {ch.cue}; on the display, push {fx.beat} up or down to the other record source and press {q:fx.beat} in to keep it; then press {q:shift} to leave the menu",
             "es": "manten {shift} (en los Sixty-Two antiguos puede llevar la etiqueta Delete, dice el manual) y pulsa {ch.cue}; en la pantalla, mueve {fx.beat} arriba o abajo hasta la otra fuente de grabacion y pulsa {q:fx.beat} para guardarla; despues pulsa {q:shift} para salir del menu",
             "tag": "read", "page": "pp. 22-23" },
-          "usb_insert": { "en": "press {ch.flexfx} so it lights bright blue, then {fx.usb_insert}, then {fx.on}",
-            "es": "pulsa {ch.flexfx} hasta que se encienda en azul brillante, despues {fx.usb_insert}, despues {fx.on}", "tag": "read", "page": "p. 18" },
-          "usb_insert_off": { "en": "press {fx.on}, {fx.usb_insert} and {ch.flexfx} again, so they are off",
-            "es": "pulsa otra vez {fx.on}, {fx.usb_insert} y {ch.flexfx}, para apagarlos", "tag": "read", "page": "p. 18" },
+          "usb_insert": { "en": "press its {q:ch.flexfx} button so it lights bright blue, then {fx.usb_insert}, then {fx.on}",
+            "es": "pulsa su boton {q:ch.flexfx} hasta que se encienda en azul brillante, despues {fx.usb_insert}, despues {fx.on}", "tag": "read", "page": "p. 18" },
+          "usb_insert_off": { "en": "press {fx.on}, {fx.usb_insert} and its {q:ch.flexfx} button again, so they are off",
+            "es": "pulsa otra vez {fx.on}, {fx.usb_insert} y su boton {q:ch.flexfx}, para apagarlos", "tag": "read", "page": "p. 18" },
           "mic_off": { "en": "{mic.on} off", "es": "{mic.on} apagado", "tag": "read", "page": "p. 15" },
           "through": { "en": "{xfader} in the middle, {ch.reverse} off", "es": "{xfader} en el centro, {ch.reverse} apagado", "tag": "read", "page": "p. 14" }
         }
@@ -253,10 +253,10 @@
           "record_source": { "en": "hold {shift} and press {ch.cue}; on the display, push {fx.beat} up or down to the other record source and press {q:fx.beat} down to keep it; then press {q:shift} to leave the menu",
             "es": "manten {shift} y pulsa {ch.cue}; en la pantalla, mueve {fx.beat} arriba o abajo hasta la otra fuente de grabacion y pulsa {q:fx.beat} hacia abajo para guardarla; despues pulsa {q:shift} para salir del menu",
             "tag": "read", "page": "pp. 23-25" },
-          "usb_insert": { "en": "press {ch.flexfx}, then {fx.usb_insert}, then {fx.on}, and turn {fx.level} up a little",
-            "es": "pulsa {ch.flexfx}, despues {fx.usb_insert}, despues {fx.on}, y sube un poco {fx.level}", "tag": "read", "page": "p. 17" },
-          "usb_insert_off": { "en": "press {fx.on}, {fx.usb_insert} and {ch.flexfx} again, so they are off, and turn {fx.level} down",
-            "es": "pulsa otra vez {fx.on}, {fx.usb_insert} y {ch.flexfx}, para apagarlos, y baja {fx.level}", "tag": "read", "page": "p. 17" },
+          "usb_insert": { "en": "press its {q:ch.flexfx} button, then {fx.usb_insert}, then {fx.on}, and turn {fx.level} up a little",
+            "es": "pulsa su boton {q:ch.flexfx}, despues {fx.usb_insert}, despues {fx.on}, y sube un poco {fx.level}", "tag": "read", "page": "p. 17" },
+          "usb_insert_off": { "en": "press {fx.on}, {fx.usb_insert} and its {q:ch.flexfx} button again, so they are off, and turn {fx.level} down",
+            "es": "pulsa otra vez {fx.on}, {fx.usb_insert} y su boton {q:ch.flexfx}, para apagarlos, y baja {fx.level}", "tag": "read", "page": "p. 17" },
           "mic_off": { "en": "{mic1.on} and {mic2.on} off", "es": "{mic1.on} y {mic2.on} apagados", "tag": "read", "page": "p. 16" },
           "through": { "en": "{ch.xfader_assign} on 'POST'", "es": "{ch.xfader_assign} en 'POST'", "tag": "read", "page": "p. 13" }
         }
@@ -301,10 +301,10 @@
           "record_source": { "none_en": "the Sixty-Eight has no record source control on its panel: only Rane's control panel sets its record sources, and this driver has no such setting",
             "none_es": "el Sixty-Eight no tiene en su panel ningun control de la fuente de grabacion: solo el panel de control de Rane la ajusta, y este driver no tiene ese ajuste",
             "tag": "read", "page": "pp. 20, 22" },
-          "usb_insert": { "en": "press {ch.flexfx}, then {fx.usb_insert}, then {fx.on}, and turn up {fx.mix_level}",
-            "es": "pulsa {ch.flexfx}, despues {fx.usb_insert}, despues {fx.on}, y sube {fx.mix_level}", "tag": "read", "page": "pp. 16-17" },
-          "usb_insert_off": { "en": "press {fx.on}, {fx.usb_insert} and {ch.flexfx} again, so they are off, and turn {fx.mix_level} down",
-            "es": "pulsa otra vez {fx.on}, {fx.usb_insert} y {ch.flexfx}, para apagarlos, y baja {fx.mix_level}", "tag": "read", "page": "pp. 16-17" },
+          "usb_insert": { "en": "press its {q:ch.flexfx} button, then {fx.usb_insert}, then {fx.on}, and turn up {fx.mix_level}",
+            "es": "pulsa su boton {q:ch.flexfx}, despues {fx.usb_insert}, despues {fx.on}, y sube {fx.mix_level}", "tag": "read", "page": "pp. 16-17" },
+          "usb_insert_off": { "en": "press {fx.on}, {fx.usb_insert} and its {q:ch.flexfx} button again, so they are off, and turn {fx.mix_level} down",
+            "es": "pulsa otra vez {fx.on}, {fx.usb_insert} y su boton {q:ch.flexfx}, para apagarlos, y baja {fx.mix_level}", "tag": "read", "page": "pp. 16-17" },
           "mic_off": { "en": "{mic1.on} and {mic2.on} off (unlit)", "es": "{mic1.on} y {mic2.on} apagados", "tag": "read", "page": "p. 13" },
           "through": { "en": "{ch.xfader_assign} on 'POST'", "es": "{ch.xfader_assign} en 'POST'", "tag": "read", "page": "p. 12" }
         }

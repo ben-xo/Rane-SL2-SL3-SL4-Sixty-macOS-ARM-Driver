@@ -1013,10 +1013,13 @@ static void step_aux_insert(KitRun *k) {
         }
         [k part:@"CH-05" name:@"aux" status:ans ? ANS : SKP value:@{ @"answer": ans ?: [NSNull null] } evidence:nil notes:nil];
     }
-    /* USB Insert: on for the leftmost channel, the kit playing to Insert Out and recording Insert In. */
+    /* The USB insert is the FlexFX bus's, not a channel's [read: each owner's manual's FlexFX pages]: the leftmost
+       channel goes onto the bus with its FLEXFX button, then the insert button and, where the model has one, the
+       FlexFX section's ON (the panel's usb_insert procedure). The kit plays to the insert's return (Serato's "USB
+       Insert Out") and records its send ("USB Insert In"). */
     int io = find_channel(k.sm->out_names, k.sm->nch_out, "USB Insert Out L"), ii = find_channel(k.sm->in_names, k.sm->nch_in, "USB Insert In L");
-    if (!ask_t(k, @"out.insert", 1, @"Turn the USB insert on for {ch1}, with its input on USB. Press ENTER.",
-               @"Activa el USB insert de {ch1}, con su entrada en USB. Pulsa ENTER.", KitAskDo)) {
+    if (!ask_t(k, @"out.insert", 1, @"Put {ch1} on the FlexFX bus and turn on the bus's USB insert: {proc.usb_insert}. Press ENTER.",
+               @"Pon {ch1} en el bus FlexFX y activa el USB insert del bus: {proc.usb_insert}. Pulsa ENTER.", KitAskDo)) {
         [k part:@"CH-05" name:@"insert" status:SKP value:nil evidence:nil notes:nil];
         return;
     }
@@ -1026,7 +1029,8 @@ static void step_aux_insert(KitRun *k) {
                         en:[NSString stringWithFormat:@"While the kit played a tone to the Mac's USB output channels %d-%d (the USB insert's return), did anything change at the mixer? Type it, or \"no\".", io + 1, io + 2]
                         es:[NSString stringWithFormat:@"Mientras el kit tocaba un tono en los canales de salida USB %d-%d del Mac (el retorno del USB insert), cambio algo en el mezclador? Escribelo, o \"no\".", io + 1, io + 2]
                       kind:KitAskText];
-    [k ask:@"out.insert.off" en:@"Turn the USB insert off again. Press ENTER." es:@"Desactiva otra vez el USB insert. Pulsa ENTER." kind:KitAskDo];
+    ask_t(k, @"out.insert.off", 1, @"Turn the USB insert off again: {proc.usb_insert_off}. Press ENTER.",
+          @"Desactiva otra vez el USB insert: {proc.usb_insert_off}. Pulsa ENTER.", KitAskDo);
     if (cap) note_capture(cap);
     double pk = 0;
     if (cap) level(cap, (UInt32)ii, cap.frames / 2, cap.frames, &pk, NULL);
@@ -1034,7 +1038,7 @@ static void step_aux_insert(KitRun *k) {
     [k part:@"CH-05" name:@"insert" status:cap ? ANS : FLD
       value:@{ @"insert_in_peak_dbfs": num(dbfs(pk)), @"played_dbfs": num(dbfs(k.level)), @"answer": ans ?: [NSNull null],
                @"inputs_with_signal": cap ? pairs_with_signal(k, cap, cap.frames / 2, cap.frames) : @[] }
-   evidence:wav ? @[ wav ] : @[] notes:err ?: @""];
+   evidence:wav ? @[ wav ] : @[] notes:err ?: @"the FlexFX bus's USB insert, with the leftmost channel on the bus: the tone played to its return, its send recorded"];
 }
 
 /* ============================================================================
@@ -2046,11 +2050,13 @@ const KitStep kKitSteps[] = {
     { "out.pairs", S3, "CH-01,CH-02", KMALL, step_out_pairs, "Which channel each output pair reaches", "A que canal llega cada par de salida", GUIDED(KitPhaseMixer, 150, 0),
       PLAN("Each channel's selector on the position that plays from this Mac, every fader down; for each quiet tone, type which channel's meter moves (its place and label).",
            "El selector de cada canal en la posicion que toca desde este Mac, cada fader abajo; para cada tono suave, escribe que medidor de canal se mueve (posicion y etiqueta).") },
-    { "out.aux_insert", S3, "CH-05", KMALL, step_aux_insert, "The USB aux and the USB insert", "El aux USB y el USB insert", GUIDED(KitPhaseMixer, 90, 0),
+    { "out.aux_insert", S3, "CH-05", KMALL, step_aux_insert, "The USB aux and the FlexFX USB insert", "El aux USB y el USB insert de FlexFX", GUIDED(KitPhaseMixer, 90, 0),
       PLAN("{?aux.level|Turn {aux.level} up a little and say where the tone on the Mac's USB output channels 5-6 shows; }"
-           "turn the leftmost channel's USB insert on, say what changed, turn it off.",
+           "put {ch1.place} on the FlexFX bus ({q:ch.flexfx}) and turn on the bus's USB insert ({fx.usb_insert}{?fx.on|, then {fx.on}}), "
+           "say what changed, turn it off.",
            "{?aux.level|Sube un poco {aux.level} y di donde aparece el tono de los canales de salida USB 5-6 del Mac; }"
-           "activa el USB insert del canal de la izquierda, di que cambio, desactivalo.") },
+           "pon {ch1.place} en el bus FlexFX ({q:ch.flexfx}) y activa el USB insert del bus ({fx.usb_insert}{?fx.on|, despues {fx.on}}), "
+           "di que cambio, desactivalo.") },
     { "in.channels", S4, "CH-03", KMALL, step_in_channels, "Which input pair each channel feeds", "Que par de entrada alimenta cada canal", GUIDED(KitPhaseMixer, 180, 0),
       PLAN("Play a source (a turntable, a CD player, a phone) into each channel in turn, its selector on that input, ENTER while it plays; then stop it.",
            "Reproduce una fuente (un plato, un CD, un movil) en cada canal por turno, con su selector en esa entrada, ENTER mientras suena; despues parala.") },

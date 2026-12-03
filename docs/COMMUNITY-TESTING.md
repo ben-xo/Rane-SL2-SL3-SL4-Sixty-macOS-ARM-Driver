@@ -86,7 +86,7 @@ steps that need the tester, grouped by where the tester is.
      sets it: (a) 1-2 on the leftmost pair of channels and 3-4 on the rightmost, or (b) 1-2 on the centre pair
      and 3-4 on the outer pair. So the tests name a channel by its place and label, and record which
      numbering the tester uses.
-   - The mixer's controls work (FX, cue, the USB insert).
+   - The mixer's controls work (its `FLEXFX` buttons, cue, the FlexFX bus's USB insert).
    - On the Sixty-Four, Serato accepts the mixer within a minute (its MIDI handshake).
    - With two Macs only: the USB A/B changeover.
 
@@ -194,10 +194,10 @@ It has never been run on a mixer.
      timecode on each deck, the controls (on the Sixty-Two, then moving the USB cable to jack B), the BPM;
      then quit Serato.
   2. **At the mixer:** first the loopback's set-up (the leftmost channel's selector on the position that
-     plays USB 1-2 from this Mac, its fader up, to the record bus: no cable), and straight after it the measurements that need it, about 2 minutes,
-     automatic (levels, stale audio, a 30 s glitch test, latency), then setting the channel back; then the
-     controls, the output pairs' tones, Aux Out and the USB insert, a source into each channel, the
-     channel's settings, a clipping input.
+     plays USB 1-2 from this Mac, its fader up, to the record bus: no cable), and straight after it the
+     measurements that need it, about 2 minutes, automatic (levels, stale audio, a 30 s glitch test,
+     latency), then setting the channel back; then the controls, the output pairs' tones, the USB aux and the
+     FlexFX bus's USB insert, a source into each channel, the channel's settings, a channel at its loudest.
   3. **The physical steps:** unplug and replug, idle and while streaming (and on the Sixty-Four once more
      for its handshake), sleep and wake, the USB jacks A and B, and the optional steps for testers with
      more gear (a USB 1.1 hub, a second computer or Mac, a second model, an SL box).
