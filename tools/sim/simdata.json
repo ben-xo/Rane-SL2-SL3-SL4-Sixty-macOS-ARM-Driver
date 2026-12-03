@@ -201,8 +201,8 @@
             "desc_en": "the headphone jacks on the front", "desc_es": "los conectores de auriculares del frente" }
         },
         "procedures": {
-          "record_source": { "en": "hold {shift} and press {ch.cue}; on the display, push {fx.beat} up or down to the other record source and press {fx.beat} in to keep it; then press {shift} to leave the menu",
-            "es": "manten {shift} y pulsa {ch.cue}; en la pantalla, mueve {fx.beat} arriba o abajo hasta la otra fuente de grabacion y pulsa {fx.beat} para guardarla; despues pulsa {shift} para salir del menu",
+          "record_source": { "en": "hold {shift} (on older Sixty-Twos it may be labelled Delete, says the manual) and press {ch.cue}; on the display, push {fx.beat} up or down to the other record source and press {q:fx.beat} in to keep it; then press {q:shift} to leave the menu",
+            "es": "manten {shift} (en los Sixty-Two antiguos puede llevar la etiqueta Delete, dice el manual) y pulsa {ch.cue}; en la pantalla, mueve {fx.beat} arriba o abajo hasta la otra fuente de grabacion y pulsa {q:fx.beat} para guardarla; despues pulsa {q:shift} para salir del menu",
             "tag": "read", "page": "pp. 22-23" },
           "usb_insert": { "en": "press {ch.flexfx} so it lights bright blue, then {fx.usb_insert}, then {fx.on}",
             "es": "pulsa {ch.flexfx} hasta que se encienda en azul brillante, despues {fx.usb_insert}, despues {fx.on}", "tag": "read", "page": "p. 18" },
@@ -250,8 +250,8 @@
             "desc_en": "the headphone jacks on the front", "desc_es": "los conectores de auriculares del frente" }
         },
         "procedures": {
-          "record_source": { "en": "hold {shift} and press {ch.cue}; on the display, push {fx.beat} up or down to the other record source and press {fx.beat} down to keep it; then press {shift} to leave the menu",
-            "es": "manten {shift} y pulsa {ch.cue}; en la pantalla, mueve {fx.beat} arriba o abajo hasta la otra fuente de grabacion y pulsa {fx.beat} hacia abajo para guardarla; despues pulsa {shift} para salir del menu",
+          "record_source": { "en": "hold {shift} and press {ch.cue}; on the display, push {fx.beat} up or down to the other record source and press {q:fx.beat} down to keep it; then press {q:shift} to leave the menu",
+            "es": "manten {shift} y pulsa {ch.cue}; en la pantalla, mueve {fx.beat} arriba o abajo hasta la otra fuente de grabacion y pulsa {q:fx.beat} hacia abajo para guardarla; despues pulsa {q:shift} para salir del menu",
             "tag": "read", "page": "pp. 23-25" },
           "usb_insert": { "en": "press {ch.flexfx}, then {fx.usb_insert}, then {fx.on}, and turn {fx.level} up a little",
             "es": "pulsa {ch.flexfx}, despues {fx.usb_insert}, despues {fx.on}, y sube un poco {fx.level}", "tag": "read", "page": "p. 17" },
@@ -328,8 +328,6 @@
       "what": "the input selector of the nth channel from the left (CC 116-119); which value means phono, line or USB isn't known, and the default is a stand-in" },
     { "name": "xfassign{n}", "panel": "channel{n}.xfader_assign", "class": "switch", "type": "cc", "number": 120, "default": 1, "models": ["sixty-eight"], "tag": "read", "ids": ["MIDI-01", "CH-02"],
       "what": "the crossfader assign of the nth channel from the left (CC 120-123); the default is a stand-in" },
-    { "name": "recsource", "class": "switch", "type": "cc", "number": 33, "default": 0, "tag": "read", "ids": ["CH-04"],
-      "what": "the record source selector (CC 33); the default is a stand-in" },
     { "name": "cue{n}", "panel": "channel{n}.cue", "class": "button", "type": "note", "number": 48, "tag": "sim", "ids": ["MIDI-01"],
       "what": "the cue button of the nth channel from the left: notes 48-51 are stand-ins, the numbers aren't known" },
     { "name": "fx{n}", "panel": "channel{n}.flexfx", "class": "button", "type": "note", "number": 56, "models": ["sixty-one", "sixty-two", "sixty-four"], "tag": "sim", "ids": ["MIDI-01"],

@@ -217,7 +217,7 @@
            pressed and released (each FlexFX on button in turn). */
         NSString *c = [key substringFromIndex:9];
         NSDictionary *names = @{ @"crossfader": @"xfader", @"fader2": @"fader2", @"eq1": @"eq-hi1", @"filter1": @"filter1",
-                                 @"cue1": @"cue1", @"fx": @"fx1", @"recsource": @"recsource" };
+                                 @"cue1": @"cue1", @"fx": @"fx1" };
         NSMutableArray *moved = [NSMutableArray array];
         if ([c hasPrefix:@"selector"]) [moved addObject:[NSString stringWithFormat:@"input%d", [c substringFromIndex:8].intValue]];
         else if ([c isEqual:@"flexfx"]) for (int i = 1; i <= 4; i++) [moved addObject:[NSString stringWithFormat:@"fx%d", i]];

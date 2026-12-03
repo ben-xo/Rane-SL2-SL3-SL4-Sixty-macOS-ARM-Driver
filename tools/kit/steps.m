@@ -901,13 +901,20 @@ static void step_controls(KitRun *k) {
           "Pulsa dos veces {ch1.cue}, y pulsa ENTER." },
         { "midi.ctl.fx", "Press {ch1.flexfx}, then press it again to put it back as it was; press ENTER.",
           "Pulsa {ch1.flexfx} y pulsalo otra vez para dejarlo como estaba; pulsa ENTER." },
-        { "midi.ctl.recsource", "Switch the record source selector to each setting in turn, then back; press ENTER.",
-          "Cambia el selector de fuente de grabacion por cada posicion y vuelve a la de antes; pulsa ENTER." },
+        /* No Sixty has a record source selector on its panel [read: each owner's manual]: the Sixty-Two and Sixty-Four set
+           each channel's in a menu (SHIFT and the channel's CUE), the Sixty-One and Sixty-Eight only in Rane's control
+           panel, so there it isn't asked. Serato's CC 33 is a message Serato sends the mixer, not a control. */
+        { "midi.ctl.recsource", "Change the record source of {ch1} in the mixer's menu, and set it back: {proc.record_source}; then the same again, "
+          "back to the record source it had. Press ENTER.",
+          "Cambia la fuente de grabacion de {ch1} en el menu del mezclador, y vuelve a dejarla: {proc.record_source}; despues lo mismo otra vez, "
+          "hasta la fuente de grabacion que tenia. Pulsa ENTER." },
     };
     NSMutableDictionary *v = [NSMutableDictionary dictionary];
     NSMutableString *log = [NSMutableString string];
     int done = 0, asked = 0;
     for (size_t i = 0; i < sizeof c / sizeof c[0]; i++) {
+        NSString *none = !strcmp(c[i].key, "midi.ctl.recsource") ? kit_none(k.model, @"record_source") : nil;
+        if (none) { v[[@(c[i].key) substringFromIndex:9]] = [@"not asked: " stringByAppendingString:none]; continue; }
         asked++;
         NSDictionary *r = capture_control(k, @(c[i].key), te(k, 1, @(c[i].en)), ts(k, 1, @(c[i].es)));
         NSString *name = [@(c[i].key) substringFromIndex:9];
@@ -1077,11 +1084,14 @@ static void step_in_settings(KitRun *k) {
           "Vuelve a subir {ch.fader} y gira su mando {q:ch.eq_low} al minimo. Pulsa ENTER." },
         { "in.set.selector", "Centre {q:ch.eq_low} again, then turn {ch.source} to another position. Press ENTER.",
           "Centra otra vez {q:ch.eq_low} y gira {ch.source} a otra posicion. Pulsa ENTER." },
-        { "in.set.record", "Switch the input selector back, then change the record source selector. Press ENTER.",
-          "Vuelve a poner el selector de entrada y cambia el selector de fuente de grabacion. Pulsa ENTER." },
+        /* The record source, where the panel sets it (the Sixty-Two's and Sixty-Four's menu; see step_controls). */
+        { "in.set.record", "Turn {ch.source} back to its input ({ch.source.analogue}); then change the record source of {ch}: {proc.record_source}. Press ENTER.",
+          "Vuelve a poner {ch.source} en su entrada ({ch.source.analogue}); despues cambia la fuente de grabacion de {ch}: {proc.record_source}. Pulsa ENTER." },
     };
     NSMutableDictionary *v = [NSMutableDictionary dictionary];
-    int done = 0, n = sizeof moves / sizeof moves[0];
+    NSString *none = kit_none(k.model, @"record_source");
+    int done = 0, n = sizeof moves / sizeof moves[0] - (none ? 1 : 0);
+    if (none) v[@"record"] = [@"not asked: " stringByAppendingString:none];
     for (int i = 0; i < n; i++) {
         KitCapture *cap = record_while(k, @(moves[i].key), te(k, 1, @(moves[i].en)), ts(k, 1, @(moves[i].es)), NULL);
         NSString *name = [@(moves[i].key) substringFromIndex:7];
@@ -1090,10 +1100,13 @@ static void step_in_settings(KitRun *k) {
         v[name] = input_levels(k, cap, a, cap.frames);
         done++;
     }
-    [k ask:@"in.set.done" en:@"Put the record source selector back, and stop the source. Press ENTER."
-        es:@"Vuelve a poner el selector de fuente de grabacion y para la fuente. Pulsa ENTER." kind:KitAskDo];
+    if (none) ask_t(k, @"in.set.done", 1, @"Turn {ch.source} back to its input ({ch.source.analogue}), and stop the source. Press ENTER.",
+                    @"Vuelve a poner {ch.source} en su entrada ({ch.source.analogue}), y para la fuente. Pulsa ENTER.", KitAskDo);
+    else ask_t(k, @"in.set.done", 1, @"Set the record source of {ch} back as it was, the same way: {proc.record_source}. Then stop the source. Press ENTER.",
+               @"Vuelve a dejar la fuente de grabacion de {ch} como estaba, de la misma manera: {proc.record_source}. Despues para la fuente. Pulsa ENTER.", KitAskDo);
     [k part:@"CH-04" name:@"moves" status:done == n ? ANS : done ? PAR : SKP value:v evidence:nil
-      notes:@"each input's peak (dBFS) after each move, in order: base, fader down, low EQ down, input selector moved, record source changed"];
+      notes:none ? @"each input's peak (dBFS) after each move, in order: base, fader down, low EQ down, selector moved; the record source not asked: only Rane's control panel sets it on this model"
+                 : @"each input's peak (dBFS) after each move, in order: base, fader down, low EQ down, selector moved, the channel's record source changed in the mixer's menu"];
 }
 
 static void step_clip(KitRun *k) {
@@ -2022,9 +2035,11 @@ const KitStep kKitSteps[] = {
            "Automatico unos 40 s, con el bucle: la latencia con cada tamano de buffer; despues vuelve a poner {ch1.source} en su posicion habitual.") },
     { "midi.controls", S2, "MIDI-01,MIDI-03,CH-02", KMALL, step_controls, "The mixer's controls", "Los controles del mezclador", GUIDED(KitPhaseMixer, 180, 0),
       PLAN("Move each control the kit names, ENTER after each: the crossfader, a fader, the {q:ch.eq_high} and {q:ch.filter} knobs, a cue button, "
-           "{q:ch.flexfx}, the record source, each channel's selector (and on the Sixty-Eight each channel's {q:ch.flexfx}).",
+           "{q:ch.flexfx}, {?proc.record_source|the record source in the mixer's menu ({q:shift} and a cue button), }each channel's selector "
+           "(and on the Sixty-Eight each channel's {q:ch.flexfx}).",
            "Mueve cada control que el kit nombra, ENTER tras cada uno: el crossfader, un fader, los mandos {q:ch.eq_high} y {q:ch.filter}, un boton de cue, "
-           "{q:ch.flexfx}, la fuente de grabacion, el selector de cada canal (y en el Sixty-Eight el {q:ch.flexfx} de cada canal).") },
+           "{q:ch.flexfx}, {?proc.record_source|la fuente de grabacion en el menu del mezclador ({q:shift} y un boton de cue), }el selector de cada canal "
+           "(y en el Sixty-Eight el {q:ch.flexfx} de cada canal).") },
     { "out.pairs", S3, "CH-01,CH-02", KMALL, step_out_pairs, "Which channel each output pair reaches", "A que canal llega cada par de salida", GUIDED(KitPhaseMixer, 150, 0),
       PLAN("Each channel's selector on the position that plays from this Mac, every fader down; for each quiet tone, type which channel's meter moves (its place and label).",
            "El selector de cada canal en la posicion que toca desde este Mac, cada fader abajo; para cada tono suave, escribe que medidor de canal se mueve (posicion y etiqueta).") },
@@ -2035,8 +2050,10 @@ const KitStep kKitSteps[] = {
       PLAN("Play a source (a turntable, a CD player, a phone) into each channel in turn, its selector on that input, ENTER while it plays; then stop it.",
            "Reproduce una fuente (un plato, un CD, un movil) en cada canal por turno, con su selector en esa entrada, ENTER mientras suena; despues parala.") },
     { "in.settings", S4, "CH-04", KMALL, step_in_settings, "What the mixer's settings change", "Que cambian los ajustes del mezclador", GUIDED(KitPhaseMixer, 120, 0),
-      PLAN("A source into {ch1}: its fader up, then down; {q:ch.eq_low} down; its selector moved; the record source changed, ENTER after each; then put them back.",
-           "Una fuente en {ch1}: su fader arriba y abajo; {q:ch.eq_low} al minimo; su selector cambiado; la fuente de grabacion cambiada, ENTER tras cada uno; despues deshazlo.") },
+      PLAN("A source into {ch1}: its fader up, then down; {q:ch.eq_low} down; its selector moved{?proc.record_source|; its record source changed in the mixer's menu}, "
+           "ENTER after each; then put them back.",
+           "Una fuente en {ch1}: su fader arriba y abajo; {q:ch.eq_low} al minimo; su selector cambiado{?proc.record_source|; su fuente de grabacion cambiada en el menu del mezclador}, "
+           "ENTER tras cada uno; despues deshazlo.") },
     { "in.clip", S4, "FMT-02", KMALL, step_clip, "An input at its loudest", "Una entrada al maximo", GUIDED(KitPhaseMixer, 60, 0),
       PLAN("Turn {q:ch.level} of {ch1} up until the top (red) lamp of its meter lights, ENTER while it does; then turn it down and stop the source.",
            "Sube {q:ch.level} de {ch1} hasta que se encienda el piloto de arriba (rojo) de su medidor, ENTER mientras lo hace; despues bajalo y para la fuente.") },

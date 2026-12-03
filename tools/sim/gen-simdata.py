@@ -176,6 +176,7 @@ def check_panel(panel, controls):
                 die(f"{where}: needs en and es (or none_en and none_es: why the model has no such step), a tag and a page")
             for text in (pr.get("en", ""), pr.get("es", "")):
                 for ref in re.findall(r"\{([^}]*)\}", text):
+                    ref = ref[2:] if ref.startswith("q:") else ref
                     rid = ref.replace("ch.", "channel1.", 1) if ref.startswith("ch.") else ref
                     if rid not in out or "absent" in out[rid]:
                         die(f"{where}: {{{ref}}} names no label the {model} has")

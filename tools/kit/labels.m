@@ -19,6 +19,7 @@
  *   {<control>}            a control that isn't a channel's: {xfader}, {main.level}, {phones.level}, {fx.usb_insert}, ...
  *   {q:<control>}          a control's label alone, quoted, where the sentence already says whose it is: {q:ch.eq_low}
  *   {proc.<step>}          what the step asks on this model (the panel's procedures), itself a template
+ *   {?<id>|<text>}         text, itself a template, only on a model that has the control or procedure id
  * "<USB> X" in a label is Rane's printed USB symbol with X: "the button marked with the USB symbol and 'INSERT'".
  * A label no drawing shows ("?") comes as the manual's own name, asked: "... (labelled 'PHONES'?)".
  */
@@ -256,13 +257,28 @@ static NSString *fill(const KitModelName *m, int port, int ch, NSString *t, BOOL
     while (i < t.length) {
         NSRange open = [t rangeOfString:@"{" options:0 range:NSMakeRange(i, t.length - i)];
         if (open.location == NSNotFound) { [out appendString:[t substringFromIndex:i]]; break; }
-        NSRange close = [t rangeOfString:@"}" options:0 range:NSMakeRange(open.location, t.length - open.location)];
-        if (close.location == NSNotFound) { [out appendString:[t substringFromIndex:i]]; break; }
+        /* Its matching close: a {?...} holds placeholders of its own. */
+        NSUInteger close = open.location + 1;
+        for (int nest = 1; close < t.length; close++) {
+            unichar c = [t characterAtIndex:close];
+            if (c == '{') nest++;
+            if (c == '}' && --nest == 0) break;
+        }
+        if (close >= t.length) { [out appendString:[t substringFromIndex:i]]; break; }
         [out appendString:[t substringWithRange:NSMakeRange(i, open.location - i)]];
-        NSString *ph = [t substringWithRange:NSMakeRange(open.location + 1, close.location - open.location - 1)];
-        /* A placeholder the model has no control for stays visible, so kittest's check of every prompt finds it. */
-        [out appendString:expand(m, port, ch, ph, es, depth) ?: [NSString stringWithFormat:@"{%@: none on the %s}", ph, m->title]];
-        i = close.location + 1;
+        NSString *ph = [t substringWithRange:NSMakeRange(open.location + 1, close - open.location - 1)];
+        if ([ph hasPrefix:@"?"]) {
+            /* {?id|text}: text, filled, if the model has the control or procedure id; else nothing. */
+            NSRange bar = [ph rangeOfString:@"|"];
+            NSString *id = bar.location == NSNotFound ? @"" : [ph substringWithRange:NSMakeRange(1, bar.location - 1)];
+            const SimdataProcedure *p = [id hasPrefix:@"proc."] ? panel_procedure(uid_of(m), [id substringFromIndex:5].UTF8String) : NULL;
+            BOOL has = p ? p->en != NULL : kit_has_control(m, id);
+            if (has) [out appendString:fill(m, port, ch, [ph substringFromIndex:bar.location + 1], es, depth + 1)];
+        } else {
+            /* A placeholder the model has no control for stays visible, so kittest's check of every prompt finds it. */
+            [out appendString:expand(m, port, ch, ph, es, depth) ?: [NSString stringWithFormat:@"{%@: none on the %s}", ph, m->title]];
+        }
+        i = close + 1;
     }
     /* Spanish contracts "de el" and "a el": "del canal de la izquierda". */
     if (depth == 0 && es) {

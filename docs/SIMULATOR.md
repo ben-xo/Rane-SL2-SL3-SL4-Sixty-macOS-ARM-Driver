@@ -63,7 +63,7 @@ guesses; `sixtysim facts` lists which. What it can never show is listed under "W
 | `sixtysim fader <channel> <0-127>` | The fader of a channel, 1 = the leftmost (CC 83-86), whatever its label ('DECK 3' on the Sixty-Four, 'PGM 1' on the Sixty-Eight) |
 | `sixtysim xfader <0-127>` | The crossfader (CC 0) |
 | `sixtysim knob <name> <0-127>` | `eq-hi<n>`, `eq-mid<n>`, `eq-low<n>`, `filter<n>` |
-| `sixtysim switch <name> <0-127>` | `input<n>` (the input selector), `recsource`, `xfassign<n>` (Sixty-Eight) |
+| `sixtysim switch <name> <0-127>` | `input<n>` (the channel's source selector), `xfassign<n>` (the Sixty-Eight's crossfader assign) |
 | `sixtysim button <name>` | `cue<n>` (the channel's cue button), `fx<n>` (the channel's 'FLEXFX'; on the Sixty-Eight on MIDI channel 2), `insert` (the FlexFX section's button printed with the USB symbol and 'INSERT'): pressed, then released 100 ms later |
 | `sixtysim midi <hex bytes>` | Any MIDI from the mixer, 1-58 bytes, as one Hidi report: `sixtysim midi b0 53 7f` |
 | `sixtysim port A\|B` | Move the simulated cable to the other USB port: the device goes and comes back on it |
@@ -221,7 +221,7 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    - *the mixer's controls* (`midi.controls`): the crossfader, `sixtysim xfader 0`, `xfader 127`, `xfader 64`;
      the fader 'PGM 2', `fader 2 127`, `fader 2 0`; the 'HIGH' knob of 'PGM 1', `knob eq-hi1 0`, `knob eq-hi1 127`,
      `knob eq-hi1 64`; its 'FILTER', `knob filter1 0`, `knob filter1 64`; its 'CUE' twice, `button cue1`; its
-     'FLEXFX' twice, `button fx1`; `switch recsource 1`, `switch recsource 0`; each 'PGM n SOURCE' selector,
+     'FLEXFX' twice, `button fx1`; each 'PGM n SOURCE' selector,
      `switch input<n> 2`, `switch input<n> 1`; on the Sixty-Eight, every channel's 'FLEXFX', `button fx1` to
      `button fx4`. Press ENTER in the kit after each;
    - *audio out and in* (`out.pairs`, `out.aux_insert`, `in.channels`, `in.settings`, `in.clip`): the kit plays

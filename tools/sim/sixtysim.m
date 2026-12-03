@@ -44,7 +44,7 @@ static void help(FILE *f) {
         "       sixtysim fader <channel> <0-127>    the fader of a channel, 1 = the leftmost\n"
         "       sixtysim xfader <0-127>             the crossfader\n"
         "       sixtysim knob <name> <0-127>        eq-hi<n>, eq-mid<n>, eq-low<n>, filter<n>\n"
-        "       sixtysim switch <name> <0-127>      input<n> (input selector), recsource, xfassign<n> (Sixty-Eight)\n"
+        "       sixtysim switch <name> <0-127>      input<n> (the channel's source selector), xfassign<n> (Sixty-Eight)\n"
         "       sixtysim button <name>              cue<n>, fx<n>, insert: pressed and released\n"
         "       sixtysim midi <hex bytes>           any MIDI from the mixer, 1-58 bytes: midi b0 53 7f\n"
         "       sixtysim port A|B                   move the simulated cable to the other USB port (the device goes\n"
