@@ -67,18 +67,6 @@ static OSStatus stream(AudioObjectID d, double seconds) {
     return err;
 }
 
-// The channels of the device's first input stream, as the IO proc sees them.
-static UInt32 input_channels(AudioObjectID d) {
-    AudioObjectPropertyAddress a = { kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeInput, kAudioObjectPropertyElementMain };
-    UInt32 sz = 0;
-    if (AudioObjectGetPropertyDataSize(d, &a, 0, NULL, &sz) || sz < sizeof(AudioBufferList)) return 0;
-    AudioBufferList *bl = malloc(sz);
-    UInt32 n = 0;
-    if (!AudioObjectGetPropertyData(d, &a, 0, NULL, &sz, bl) && bl->mNumberBuffers) n = bl->mBuffers[0].mNumberChannels;
-    free(bl);
-    return n;
-}
-
 int main(int argc, char **argv) {
     if (argc < 3) { fprintf(stderr, "usage: startcheck <device> <ch> [runs]\n"); return 2; }
     AudioObjectID d = find(argv[1]);
@@ -87,7 +75,7 @@ int main(int argc, char **argv) {
     int runs = argc > 3 ? atoi(argv[3]) : 10, bad = 0;
     if (runs < 1) runs = 1;
     // The channel must be one of the device's inputs (and outputs: the tone goes to the same number).
-    UInt32 nin = input_channels(d);
+    UInt32 nin = device_channels(d, kAudioObjectPropertyScopeInput);
     if (g_ch < 0 || (UInt32)g_ch >= nin) {
         printf("RESULT: FAILED: channel \"%s\" is not one of the device's %u inputs\n", argv[2], nin);
         return 1;

@@ -1,6 +1,7 @@
 // common.h — shared by the latency tools.
 #pragma once
 #include <CoreAudio/CoreAudio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "SixtyModels.h"   // the models, for the driver's device UIDs (plugin/; the Makefile passes -Iplugin)
 
@@ -37,4 +38,18 @@ static inline AudioObjectID find(const char *sub) {
         if (strstr(buf, sub)) return ids[i];
     }
     return kAudioObjectUnknown;
+}
+
+// The channels of the device's first stream in one direction (kAudioObjectPropertyScopeInput or
+// ...Output): the buffer the tools' IO procs read or write, and on the Sixty-series driver's device all
+// of the model's channels that way. 0 if the device can't say.
+static inline UInt32 device_channels(AudioObjectID d, AudioObjectPropertyScope scope) {
+    AudioObjectPropertyAddress a = { kAudioDevicePropertyStreamConfiguration, scope, kAudioObjectPropertyElementMain };
+    UInt32 sz = 0;
+    if (AudioObjectGetPropertyDataSize(d, &a, 0, NULL, &sz) || sz < sizeof(AudioBufferList)) return 0;
+    AudioBufferList *bl = malloc(sz);
+    UInt32 n = 0;
+    if (bl && !AudioObjectGetPropertyData(d, &a, 0, NULL, &sz, bl) && bl->mNumberBuffers) n = bl->mBuffers[0].mNumberChannels;
+    free(bl);
+    return n;
 }
