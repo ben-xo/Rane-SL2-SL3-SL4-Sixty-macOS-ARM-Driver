@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# rane-attached.sh: sourced by a script that runs a flasher binary (tools/firmware/check-firmware-tools.sh).
+# rane-attached.sh: sourced by scripts that run the real flasher, before they build or run anything.
 # no_rane_attached returns 0 only when the USB device tree was read and holds no Rane device. It fails
 # closed: it also returns 1 when ioreg fails, or when its output doesn't show the tree's root and at least one
 # USB host controller (XHCI, EHCI, OHCI or UHCI), as every Mac's does: then the tree wasn't read properly. (Not
@@ -7,7 +7,7 @@
 # controllers, which carry no idVendor [measured, macOS 27 on an M-series Mac, 2026-12-03].) Review lens 40: no
 # flasher binary runs while a box is attached, outside an approved run plan. Rane's USB vendor ID is 0x1CC5 (7365).
 # On 1 it prints why to stderr, prefixed with $1 (the caller's name). ioreg is looked up on PATH, so a test can
-# stand in for it (tools/firmware/test-rane-attached.sh).
+# stand in for it (test-rane-attached.sh, beside this file).
 no_rane_attached() {
     local who=${1:-flasher} tree rc=0
     tree=$(ioreg -p IOUSB -l -w0 2>/dev/null) || rc=$?
@@ -20,7 +20,7 @@ no_rane_attached() {
         return 1
     fi
     if grep -qE '"idVendor" = 7365$' <<< "$tree"; then
-        echo "$who: a Rane USB device (an SL box or a Sixty-series mixer) is attached: not running. Unplug it first." >&2
+        echo "$who: a Rane USB device (vendor ID 0x1CC5) is attached: not running. Unplug it first." >&2
         return 1
     fi
     return 0
