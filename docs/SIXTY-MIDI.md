@@ -69,6 +69,11 @@ the bytes. So 58 bytes is the most a report holds. Rane's kexts refuse a longer 
 The settings belong to the host, not the mixer. Rane's kexts keep them per model and default to channel 1 both
 ways and beat clock {send 0, receive 1}. Here the HAL plug-in keeps them per model, as the `'sixc'` property.
 
+`sixtypanel` and the Sixty Control Panel show only the settings that change the model's MIDI (the model
+table's `offers`, `plugin/SixtyModels.h`): the channels on the Sixty-One and Sixty-Eight, the beat clock on the
+Sixty-Two and Sixty-Four. `SixtyTwoApi` still gets and sets the Sixty-Two's channels, and the driver keeps
+them for its clients, but its MIDI keeps the channels the mixer sends on whatever they are.
+
 ### Serato's `init_midi_string` [read: Serato's device descriptions]
 
 | Model | Messages |

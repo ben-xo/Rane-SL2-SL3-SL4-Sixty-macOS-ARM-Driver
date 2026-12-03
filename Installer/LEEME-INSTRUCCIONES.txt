@@ -140,9 +140,9 @@ OPCION B (Con el asistente grafico RaneSixty-macOS-Universal.pkg):
 - App Sixty Control Panel (en Aplicaciones, macOS 13 o posterior) y
   "sixtypanel" en Terminal: el modelo conectado, su firmware, el puerto
   USB, los niveles de cada canal y, segun el modelo, los canales MIDI
-  (Sixty-One, Sixty-Two, Sixty-Eight) y el beat clock (Sixty-Two,
-  Sixty-Four). Sin controles de volumen, thru ni frecuencia: los
-  mezcladores no los necesitan.
+  (Sixty-One, Sixty-Eight) y el beat clock (Sixty-Two, Sixty-Four).
+  Sin controles de volumen, thru ni frecuencia: los mezcladores no los
+  necesitan.
 - Con dos puertos USB (Sixty-Two, Sixty-Four, Sixty-Eight), cada Mac ve
   el mezclador por el puerto al que esta conectado. Un solo mezclador
   por Mac.

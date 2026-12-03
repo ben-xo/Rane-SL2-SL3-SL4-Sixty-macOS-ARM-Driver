@@ -34,8 +34,6 @@ struct Model: Equatable {
     let latestFirmware: [Int]    // [major, minor]: the firmware in Rane's last driver for the model
     let offersChannels: Bool     // its MIDI channels can be set (SIXTY_OFFERS_MIDI_CHANNELS)
     let offersBeatClock: Bool    // its beat clock is switched each way (SIXTY_OFFERS_BEAT_CLOCK)
-    let appliesChannels: Bool    // the MIDI driver applies the channels to its MIDI (SIXTY_MIDI_CHANNELS);
-                                 // otherwise it gates real-time bytes by the beat-clock setting
 
     init(_ m: SixtyModel) {
         pid = Int(m.pid)
@@ -48,7 +46,6 @@ struct Model: Equatable {
         latestFirmware = [Int(m.fw_maj), Int(m.fw_min)]
         offersChannels = Int(m.offers) & SIXTY_OFFERS_MIDI_CHANNELS != 0
         offersBeatClock = Int(m.offers) & SIXTY_OFFERS_BEAT_CLOCK != 0
-        appliesChannels = Int(m.midi_settings) == SIXTY_MIDI_CHANNELS
     }
 }
 
@@ -672,7 +669,8 @@ struct PanelView: View {
     }
 
     /// The MIDI settings the model has: its channels, its beat clock, or both. A Picker or Toggle sets
-    /// one field each.
+    /// one field each. The model table offers only the settings that change the model's MIDI: no channels
+    /// on the Sixty-Two, whose MIDI keeps the channels the mixer sends on (plugin/SixtyModels.h).
     @ViewBuilder
     private func midiSection(_ mixer: MixerState) -> some View {
         let m = mixer.model
@@ -715,9 +713,7 @@ struct PanelView: View {
     static func midiNote(_ m: Model) -> String {
         var note = ""
         if m.offersChannels {
-            note += m.appliesChannels
-                ? "The mixer's MIDI messages reach the computer on the channel from the mixer; Off stops them. Off as the channel to the mixer stops the computer's MIDI reaching it. "
-                : "The \(m.name)'s MIDI keeps the channels the mixer uses: the channel settings are kept for apps that read them through its Api framework. "
+            note += "The mixer's MIDI messages reach the computer on the channel from the mixer; Off stops them. Off as the channel to the mixer stops the computer's MIDI reaching it. "
         }
         if m.offersBeatClock {
             note += "Beat clock (MIDI clock, start, stop and continue) passes only the ways switched on. "

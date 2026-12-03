@@ -38,8 +38,8 @@ typedef struct {
                                        at 0x100b96d4d] */
     uint8_t midi_settings;          /* which of the MIDI settings ('sixc') Rane's MIDI plug-in applies to
                                        the model's MIDI (docs/SIXTY-MIDI.md) */
-    uint8_t offers;                 /* which of the MIDI settings Rane's software for the model lets a user
-                                       set (SIXTY_OFFERS_*): what sixtypanel and the control panel show */
+    uint8_t offers;                 /* which of the MIDI settings sixtypanel and the control panel show for
+                                       the model (SIXTY_OFFERS_*): the ones that change its MIDI */
     uint8_t usb_ports;              /* the mixer's USB ports: 1 (A only) or 2 (A and B, one FX2 each)
                                        [read: PLAN.md, section 2] */
     uint8_t fw_maj, fw_min;         /* the firmware in Rane's last driver for the model, 2.0.0b3: the newest
@@ -53,9 +53,12 @@ typedef struct {
 enum { SIXTY_MIDI_CHANNELS = 1, SIXTY_MIDI_BEAT_CLOCK = 2 };
 
 /* SixtyModel.offers [read]:
-   SIXTY_OFFERS_MIDI_CHANNELS: Rane's Api framework for the model gets and sets the MIDI channels
-   (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi: PLAN.md, section 5). On the Sixty-Two the setting is kept
-   for its Api's clients, but Rane's MIDI plug-in leaves its channels as the mixer sends them.
+   SIXTY_OFFERS_MIDI_CHANNELS: the MIDI channels, which Rane's Api framework for the model gets and sets
+   (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi: PLAN.md, section 5) and Rane's MIDI plug-in applies to the
+   model's MIDI (midi_settings above). Not offered on the Sixty-Two: SixtyTwoApi gets and sets its
+   channels, but Rane's MIDI plug-in leaves them as the mixer sends them and has no MIDI off
+   [read: SixtyTwoMidiDriver 0x5660; docs/SIXTY-MIDI.md, "Per model"], so a channel setting there would
+   change nothing. The driver still keeps the Sixty-Two's channels ('sixc') for SixtyTwoApi's clients.
    SIXTY_OFFERS_BEAT_CLOCK: the model's beat clock is switched each way: SixtyTwoApi's
    get/set_midi_beat_clock, and Rane's MIDI plug-ins for the Sixty-Two and Sixty-Four gate real-time
    bytes by it (midi_settings above). */
@@ -93,7 +96,7 @@ static const SixtyModel kSixtyModels[] = {
       .pkt_out = 224, .pkt_in = 336, .name = "Sixty-Two", .product = "Rane SIXTY-TWO", .uid = "sixty-two",
       .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn,
       .midi_name = "SixtyTwo", .midi_settings = SIXTY_MIDI_BEAT_CLOCK,
-      .offers = SIXTY_OFFERS_MIDI_CHANNELS | SIXTY_OFFERS_BEAT_CLOCK, .usb_ports = 2, .fw_maj = 2, .fw_min = 53 },
+      .offers = SIXTY_OFFERS_BEAT_CLOCK, .usb_ports = 2, .fw_maj = 2, .fw_min = 53 },
     { .pid = 0x0017, .alt_pid = 0, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
       .pkt_out = 280, .pkt_in = 336, .name = "Rane Sixty-Four", .product = "Rane Sixty-Four", .uid = "sixty-four",
       .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn,
