@@ -3,13 +3,14 @@
  * sixtydump — read what can be read safely from a Rane Sixty-series mixer, and compare it with a
  * firmware image.
  *
- *   sixtydump [--image FILE]
- *     --image FILE  a firmware image (from tools/firmware/extract-sixty-firmware.py) to compare the
- *                   mixer's firmware version with; it must be for the mixer's model
- *     --help        say what sixtydump reads
+ *   sixtydump [--image FILE] [--save-table FILE]
+ *     --image FILE       a firmware image (from tools/firmware/extract-sixty-firmware.py) to compare
+ *                        the mixer with; it must be for the mixer's model
+ *     --save-table FILE  (a mixer in its updater) save the first page of its table sector to FILE
+ *     --help             say what sixtydump reads
  *
- *   Exit status: 0 read (and, with --image, the same version); 1 no mixer, a failed read, or a
- *   different version; 2 bad arguments.
+ *   Exit status: 0 read (and, with --image, matching); 1 no mixer, a failed read, or a mismatch;
+ *   2 bad arguments.
  *
  * The Sixty-series mixers keep their firmware in their ARM's flash, as the SL 4 does, and the
  * protocol can read none of it from a running mixer, and only the summary table sector
@@ -24,13 +25,14 @@
  *     all has passed its boot program's check of every flash section against its table at its last
  *     reset, so the version is what there is to compare;
  *   - a mixer in its firmware updater (bcdDevice 0x9900), opened directly (the driver leaves it
- *     alone): the updater flag (0x13) and the updater's own version (0x01).
+ *     alone): the updater flag (0x13), the updater's own version (0x01), and the summary table (0x15),
+ *     whose entries are compared with the image's, and whose own CRC says whether the mixer would
+ *     start its firmware (an invalid one, with byte 0x0A one too high, is what 0x17 leaves).
  *
- * It sends nothing else. In particular it never sends the commands that read or write the flash, end
- * an update or start one (0x14, 0x15, 0x16, 0x17), nor those that change the mixer's USB identity
- * (0x1a, 0x1b): only the flasher sends those, and the flasher's code for them isn't built into
- * sixtydump (SIXTYFLASH_NO_MAIN). The summary table of a mixer in its updater is read by
- * `sixtyflash --check`. Build: make dump.
+ * It sends nothing else. In particular it never sends the commands that write the flash, end an
+ * update or start one (0x14, 0x16, 0x17), nor those that change the mixer's USB identity (0x1a,
+ * 0x1b): only the flasher sends those, and the flasher's code for them isn't built into sixtydump
+ * (SIXTYFLASH_NO_MAIN). Build: make dump.
  */
 #define SIXTYFLASH_NO_MAIN
 #pragma clang diagnostic push
@@ -63,8 +65,8 @@ static int dump_running(const flash_model_t *m, const image_t *im) {
     return same ? 0 : 1;
 }
 
-/* A mixer in its updater, opened directly: its flag and the updater's version. */
-static int dump_updater(io_service_t svc, const image_t *im) {
+/* A mixer in its updater, opened directly: its flag, the updater's version and the summary table. */
+static int dump_updater(io_service_t svc, const image_t *im, const char *save) {
     if (!updater_open(svc)) return 1;
     uint8_t req[SIXTY_REPORT] = { SIXTY_CMD_BOOT_DEV }, reply[SIXTY_REPORT];
     if (updater_command(req, reply)) printf("updater flag      %u\n", reply[5]);
@@ -72,36 +74,72 @@ static int dump_updater(io_service_t svc, const image_t *im) {
     memset(req, 0, sizeof req); req[0] = SIXTY_CMD_VERSION;
     if (updater_command(req, reply)) printf("updater version   %u.%02u (build stamp %08x; the updater's own)\n", reply[5], reply[6], be32(reply + 7));
     else printf("updater version   %s\n", reply_meaning(reply[0]));
+
+    devtable_t dev;
+    bool ok = read_device_table(&dev);
     updater_close();
-    printf("no firmware is running, so its version can't be read%s. `sixtyflash --check` reads the mixer's\n"
-           "summary table and says what writing the firmware would do.\n", im ? " or compared with the image" : "");
-    return im ? 1 : 0;
+    if (!ok) { printf("could not read the summary table\n"); return 1; }
+    print_device_table(&dev, im);
+    uint8_t fixed[PAGE];
+    if (table_only_marked_by_0x17(&dev, fixed))
+        printf("the table differs from a valid one only by the mark 0x17 leaves (byte 0x0A one higher): an update that\n"
+               "stopped before writing anything. `sixtyflash --leave-updater` (untested) or a full sixtyflash brings it back.\n");
+    else if (dev.valid_crc)
+        printf("the table itself is valid, so a section fails its CRC check (an update that did not finish): run sixtyflash\n");
+
+    if (save) {
+        /* Write it; fwrite may leave the last of it in stdio's buffer: write that out, have the system
+           put the file on the disk, and close it, each checked, before the page counts as saved. A
+           failed save is removed, so a short file is never taken for one. */
+        int err = 0;
+        FILE *f = fopen(save, "wb");
+        if (!f) err = errno;
+        else {
+            if (fwrite(dev.raw, 1, PAGE, f) != PAGE || fflush(f) != 0 || fsync(fileno(f)) != 0)
+                err = errno ? errno : EIO;
+            if (fclose(f) != 0 && !err) err = errno ? errno : EIO;
+        }
+        if (err) {
+            if (f) unlink(save);
+            printf("could not write %s (%s)\n", save, strerror(err));
+            return 1;
+        }
+        printf("saved the table page to %s\n", save);
+    }
+    if (!im) return 0;
+    bool same = dev.len == im->sec[0].len && memcmp(dev.raw, (const uint8_t *)im->data.bytes + im->sec[0].off, im->sec[0].len) == 0;
+    printf(same ? "the mixer's table is the image's\n" : "the mixer's table differs from the image's\n");
+    return same ? 0 : 1;
 }
 
 int main(int argc, char **argv) {
   @autoreleasepool {
     if (!models_consistent()) { printf("sixtydump: its model table doesn't match plugin/SixtyModels.h (a build error); not running\n"); return 1; }
-    const char *image = NULL;
+    const char *image = NULL, *save = NULL;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--image") && i + 1 < argc) image = argv[++i];
+        else if (!strcmp(argv[i], "--save-table") && i + 1 < argc) save = argv[++i];
         else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
             printf("sixtydump: read what can be read safely from a Rane Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight.\n"
                    "\n"
-                   "usage: %s [--image FILE]\n"
+                   "usage: %s [--image FILE] [--save-table FILE]\n"
                    "\n"
                    "A running mixer, through this project's driver: its firmware version and build stamp (0x01), the\n"
                    "updater flag (0x13), its USB ports (0x45) and its USB state (0x0a). A mixer in its firmware updater,\n"
-                   "opened directly: the updater flag (0x13) and the updater's own version (0x01). It sends nothing\n"
-                   "else: never a command that reads or writes the flash or changes the mixer (0x14, 0x15, 0x16, 0x17,\n"
-                   "0x1a, 0x1b). It has never been run on a mixer: no Sixty-series mixer has been available.\n"
+                   "opened directly: the updater flag (0x13), the updater's own version (0x01) and its summary table\n"
+                   "(0x15, a read). It sends nothing else: never a command that writes the flash, restarts the mixer or\n"
+                   "changes its USB identity (0x14, 0x16, 0x17, 0x1a, 0x1b). It has never been run on a mixer: no\n"
+                   "Sixty-series mixer has been available.\n"
                    "\n"
-                   "  --image FILE  compare the mixer's firmware version with this image's (for the mixer's model)\n"
+                   "  --image FILE       compare the mixer with this image (for the mixer's model): a running mixer's\n"
+                   "                     version, or the table of a mixer in its updater\n"
+                   "  --save-table FILE  (a mixer in its updater) save the first page of its table sector to FILE\n"
                    "\n"
-                   "Exit status: 0 read (and, with --image, the same version); 1 no mixer, a failed read, or a\n"
-                   "different version; 2 bad arguments.\n", argv[0]);
+                   "Exit status: 0 read (and, with --image, matching); 1 no mixer, a failed read, or a mismatch;\n"
+                   "2 bad arguments.\n", argv[0]);
             return 0;
         }
-        else { fprintf(stderr, "usage: %s [--image FILE] [--help]\n", argv[0]); return 2; }
+        else { fprintf(stderr, "usage: %s [--image FILE] [--save-table FILE] [--help]\n", argv[0]); return 2; }
     }
 
     /* The mixer: exactly one Sixty-series USB device. */
@@ -120,8 +158,11 @@ int main(int argc, char **argv) {
 
     int rc;
     if (b[0].alt) { printf("(power-cycle it to return it to its normal identity)\n"); rc = 1; }
-    else if (b[0].bcd == BCD_UPDATER) rc = dump_updater(b[0].svc, image ? &im : NULL);
-    else if (b[0].bcd == BCD_RUNNING) rc = dump_running(m, image ? &im : NULL);
+    else if (b[0].bcd == BCD_UPDATER) rc = dump_updater(b[0].svc, image ? &im : NULL, save);
+    else if (b[0].bcd == BCD_RUNNING) {
+        if (save) printf("(--save-table needs a mixer in its updater; ignored)\n");
+        rc = dump_running(m, image ? &im : NULL);
+    }
     else rc = 1;
     release_boxes(b, n);
     return rc;

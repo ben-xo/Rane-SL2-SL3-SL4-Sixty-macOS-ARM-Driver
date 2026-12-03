@@ -6,9 +6,10 @@
 > firmware until it is written again. `0x14` writes flash (erasing a whole sector at its first page),
 > `0x16` ends an update and restarts the mixer, and `0x1a` reconnects it under another product ID, which
 > Rane's driver doesn't match, until it is power-cycled or sent `0x1b`. Only `tools/firmware/sixtyflash`
-> sends `0x14`, `0x15`, `0x16` and `0x17`; the driver never sends them itself (its `'sixh'` passthrough
-> forwards what a client writes, unfiltered, as Rane's driver did), `sixtydump` never does, and nothing in
-> this project sends `0x1a` or `0x1b`. **`sixtyflash` has never been used on a mixer.**
+> sends `0x14`, `0x16` and `0x17`; the driver never sends them itself (its `'sixh'` passthrough forwards
+> what a client writes, unfiltered, as Rane's driver did), `sixtydump` never does, and nothing in this
+> project sends `0x1a` or `0x1b`. `0x15` only reads the summary table, in the updater; `sixtyflash` and
+> `sixtydump` send it. **`sixtyflash` has never been used on a mixer.**
 
 This document is started with what the firmware tools need: the commands they send, the firmware image
 format and Rane's update sequence. The rest of the protocol (Hidi, the unsolicited reports, the USB
@@ -59,7 +60,7 @@ c.f. the SL 4's, which also has `4A`. No Sixty has `0x4A`, so none reports a sam
 | `0x0a` | `RH_get_port_speed` [read: `0x1C2C`] | — | `[5]` USB state: 0 unconfigured, 1 full speed, 2 high speed [inferred: SL 4] | `sixtydump`, `sixtyflash` |
 | `0x13` | `RH_is_boot_device` [read: `0x2C1B`] | — | `[5]` 0 = running firmware, non-zero = the updater [read: SL 4; inferred for the Sixties] | `sixtydump`, `sixtyflash` |
 | `0x45` | `RH_get_usb_port_status` [read: `0x1B05`] | — | `[5]` this port's index (0 = A, 1 = B), `[6]` 1 = a computer on the other port [read] | `sixtydump`, `sixtyflash` |
-| ⚠ `0x15` | `ReadFlashBlock` [read: all four Apis] | `[5..8]` flash address, big-endian, `[9]` count ≤ 54 | updater only: `[5..8]` address, `[9]` count, `[10..]` the bytes; only within 0x4000–0x4FFF, the table sector, else `0xFE` [read: SL 4's boot program; inferred for the Sixties] | `sixtyflash` only |
+| `0x15` | `ReadFlashBlock` [read: all four Apis] | `[5..8]` flash address, big-endian, `[9]` count ≤ 54 | updater only: `[5..8]` address, `[9]` count, `[10..]` the bytes; only within 0x4000–0x4FFF, the table sector, else `0xFE` [read: SL 4's boot program; inferred for the Sixties] | `sixtyflash`, `sixtydump` |
 | ⚠ `0x14` | `WriteFlashIfNecessary` [read: all four Apis] | `[5..8]` flash address (32-aligned), `[9..40]` 32 bytes | updater only: eight blocks make a 256-byte page, programmed when the eighth (address …`E0`) arrives, which is the only one answered (`0x14` and the address, `0xFE` refused, `0xFD` the other port owns the update). The first page written to a sector erases it; pages below 0x4000 are refused [read: SL 4's boot program; inferred for the Sixties] | `sixtyflash` only |
 | ⚠ `0x16` | `UpdateFirmware` [read: all four Apis] | — | updater only: `0x16`, then the mixer restarts and its boot program checks every section [read: SL 4; inferred for the Sixties] | `sixtyflash` only |
 | ⚠ `0x17` | `UpdateFirmware` [read: all four Apis] | — | running firmware only: `0x17` (`0xFE` if the flash operation failed), then the mixer restarts in its updater [read: SL 4's application; inferred for the Sixties] | `sixtyflash` only |
@@ -169,6 +170,6 @@ the Sixties' boot program and application handlers haven't been disassembled.
 | running | `0x17` | **dangerous**: the mixer stays in its updater until it is written |
 | running | `0x1a`, `0x1b` | changes the USB identity; Rane's driver and this one don't match the alternate ID |
 | updater | `0x01`, `0x13` | safe |
-| updater | `0x15` | safe, but only within 0x4000–0x4FFF; sent only by `sixtyflash` |
+| updater | `0x15` | safe: a read, only within 0x4000–0x4FFF (`sixtyflash`, `sixtydump`) |
 | updater | `0x14` | **dangerous**: erases a whole sector at its first page |
 | updater | `0x16` | restarts the mixer |

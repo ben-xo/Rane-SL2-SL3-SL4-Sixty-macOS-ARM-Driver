@@ -96,7 +96,8 @@ in its updater, as before. It never writes a section.
 tools/firmware/extract-sixty-firmware.py RaneSixtyTwo_2.0.0b3.pkg      # into sixty-fw-out/
 sudo tools/firmware/sixty-firmware-install.sh sixty-fw-out/sixty-two_firmware_2.53.bin
 make flash dump
-./sixtydump                          # model, version, updater flag, ports, USB state; change nothing
+./sixtydump                          # model, version, updater flag, ports, USB state (in the updater:
+                                     # its table); change nothing
 ./sixtyflash --check sixty-fw-out/sixty-two_firmware_2.53.bin   # the image alone; no mixer
 ./sixtyflash --check                 # check the image and the mixer, say what would be done; change nothing
 ./sixtyflash                         # update the mixer if the image is newer than what it runs (asks first)
@@ -134,7 +135,8 @@ run by `make`.
 - `check-firmware-tools.sh` — the checks above, without a mixer.
 
 Outside this folder: `tools/sixtydump.m` reads what can be read safely (through the driver for a running
-mixer; the updater flag and version, directly, for a mixer in its updater). It never sends `0x14`, `0x15`,
+mixer; the updater flag, the updater's version and the summary table, `0x15`, directly, for a mixer in its
+updater, compared with an image given with `--image` and saved with `--save-table`). It never sends `0x14`,
 `0x16`, `0x17`, `0x1a` or `0x1b`, and the flasher's code for them isn't built into it.
 `tools/SixtyPassthrough.{h,m}` sends commands to a running mixer through the HAL driver.
 

@@ -82,8 +82,8 @@
  * the control panel, Serato) may run during an update. The driver doesn't open a mixer in its
  * updater, so sixtyflash opens that one directly with IOUSBHost (its HID-class interface; no root
  * needed). tools/sixtydump.m includes this file, with SIXTYFLASH_NO_MAIN, for its image and USB
- * helpers; that leaves out main and everything that sends 0x14, 0x15, 0x16 or 0x17, so sixtydump
- * can't send them.
+ * helpers and the summary table's read (0x15); that leaves out main and everything that sends
+ * 0x14, 0x16 or 0x17, so sixtydump can't send them.
  *
  * The images come from the user's own copy of Rane's drivers (tools/firmware/extract-sixty-firmware.py);
  * they are not distributed with this project.
@@ -101,13 +101,15 @@
 #include <unistd.h>
 #import "SixtyPassthrough.h"
 
-/* Update commands (wire layout: [0] opcode, [1..4] tag, [5..] arguments): the flasher's alone. */
+/* Update commands (wire layout: [0] opcode, [1..4] tag, [5..] arguments). 0x15 only reads the
+   summary table, in the updater, and sixtydump uses it too; the others write or restart the mixer
+   and are the flasher's alone. */
+#define SIXTY_CMD_FLASH_READ    0x15     /* updater: [5..8] BE address, [9] count <= 54, within 0x4000-0x4FFF.
+                                     Reply [5..8] address, [9] count, [10..] data; 0xFE out of range */
 #ifndef SIXTYFLASH_NO_MAIN
 #define SIXTY_CMD_FLASH_WRITE   0x14     /* updater: [5..8] BE flash address (32-aligned), [9..40] 32 bytes.
                                      Answered only for the page's last block (address ...E0): [0] 0x14,
                                      [5..8] the address; 0xFE refused, 0xFD the other port owns the update */
-#define SIXTY_CMD_FLASH_READ    0x15     /* updater: [5..8] BE address, [9] count <= 54, within 0x4000-0x4FFF.
-                                     Reply [5..8] address, [9] count, [10..] data; 0xFE out of range */
 #define SIXTY_CMD_FINISH        0x16     /* updater: reply 0x16, then the box resets; 0xFD the other port owns it */
 #define SIXTY_CMD_ENTER_UPDATER 0x17     /* running firmware: corrupts the table's CRC and resets into the updater.
                                      Reply 0x17; 0xFE the flash operation failed */
@@ -569,7 +571,6 @@ static const char *reply_meaning(uint8_t op) {
     }
 }
 
-#ifndef SIXTYFLASH_NO_MAIN   /* the update commands, the flasher's alone */
 /* 0x15: count (<= 54) bytes of the table sector at addr. */
 static bool flash_read(uint32_t addr, uint8_t count, uint8_t *out) {
     uint8_t req[SIXTY_REPORT] = { SIXTY_CMD_FLASH_READ }, reply[SIXTY_REPORT];
@@ -590,6 +591,7 @@ static bool flash_read_range(uint32_t addr, uint32_t len, uint8_t *out) {
     return true;
 }
 
+#ifndef SIXTYFLASH_NO_MAIN   /* the write command, the flasher's alone */
 /* 0x14 x 8: one 256-byte page. Blocks 0-6 are posted (the box doesn't answer them), block 7 makes
    the box program the page and answer. The first page of a sector erases the sector first. */
 static bool flash_write_page(uint32_t addr, const uint8_t *data) {
@@ -615,6 +617,8 @@ static bool flash_write_page(uint32_t addr, const uint8_t *data) {
     }
     return true;
 }
+
+#endif
 
 /* ---- the box's summary table ---- */
 
@@ -678,7 +682,6 @@ static void save_table_backup(const devtable_t *t, const flash_model_t *m) {
     printf("saved the mixer's summary table as it was to %s\n", name);
 }
 
-#endif
 
 /* ---- the running box, through the driver ---- */
 

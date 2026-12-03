@@ -97,10 +97,9 @@ take them through the rename table, read right to left:
   - `--help`, saying the flasher hasn't been used on the hardware;
   - a failed table backup is removed, with `strerror` (as SL 2 PR #38 did in `sl2flash`);
   - the model table checked against the driver's (`models_consistent()`), and `--model`.
-- **`sixtydump`:** the flasher's update code (`0x14`–`0x17`, and the `0x15` table read) isn't built into
-  it (`SIXTYFLASH_NO_MAIN`), so it sends none of them; `--save-table` goes with it, and `sixtyflash --check`
-  reads the table instead. The SL 4's `sl4dump` reads the table with `0x15`; review lens 25 keeps that
-  command to the flasher.
+- **`sixtydump`:** the flasher's writing code (`0x14`, `0x16`, `0x17`) isn't built into it
+  (`SIXTYFLASH_NO_MAIN`), so it can't send them; it reads the table with `0x15`, as `sl4dump` does, and a
+  failed `--save-table` is removed, with `strerror`.
 - **`check-firmware-tools.sh`:** the extractor and `--check IMAGE` checked on Rane's frameworks, without a
   box.
 - **`check-package.sh`:** no firmware image in the package or the zip.
