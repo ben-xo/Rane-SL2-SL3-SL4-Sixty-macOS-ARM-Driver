@@ -38,14 +38,14 @@
 #include <os/log.h>
 #include <os/lock.h>
 #include "SixtyStatus.h"
+#include "SixtyModels.h"
 #include <stdatomic.h>
 #include <math.h>
 
 #ifndef SIXTY_VERSION
 #error "SIXTY_VERSION is set by the Makefile, from VERSION"
 #endif
-#define VID          0x1cc5
-#define PID          0x000f
+#define VID          0x1cc5  /* the product IDs are the models' (SixtyModels.h) */
 #define BCD_UPDATER  0x9900  /* the box's firmware updater (ARM bootloader): HID only, no audio */
 #define BCD_AUDIO    0x0100  /* running firmware: the 4-interface audio device */
 #define IF_PLAY      1
@@ -92,7 +92,9 @@ enum {
     SIXTY_CMD_PORT_STATUS    = 0x45,   /* reply [5] this port's index (0 = A, 1 = B), [6] 1 = the other
                                         port has a computer */
     SIXTY_CMD_GET_RATE       = 0x4A,   /* reply [5..7] the box's sample rate, 24-bit big-endian */
-    SIXTY_REPORT_HIDI        = 0x40,   /* unsolicited reports ([1..4] = 1C C5 00 0F): [5] length, [6..] messages */
+    SIXTY_REPORT_HIDI        = 0x40,   /* unsolicited reports ([1..4] = 1C C5 00 and a product ID: the SL 4
+                                          puts its own [read]; Rane's Sixty Api takes any of the mixers' as a
+                                          report [read]): [5] length, [6..] messages */
     SIXTY_REPORT_BRIDGE      = 0x43,   /*   [5..63] a packet the computer on the other port sent (0x42) */
     SIXTY_REPORT_OTHER_GONE  = 0x46,   /*   [5] the other port's index: its computer went away */
     SIXTY_REPORT_OTHER_CAME  = 0x49,   /*   [5] the other port's index: a computer connected there */
@@ -224,6 +226,12 @@ static bool stream_live(uint32_t gen) {
 static _Atomic bool g_hw_connected = false;
 static _Atomic bool g_boot_mode = false;     /* a box in its firmware updater is attached: no audio */
 static _Atomic bool g_box_present = false;   /* a box with running firmware is attached */
+/* The attached mixer's model (SixtyModels.h). The first mixer to arrive with none attached sets it
+   (usb_set_model), and it stays until a mixer of another model arrives with none attached: one mixer
+   at a time, as the SL 4's engine drives one box. It changes only while the device is out of the
+   HAL's list and nothing streams. */
+static const SixtyModel *_Atomic g_model = &kSixtyModels[0];
+static const SixtyModel *sixty_model(void) { return atomic_load_explicit(&g_model, memory_order_relaxed); }
 static uint32_t g_ref_count = 0;
 
 /* Capture ring buffer (Float32 interleaved, NCH channels), indexed by timeline position */
@@ -519,8 +527,9 @@ static void hid_read(void) {
             uint32_t rseq = 0;
             memcpy(&rseq, b + 1, 4);
 
-            /* The awaited reply: its command (or a refusal) with its tag. (The box's own reports carry
-               1C C5 00 0F in place of a tag, so they can't look like a reply.) */
+            /* The awaited reply: its command (or a refusal) with its tag. (The mixer's own reports carry
+               1C C5 00 and a product ID in place of a tag, whatever the model, and the driver's tags count
+               up from 1, so a report can't look like a reply.) */
             pthread_mutex_lock(&g_reply_mtx);
             bool reply = atomic_load(&g_waiting) && rseq == g_wait_seq &&
                          (b[0] == g_wait_cmd || reply_refused(b[0]));
@@ -1817,6 +1826,39 @@ static int svc_bcd(io_service_t svc) {
     return v;
 }
 
+/* The model of a USB device service, from its product ID, or NULL if it isn't a Sixty-series mixer. */
+static const SixtyModel *svc_model(io_service_t svc) {
+    CFNumberRef n = IORegistryEntryCreateCFProperty(svc, CFSTR(kUSBProductID), kCFAllocatorDefault, 0);
+    if (!n) return NULL;
+    int v = -1;
+    CFNumberGetValue(n, kCFNumberIntType, &v);
+    CFRelease(n);
+    return sixty_model_for_pid(v);
+}
+
+/* A matching dictionary for every USB device with Rane's vendor ID; svc_model tells the mixers among
+   them apart (one dictionary can't hold the four models' product IDs). */
+static CFMutableDictionaryRef usb_matching(void) {
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+    if (!m) return NULL;
+    int v = VID;
+    CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
+    CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
+    CFRelease(vn);
+    return m;
+}
+
+/* A mixer of model m is the one attached now (on the hot-plug queue, with none attached): the device
+   and the status follow its model. */
+static void usb_set_model(const SixtyModel *m) {
+    atomic_store(&g_model, m);
+    ST_LOCK();
+    g_st.model_pid = m->pid;
+    g_st.nch_out = m->nch_out;
+    g_st.nch_in = m->nch_in;
+    ST_UNLOCK();
+}
+
 /* USB hubs between the box and the Mac: the USB devices among the box's ancestors (each hub is one;
    the Mac's own ports belong to its controller). Reported in the status. */
 static _Atomic uint32_t g_hub_depth;
@@ -1833,24 +1875,20 @@ static uint32_t usb_hub_depth(io_service_t svc) {
     return hubs;
 }
 
-/* The attached SL 4 running its firmware (the caller releases it), or IO_OBJECT_NULL. */
+/* The attached mixer of the device's model running its firmware (the caller releases it), or
+   IO_OBJECT_NULL. */
 static io_service_t find_sixty_service(void) {
-    /* Every USB device with the SL 4's vendor and product IDs. */
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+    /* Every USB device with Rane's vendor ID. */
+    CFMutableDictionaryRef m = usb_matching();
     if (!m) return IO_OBJECT_NULL;
-    int v = VID, p = PID;
-    CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
-    CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
-    CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
-    CFDictionarySetValue(m, CFSTR(kUSBProductID), pn);
-    CFRelease(vn); CFRelease(pn);
     io_iterator_t it = 0;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) != KERN_SUCCESS) return IO_OBJECT_NULL;
     io_service_t s, found = IO_OBJECT_NULL;
     while ((s = IOIteratorNext(it))) {
-        /* Only the running firmware (bcdDevice 0x0100) has the audio interfaces. A box in its
-           firmware updater must stay untouched so the firmware tools can reach it. */
-        if (!found && svc_bcd(s) == BCD_AUDIO) found = s;
+        /* Only the device's model, and only its running firmware (bcdDevice 0x0100), which has the
+           audio interfaces. A mixer in its firmware updater must stay untouched so the firmware tools
+           can reach it. */
+        if (!found && svc_model(s) == sixty_model() && svc_bcd(s) == BCD_AUDIO) found = s;
         else IOObjectRelease(s);
     }
     IOObjectRelease(it);
@@ -2163,25 +2201,25 @@ static bool device_published(void) {
     return atomic_load(&g_box_present) || atomic_load(&g_boot_mode);
 }
 
-/* Which boxes are attached now: running firmware and/or firmware updater. */
-static void scan_attached(bool *audio, bool *bootloader) {
-    *audio = *bootloader = false;
-    /* Every USB device with the SL 4's vendor and product IDs. */
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+/* Which mixers of the device's model are attached now: running firmware and/or firmware updater; and
+   whether a mixer of another model is. */
+static void scan_attached(bool *audio, bool *bootloader, bool *other) {
+    *audio = *bootloader = *other = false;
+    /* Every USB device with Rane's vendor ID. */
+    CFMutableDictionaryRef m = usb_matching();
     if (!m) return;
-    int v = VID, p = PID;
-    CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
-    CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
-    CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
-    CFDictionarySetValue(m, CFSTR(kUSBProductID), pn);
-    CFRelease(vn); CFRelease(pn);
     io_iterator_t it = 0;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) != KERN_SUCCESS) return;
-    /* Tell them apart by bcdDevice. */
+    /* Tell them apart by model, then by bcdDevice. */
     io_service_t s;
     while ((s = IOIteratorNext(it))) {
-        if (svc_bcd(s) == BCD_UPDATER) *bootloader = true;
-        else                           *audio = true;
+        const SixtyModel *sm = svc_model(s);
+        if (sm == sixty_model()) {
+            if (svc_bcd(s) == BCD_UPDATER) *bootloader = true;
+            else                           *audio = true;
+        } else if (sm) {
+            *other = true;
+        }
         IOObjectRelease(s);
     }
     IOObjectRelease(it);
@@ -2343,15 +2381,24 @@ static void connect_box(int attempt) {
         LOG("Rane SL 4: could not open the box after %d attempts", CONNECT_TRIES);
 }
 
-/* Hot-plug: SL 4 USB devices appeared (on the hot-plug queue). */
+/* Hot-plug: Rane USB devices appeared (on the hot-plug queue). */
 static void on_usb_added(void *refcon, io_iterator_t iter) {
-    /* Which kinds arrived: running firmware and/or firmware updater (draining also re-arms the
-       iterator). */
+    /* Which kinds arrived: running firmware and/or firmware updater, of the device's model (draining
+       also re-arms the iterator). With no mixer attached, the first to arrive sets the model; a mixer
+       of another model arriving while one is attached is left alone. */
     io_service_t s;
     bool audio = false, bootloader = false;
     while ((s = IOIteratorNext(iter))) {
-        if (svc_bcd(s) == BCD_UPDATER) bootloader = true;
-        else                           audio = true;
+        const SixtyModel *m = svc_model(s);
+        if (m && !audio && !bootloader && !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode))
+            usb_set_model(m);
+        if (m == sixty_model()) {
+            if (svc_bcd(s) == BCD_UPDATER) bootloader = true;
+            else                           audio = true;
+        } else if (m) {
+            LOG("Rane %{public}s connected while a %{public}s is attached: only one mixer is used at a time",
+                m->product, sixty_model()->name);
+        }
         IOObjectRelease(s);
     }
     if (!audio && !bootloader) return;
@@ -2379,7 +2426,7 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
     }
 }
 
-/* Hot-plug: SL 4 USB devices went away (on the hot-plug queue). */
+/* Hot-plug: Rane USB devices went away (on the hot-plug queue). */
 static void on_usb_removed(void *refcon, io_iterator_t iter) {
     /* Drain the iterator (which re-arms it), noting whether the device the driver has open went; stop if
        nothing was actually removed. */
@@ -2397,8 +2444,8 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
     if (open_svc) IOObjectRelease(open_svc);
     if (!removed) return;
     /* The removed service can no longer be asked what it was: see what is still attached. */
-    bool audio, bootloader;
-    scan_attached(&audio, &bootloader);
+    bool audio, bootloader, other;
+    scan_attached(&audio, &bootloader, &other);
     bool was_published = device_published();
 
     /* The box with firmware is gone, or the device the driver has open is (a box that restarted, whose
@@ -2432,6 +2479,16 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
        device left its list. */
     atomic_store(&g_boot_mode, bootloader);
     if (was_published != device_published()) notify_device_list_changed();
+    /* No mixer of the device's model is left, but one of another model is (two were attached): take
+       that one, as if it had just arrived. */
+    if (!audio && !bootloader && other) {
+        CFMutableDictionaryRef m = usb_matching();
+        io_iterator_t it = 0;
+        if (m && IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) == KERN_SUCCESS) {
+            on_usb_added(NULL, it);
+            IOObjectRelease(it);
+        }
+    }
 }
 
 /* System sleep and wake: the box is suspended with the Mac and resumed after it (see settle_check).
@@ -2464,21 +2521,12 @@ static void start_hotplug_monitor(void) {
     g_notify_port = IONotificationPortCreate(kIOMainPortDefault);
     IONotificationPortSetDispatchQueue(g_notify_port, hq);
 
-    /* The SL 4's vendor and product IDs, for the matching dictionaries below. */
-    int v = VID, p = PID;
-    CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
-    CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
-
-    /* Notifications for the box arriving and leaving (both delivered on the hot-plug queue). */
-    CFMutableDictionaryRef m1 = IOServiceMatching(kIOUSBDeviceClassName);
-    CFDictionarySetValue(m1, CFSTR(kUSBVendorID), vn);
-    CFDictionarySetValue(m1, CFSTR(kUSBProductID), pn);
-    kern_return_t k1 = IOServiceAddMatchingNotification(g_notify_port, kIOFirstMatchNotification, m1, on_usb_added, NULL, &g_added_iter);
-    CFMutableDictionaryRef m2 = IOServiceMatching(kIOUSBDeviceClassName);
-    CFDictionarySetValue(m2, CFSTR(kUSBVendorID), vn);
-    CFDictionarySetValue(m2, CFSTR(kUSBProductID), pn);
-    kern_return_t k2 = IOServiceAddMatchingNotification(g_notify_port, kIOTerminatedNotification, m2, on_usb_removed, NULL, &g_removed_iter);
-    CFRelease(vn); CFRelease(pn);
+    /* Notifications for Rane's USB devices arriving and leaving (both delivered on the hot-plug queue;
+       on_usb_added and on_usb_removed pick out the mixers). */
+    kern_return_t k1 = IOServiceAddMatchingNotification(g_notify_port, kIOFirstMatchNotification, usb_matching(),
+                                                        on_usb_added, NULL, &g_added_iter);
+    kern_return_t k2 = IOServiceAddMatchingNotification(g_notify_port, kIOTerminatedNotification, usb_matching(),
+                                                        on_usb_removed, NULL, &g_removed_iter);
     if (k1 != KERN_SUCCESS || k2 != KERN_SUCCESS)
         LOG("USB hot-plug notifications could not be set up (0x%x, 0x%x): plug and unplug won't be seen", k1, k2);
 
@@ -2942,6 +2990,13 @@ static UInt32 device_owned_objects(AudioObjectPropertyScope sc, UInt32 qsz, cons
     return n;
 }
 
+/* The device's UID (the caller releases it). One per model, so what the HAL and apps keep for a device
+   (its volumes, the default device, an app's choice) stays with the model it was set for: the models
+   have different channels. */
+static CFStringRef device_uid_copy(void) {
+    return CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), sixty_model()->uid);
+}
+
 static void fill_asbd(AudioStreamBasicDescription *a, Float64 sr) {
     memset(a, 0, sizeof(*a));
     a->mSampleRate       = sr;
@@ -3073,8 +3128,10 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             case kAudioPlugInPropertyTranslateUIDToDevice: {
                 CFStringRef u = (qd && qsz >= sizeof(CFStringRef)) ? *(CFStringRef*)qd : NULL;
-                *(AudioObjectID*)outData = (device_published() && u && CFEqual(u, CFSTR("com.rane.sixty.hal.device")))
+                CFStringRef mine = device_uid_copy();
+                *(AudioObjectID*)outData = (device_published() && u && mine && CFEqual(u, mine))
                                          ? kObjDevice : kAudioObjectUnknown;
+                if (mine) CFRelease(mine);
                 *outSize = sizeof(AudioObjectID);
                 return 0;
             }
@@ -3087,11 +3144,17 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioObjectPropertyBaseClass: *(AudioClassID*)outData = kAudioObjectClassID; *outSize = sizeof(AudioClassID); return 0;
             case kAudioObjectPropertyClass: *(AudioClassID*)outData = kAudioDeviceClassID; *outSize = sizeof(AudioClassID); return 0;
             case kAudioObjectPropertyOwner: *(AudioObjectID*)outData = kObjPlugIn; *outSize = sizeof(AudioObjectID); return 0;
-            case kAudioObjectPropertyName: *(CFStringRef*)outData = CFSTR("SL 4"); *outSize = sizeof(CFStringRef); return 0;
+            case kAudioObjectPropertyName:
+                *(CFStringRef*)outData = CFStringCreateWithCString(NULL, sixty_model()->name, kCFStringEncodingUTF8);
+                *outSize = sizeof(CFStringRef); return 0;
             case kAudioObjectPropertyManufacturer: *(CFStringRef*)outData = CFSTR("Rane Corporation"); *outSize = sizeof(CFStringRef); return 0;
-            case kAudioObjectPropertyModelName: *(CFStringRef*)outData = CFSTR("Rane SL 4"); *outSize = sizeof(CFStringRef); return 0;
-            case kAudioDevicePropertyDeviceUID: *(CFStringRef*)outData = CFSTR("com.rane.sixty.hal.device"); *outSize = sizeof(CFStringRef); return 0;
-            case kAudioDevicePropertyModelUID: *(CFStringRef*)outData = CFSTR("com.rane.sixty.hal.model"); *outSize = sizeof(CFStringRef); return 0;
+            case kAudioObjectPropertyModelName:
+                *(CFStringRef*)outData = CFStringCreateWithCString(NULL, sixty_model()->product, kCFStringEncodingUTF8);
+                *outSize = sizeof(CFStringRef); return 0;
+            case kAudioDevicePropertyDeviceUID: *(CFStringRef*)outData = device_uid_copy(); *outSize = sizeof(CFStringRef); return 0;
+            case kAudioDevicePropertyModelUID:
+                *(CFStringRef*)outData = CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.model.%s"), sixty_model()->uid);
+                *outSize = sizeof(CFStringRef); return 0;
             case kAudioDevicePropertyTransportType: *(UInt32*)outData = kAudioDeviceTransportTypeUSB; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyRelatedDevices: *(AudioObjectID*)outData = kObjDevice; *outSize = sizeof(AudioObjectID); return 0;
             case kAudioDevicePropertyClockDomain: *(UInt32*)outData = 0x52414E34; *outSize = sizeof(UInt32); return 0;
@@ -3267,7 +3330,8 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioObjectPropertyClass: *(AudioClassID*)outData = kAudioStreamClassID; *outSize = sizeof(AudioClassID); return 0;
             case kAudioObjectPropertyOwner: *(AudioObjectID*)outData = kObjDevice; *outSize = sizeof(AudioObjectID); return 0;
             case kAudioObjectPropertyName:
-                *(CFStringRef*)outData = (oid == kObjStreamIn) ? CFSTR("SL 4 Input Stream") : CFSTR("SL 4 Output Stream");
+                *(CFStringRef*)outData = CFStringCreateWithFormat(NULL, NULL, CFSTR("%s %s Stream"), sixty_model()->name,
+                                                                  oid == kObjStreamIn ? "Input" : "Output");
                 *outSize = sizeof(CFStringRef); return 0;
             case kAudioStreamPropertyIsActive: *(UInt32*)outData = 1; *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyDirection: *(UInt32*)outData = (oid == kObjStreamIn) ? 1 : 0; *outSize = sizeof(UInt32); return 0;

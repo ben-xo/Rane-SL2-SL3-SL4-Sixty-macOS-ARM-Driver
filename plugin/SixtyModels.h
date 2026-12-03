@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * SixtyModels.h — the Sixty-series mixers: one entry per model, with what tells the models apart.
+ * Everything else the driver needs is the same on all four (PLAN.md, section 2). Each value is [read]
+ * from the FX2 descriptors in the model's firmware and from Rane's kexts, unless it is marked
+ * otherwise; docs/SIXTY-COMMANDS.md will give the details.
+ */
+#ifndef SIXTY_MODELS_H
+#define SIXTY_MODELS_H
+#include <stddef.h>
+#include <stdint.h>
+
+/* The largest values in the table below, for storage sized for any model. */
+#define SIXTY_NCH_OUT_MAX  10
+#define SIXTY_NCH_IN_MAX   12
+#define SIXTY_PKT_OUT_MAX  280
+#define SIXTY_PKT_IN_MAX   336
+
+typedef struct {
+    uint16_t pid;                   /* USB product ID, the same in running firmware (bcdDevice 0x0100) and
+                                       in the firmware updater (0x9900) */
+    uint16_t alt_pid;               /* the product ID the mixer reconnects with after 0x1A, which Rane's
+                                       driver doesn't match either; 0 = the model has no 0x1A */
+    uint8_t  nch_out, nch_in;       /* channels to the mixer (EP 0x06) and from it (EP 0x82) */
+    uint8_t  frame_out, frame_in;   /* bytes per frame: 4 per channel (32-bit float) */
+    uint16_t pkt_out, pkt_in;       /* wMaxPacketSize of EP 0x06 and EP 0x82: 7 frames each way */
+    const char *name;               /* the audio device's name, as Rane's driver names it (Serato DJ Pro
+                                       finds the device by it: its mac_audio_device_name) */
+    const char *product;            /* the USB product string */
+    const char *uid;                /* the model's part of the device and model UIDs */
+    const char *const *out_names;   /* the name of each channel to the mixer: nch_out of them */
+    const char *const *in_names;    /* ... and from it: nch_in */
+} SixtyModel;
+
+/* The channels [inferred]: pair n of Serato DJ Pro's endpoint list for the model is taken as USB
+   channels 2n-1 and 2n, as Serato's lists for the SL 3 and SL 4 match their measured channel orders
+   (PLAN.md, section 2). What a deck or PGM input carries (phono or line, post-fader, aux) is chosen on
+   the mixer. */
+static const char *const kSixty2DeckOut[8] = {
+    "Deck 1 Out L", "Deck 1 Out R", "Deck 2 Out L", "Deck 2 Out R",
+    "Aux Out L", "Aux Out R", "USB Insert Out L", "USB Insert Out R"
+};
+static const char *const kSixty2DeckIn[12] = {
+    "PGM 1 In L", "PGM 1 In R", "PGM 2 In L", "PGM 2 In R", "Deck 1 In L", "Deck 1 In R",
+    "Deck 2 In L", "Deck 2 In R", "USB Insert In L", "USB Insert In R", "Record In L", "Record In R"
+};
+static const char *const kSixty4DeckOut[10] = {
+    "Deck 1 Out L", "Deck 1 Out R", "Deck 2 Out L", "Deck 2 Out R", "Deck 3 Out L", "Deck 3 Out R",
+    "Deck 4 Out L", "Deck 4 Out R", "USB Insert Out L", "USB Insert Out R"
+};
+static const char *const kSixty4DeckIn[12] = {
+    "Deck 1 In L", "Deck 1 In R", "Deck 2 In L", "Deck 2 In R", "Deck 3 In L", "Deck 3 In R",
+    "Deck 4 In L", "Deck 4 In R", "USB Insert In L", "USB Insert In R", "Record In L", "Record In R"
+};
+
+/* The Sixty-Two Z has no entry of its own: it probably reports the Sixty-Two's product ID [inferred]. */
+static const SixtyModel kSixtyModels[] = {
+    { .pid = 0x0011, .alt_pid = 0x0012, .nch_out = 8, .nch_in = 12, .frame_out = 32, .frame_in = 48,
+      .pkt_out = 224, .pkt_in = 336, .name = "Sixty-One", .product = "Rane SIXTY-ONE", .uid = "sixty-one",
+      .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn },
+    { .pid = 0x0009, .alt_pid = 0x000A, .nch_out = 8, .nch_in = 12, .frame_out = 32, .frame_in = 48,
+      .pkt_out = 224, .pkt_in = 336, .name = "Sixty-Two", .product = "Rane SIXTY-TWO", .uid = "sixty-two",
+      .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn },
+    { .pid = 0x0017, .alt_pid = 0, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
+      .pkt_out = 280, .pkt_in = 336, .name = "Rane Sixty-Four", .product = "Rane Sixty-Four", .uid = "sixty-four",
+      .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn },
+    { .pid = 0x0004, .alt_pid = 0x0005, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
+      .pkt_out = 280, .pkt_in = 336, .name = "SIXTY-EIGHT", .product = "Rane SIXTY-EIGHT", .uid = "sixty-eight",
+      .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn },
+};
+#define SIXTY_NMODELS (sizeof kSixtyModels / sizeof kSixtyModels[0])
+
+/* The model with this product ID (running firmware or firmware updater), or NULL if it isn't one. */
+static inline const SixtyModel *sixty_model_for_pid(int pid) {
+    for (size_t i = 0; i < SIXTY_NMODELS; i++)
+        if (kSixtyModels[i].pid == pid) return &kSixtyModels[i];
+    return NULL;
+}
+
+#endif

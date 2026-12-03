@@ -36,6 +36,11 @@ typedef struct {
     uint32_t box_rate;              /* the box's sample rate (0x4A, 0x4B): 48000 or 96000, 0 = not known */
     uint8_t  note60;                /* the box's note 0x60 (its input P0.20): 1 = on, 0 = off, 0xFF = not known */
     uint8_t  reserved[3];
+    /* The mixer's model (plugin/SixtyModels.h), set when it connects and kept after it goes */
+    uint32_t model_pid;             /* its USB product ID: 0x0011 Sixty-One, 0x0009 Sixty-Two, 0x0017 Sixty-Four,
+                                       0x0004 Sixty-Eight; 0 = no mixer has connected yet */
+    uint32_t nch_out;               /* its channels to the mixer: 8 or 10 */
+    uint32_t nch_in;                /* its channels from the mixer: 12 */
 } SixtyStatusPacket;
 
 #endif
