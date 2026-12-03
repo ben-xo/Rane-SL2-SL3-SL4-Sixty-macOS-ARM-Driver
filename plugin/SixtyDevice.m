@@ -1442,7 +1442,7 @@ static void cap_read_early(void) {
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_by_kernel_count, 1, memory_order_relaxed));
         }
         if (n == 0) break;
-        /* Not live audio at this rate: the completion fills it with silence (cap_bytes_live). */
+        /* Not live audio: the completion fills it with silence (cap_bytes_live). */
         if (!cap_bytes_live((uint32_t)(n * frame_bytes))) break;
         if (cc && (int)(cc / frame_bytes) != n) {   /* the kernel's count disagrees: let the completion decide */
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_cc_differs, 1, memory_order_relaxed));
@@ -1471,18 +1471,20 @@ out:
     atomic_store_explicit(&g_er_busy, false, memory_order_release);
 }
 
-/* Whether a capture packet of this many bytes is live audio at the stream's rate: whole frames, and
-   within one frame of the nominal count (6 at 48 kHz, so 5-7), where the box's
-   packet boundaries jitter against its clock. Anything else is not: a packet of backed-up data at a
-   stream's start (an odd length such as 472 bytes, or none).
-   (The stale packets the box sends when capture starts are whole frames of the nominal size: only the
-   discard in cap_complete keeps them out.) Rane's kext takes the same frame counts as audio
-   (docs/SIXTY-COMMANDS.md, "Sample rates and how they are set"). */
+/* Whether a capture packet of this many bytes is live audio: 5 to 7 whole input frames (48 bytes
+   each), one frame either side of the nominal 6 per microframe at 48 kHz, where the mixer's packet
+   boundaries jitter against its clock. Rane's driver takes 240 to 383 bytes as audio and counts len / 48
+   frames in them [read: DoInputCopy, SIXTY-EIGHT.10.9.kext]; this one also wants whole frames. Anything
+   else is not live audio: a packet of backed-up data at a stream's start (an odd length, or none). (The
+   two stale packets the mixer's FX2 sends when capture starts are whole frames of the nominal size,
+   288 bytes [read]: only the discard in cap_complete keeps them out.) */
+#define CAP_PKT_FRAMES_MIN 5
+#define CAP_PKT_FRAMES_MAX 7
 static bool cap_bytes_live(uint32_t bytes) {
     uint32_t frame_bytes = sixty_model()->frame_in;
     if (bytes % frame_bytes) return false;
-    int n = (int)(bytes / frame_bytes), nom = (int)(g_sr / 8000.0 + 0.5);
-    return n >= nom - 1 && n <= nom + 1;
+    uint32_t n = bytes / frame_bytes;
+    return n >= CAP_PKT_FRAMES_MIN && n <= CAP_PKT_FRAMES_MAX;
 }
 
 /* Write n frames of silence into the ring from timeline position pos (at most the ring's size). */
@@ -1615,7 +1617,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     const SixtyModel *m = sixty_model();
     const int nch = m->nch_in;
     for (int k = 0; k < CAP_PKTS; k++) {
-        /* An errored packet, or one that isn't live audio at this rate (cap_bytes_live; this also
+        /* An errored packet, or one that isn't live audio (cap_bytes_live; this also
            keeps out an impossible completeCount such as 0xFFFFFE00, so the frame loop never runs past
            the packet's slot): the box clocked a packet's worth of frames regardless. */
         bool bad = done[k].status != kIOReturnSuccess || done[k].completeCount > m->pkt_in ||
