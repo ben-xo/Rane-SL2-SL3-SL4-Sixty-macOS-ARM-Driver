@@ -12,11 +12,10 @@
  *   - Low-latency playback: transfers queued 128 ms ahead, audio written into them shortly
  *     before they play; packet sizes predicted from the box's clock and steered to match capture
  *     (docs/SIXTY-AUDIO-ENGINE.md)
- *   - Automatic USB Audio / Analog Thru switching of decks 1-4 on StartIO / StopIO (HID 0x41)
  *   - Full HID Command/Response + Unsolicited Report Queue ('sixh', 'sixs', 'sixq')
  *     for Serato DJ Pro (SixtyApi.framework) and Control Panel
  *   - Automatic USB Hotplug detection (plug / unplug at any time): the device is listed only
- *     while a box is attached, and the decks are put on analogue thru when it connects
+ *     while a box is attached
  *   - Boot mode detection: a box whose firmware is being updated, or whose update did not finish,
  *     runs its firmware updater (bcdDevice 0x9900) and passes no audio. The driver detects this and
  *     reports it — in the log and via a boot_mode flag in the 'sixs' status — and leaves that box
@@ -89,7 +88,9 @@ enum {
     SIXTY_CMD_ENTER_UPDATER  = 0x17,   /* (!) invalidate the firmware and restart in the updater */
     SIXTY_CMD_REPORTS        = 0x36,   /* [5] = 1: send unsolicited reports (cleared at every connect) */
     SIXTY_CMD_CHALLENGE      = 0x37,   /* [5..12] challenge -> reply [5..12] response */
-    SIXTY_CMD_HIDI           = 0x41,   /* [5] length, [6..] MIDI-style messages */
+    SIXTY_CMD_HIDI           = 0x41,   /* [5] length, [6..] MIDI-style messages: the mixer's controls and
+                                          lamps (on the Sixty-Eight, notes 0x5C-0x5F are lamps [read], c.f.
+                                          the SL 4's thru switches; the mixers have no thru) */
     SIXTY_CMD_PORT_STATUS    = 0x45,   /* reply [5] this port's index (0 = A, 1 = B), [6] 1 = the other
                                         port has a computer */
     SIXTY_REPORT_HIDI        = 0x40,   /* unsolicited reports ([1..4] = 1C C5 00 and a product ID: the SL 4
@@ -100,15 +101,12 @@ enum {
     SIXTY_REPORT_OTHER_CAME  = 0x49,   /*   [5] the other port's index: a computer connected there */
     SIXTY_REJECTED           = 0xFF,   /* reply to a command the box doesn't have */
     SIXTY_REFUSED            = 0xFE,   /* reply to a command the box refused (bad arguments) */
-    SIXTY_NOTE_THRU_DECK1    = 0x5C,   /* decks 1-4 are notes 0x5C-0x5F: Note On = analogue thru, Note Off = USB audio */
-    SIXTY_NOTE_P020          = 0x60,   /* the box's input P0.20 (not traced): reported only */
     /* Debug commands (debug build only): handled by the driver, never sent to the box. */
     SIXTY_CMD_DEBUG_FIRST    = 0xF0,   /* this and above are debug commands; a release build refuses them */
     SIXTY_CMD_DBG_STALL      = 0xF3,   /* [5..6] ms, big-endian: hold the USB queue this long, once */
     SIXTY_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as errored */
     SIXTY_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
 };
-#define SIXTY_NDECKS     4          /* decks with a thru switch (notes 0x5C-0x5F); the fifth pair, Aux, has none */
 #define SIXTY_RATE_48K   48000
 
 enum {
@@ -420,14 +418,13 @@ static uint32_t g_wait_seq = 0;
    next one has started waiting. */
 static pthread_mutex_t g_reply_mtx = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t  g_reply_buf[HID_REPORT_LEN];
-static SixtyStatusPacket g_st = { .note60 = 0xFF };
+static SixtyStatusPacket g_st;
 /* g_st's box-state fields are written from the USB queue (reports), the hot-plug queue and client
    threads: each write, and the copy 'sixs' returns, is made under g_st_lock, so a client never gets
    a packet mixed from two updates. Held only for the copy, never across a HID command. */
 static os_unfair_lock g_st_lock = OS_UNFAIR_LOCK_INIT;
 #define ST_LOCK()   os_unfair_lock_lock(&g_st_lock)
 #define ST_UNLOCK() os_unfair_lock_unlock(&g_st_lock)
-static _Atomic uint32_t g_thru_reports;   /* thru notes reported by the box (hid_read), to see a state dump arrive */
 
 
 /* Reports for clients (see unsol_push) */
@@ -518,18 +515,7 @@ static void hid_read(void) {
 
             /* An unsolicited report: note what it says about the box, and queue it for clients. */
             if (!reply && b[0] == SIXTY_REPORT_HIDI) {
-                /* Its payload is 3-byte MIDI messages (status, note, velocity), [5] bytes long. */
-                uint8_t len = b[5] > HID_MAX_ARGS - 1 ? HID_MAX_ARGS - 1 : b[5];
-                for (uint8_t i = 0; i + 2 < len; i += 3) {
-                    uint8_t st = b[6 + i], note = b[6 + i + 1];   /* [6 + i + 2], the velocity, is always 0x40 */
-                    int on = ((st & 0xF0) == 0x90) ? 1 : 0;
-                    if (note >= SIXTY_NOTE_THRU_DECK1 && note < SIXTY_NOTE_THRU_DECK1 + SIXTY_NDECKS) {
-                        ST_LOCK(); g_st.thru[note - SIXTY_NOTE_THRU_DECK1] = on; ST_UNLOCK();
-                        atomic_fetch_add(&g_thru_reports, 1);
-                    } else if (note == SIXTY_NOTE_P020) {
-                        ST_LOCK(); g_st.note60 = on; ST_UNLOCK();
-                    }
-                }
+                /* The mixer's MIDI-style messages, [5] bytes long: for clients only. */
                 unsol_push(b);
             } else if (!reply && (b[0] == SIXTY_REPORT_OTHER_GONE || b[0] == SIXTY_REPORT_OTHER_CAME)) {
                 /* A computer on the box's other USB port went away or connected: [5] is that port's
@@ -632,16 +618,12 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
     return accepted;
 }
 
-/* Thru state arrives as unsolicited 0x40 reports (parsed in hid_read), which the box sends only once
-   0x36 has enabled them; enabling them also lets the port and rate reports through. The box clears
-   the enable at every connect, and drops reports raised while it is off. Enable them, then ask for a
-   state dump (0x41 SysEx F0 17 04 F7), which reports the four decks' thru and note 0x60, so they are
-   known before they change. */
+/* The mixer's reports (Hidi 0x40, port 0x46/0x49 and bridge 0x43, queued for clients by hid_read) come
+   only once 0x36 has enabled them. The box clears the enable at every connect, and drops reports
+   raised while it is off. */
 static void request_state(void) {
     uint8_t enable[1] = { 1 };   /* exactly 1: the box takes any other value as "off" */
     hid_cmd(SIXTY_CMD_REPORTS, enable, 1, NULL, NULL);
-    uint8_t dump[5] = { 4, 0xF0, 0x17, 0x04, 0xF7 };
-    hid_cmd(SIXTY_CMD_HIDI, dump, 5, NULL, NULL);
 }
 
 static void refresh_hw_status(void) {
@@ -661,8 +643,6 @@ static void refresh_hw_status(void) {
     g_st.version_maj = maj; g_st.version_min = min;
     g_st.port_a = g_st.port_b = 0;
     g_st.usb_link = 0;
-    g_st.note60 = 0xFF;
-    memset(g_st.phono, 0, sizeof g_st.phono);   /* the SL 4 doesn't report its LINE/PHONO switches */
     ST_UNLOCK();
     /* USB speed (0x0a: 1 = full speed, 2 = high speed). At full speed the box offers only its HID
        interface, so there is no audio: say so, as the only other sign is a failed stream start. */
@@ -688,44 +668,8 @@ static void refresh_hw_status(void) {
         uint8_t me = r[5] ? 2 : 1;
         ST_LOCK(); g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0; ST_UNLOCK();
     }
-    /* The reports, and the thru and note 0x60 state. */
+    /* The reports. */
     request_state();
-}
-
-/* Switch each deck to USB audio (Note Off) or analogue thru (Note On), notes 0x5C-0x5F through 0x41,
-   one message each, every one with its status byte (the box doesn't take running status). The box
-   confirms each change with its own 0x40 report, which reaches clients. */
-static void set_thru(const uint8_t thru[SIXTY_NDECKS]) {
-    for (int i = 0; i < SIXTY_NDECKS; i++) {
-        uint8_t pl[4] = { 0x03, thru[i] ? 0x90 : 0x80, (uint8_t)(SIXTY_NOTE_THRU_DECK1 + i), 0x00 };
-        hid_cmd(SIXTY_CMD_HIDI, pl, 4, NULL, NULL);
-        ST_LOCK(); g_st.thru[i] = thru[i] ? 1 : 0; ST_UNLOCK();
-    }
-}
-static void set_usb_switches(bool usb_mode) {
-    uint8_t thru[SIXTY_NDECKS];
-    memset(thru, usb_mode ? 0 : 1, sizeof thru);
-    set_thru(thru);
-}
-
-/* The decks' routing across an unplug while a client streams. The client restarts its stream after
-   the replug (Serato DJ Pro does, by itself) and takes each deck's thru state from the box's reports to
-   decide its own deck modes: putting every deck on thru at connect would put them in THRU there, and
-   send the turntables' timecode straight to the mixer. So the routing at the unplug is remembered and
-   restored at connect and at the next stream start; if no stream starts within RESUME_WAIT_MS (the app
-   was quit meanwhile), the decks go back on thru. Only for a box back within RESUME_MAX_GAP_S of the
-   unplug (a replug, not a box plugged in again later). All under g_mutex. */
-#define RESUME_WAIT_MS   5000
-#define RESUME_MAX_GAP_S 30
-static uint64_t g_resume_since;                 /* host time of the unplug */
-static bool     g_resume_pending;
-static uint8_t  g_resume_thru[SIXTY_NDECKS];      /* each deck's thru state at the unplug: 1 = analogue thru */
-static uint32_t g_resume_window;                /* the latest fallback scheduled: an older one, or one whose
-                                                   box has gone again, does nothing */
-/* The routing with nothing streaming: the remembered one while a client is expected back, else thru. */
-static void set_idle_routing(void) {
-    if (g_resume_pending) set_thru(g_resume_thru);
-    else set_usb_switches(false);
 }
 
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {
@@ -2016,9 +1960,9 @@ static void usb_release_audio(void) {
     if (g_play) { [g_play selectAlternateSetting:0 error:nil]; [g_play destroy]; g_play = nil; }
 }
 
-/* Start streaming: claim the audio interfaces, open their isochronous pipes, switch the decks to
-   USB audio and queue the capture transfers (playback starts from the capture handler). On any
-   failure, everything opened so far is released again. */
+/* Start streaming: claim the audio interfaces, open their isochronous pipes and queue the capture
+   transfers (playback starts from the capture handler). On any failure, everything opened so far is
+   released again. */
 static bool usb_open_all(void) {
     if (!usb_ensure_hid()) return false;
     NSError *e = nil;
@@ -2064,15 +2008,6 @@ static bool usb_open_all(void) {
         atomic_store(&g_cap_tag[i], 0);
     }
 
-    /* Decks to USB audio, or as they were if this is the stream restarting after a replug. */
-    if (g_resume_pending) {
-        g_resume_pending = false;
-        set_thru(g_resume_thru);
-        LOG("Stream restarted after the replug: decks routed as before it");
-    } else {
-        set_usb_switches(true);
-    }
-
     /* A new timeline and an empty capture ring. */
     memset(g_in_ring, 0, sizeof(g_in_ring));
     atomic_store(&g_cap_head, 0);
@@ -2104,7 +2039,7 @@ static bool usb_open_all(void) {
     return true;
 }
 
-/* Stop streaming. box_attached false means the box is gone, so nothing is sent to it. */
+/* Stop streaming. box_attached false means the box is gone (for the log). */
 static void usb_stop_streaming(bool box_attached) {
     dp_stop();   /* WriteMix stops touching the schedule */
     /* Nothing more to do if no stream is running. */
@@ -2134,14 +2069,9 @@ static void usb_stop_streaming(bool box_attached) {
                 dbg_cap_pkt_odd);
     }
 #endif
-    /* Release the audio interfaces, then put the decks back on analogue thru if the box is here. */
+    /* Release the audio interfaces. */
     usb_release_audio();
-    if (box_attached) {
-        set_usb_switches(false);
-        LOG("Streaming stopped; Analog Thru restored");
-    } else {
-        LOG("Streaming stopped (box disconnected)");
-    }
+    LOG("Streaming stopped%{public}s", box_attached ? "" : " (box disconnected)");
 }
 
 /* The box is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
@@ -2249,94 +2179,33 @@ static void relist_if_safety_changed(void) {
     });
 }
 
-/* Thru can be lost after connect_box has set it: the box finishes starting up after it is configured,
-   and it is suspended and resumed when the Mac sleeps (and, while no USB port is active, puts every
-   deck on thru by itself if its input P0.20 is high). A while after connecting, and after the Mac
-   wakes, the driver checks: with nothing streaming, that the decks' routing (read from a state dump)
-   is still what the driver last knew, which is what it set or what the box last reported (a client's
-   change, e.g. sixtypanel usb, reaches it as a report, so it is left alone). Each correction is
-   logged. */
+/* The reports can be off again after connect_box has enabled them [inferred]: the box finishes
+   starting up after it is configured, and it is suspended and resumed when the Mac sleeps, and the
+   SL 4 lost what the driver had set at connect at both. So a while after connecting, and after the
+   Mac wakes, the driver enables them again, streaming or not. */
 #define SETTLE_CHECK_MS  2000
-#define SETTLE_DUMP_MS   200     /* time for a state dump's reports to arrive */
-static void settle_check(const char *why) {
+static void settle_check(void) {
     if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
-    /* With nothing streaming, a state dump for thru. */
     pthread_mutex_lock(&g_mutex);
-    bool idle = false;
-    uint32_t seen = atomic_load(&g_thru_reports);
-    /* The routing the driver last knew, one bit per deck (bit d = deck d+1 on thru), for the block below. */
-    uint32_t known = 0;
-    ST_LOCK(); for (int d = 0; d < SIXTY_NDECKS; d++) if (g_st.thru[d]) known |= 1u << d; ST_UNLOCK();
-    if (usb_ensure_hid()) {
-        idle = !atomic_load(&g_io_running);
-        if (idle) request_state();
-    }
+    if (usb_ensure_hid()) request_state();
     pthread_mutex_unlock(&g_mutex);
-    if (!idle) return;
-    /* Once the dump has reported every deck, still idle: if the box has lost the routing, put it back. */
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_DUMP_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
-        if (!atomic_load(&g_box_present)) return;
-        pthread_mutex_lock(&g_mutex);
-        uint8_t k[SIXTY_NDECKS];
-        bool lost = false;
-        ST_LOCK();
-        for (int d = 0; d < SIXTY_NDECKS; d++) {
-            k[d] = (known >> d) & 1;
-            if ((g_st.thru[d] != 0) != k[d]) lost = true;
-        }
-        ST_UNLOCK();
-        if (atomic_load(&g_thru_reports) - seen >= SIXTY_NDECKS && !atomic_load(&g_io_running) && lost) {
-            LOG("%{public}s: the box had lost the decks' routing: put back (decks 1-4 %{public}s %{public}s "
-                "%{public}s %{public}s)", why, k[0] ? "thru" : "USB", k[1] ? "thru" : "USB",
-                k[2] ? "thru" : "USB", k[3] ? "thru" : "USB");
-            set_thru(k);
-        }
-        pthread_mutex_unlock(&g_mutex);
-    });
 }
 
-/* Open a newly attached box and, with no stream running, put its decks on analogue thru (the box
-   powers up with thru on or off depending on a board input), as at stream stop, so turntables
-   reach the mixer until an app streams; after a replug mid-stream, route them as they were
-   (g_resume_pending). The first open can be refused ("exclusive open of usb object failed") while
-   macOS is still setting the box up, about 1 connect in 30: retry for about a second. */
+/* Open a newly attached box. The first open can be refused ("exclusive open of usb object failed")
+   while macOS is still setting the box up, about 1 connect in 30: retry for about a second. */
 #define CONNECT_TRIES    10
 #define CONNECT_RETRY_MS 100
 static void connect_box(int attempt) {
     if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
-    /* Open it; unless a stream is already running, set thru. */
+    /* Open it. */
     pthread_mutex_lock(&g_mutex);
     bool ok = usb_ensure_hid();
-    bool resuming = false;
-    uint32_t window = 0;
-    if (g_resume_pending && (double)(mach_absolute_time() - g_resume_since) > RESUME_MAX_GAP_S * 1000.0 * ticks_per_ms())
-        g_resume_pending = false;   /* back long after the unplug: not the same session */
-    if (ok && !atomic_load(&g_io_running)) {
-        set_idle_routing();   /* thru, or as before the unplug if a client was streaming */
-        resuming = g_resume_pending;
-        /* A fallback of its own: one left from an earlier replug (the box unplugged again before the
-           stream restarted) must not put the decks on thru early; on_usb_removed moves the window on too. */
-        if (resuming) window = ++g_resume_window;
-    }
     pthread_mutex_unlock(&g_mutex);
-    /* Expecting a client back: if no stream has started after RESUME_WAIT_MS, thru after all. */
-    if (resuming) {
-        LOG("Decks routed as before the unplug; waiting %d s for the stream to restart", RESUME_WAIT_MS / 1000);
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RESUME_WAIT_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
-            pthread_mutex_lock(&g_mutex);
-            if (g_resume_pending && g_resume_window == window && !atomic_load(&g_io_running)) {
-                g_resume_pending = false;
-                if (atomic_load(&g_box_present) && usb_ensure_hid()) set_usb_switches(false);
-                LOG("No stream restarted within %d s of the replug: decks back on thru", RESUME_WAIT_MS / 1000);
-            }
-            pthread_mutex_unlock(&g_mutex);
-        });
-    }
     if (ok) {
         if (attempt > 0) LOG("Rane SL 4 opened on attempt %d", attempt + 1);
-        /* Check again once the box has surely finished starting up (see settle_check). */
+        /* Enable the reports again once the box has surely finished starting up (settle_check). */
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
-                       ^{ settle_check("After connecting"); });
+                       ^{ settle_check(); });
         return;
     }
     /* Refused: try again on the hot-plug queue shortly, up to CONNECT_TRIES times in all. */
@@ -2420,17 +2289,6 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
         LOG("Rane SL 4 USB disconnected");
         if (!audio) atomic_store(&g_box_present, false);
         pthread_mutex_lock(&g_mutex);
-        /* A client streaming: remember the decks' routing, to restore after a replug (g_resume_pending). */
-        if (g_io_clients > 0 && atomic_load(&g_io_running)) {
-            ST_LOCK();
-            for (int d = 0; d < SIXTY_NDECKS; d++) g_resume_thru[d] = g_st.thru[d] ? 1 : 0;
-            ST_UNLOCK();
-            g_resume_pending = true;
-            g_resume_since = mach_absolute_time();
-        }
-        /* Any fallback still waiting belongs to a replug that has just ended: the next replug restores
-           the routing and waits again. */
-        g_resume_window++;
         usb_close_all();
         /* The device leaves the HAL's list with the box, and a client using it again after a
            replug sends a new StartIO: start counting clients from zero. */
@@ -2470,13 +2328,13 @@ static void on_power(void *refcon, io_service_t svc, natural_t msg, void *arg) {
             break;
         case kIOMessageSystemHasPoweredOn:
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
-                           ^{ settle_check("After the Mac woke"); });
+                           ^{ settle_check(); });
             break;
     }
 }
 static void start_power_monitor(void) {
     g_pm_root = IORegisterForSystemPower(NULL, &g_pm_port, on_power, &g_pm_notifier);
-    if (!g_pm_root) { LOG("System wake notifications could not be set up: thru isn't checked after a wake"); return; }
+    if (!g_pm_root) { LOG("System wake notifications could not be set up: the reports aren't enabled again after a wake"); return; }
     IONotificationPortSetDispatchQueue(g_pm_port, g_hotplug_q);
 }
 
@@ -3478,9 +3336,9 @@ static OSStatus SIXTY_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, U
 }
 
 static OSStatus SIXTY_StopIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UInt32 cid) {
-    /* The last client stops the stream and puts the decks back on analogue thru. A client not
-       counted is one whose session ended with an unplug (on_usb_removed clears the clients): its
-       StopIO, however late, mustn't stop a stream started since the replug. */
+    /* The last client stops the stream. A client not counted is one whose session ended with an
+       unplug (on_usb_removed clears the clients): its StopIO, however late, mustn't stop a stream
+       started since the replug. */
     pthread_mutex_lock(&g_mutex);
     int at = -1;
     for (UInt32 i = 0; i < g_io_clients; i++) if (g_io_cids[i] == cid) { at = (int)i; break; }
