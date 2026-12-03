@@ -16,6 +16,7 @@
  *   - Full HID Command/Response + Unsolicited Report Queue ('sixh', 'sixs', 'sixq'), with the
  *     mixer's Hidi (MIDI-style) messages both ways, for the Api frameworks Serato DJ Pro loads and the
  *     control panel
+ *   - The MIDI channel and beat-clock settings ('sixc') those clients share
  *   - Automatic USB Hotplug detection (plug / unplug at any time): the device is listed only
  *     while a mixer is attached
  *   - Boot mode detection: a mixer whose firmware is being updated, or whose update did not finish,
@@ -76,6 +77,7 @@
 #define kSixtyPropMeters      'sixm'   /* CFDataRef (Float32 peak levels: the model's inputs, then its outputs:
                                           12 + 8 or 12 + 10) */
 #define kSixtyPropInSafety    'sixi'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
+#define kSixtyPropMidiSettings 'sixc'  /* CFDataRef (SixtyMidiSettings, SixtyStatus.h): the MIDI channels and beat clock */
 
 /* The box's HID protocol (docs/SIXTY-COMMANDS.md). Every command and reply is one 64-byte report:
    [0] = command, [1..4] = tag (echoed in the reply), [5..] = arguments / results. The box's USB chip
@@ -294,6 +296,29 @@ static void in_safety_save(void) {
     if (!n) return;
     g_host->WriteToStorage(g_host, IN_SAFETY_STORAGE_KEY, n);
     CFRelease(n);
+}
+/* The MIDI settings ('sixc', SixtyMidiSettings in SixtyStatus.h): kept for clients, which read and set
+   them, in the plug-in's storage so they survive restarts. A set value is kept as given, as Rane's kexts
+   keep it. */
+#define MIDI_SETTINGS_STORAGE_KEY CFSTR("midi settings")
+static os_unfair_lock g_midi_lock = OS_UNFAIR_LOCK_INIT;
+static SixtyMidiSettings g_midi_settings = SIXTY_MIDI_SETTINGS_DEFAULT;
+static void midi_settings_load(void) {
+    CFPropertyListRef v = NULL;
+    if (!g_host || g_host->CopyFromStorage(g_host, MIDI_SETTINGS_STORAGE_KEY, &v) != 0 || !v) return;
+    if (CFGetTypeID(v) == CFDataGetTypeID() && CFDataGetLength((CFDataRef)v) == (CFIndex)sizeof(SixtyMidiSettings)) {
+        os_unfair_lock_lock(&g_midi_lock);
+        memcpy(&g_midi_settings, CFDataGetBytePtr((CFDataRef)v), sizeof g_midi_settings);
+        os_unfair_lock_unlock(&g_midi_lock);
+    }
+    CFRelease(v);
+}
+static void midi_settings_save(SixtyMidiSettings ms) {
+    if (!g_host) return;
+    CFDataRef d = CFDataCreate(NULL, (const UInt8 *)&ms, sizeof ms);
+    if (!d) return;
+    g_host->WriteToStorage(g_host, MIDI_SETTINGS_STORAGE_KEY, d);
+    CFRelease(d);
 }
 static UInt32 in_safety_frames(void) {
     return (UInt32)(atomic_load(&g_in_safety_us) * g_sr / 1e6 + 0.5);
@@ -2421,6 +2446,7 @@ static OSStatus SIXTY_Initialize(AudioServerPlugInDriverRef inDriver, AudioServe
     g_host = inHost;
     in_safety_load();
     in_safety_apply();
+    midi_settings_load();
     mach_timebase_info(&g_tb);
     clk_reset();
     start_hotplug_monitor();
@@ -2498,6 +2524,7 @@ static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid
             case kSixtyPropUnsolQueue:
             case kSixtyPropMeters:
             case kSixtyPropInSafety:
+            case kSixtyPropMidiSettings:
             case kAudioObjectPropertyCustomPropertyInfoList:
                 return true;
         }
@@ -2531,7 +2558,7 @@ static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid
 static OSStatus SIXTY_IsPropertySettable(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr, Boolean *outSettable) {
     *outSettable = false;
     if (oid == kObjDevice && (addr->mSelector == kAudioDevicePropertyNominalSampleRate || addr->mSelector == kSixtyPropHIDCommand ||
-                              addr->mSelector == kSixtyPropInSafety)) {
+                              addr->mSelector == kSixtyPropInSafety || addr->mSelector == kSixtyPropMidiSettings)) {
         *outSettable = true;
     } else if ((oid == kObjStreamIn || oid == kObjStreamOut) &&
                (addr->mSelector == kAudioStreamPropertyVirtualFormat || addr->mSelector == kAudioStreamPropertyPhysicalFormat)) {
@@ -2649,9 +2676,10 @@ static OSStatus SIXTY_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObj
             case kSixtyPropHIDCommand:
             case kSixtyPropStatus:
             case kSixtyPropUnsolQueue:
-            case kSixtyPropMeters: *outSize = sizeof(CFDataRef); return 0;
+            case kSixtyPropMeters:
+            case kSixtyPropMidiSettings: *outSize = sizeof(CFDataRef); return 0;
             case kSixtyPropInSafety: *outSize = sizeof(CFNumberRef); return 0;
-            case kAudioObjectPropertyCustomPropertyInfoList: *outSize = 5 * sizeof(AudioServerPlugInCustomPropertyInfo); return 0;
+            case kAudioObjectPropertyCustomPropertyInfoList: *outSize = 6 * sizeof(AudioServerPlugInCustomPropertyInfo); return 0;
         }
     }
     /* The input and output streams */
@@ -2800,15 +2828,16 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioObjectPropertyCustomPropertyInfoList: {
                 /* Declares the custom properties so the HAL marshals them to clients
                    (SixtyApi.framework, sixtypanel). Without this, clients get 'who?'. */
-                static const AudioServerPlugInCustomPropertyInfo all[5] = {
+                static const AudioServerPlugInCustomPropertyInfo all[6] = {
                     { kSixtyPropHIDCommand, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
                     { kSixtyPropStatus,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
                     { kSixtyPropUnsolQueue, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
                     { kSixtyPropMeters,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
                     { kSixtyPropInSafety,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+                    { kSixtyPropMidiSettings, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
                 };
                 UInt32 n = inSize / sizeof(AudioServerPlugInCustomPropertyInfo);
-                if (n > 5) n = 5;
+                if (n > 6) n = 6;
                 memcpy(outData, all, n * sizeof(AudioServerPlugInCustomPropertyInfo));
                 *outSize = n * sizeof(AudioServerPlugInCustomPropertyInfo);
                 return 0;
@@ -2857,6 +2886,15 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 int us = atomic_load(&g_in_safety_set_us);
                 *(CFNumberRef*)outData = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &us);
                 *outSize = sizeof(CFNumberRef);
+                return 0;
+            }
+            case kSixtyPropMidiSettings: {
+                /* The MIDI settings, as a CFData holding a SixtyMidiSettings. */
+                os_unfair_lock_lock(&g_midi_lock);
+                SixtyMidiSettings ms = g_midi_settings;
+                os_unfair_lock_unlock(&g_midi_lock);
+                *(CFDataRef*)outData = CFDataCreate(kCFAllocatorDefault, (const UInt8*)&ms, sizeof ms);
+                *outSize = sizeof(CFDataRef);
                 return 0;
             }
             case kSixtyPropMeters: {
@@ -3011,6 +3049,30 @@ static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
         in_safety_save();
         LOG("Input safety offset setting: %.1f ms", us / 1000.0);
         relist_if_safety_changed();
+        return 0;
+    }
+    /* 'sixc': the MIDI settings, a CFData holding a whole SixtyMidiSettings (a value of another size is
+       refused, as Rane's kexts refuse one that isn't their 8 bytes). Kept and stored, and the change
+       announced to the HAL's listeners; clients that poll see it at their next read. */
+    if (oid == kObjDevice && addr->mSelector == kSixtyPropMidiSettings) {
+        if (inSize != sizeof(CFDataRef) || !inData) return kAudioHardwareBadPropertySizeError;
+        CFDataRef cd = *(CFDataRef*)inData;
+        if (!cd || CFGetTypeID(cd) != CFDataGetTypeID() || CFDataGetLength(cd) != (CFIndex)sizeof(SixtyMidiSettings))
+            return kAudioHardwareBadPropertySizeError;
+        /* Keep it, then store it. */
+        SixtyMidiSettings ms;
+        memcpy(&ms, CFDataGetBytePtr(cd), sizeof ms);
+        os_unfair_lock_lock(&g_midi_lock);
+        g_midi_settings = ms;
+        os_unfair_lock_unlock(&g_midi_lock);
+        midi_settings_save(ms);
+        LOG("MIDI settings: channel in %d, out %d; beat clock send %d, receive %d",
+            ms.in_channel, ms.out_channel, ms.clock_send, ms.clock_receive);
+        /* Tell the HAL, which tells clients listening to the property. */
+        if (g_host) {
+            AudioObjectPropertyAddress a = { kSixtyPropMidiSettings, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+            g_host->PropertiesChanged(g_host, kObjDevice, 1, &a);
+        }
         return 0;
     }
     /* 'sixh': a client's HID command for the box (a CFData report); its reply is kept for the

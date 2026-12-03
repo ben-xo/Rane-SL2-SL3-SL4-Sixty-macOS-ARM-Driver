@@ -1,8 +1,9 @@
 /*
- * SixtyStatus.h — the driver's status packet ('sixs'): the one definition, used by the driver
- * (plugin/SixtyDevice.m), SixtyApi, sixtypanel and the control panel (a C struct, so Swift sees the same
- * layout the driver writes). The fields up to usb_link are laid out as the SL 2's; new fields go at
- * the end, so an older client reads a newer packet (clients zero-fill a shorter one).
+ * SixtyStatus.h — the driver's status packet ('sixs') and MIDI settings ('sixc'): the one definition of
+ * each, used by the driver (plugin/SixtyDevice.m), SixtyApi, sixtypanel and the control panel (C
+ * structs, so Swift sees the same layout the driver writes). The status fields up to usb_link are laid
+ * out as the SL 2's; new fields go at the end, so an older client reads a newer packet (clients
+ * zero-fill a shorter one).
  */
 #ifndef SIXTY_STATUS_H
 #define SIXTY_STATUS_H
@@ -38,5 +39,24 @@ typedef struct {
     uint32_t nch_out;               /* its channels to the mixer: 8 or 10 */
     uint32_t nch_in;                /* its channels from the mixer: 12 */
 } SixtyStatusPacket;
+
+/* The MIDI settings ('sixc'): which MIDI channels the mixer's messages use, and whether MIDI beat clock
+   passes each way. They are the host's, not the mixer's: Rane's kexts keep them in memory, store what a
+   client sets without checking the values, and tell every client of a change; nothing goes over USB
+   [read: Rane's Sixty kexts, userclient ProtectedSetMidiData and ProtectedSetMidiBeatClock, e.g.
+   SixtyTwo.10.9 0x6846, 0x68cc]. Here the driver keeps them, and the Api frameworks and the MIDI driver
+   read and set them. The first two fields are Rane's RH_midi_ch_data_t, the last two its beat-clock
+   struct (MP26_midi_beat_clock_data_t), each 8 bytes [read: SIXTY-EIGHTApi Headers/RHApi.h; the
+   Sixty-Two control panel's updateMidiBeatClockSettings]. */
+typedef struct {
+    int32_t in_channel;      /* MIDI to the mixer: its channel 1-16, or 0 = off (RH_midi_ch_data_t inChannel) */
+    int32_t out_channel;     /* MIDI from the mixer: its channel 1-16, or 0 = off (outChannel) */
+    int32_t clock_send;      /* 1 = beat clock (MIDI real-time messages) passes from the mixer to the host */
+    int32_t clock_receive;   /* 1 = beat clock passes from the host to the mixer */
+} SixtyMidiSettings;
+
+/* Rane's defaults: channel 1 both ways; beat clock to the host off, from the host on [read: the kexts'
+   _sMidiData {1, 1} and _sMidiBeatClock {0, 1}]. */
+#define SIXTY_MIDI_SETTINGS_DEFAULT ((SixtyMidiSettings){ .in_channel = 1, .out_channel = 1, .clock_send = 0, .clock_receive = 1 })
 
 #endif
