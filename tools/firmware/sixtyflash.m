@@ -82,7 +82,8 @@
  * the control panel, Serato) may run during an update. The driver doesn't open a mixer in its
  * updater, so sixtyflash opens that one directly with IOUSBHost (its HID-class interface; no root
  * needed). tools/sixtydump.m includes this file, with SIXTYFLASH_NO_MAIN, for its image and USB
- * helpers.
+ * helpers; that leaves out main and everything that sends 0x14, 0x15, 0x16 or 0x17, so sixtydump
+ * can't send them.
  *
  * The images come from the user's own copy of Rane's drivers (tools/firmware/extract-sixty-firmware.py);
  * they are not distributed with this project.
@@ -100,7 +101,8 @@
 #include <unistd.h>
 #import "SixtyPassthrough.h"
 
-/* Update commands (wire layout: [0] opcode, [1..4] tag, [5..] arguments). */
+/* Update commands (wire layout: [0] opcode, [1..4] tag, [5..] arguments): the flasher's alone. */
+#ifndef SIXTYFLASH_NO_MAIN
 #define SIXTY_CMD_FLASH_WRITE   0x14     /* updater: [5..8] BE flash address (32-aligned), [9..40] 32 bytes.
                                      Answered only for the page's last block (address ...E0): [0] 0x14,
                                      [5..8] the address; 0xFE refused, 0xFD the other port owns the update */
@@ -109,6 +111,7 @@
 #define SIXTY_CMD_FINISH        0x16     /* updater: reply 0x16, then the box resets; 0xFD the other port owns it */
 #define SIXTY_CMD_ENTER_UPDATER 0x17     /* running firmware: corrupts the table's CRC and resets into the updater.
                                      Reply 0x17; 0xFE the flash operation failed */
+#endif
 #define REPLY_UNKNOWN    0xFF
 #define REPLY_REFUSED    0xFE
 #define REPLY_OTHER_PORT 0xFD
@@ -566,6 +569,7 @@ static const char *reply_meaning(uint8_t op) {
     }
 }
 
+#ifndef SIXTYFLASH_NO_MAIN   /* the update commands, the flasher's alone */
 /* 0x15: count (<= 54) bytes of the table sector at addr. */
 static bool flash_read(uint32_t addr, uint8_t count, uint8_t *out) {
     uint8_t req[SIXTY_REPORT] = { SIXTY_CMD_FLASH_READ }, reply[SIXTY_REPORT];
@@ -674,6 +678,8 @@ static void save_table_backup(const devtable_t *t, const flash_model_t *m) {
     printf("saved the mixer's summary table as it was to %s\n", name);
 }
 
+#endif
+
 /* ---- the running box, through the driver ---- */
 
 typedef struct { uint8_t maj, min, boot, port, other, usb; bool have_ports, have_usb; } running_t;
@@ -734,6 +740,8 @@ static int wait_for_reenumeration(const flash_model_t *m, uint64_t old_id, int w
 }
 
 /* ---- the steps ---- */
+
+#ifndef SIXTYFLASH_NO_MAIN   /* the update itself, and main: the flasher's alone */
 
 static bool confirm(bool yes) {
     if (yes) return true;
@@ -859,8 +867,6 @@ static int leave_updater(const flash_model_t *m, uint64_t updater_id, const devt
 
 /* ---- main ---- */
 
-/* tools/sixtydump.m includes this file for the image, USB and updater helpers above, without main. */
-#ifndef SIXTYFLASH_NO_MAIN
 static void usage(FILE *out, const char *argv0) {
     fprintf(out, "usage: %s [--model MODEL] [--firmware PATH] [--check] [--force] [--yes] [--wait SECONDS]\n"
                     "       %s --leave-updater [--check] [--yes] [--wait SECONDS]   (untested)\n"
