@@ -23,3 +23,5 @@ debug/
 *-table-backup-*.bin
 # Rane's firmware, as the firmware extractor writes it: never commit it
 *_firmware_*.bin
+# the firmware extractor's default output folder, wherever it is run
+sixty-fw-out/
