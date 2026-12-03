@@ -1,31 +1,42 @@
 #!/bin/bash
-# Post-install script for the Rane SL 4 macOS Driver
+# Post-install script for the Rane Sixty-series macOS driver
 
 chown -R root:wheel "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
 chmod -R 755 "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
 
-chown -R root:wheel "/Library/Frameworks/SixtyApi.framework"
-chmod -R 755 "/Library/Frameworks/SixtyApi.framework"
+chown -R root:wheel "/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
+chmod -R 755 "/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
 
-chown -R root:wheel "/Applications/SL 4 Control Panel.app"
-chmod -R 755 "/Applications/SL 4 Control Panel.app"
+chown -R root:wheel "/Library/Frameworks/SixtyOneApi.framework"
+chmod -R 755 "/Library/Frameworks/SixtyOneApi.framework"
+chown -R root:wheel "/Library/Frameworks/SixtyTwoApi.framework"
+chmod -R 755 "/Library/Frameworks/SixtyTwoApi.framework"
+chown -R root:wheel "/Library/Frameworks/SIXTY-EIGHTApi.framework"
+chmod -R 755 "/Library/Frameworks/SIXTY-EIGHTApi.framework"
 
-chown -R root:wheel "/Library/Extensions/SL4.10.9.kext"
-chmod -R 755 "/Library/Extensions/SL4.10.9.kext"
-
-for tool in sixtypanel sixtydump sixtyflash; do
-    if [ -f "/usr/local/bin/$tool" ]; then
-        chown root:wheel "/usr/local/bin/$tool"
-        chmod 755 "/usr/local/bin/$tool"
-    fi
-done
+chown -R root:wheel "/Library/Extensions/SixtyOne.10.9.kext"
+chmod -R 755 "/Library/Extensions/SixtyOne.10.9.kext"
+chown -R root:wheel "/Library/Extensions/SixtyTwo.10.9.kext"
+chmod -R 755 "/Library/Extensions/SixtyTwo.10.9.kext"
+chown -R root:wheel "/Library/Extensions/SixtyFour.10.9.kext"
+chmod -R 755 "/Library/Extensions/SixtyFour.10.9.kext"
+chown -R root:wheel "/Library/Extensions/SIXTY-EIGHT.10.9.kext"
+chmod -R 755 "/Library/Extensions/SIXTY-EIGHT.10.9.kext"
 
 # Remove quarantine attributes if present
 xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" 2>/dev/null || true
-xattr -dr com.apple.quarantine "/Library/Frameworks/SixtyApi.framework" 2>/dev/null || true
-xattr -dr com.apple.quarantine "/Applications/SL 4 Control Panel.app" 2>/dev/null || true
+xattr -dr com.apple.quarantine "/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin" 2>/dev/null || true
+xattr -dr com.apple.quarantine "/Library/Frameworks/SixtyOneApi.framework" 2>/dev/null || true
+xattr -dr com.apple.quarantine "/Library/Frameworks/SixtyTwoApi.framework" 2>/dev/null || true
+xattr -dr com.apple.quarantine "/Library/Frameworks/SIXTY-EIGHTApi.framework" 2>/dev/null || true
 
-# Restart CoreAudio daemon so the SL 4 HAL driver loads immediately without rebooting
+# Restart CoreAudio daemon so the HAL driver loads immediately without rebooting
 killall -9 coreaudiod 2>/dev/null || launchctl kickstart -kp system/com.apple.audio.coreaudiod 2>/dev/null || true
+
+# Restart MIDIServer, so that it loads SixtyMidiDriver.plugin and lets go of Rane's MIDI plug-ins, which the
+# preinstall removed. MIDIServer runs once for each logged-in user, and this script runs as root, so this
+# stops every logged-in user's MIDIServer, and with it MIDI in every user's open apps. launchd starts it
+# again when an app next uses MIDI; an app that was open may need reopening to see the mixer.
+killall MIDIServer 2>/dev/null || true
 
 exit 0
