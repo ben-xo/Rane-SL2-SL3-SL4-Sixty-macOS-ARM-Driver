@@ -4,7 +4,7 @@
 # Exit status 0 = pass.
 S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
-DEV=${SL_DEVICE:-SL 4}                       # CoreAudio device name (substring)
+DEV=${SL_DEVICE:-mixer}                      # the device: "mixer" (the attached Sixty-series mixer) or a name
 SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sixty}     # the driver's os_log subsystem
 LOOP=${SL_LOOP_CH:-1}                        # the looped-back channel: 1 = Deck 1 L, 9 = Aux L (Out to In)
 start=$(date '+%Y-%m-%d %H:%M:%S')

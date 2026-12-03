@@ -1,5 +1,5 @@
-// sixtydbg — send a debug command to the SL 4 driver (debug build only: make plugin DEBUG=1).
-// The driver handles these itself and never sends them to the box; a release build refuses them.
+// sixtydbg — send a debug command to the Sixty-series driver (debug build only: make plugin DEBUG=1).
+// The driver handles these itself and never sends them to the mixer; a release build refuses them.
 //   sixtydbg stall <ms>         hold the driver's USB queue this long, once, as a stall in USB
 //                             completion delivery would
 //   sixtydbg errpkts <n>        treat the next n capture packets as errored
@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "common.h"
 
 /* The driver's debug commands (SIXTY_CMD_DBG_* in plugin/SixtyDevice.m). */
 enum {
@@ -34,12 +35,10 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[1], "noearly"))   { cmd[0] = SIXTY_CMD_DBG_NOEARLY; cmd[5] = v ? 1 : 0; }
     else return usage();
 
-    // Find the driver's device by its UID.
-    AudioObjectPropertyAddress ta = { kAudioHardwarePropertyTranslateUIDToDevice, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    CFStringRef uid = CFSTR("com.rane.sixty.hal.device");
-    AudioObjectID dev = 0; UInt32 sz = sizeof dev;
-    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &ta, sizeof(CFStringRef), &uid, &sz, &dev) || !dev) {
-        fprintf(stderr, "SL 4 not found (no box attached, or the driver is not loaded)\n");
+    // Find the driver's device, whichever model is attached.
+    AudioObjectID dev = find_mixer();
+    if (dev == kAudioObjectUnknown) {
+        fprintf(stderr, "no Sixty-series mixer found (none attached, or the driver is not loaded)\n");
         return 1;
     }
 

@@ -1,4 +1,4 @@
-// chrec <device-name-substring> <seconds> <out.wav>
+// chrec <device> <seconds> <out.wav>   (device: "mixer" for the attached Sixty-series mixer, or a name)
 // Start IO on a device from cold, capture its input, write a float WAV, and report when signal
 // first appears and any dropouts (runs of >= 32 consecutive all-zero frames) after that.
 #include <CoreAudio/CoreAudio.h>

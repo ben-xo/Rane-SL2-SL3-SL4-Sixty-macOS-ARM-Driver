@@ -101,8 +101,16 @@ apisettest:
 	$(CC) $(ARCH) $(API_TEST_FLAGS) tools/tests/apisettest.m -o tools/tests/apisettest
 	tools/tests/apisettest
 
+# latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin, both slices
+LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sixtydbg meters startcheck
+latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
+
+tools/latency/bin/%: tools/latency/%.c tools/latency/common.h plugin/SixtyModels.h
+	@mkdir -p tools/latency/bin
+	$(CC) $(ARCH) -O2 -Wall -mmacosx-version-min=12.0 -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
+
 clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
-	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app"
+	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest panel dump flash controlpanel package clean
+.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest panel dump flash controlpanel latency package clean

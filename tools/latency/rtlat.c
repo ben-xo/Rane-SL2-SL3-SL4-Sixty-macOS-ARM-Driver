@@ -1,4 +1,4 @@
-// rtlat <device-name-substring> <out-ch> <in-ch> [clicks] [buffer-frames]
+// rtlat <device> <out-ch> <in-ch> [clicks] [buffer-frames]   (device: "mixer", or a name)
 // Round-trip latency through a physical loopback cable (device output -> device input).
 // Starts IO from cold, writes a short click on <out-ch> every 0.5 s, finds each click in <in-ch>,
 // and reports, using the HAL's own sample timestamps:

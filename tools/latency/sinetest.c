@@ -1,4 +1,4 @@
-// sinetest <device-name-substring> <out-ch> <in-ch> <seconds> [buffer-frames]
+// sinetest <device> <out-ch> <in-ch> <seconds> [buffer-frames]   (device: "mixer", or a name)
 // Glitch detector through a physical loopback. Plays a continuous 997 Hz sine on <out-ch>, captures
 // <in-ch>, and checks every captured sample against the sine recurrence
 //     x[n+1] - 2 cos(w) x[n] + x[n-1] = 0
@@ -20,7 +20,7 @@ static int g_out_ch, g_in_ch;
 static double g_sr = 48000, g_phase;
 static float *g_in;
 static size_t g_len, g_n;
-static double g_in0 = -1, g_last_in_end = -1;
+static double g_last_in_end = -1;
 static int g_in_gaps;              /* input cycles whose sample time did not follow the previous one */
 static _Atomic int g_overloads;
 

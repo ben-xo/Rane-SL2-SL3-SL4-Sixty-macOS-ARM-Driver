@@ -1,4 +1,4 @@
-// chtone <device-name-substring> <seconds> <ch...>  — play a 440 Hz sine on the given 1-based
+// chtone <device> <seconds> <ch...>  (device: "mixer", or a name) — play a 440 Hz sine on the given 1-based
 // output channels of a device via a direct IOProc (the way Audio MIDI Setup's test tone does).
 #include <CoreAudio/CoreAudio.h>
 #include <math.h>

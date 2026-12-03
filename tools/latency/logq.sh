@@ -1,6 +1,7 @@
 #!/bin/bash
 # usage: logq.sh [minutes] [lines]
-DEV=${SL_DEVICE:-SL 4}                       # CoreAudio device name, as coreaudiod logs it
+DEV=${SL_DEVICE:-Sixty}                      # a device name, as coreaudiod logs it (matched case-insensitively:
+                                             # "Sixty" matches every model's, SixtyModels.h's names)
 SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sixty}     # the driver's os_log subsystem
 M=${1:-30}; N=${2:-300}
 # The driver's log, coreaudiod lines naming the device or an error, and Audio MIDI Setup.

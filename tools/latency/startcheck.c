@@ -1,4 +1,4 @@
-// startcheck <device-name-substring> <ch> [runs]
+// startcheck <device> <ch> [runs]   (device: "mixer", or a name)
 // Stale audio at stream start: plays a 440 Hz tone on output <ch> for half a second, stops, then starts
 // a new stream that plays silence and records input <ch> for 0.3 s, and counts the recorded frames that
 // carry signal. With a loopback cable from that output to that input, any signal in the second stream
