@@ -36,8 +36,6 @@ Serato checks their values.
 
 Found while building this inventory; each is left as it is for a separate fix.
 
-- `plugin/SixtyDevice.m:1680-1681` points to a section "Endpoint setup in the FX2" in `docs/SIXTY-COMMANDS.md`,
-  which has none.
 - `tools/hwtest.sh:363-364` tags the 5/6/7-frame packet pattern [inferred]; `PLAN.md:509` tags it [read] (CAP-01).
 
 ## USB: enumeration and descriptors

@@ -1677,7 +1677,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
 
     /* The stream's first capture transfer is discarded. When capture starts (alternate setting 1),
        the box's FX2 sends two packets of its buffer's stale contents first, the end of the previous
-       stream's audio (docs/SIXTY-COMMANDS.md, "Endpoint setup in the FX2"); sometimes a packet of
+       stream's audio (docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"); sometimes a packet of
        backed-up data of an odd length, or one too long for the transfer (kIOReturnOverrun), follows
        within the same millisecond. None of it is live audio. */
     if (before == 0 && g_cap_start_left > 0) {
