@@ -59,6 +59,8 @@ PASS`. It checks, without installing anything:
 - that `sixtypanel`, `sixtydump` and `sixtyflash` are in `/usr/local/bin`, that the zip holds the three
   commands and `tools/firmware`, and that there is no firmware image anywhere.
 - that the installer's `en.lproj` and `es.lproj` hold the same files, each with the installer's title.
+- that `tools/ui-lang.sh` picks Spanish or English from the user's first preferred language, and that every
+  command in the zip holds it verbatim and prints each message in both languages.
 
 Then look at what it doesn't check:
 

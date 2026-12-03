@@ -3,46 +3,87 @@ set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 PKG="$DIR/RaneSixty-macOS-Universal.pkg"
 
+# >>> ui-lang: copied verbatim into every end-user script; tools/check-package.sh compares each copy with
+# tools/ui-lang.sh. UI_LANG is es when the first of the user's preferred languages (System Settings >
+# General > Language & Region) is Spanish (es, es-ES, es-419...), and en for any other language or none.
+# msg EN ES prints the message in that language, with a newline.
+ui_lang() {
+    local first
+    # defaults prints the list as "(", then one entry a line ('    "es-419",'): take the second line, bare.
+    first=$(defaults read -g AppleLanguages 2>/dev/null | sed -n '2{s/[[:space:]",]//g;p;}') || first=
+    case "$first" in
+        es | es-* | es_*) echo es ;;
+        *) echo en ;;
+    esac
+}
+UI_LANG=$(ui_lang)
+msg() {
+    if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
+}
+# <<< ui-lang
+
 clear
 echo "=========================================================="
-echo "   INSTALADOR DRIVER RANE SERIE SIXTY                     "
-echo "   Sixty-One, Sixty-Two, Sixty-Four, Sixty-Eight          "
-echo "   (Apple Silicon M1/M2/M3/M4 e Intel)                    "
-echo "   Basado en los drivers Rane SL de pepelee (PPLEE)       "
-echo "   Instagram: https://www.instagram.com/pepeleedj/        "
+msg "   RANE SIXTY-SERIES DRIVER INSTALLER                     " \
+    "   INSTALADOR DRIVER RANE SERIE SIXTY                     "
+msg "   Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight       " \
+    "   Sixty-One, Sixty-Two, Sixty-Four y Sixty-Eight         "
+msg "   (Apple Silicon M1/M2/M3/M4 and Intel)                  " \
+    "   (Apple Silicon M1/M2/M3/M4 e Intel)                    "
+msg "   Built on the Rane SL drivers by pepelee (PPLEE)        " \
+    "   Basado en los drivers Rane SL de pepelee (PPLEE)       "
+msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
+    "   Instagram: https://www.instagram.com/pepeleedj/        "
 echo "=========================================================="
 echo ""
-echo "AVISO: este driver todavia no se ha probado con hardware."
-echo "No ha habido ningun mezclador de la serie Sixty con el que"
-echo "probarlo, asi que puede que aun no funcione. Si no funciona,"
-echo "Desinstalar-Rane-Sixty.command lo elimina."
+msg "WARNING: this driver has not been tested on hardware yet." \
+    "AVISO: este driver todavia no se ha probado con hardware."
+msg "No Sixty-series mixer has been available to test it on," \
+    "No ha habido ningun mezclador de la serie Sixty con el que"
+msg "so it may not work yet. If it doesn't work," \
+    "probarlo, asi que puede que aun no funcione. Si no funciona,"
+msg "Desinstalar-Rane-Sixty.command (uninstall) removes it." \
+    "Desinstalar-Rane-Sixty.command lo elimina."
 echo ""
 
 if [ ! -f "$PKG" ]; then
-    echo "Error: No se encuentra $PKG en esta carpeta."
-    read -p "Pulsa ENTER para salir..."
+    msg "Error: $PKG isn't in this folder." \
+        "Error: No se encuentra $PKG en esta carpeta."
+    read -p "$(msg "Press ENTER to quit..." "Pulsa ENTER para salir...")"
     exit 1
 fi
 
-echo "Eliminando bloqueo de cuarentena de macOS (Gatekeeper)..."
+msg "Removing macOS's quarantine block (Gatekeeper)..." \
+    "Eliminando bloqueo de cuarentena de macOS (Gatekeeper)..."
 xattr -cr "$DIR" 2>/dev/null || true
 
-echo "Instalando el driver CoreAudio y MIDI de Rane serie Sixty y sus librerias para Serato DJ..."
-echo "(Te pedira la contrasena de inicio de sesion de tu Mac)"
+msg "Installing the Rane Sixty-series CoreAudio and MIDI driver and its libraries for Serato DJ..." \
+    "Instalando el driver CoreAudio y MIDI de Rane serie Sixty y sus librerias para Serato DJ..."
+msg "(It will ask for your Mac's login password)" \
+    "(Te pedira la contrasena de inicio de sesion de tu Mac)"
 echo ""
 sudo installer -pkg "$PKG" -target /
 
 echo ""
 echo "=========================================================="
-echo "   INSTALACION COMPLETADA                                 "
+msg "   INSTALLATION COMPLETE                                  " \
+    "   INSTALACION COMPLETADA                                 "
 echo "=========================================================="
-echo " - Driver CoreAudio: /Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
-echo " - Driver MIDI: /Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
-echo " - Librerias Serato DJ (2.5.5): SixtyOneApi, SixtyTwoApi y"
-echo "   SIXTY-EIGHTApi.framework, en /Library/Frameworks"
-echo " - Motor de audio (coreaudiod) y servidor MIDI (MIDIServer) recargados."
-echo " - Si estaba instalado el driver original de Rane, se ha eliminado."
-echo " - No es necesario reiniciar el Mac, salvo en un Mac Intel que"
-echo "   tuviera cargado el driver original de Rane."
+msg " - CoreAudio driver: /Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" \
+    " - Driver CoreAudio: /Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
+msg " - MIDI driver: /Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin" \
+    " - Driver MIDI: /Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
+msg " - Serato DJ (2.5.5) libraries: SixtyOneApi, SixtyTwoApi and" \
+    " - Librerias Serato DJ (2.5.5): SixtyOneApi, SixtyTwoApi y"
+msg "   SIXTY-EIGHTApi.framework, in /Library/Frameworks" \
+    "   SIXTY-EIGHTApi.framework, en /Library/Frameworks"
+msg " - The audio engine (coreaudiod) and MIDI server (MIDIServer) were restarted." \
+    " - Motor de audio (coreaudiod) y servidor MIDI (MIDIServer) recargados."
+msg " - If Rane's original driver was installed, it has been removed." \
+    " - Si estaba instalado el driver original de Rane, se ha eliminado."
+msg " - No need to restart the Mac, except an Intel Mac that had" \
+    " - No es necesario reiniciar el Mac, salvo en un Mac Intel que"
+msg "   Rane's original driver loaded." \
+    "   tuviera cargado el driver original de Rane."
 echo ""
-read -p "Pulsa ENTER para cerrar esta ventana..."
+read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"

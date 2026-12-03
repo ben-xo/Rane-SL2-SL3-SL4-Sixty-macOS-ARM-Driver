@@ -20,6 +20,9 @@
 #      file starting with Rane's image header, "Copyright 20").
 #   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
 #      title (DISTRIBUTION_TITLE in Localizable.strings).
+#   8. The end-user scripts' language: tools/ui-lang.sh, run with a stub for defaults, picks es for a
+#      Spanish first language and en otherwise; every .command in the zip holds it verbatim and prints every
+#      message through msg, in English and Spanish.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -194,5 +197,48 @@ check_lproj() {
     if [ "$FAILS" = "$mark" ]; then pass "en.lproj and es.lproj hold the same files, each with the title; installer shows '$t'"; fi
 }
 check_lproj
+
+# 8. The end-user scripts' language. tools/ui-lang.sh picks es or en, run here with a stub for defaults (what
+# `defaults read -g AppleLanguages` prints, and its exit status). Every .command in the zip holds it
+# verbatim and prints only through msg, each message in English and Spanish. The scripts aren't run.
+check_ui_lang() {
+    local mark=$FAILS SNIP="$ROOT/tools/ui-lang.sh" stub="$WORK/stub" out rc want got f name n=0 bad calls ok
+    # The snippet with each stubbed language list, under set -euo pipefail.
+    mkdir -p "$stub"
+    printf '%s\n' '#!/bin/bash' 'printf "%b" "$STUB_OUT"; exit "${STUB_RC:-0}"' > "$stub/defaults"
+    chmod +x "$stub/defaults"
+    while IFS='|' read -r out rc want; do
+        got=$(STUB_OUT="$out" STUB_RC="$rc" PATH="$stub:$PATH" \
+              bash -c 'set -euo pipefail; . "$1"; echo "$UI_LANG $(msg en es)"' _ "$SNIP" 2>&1 || true)
+        [ "$got" = "$want $want" ] || fail "tools/ui-lang.sh: AppleLanguages '$out' (exit $rc) gives '$got', not '$want $want'"
+    done <<'EOF'
+(\n    "es-ES",\n    "en-GB"\n)\n|0|es
+(\n    es\n)\n|0|es
+(\n    "es-419"\n)\n|0|es
+(\n    "en-GB",\n    "es-ES"\n)\n|0|en
+(\n    fr\n)\n|0|en
+|1|en
+EOF
+    # Each script: the snippet verbatim; outside it (comments dropped, continuation lines joined), echo only
+    # for blank and ruled lines, no printf, read -p prompts from msg, and two non-empty strings to each msg.
+    for f in "$WORK"/zip/Installer/*.command; do
+        [ -f "$f" ] || continue
+        n=$((n + 1))
+        name=${f##*/}
+        sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$f" | cmp -s - "$SNIP" || fail "$name doesn't hold tools/ui-lang.sh verbatim"
+        sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | grep -v '^[[:space:]]*#' \
+            | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
+        bad=$(grep -nE '^[[:space:]]*(echo|printf)([[:space:]]|$)' "$WORK/logical" \
+              | grep -vE '^[0-9]+:[[:space:]]*echo([[:space:]]+"[=[:space:]]*")?[[:space:]]*$' || true)
+        bad+=$(grep -nE '(^|[[:space:]])read[[:space:]].*-p[[:space:]]' "$WORK/logical" | grep -v '"\$(msg ' || true)
+        [ -z "$bad" ] || fail "$name prints text not through msg: $(printf '%s' "$bad" | tr '\n' ' ')"
+        calls=$(grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" | wc -l | tr -d ' ')
+        ok=$(grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" | wc -l | tr -d ' ')
+        [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
+    done
+    [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder"
+    if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks es or en from the user's first language; the $n commands hold it and print every message in both"; fi
+}
+check_ui_lang
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi
