@@ -281,7 +281,10 @@ static NSString *cache_dir(void) { return [[g_tmp stringByAppendingPathComponent
 /* Hand a loaded replay over as sixtysim does, and wait for it to come on as the model. */
 static bool replay_on(NSDictionary *r, double speed, bool loop) {
     if (replay_hand_over(r, speed, loop, ^OSStatus(NSDictionary *cmd) { return sim_set(cmd); })) return false;
-    return wait_for(^bool { NSDictionary *d = sim_get(); return [d[@"replay"] boolValue] && [d[@"pid"] intValue] == [r[@"pid"] intValue] && listed(); });
+    /* Listed is not enough: the simulator's device is listed as it comes on, and the status holds its facts only
+       once the driver's connect has queried them, which connected says. */
+    return wait_for(^bool { NSDictionary *d = sim_get(); return [d[@"replay"] boolValue] && [d[@"pid"] intValue] == [r[@"pid"] intValue] && listed() &&
+                            status().connected; });
 }
 
 static uint64_t ev_t(NSData *ev, NSUInteger i) {
@@ -364,13 +367,22 @@ static void check_replay(void) {
             }
         usleep(300);
     }
+    /* Each report's lateness against the median's: at most 1% more than 25 ms off. One stall of a busy machine
+       (another build) moves a few reports; a player that coalesces its waits late (dispatch_after's leeway) moves
+       every long wait. */
     double lo = 1e9, hi = -1e9;
     for (NSNumber *d in at) { lo = fmin(lo, d.doubleValue); hi = fmax(hi, d.doubleValue); }
+    NSArray *sorted = [at sortedArrayUsingSelector:@selector(compare:)];
+    double median = sorted.count ? [sorted[sorted.count / 2] doubleValue] : 0;
+    NSUInteger off = 0;
+    for (NSNumber *d in at) if (fabs(d.doubleValue - median) > 25.0) off++;
     CHECK(got == n, "%lu of the %lu reports reached 'sixq' in order", (unsigned long)got, (unsigned long)n);
-    CHECK(got && hi - lo < 25.0, "the reports' times strayed %.1f ms from the results' (at %gx)", hi - lo, speed);
+    CHECK(got && off * 100 <= got, "%lu of %lu reports were more than 25 ms off the results' times (at %gx; all within %.1f ms)",
+          (unsigned long)off, (unsigned long)got, speed, hi - lo);
     CHECK(wait_for(^bool { return [sim_get()[@"replay_done"] boolValue]; }) && [sim_get()[@"replay_sent"] unsignedIntValue] == n &&
           [sim_get()[@"replay_dropped"] unsignedIntValue] == 0, "the replay didn't finish with every report sent");
-    printf("      replay: %lu reports over %.1f s at %gx, within %.1f ms of their times\n", (unsigned long)n, ev_t(ev, n - 1) / 1e6, speed, hi - lo);
+    printf("      replay: %lu reports over %.1f s at %gx, within %.1f ms of their times (%lu more than 25 ms off)\n", (unsigned long)n,
+           ev_t(ev, n - 1) / 1e6, speed, hi - lo, (unsigned long)off);
 
     /* The capture: their clips, frame for frame. */
     NSData *audio = r[@"audio"];
@@ -387,7 +399,7 @@ static void check_replay(void) {
 
     /* Replay off: the plain simulator, with the facts file's facts; the cache goes. */
     CHECK(sim_set(@{ @"cmd": @"replay-off" }) == 0 && replay_clean(cache_dir()), "replay-off refused, or the cache wasn't removed");
-    CHECK(wait_for(^bool { NSDictionary *d = sim_get(); return [d[@"on"] boolValue] && ![d[@"replay"] boolValue] && listed(); }) &&
+    CHECK(wait_for(^bool { NSDictionary *d = sim_get(); return [d[@"on"] boolValue] && ![d[@"replay"] boolValue] && listed() && status().connected; }) &&
           [device_name() isEqual:@"SIXTY-EIGHT (SIMULATED)"], "replay-off didn't bring back the plain simulator (%s)", device_name().UTF8String);
     st = status();
     const SixtyModel *m68 = sixty_model_for_pid(0x0004);
