@@ -483,7 +483,8 @@ static NSDictionary *lsb_pattern(KitRun *k, KitCapture *c, size_t a, size_t b) {
     return @{ @"pairs": pairs, @"silent_channels": silent };
 }
 
-/* The loopback's channels: out "Deck 1 Out L" and "R", in "Record In L" and "R" (tools/latency/README.md). */
+/* The loopback's channels: out "Deck 1 Out L" and "R" (USB playback 1-2), in "Record In L" and "R" (the main mix's
+   record pair), through the leftmost channel on its selector's position for playback 1-2 (tools/latency/README.md). */
 static int loop_out(KitRun *k) { return find_channel(k.sm->out_names, k.sm->nch_out, "Deck 1 Out L"); }
 static int loop_in(KitRun *k) { return find_channel(k.sm->in_names, k.sm->nch_in, "Record In L"); }
 
@@ -992,7 +993,7 @@ static void step_out_pairs(KitRun *k) {
     [k part:@"CH-01" name:@"pairs" status:answered == npairs ? ANS : answered ? PAR : SKP value:v evidence:evs
       notes:@"the tester's answer for each output pair, and which inputs carried the tone meanwhile"];
     [k part:@"CH-02" name:@"deck_places" status:places.count ? ANS : SKP value:places evidence:evs
-      notes:@"Deck n should be the nth channel from the left (PLAN.md, section 2)"];
+      notes:@"with each channel's selector on the position the panel data gives for its own pair (out.setup), Deck n Out should show on the nth channel from the left [read: Rane's owner's manuals; PLAN.md, section 2]"];
 }
 
 static void step_aux_insert(KitRun *k) {

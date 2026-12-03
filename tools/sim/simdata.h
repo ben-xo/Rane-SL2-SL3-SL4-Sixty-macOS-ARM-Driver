@@ -7,8 +7,9 @@
  * tester is told each control (review lens 36).
  *
  * A control whose name holds {n} is one per channel of the mixer, n = 1 for the leftmost: "fader{n}" gives
- * fader1 (the leftmost channel's fader) to fader4. A model's channels are its "Deck n Out" output pairs
- * (plugin/SixtyModels.h): two on the Sixty-One and Sixty-Two, four on the Sixty-Four and Sixty-Eight.
+ * fader1 (the leftmost channel's fader) to fader4. A model has as many channels as "Deck n Out" output pairs
+ * (plugin/SixtyModels.h): two on the Sixty-One and Sixty-Two, four on the Sixty-Four and Sixty-Eight. Which
+ * pair a channel plays is set by its selector (the panel's usb positions).
  */
 #ifndef SIXTY_SIMDATA_READ_H
 #define SIXTY_SIMDATA_READ_H
@@ -28,7 +29,7 @@ typedef struct {
     uint8_t status, number;
 } SimdataCtl;
 
-/* The model's channels: its "Deck n Out L" outputs. */
+/* The model's channels: as many as its "Deck n Out L" outputs. */
 static inline int simdata_channels(const SixtyModel *m) {
     int n = 0;
     for (int i = 0; i < m->nch_out; i++)

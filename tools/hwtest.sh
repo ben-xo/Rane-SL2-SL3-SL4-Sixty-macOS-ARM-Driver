@@ -347,9 +347,10 @@ elif [ -z "$LOUT" ] || [ -z "$LIN" ]; then
 else
     # The route is through the mixer, not a cable: the mixer's own settings carry the signal, and the
     # driver can't see them, so they aren't checked (tools/latency/README.md).
-    echo "   (the loopback: out on $LOOP_OUT (USB channel $LOUT), through the mixer's channel it feeds (USB Deck n feeds"
-    echo "    the nth channel from the left: Deck 1 the leftmost, labelled Deck 3 on the Sixty-Four) set to its USB input, fader up,"
-    echo "    EQ flat, no effects, to the record bus, and back on $LOOP_IN (USB channel $LIN); nothing else up on the mixer)"
+    echo "   (the loopback: out on $LOOP_OUT (USB channel $LOUT), through the leftmost channel, its selector on the position"
+    echo "    that plays USB 1-2 (the USB symbol with 1, or A or B by this Mac's port on the Sixty-Two, 3A or 3B on the Sixty-Four),"
+    echo "    fader up, EQ flat, no effects, to the record bus, and back on $LOOP_IN (USB channel $LIN); nothing else up on the"
+    echo "    mixer: tools/latency/README.md)"
 
     # Three streams in a row, each starting cleanly and finding all its clicks.
     running "restarts (about 15 s)"

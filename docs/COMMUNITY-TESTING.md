@@ -66,10 +66,13 @@ steps that need the tester, grouped by where the tester is.
 2. **MIDI, still no audio cables.** In Audio MIDI Setup's MIDI Studio, the mixer's MIDI device appears under
    Rane's name, online. In a MIDI monitor app, faders, knobs and buttons send messages. This proves the
    mixer-to-host MIDI path and the device's name, which Serato needs.
-3. **Audio out.** Faders down, headphones or monitors at a low level. Play the test tone to each output
-   pair in turn (`chtone`, or Audio MIDI Setup's "Configure Speakers"), and note which channel (by its place
-   from the left, and its label) or bus plays it. This proves playback, the float sample format, and the
-   output channel order, which so far is [inferred] (CH-01, CH-02).
+3. **Audio out.** Faders down, headphones or monitors at a low level, each channel's selector on the
+   position that plays from the Mac: it differs by model (on the Sixty-One and Sixty-Eight the selector picks
+   the USB pair, on the Sixty-Two it is the port's letter, on the Sixty-Four each channel has its own pair:
+   `PLAN.md`, section 2). Play the test tone to each output pair in turn (`chtone`, or Audio MIDI Setup's
+   "Configure Speakers"), and note which channel (by its place from the left, and its label as printed) or bus
+   plays it. This proves playback, the float sample format, and the output channel order, which so far is
+   [read] from Rane's manuals and not seen on a mixer (CH-01, CH-02).
 4. **Audio in.** Feed one channel at a time a source (a turntable or a CD player), naming the channel by its
    place from the left and its label; watch the control panel's meters, and note which input pair moves. This
    proves capture and the input channel order.
@@ -190,8 +193,8 @@ It has never been run on a mixer.
   1. **At the Mac:** Serato DJ Pro 2.5.5, with typed answers: does it offer a driver, its deck numbering,
      timecode on each deck, the controls (on the Sixty-Two, then moving the USB cable to jack B), the BPM;
      then quit Serato.
-  2. **At the mixer:** first the loopback's set-up (the leftmost channel on its USB input, its fader up,
-     to the record bus: no cable), and straight after it the measurements that need it, about 2 minutes,
+  2. **At the mixer:** first the loopback's set-up (the leftmost channel's selector on the position that
+     plays USB 1-2 from this Mac, its fader up, to the record bus: no cable), and straight after it the measurements that need it, about 2 minutes,
      automatic (levels, stale audio, a 30 s glitch test, latency), then setting the channel back; then the
      controls, the output pairs' tones, Aux Out and the USB insert, a source into each channel, the
      channel's settings, a clipping input.

@@ -77,8 +77,8 @@
       "what": "on every other frame the DSP copies bit 0 of capture channel 2k into channel 2k+1"
     },
     "loop_route": {
-      "value": "the Deck output pairs, each through its channel's fader, summed into Record In", "tag": "inferred", "ids": ["CH-03", "CH-06"],
-      "what": "where the simulator's loopback goes: what a channel set to USB reaches through the program mix and the record bus"
+      "value": "output pair n through the nth channel's fader, as if each channel's selector were on the position for its own pair, summed into Record In", "tag": "inferred", "ids": ["CH-02", "CH-03", "CH-06"],
+      "what": "where the simulator's loopback goes: what a channel on its USB position reaches through the main mix and the record bus. The pair a channel plays is set by its selector (the panel's usb positions [read]); the simulator takes each channel's own"
     },
     "loop_extra_frames": {
       "value": 0, "tag": "sim", "ids": ["LAT-01"],

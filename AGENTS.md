@@ -102,7 +102,8 @@ addresses). None is [measured].
 - **48 kHz only** [read]: a fixed clock, no rate command, no rate methods in Rane's kexts.
 - **No thru**, and **no driver-side volume**: the mixers have their own faders and master level (`PLAN.md`,
   decision 6).
-- **The channel order is [inferred]** from Serato's endpoint order: `PLAN.md`, section 2.
+- **The channel order is [read]** in Rane's owner's manuals' USB tables, and Serato's endpoint order agrees; which
+  channel a USB pair reaches is set on the mixer, differently per model: `PLAN.md`, section 2.
 - **Capture isn't bit-exact** [read]: on every other frame the DSP copies bit 0 of channel 2k into channel
   2k+1 (`docs/SIXTY-AUDIO-ENGINE.md`, "Capture samples"). Compare captured samples allowing the lowest
   mantissa bit (`tools/latency/common.h`).
