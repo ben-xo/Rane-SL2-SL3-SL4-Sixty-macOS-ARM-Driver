@@ -1318,18 +1318,33 @@ static void dbg_er_log(const char *what) {
 }
 #endif
 
+/* A captured sample's bits as the float a client gets: the float itself, or silence (0) if it isn't
+   finite. Every byte from the mixer reaches the input ring through here, so no NaN or infinity reaches
+   a client, whose mix one NaN would poison: not one the mixer sent, and not the capture fill template
+   (whose every sample is a NaN, see "Early read"), should the kernel ever count bytes as written that
+   the controller didn't write. A float is finite unless its exponent bits are all ones. */
+static inline float cap_sample(uint32_t u) {
+    float v;
+    if ((u & 0x7F800000u) == 0x7F800000u) return 0.0f;
+    memcpy(&v, &u, sizeof v);
+    return v;
+}
 /* One captured frame of nch channels: each sample is a 32-bit float, little-endian (the Mac's byte
-   order), full scale +-1.0, copied as it is, as Rane's driver does [read: convertInputSamples,
-   SIXTY-EIGHT.10.9.kext]. */
+   order), full scale +-1.0, taken as it is, as Rane's driver does [read: convertInputSamples,
+   SIXTY-EIGHT.10.9.kext], except that a sample that isn't finite becomes silence (cap_sample). */
 static inline void cap_frame_to_float(const uint8_t *q, float *fr, int nch) {
-    memcpy(fr, q, (size_t)nch * sizeof(float));
+    for (int c = 0; c < nch; c++) {
+        uint32_t u;
+        memcpy(&u, q + c * 4, sizeof u);
+        fr[c] = cap_sample(u);
+    }
 }
 /* The same, from a buffer the controller may still be writing (the early reader). */
 static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr, int nch) {
     for (int c = 0; c < nch; c++) {
         uint32_t u = (uint32_t)q[c * 4] | (uint32_t)q[c * 4 + 1] << 8 | (uint32_t)q[c * 4 + 2] << 16 |
                      (uint32_t)q[c * 4 + 3] << 24;
-        memcpy(&fr[c], &u, sizeof(float));
+        fr[c] = cap_sample(u);
     }
 }
 
