@@ -293,7 +293,7 @@ The replacements keep:
   So one driver-owned device, with one entity holding one source and one destination, is required. Rane's
   plug-ins create exactly that, with manufacturer "Rane".
 - **How Serato picks the Sixty-Four's audio device** (whose `mac_audio_device_name` is empty) isn't traced yet.
-  It is an open item for the MIDI phase's analysis.
+  It is still open, with the other questions in `docs/SIXTY-MIDI.md`, "Not checked yet".
 
 ### What travels over MIDI [read]
 
@@ -346,6 +346,16 @@ The replacements keep:
 - It reaches the mixer through the HAL plug-in, which owns the HID interface. It uses passthrough and
   unsolicited-report properties of the same kind as the SL 4's `sl4h`/`sl4q`, so MIDI and the Api share one
   HID pipe.
+- **The mixer's MIDI comes by push, not by polling.** Serato's faders, jog wheels and crossfader ride on it,
+  and a 15 ms poll, as the Api frameworks use, would add up to 15 ms and its jitter to every move. The engine
+  calls `PropertiesChanged` for `'sixq'` as reports arrive, from a queue of its own (never the USB queue or the
+  IO thread). The plug-in listens and reads the queue at once. A read every 250 ms catches anything a lost
+  notification left, and logs it.
+  - From the engine's push to `MIDIReceivedEventList`, this project's part takes a median of 14–19 µs and at
+    most 0.1 ms on arm64 [measured: `make midipushtest`, the HAL stubbed, Apple silicon, macOS 27]. The HAL's
+    own delivery, coreaudiod to MIDIServer and back for the read, is on top, and needs the driver installed to
+    measure.
+- Its byte handling is Rane's, with a 58-byte cut, and the details are in `docs/SIXTY-MIDI.md`.
 
 The alternatives:
 - **Virtual endpoints from an agent** (`MIDISourceCreate`/`MIDIDestinationCreate`): rejected. The source and
@@ -355,10 +365,14 @@ The alternatives:
   would fight the HAL plug-in for the USB interface [inferred].
 - **MIDI inside the HAL plug-in:** not possible. The AudioServerPlugIn API has no MIDI.
 
-**The main risk:** MIDIServer runs MIDI driver plug-ins under its own sandbox. It isn't yet known whether a
-plug-in may make CoreAudio property calls to `coreaudiod`. That is the first thing the MIDI phase checks, with
-a minimal plug-in reading the HAL's device list. That needs no mixer. If the sandbox refuses it, the fallback
-is the transport the Api frameworks use, also checked without a mixer.
+**The sandbox.** MIDIServer runs MIDI driver plug-ins under its own sandbox.
+- A probe plug-in in MIDIServer read the HAL's device list, device names and plug-in list, with no sandbox
+  denial [measured: a probe plug-in, macOS 27.0.1, Apple silicon, no mixer]. MIDIServer loaded it ad-hoc
+  signed. Devices it added with `MIDISetupAddDevice` appeared to clients; ones added only to Start's list
+  didn't.
+- Custom properties, writes and notifications go over the same channel to coreaudiod [inferred]. They can be
+  tried only with a mixer's device published, after the driver is installed.
+- The transport is one file behind `midi/transport.h`, so a fallback can replace it if they don't work.
 
 ---
 
@@ -374,7 +388,7 @@ The layout mirrors the SL 4's, with the device name changed and model-specific f
 | `plugin/Device-Info.plist` | The driver bundle's `Info.plist` | same |
 | `tools/SixtyApi.m` | The three Api frameworks, from one source | `tools/SL4Api.m` |
 | `tools/SixtyPassthrough.{h,m}` | The passthrough client | `tools/SL4Passthrough.{h,m}` |
-| `midi/SixtyMidiDriver.c` | The CoreMIDI driver plug-in | (new) |
+| `midi/SixtyMidiDriver.c`, `midi/transport_hal.c`, `midi/hidi.c`, `midi/ump.c`, `midi/Info.plist` | The CoreMIDI driver plug-in: the devices, the way to the HAL plug-in, Hidi and packet conversion | (new) |
 | `tools/sixtypanel.m`, `tools/sixtydump.m`, `tools/sixtyapitest.c` | CLI status, read-only dump, Api test | `sl4panel`, `sl4dump`, `sl4apitest` |
 | `tools/firmware/` | `sixtyflash.m`, the extractor, `README.md` | same |
 | `tools/controlpanel/` | The Sixty Control Panel app | same |
@@ -428,7 +442,7 @@ nothing claims to be. In each phase, "without a mixer" lists what the phase can 
 | **1. Port the SL 4** (the engine done; each tool is ported with its own phase, with its adaptation: `sixtydump` with 6, `sixtypanel`, the latency tools, `hwtest.sh` and `AGENTS.md` with 7) | The engine, the SL4Api core, the passthrough, `sixtypanel`, `sixtydump`, the latency tools, `hwtest.sh`, `check-txlists`, the Makefile, `AGENTS.md`, `docs/UPSTREAM.md`. Renamed only: the behaviour is still the SL 4's | It builds for arm64 and x86_64; `make check-txlists` passes on both slices; a diff against the SL 4 at the recorded commit shows only renames |
 | **2. The Sixty engine** (done) | The model table; float32; per-model channels, packet sizes and names; fixed 48 kHz; thru and rate following removed; the capture check; the fill template; the status packet | Builds and `check-txlists`; host-side tests of the pure parts (model lookup, float clamp and copy, the packet-frame check, the fill template against every float pattern); the plug-in loads in `coreaudiod` and publishes no device with nothing attached |
 | **3. Api frameworks** (done) | `SixtyApi.m` built as `SixtyOneApi`, `SixtyTwoApi` and `SIXTY-EIGHTApi` (`make api`, which checks each build's exports against Rane's lists in `tools/api-exports/`); the driver's `'sixc'` MIDI settings; `sixtyapitest` | Export sets compared by `nm` with a committed list of Rane's names; both slices; Serato's call patterns with no mixer: `open` returns a handle, a second handle opens and closes, NULL callbacks are accepted, `driver_timer` reports no device |
-| **4. MIDI** | The sandbox check first, then `SixtyMidiDriver.plugin`: device and endpoint names, Hidi packing and unpacking, channel rewriting and real-time gating per model, MIDI-channel and beat-clock settings | The plug-in loads in MIDIServer on both architectures and can reach the HAL; host-side tests of the Hidi packer (the 58-byte cut, sysex splitting, channel rewriting, real-time gating) |
+| **4. MIDI** (done, except the checks on a Mac, which wait for Ben's OK to install: MIDIServer loading the plug-in on both architectures, and reaching the HAL's custom properties and notifications from its sandbox) | The sandbox check first (a probe plug-in: CoreAudio reads work in MIDIServer), then `SixtyMidiDriver.plugin` (`make midi`): device and endpoint names, Hidi packing and unpacking, channel rewriting and real-time gating per model, MIDI-channel and beat-clock settings; `'sixq'` notifications in the engine, so the mixer's MIDI comes by push; `docs/SIXTY-MIDI.md` | Host-side tests: `make miditest` (the 58-byte cut, sysex both ways, running status, channel rewriting and MIDI off, real-time gating, the handshake, `init_midi_string`, the packet conversion) and `make midipushtest` (the push path and its latency); the built bundle loads through CFPlugIn on both slices |
 | **5. Installer** | The package, with `sixtyflash`; preinstall removing Rane's Sixty components (kexts, frameworks, MIDI plug-ins, control panels, settings daemons, preferences, per Rane's own preinstalls); the four stub kexts; the uninstaller | The package builds; its payload matches a listing; installing and uninstalling on a Mac with no mixer leaves nothing behind (this restarts `coreaudiod` and MIDIServer, so it is done only when Ben says) |
 | **6. Firmware tools** | `sixtydump` (read-only); the extractor; `sixtyflash` with the per-model table and every flasher safety check from the SL 4 and SL 2 #38: a typed yes, known-image hashes, the header ID check, `--check`, verifying the whole image before finishing, distinct failure messages. It ships in the package, and its docs say plainly that it hasn't been used on a mixer | The extractor finds and checks the images in a user's copy of Rane's frameworks (headers, CRCs, versions 1.20/2.53/1.11/1.40); `sixtyflash --check` on those images. Nothing is written to a mixer |
 | **7. Control panel and tests** | The Sixty Control Panel; `hwtest.sh` and the latency tools for a loopback through the mixer | The app builds and shows "no mixer"; `hwtest.sh` runs its no-hardware checks |
