@@ -16,7 +16,10 @@
    - everything the kit sent (captures/sent.txt) is, by this file's own reading, what the kit may send:
      the queries 0x01, 0x0a, 0x13, 0x45 alone, and the model's init_midi_string, its messages, the halves
      of F0 17 04 F7, and on the Sixty-Four the handshake request's format.
-4. sixtydiag --simulate, for each model: the report has every section, and the home path, user and host
+4. tools/kit/ingest.py on a simulated zip: it refuses it without --allow-simulated, and with it shows every
+   question in the document's order, drafts the [measured] tag and names each "Used in", changes no file,
+   and refuses a results.json that breaks the schema.
+5. sixtydiag --simulate, for each model: the report has every section, and the home path, user and host
    names planted in its simulated log are scrubbed.
 Nothing here opens a device: the simulations stand in for the mixer, the driver, CoreAudio and CoreMIDI.
 Prints PASS or FAIL for each check and exits 1 if any failed.
@@ -222,7 +225,37 @@ def main():
                   f"; checks {sum(c['result'] == 'pass' for c in v)} pass, {sum(c['result'] == 'fail' for c in v)} fail, "
                   f"{sum(c['result'] == 'skip' for c in v)} skip")
             check(not any(c["result"] == "fail" for c in v), f"{model}: every check of what is built passes in the simulation")
-    # 4. The diagnostic, simulated: its sections, and nothing private.
+    # 4. The ingest helper on a simulated zip: every question shown, a [measured] tag drafted, nothing changed.
+    with tempfile.TemporaryDirectory() as tmp:
+        ans = pathlib.Path(tmp) / "answers.json"
+        ans.write_text("{}")
+        subprocess.run([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
+                       capture_output=True, stdin=subprocess.DEVNULL, timeout=300)
+        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+        watched = [p for p in sorted((ROOT / "docs").glob("*.md")) + [ROOT / "plugin" / "SixtyModels.h", ROOT / "PLAN.md"]]
+        before = {p: p.read_bytes() for p in watched}
+        ingest = [sys.executable, "-I", str(ROOT / "tools" / "kit" / "ingest.py")]
+        refused = subprocess.run(ingest + [str(zpath)], capture_output=True, text=True)
+        check(refused.returncode == 1 and "simulated" in refused.stdout, "ingest refuses a simulated run without --allow-simulated")
+        r = subprocess.run(ingest + [str(zpath), "--allow-simulated", "--issue", "123"], capture_output=True, text=True)
+        shown = re.findall(r"^([A-Z]+-\d\d)  ", r.stdout, re.M)
+        check(r.returncode == 0 and shown == [q for q, _ in doc_questions()], f"ingest shows every question, in the document's order ({len(shown)})")
+        check("[measured: Sixty-Four, firmware 1.11, macOS 27.0.1, Apple silicon (Mac14,2), USB port A, connected directly" in r.stdout
+              and "issue #123]" in r.stdout and "used in: " in r.stdout, "ingest drafts the [measured] tag and names where each answer goes")
+        check(all(p.read_bytes() == before[p] for p in watched), "ingest changes no file")
+        bad = pathlib.Path(tmp) / "bad.zip"
+        with zipfile.ZipFile(zpath) as zin, zipfile.ZipFile(bad, "w") as zout:
+            for n in zin.namelist():
+                data = zin.read(n)
+                if n.endswith("/results.json"):
+                    j = json.loads(data)
+                    j["records"]["USB-01"]["status"] = "probably"
+                    data = json.dumps(j).encode()
+                zout.writestr(n, data)
+        r = subprocess.run(ingest + [str(bad), "--allow-simulated"], capture_output=True, text=True)
+        check(r.returncode == 1 and "schema" in r.stdout, "ingest refuses a results.json that doesn't match the schema")
+
+    # 5. The diagnostic, simulated: its sections, and nothing private.
     home, users, serials = private
     with tempfile.TemporaryDirectory() as tmp:
         for model in ["sixty-one", "sixty-two", "sixty-four", "sixty-eight"]:
