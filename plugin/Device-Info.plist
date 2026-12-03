@@ -7,7 +7,7 @@
 	<key>CFBundleExecutable</key>
 	<string>SixtyDevice</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.pepeleedj.sixtydevice</string>
+	<string>io.github.ben-xo.sixtydevice</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>

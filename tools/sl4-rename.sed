@@ -16,4 +16,6 @@ s/\bsl4([hiqsm])\b/six\1/g
 s/sl4(flash|panel|dump|dbg|apitest)/sixty\1/g
 s/install-sl4\.sh/install-sixty.sh/g
 s/com\.rane\.sl4/com.rane.sixty/g
-s/io\.github\.pepeleedj\.sl4device/io.github.pepeleedj.sixtydevice/g
+s/io\.github\.pepeleedj\.sl4/io.github.ben-xo.sixty/g
+s/io\.github\.pepeleedj/io.github.ben-xo/g
+s/com\.pepelee\.ranesl4\./io.github.ben-xo.ranesixty./g

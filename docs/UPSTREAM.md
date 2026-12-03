@@ -10,7 +10,9 @@ came from, so that a fix can be carried across in either direction (`PLAN.md`, s
 1. Take the SL 4 file at the recorded commit, through the renames in `tools/sl4-rename.sed`:
    `sed -E -f tools/sl4-rename.sed <SL 4 file> > <file here>`. These change identifiers, names and paths only:
    `SL4_` → `SIXTY_`, `SL4Device` → `SixtyDevice`, the HAL property codes `'sl4h'` → `'sixh'` and so on, the
-   tool names, the log subsystem and the bundle ID.
+   tool names, the log subsystem (`com.rane.sl4` → `com.rane.sixty`, as the SL repos name theirs today), and the
+   bundle and package IDs (`io.github.pepeleedj.sl4…` → `io.github.ben-xo.sixty…`, the GitHub account this repo
+   lives on; the package ID `com.pepelee.ranesl4.driver` → `io.github.ben-xo.ranesixty.driver`).
 2. Commit that as the port, with nothing else in the commit.
 3. Adapt the file to the Sixty-series mixers in later commits, one change each.
 
