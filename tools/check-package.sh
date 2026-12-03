@@ -350,13 +350,14 @@ check_hwtest_prompts() {
     printf '%s\n' "$out" | sed -n '1p;3p' | grep -vqE "$re" && fail "hwtest's act() prints a prompt not in the shared format: $(printf '%s' "$out" | head -1)"
     printf '%s\n' "$out" | sed -n '2p;4p' | grep -vqE '^    [^ ]' && fail "hwtest's act() prints no indented hint after its prompt"
     grep -nE '>>>' "$H" | grep -vE "^[0-9]+:#|printf '>>> \[PROMPT " >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "^[0-9]+:#|printf '>>> \[PROMPT " | head -1)"
-    calls=$(grep -oE '^ *act [^ ]+' "$H" | awk '{ print $2 }' || true)
+    # The prompt ids at every call of act and ack_wait; ack_wait's own call of act passes its id on ("$1").
+    calls=$(grep -oE '^ *(act|ack_wait) [^ ]+' "$H" | awk '{ print $2 }' | grep -vxF '"$1"' || true)
     [ -n "$calls" ] || fail "hwtest calls act() nowhere"
     printf '%s\n' "$calls" | grep -vqE '^[a-z0-9._-]+$' && fail "hwtest has an act() id that isn't a stable id: $(printf '%s\n' "$calls" | grep -vE '^[a-z0-9._-]+$' | head -1)"
     for w in $(sed -nE 's/.*HWTEST_(GATE_)?WAIT:-([0-9]+).*/\2/p' "$H") $(grep -E '^ *act ' "$H" | grep -oE '" [0-9]+( |$)' | tr -d '" '); do
         [ "$w" -ge 300 ] || fail "hwtest waits $w s for a person: under 300 s"
     done
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's prompts: the shared format from act(), $(printf '%s\n' "$calls" | wc -l | tr -d ' ') act calls with stable ids, every wait 300 s or more"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's prompts: the shared format from act(), $(printf '%s\n' "$calls" | wc -l | tr -d ' ') act and ack_wait calls with stable ids, every wait 300 s or more"; fi
 }
 check_hwtest_prompts
 

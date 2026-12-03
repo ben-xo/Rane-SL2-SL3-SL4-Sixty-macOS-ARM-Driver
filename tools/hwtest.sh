@@ -47,6 +47,8 @@ B="$ROOT/tools/latency/bin"
 PANEL="$ROOT/sixtypanel"
 APITEST="$ROOT/sixtyapitest"
 DEV=mixer                           # the latency tools' name for the attached Sixty-series mixer
+DRIVER_BUNDLE=SixtyDevice.driver    # its host process is "Core Audio Driver (SixtyDevice.driver)"
+host_pid() { "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>/dev/null; }   # the driver host's pid, or nothing
 SUBSYS=com.rane.sixty
 LOOP_OUT=${SL_LOOP_OUT:-Deck 1 Out L}   # the loopback (the latency scripts read these too)
 LOOP_IN=${SL_LOOP_IN:-Record In L}
@@ -106,23 +108,28 @@ physical_plan() {
     [ $LOOPBACK = 1 ] && echo "     0. On reaching the mixer: set the loopback's channel back to its usual input (nothing waits for it)."
     echo "     1. Put the Mac to sleep (Apple menu > Sleep), wait about 15 s, then wake it."
     echo "     2. Unplug the mixer's USB cable; when asked, plug it back into the same port."
-    echo "     3. Again while a stream runs (for a minute: unplug within it): unplug the USB cable; when asked, plug it back in."
+    echo "     3. Again while a stream runs: unplug the USB cable; when asked, plug it back in."
 }
 
 # Wait until someone is at the mixer: Enter on this terminal, or the ready file. 0 = go, 1 = nobody came.
-at_box_gate() {
-    [ "${HWTEST_AT_BOX:-0}" = 1 ] && return 0
+# <id> <instruction> <seconds>: an instruction the run can't see done, answered by Enter on this terminal
+# or by touching the ready file. 0 = answered, 1 = no answer within the wait.
+ack_wait() {
     rm -f "$READY_FILE"
-    physical_plan
-    act phys.gate "Ready at the mixer? The steps above follow, one at a time." "$GATE_S" \
-        "(answer: press Enter here, or run: touch $READY_FILE)"
+    act "$1" "$2" "$3" "(answer: press Enter here, or run: touch $READY_FILE)"
     local t=0
-    while [ $t -lt "$GATE_S" ]; do
+    while [ $t -lt "$3" ]; do
         [ -e "$READY_FILE" ] && { rm -f "$READY_FILE"; return 0; }
         if [ -t 0 ]; then read -r -t 1 && return 0; else sleep 1; fi
         t=$((t + 1))
     done
     return 1
+}
+
+at_box_gate() {
+    [ "${HWTEST_AT_BOX:-0}" = 1 ] && return 0
+    physical_plan
+    ack_wait phys.gate "Ready at the mixer? The steps above follow, one at a time." "$GATE_S"
 }
 
 driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then
@@ -214,6 +221,16 @@ PID=$(field 'Model' | grep -oE '0x[0-9a-f]{4}')
 RATE=$(rate_now)
 echo
 echo "the $MODEL: firmware $(field 'Firmware Ver'); driver: $BUILD build; ${RATE:-?} Hz"
+# The driver's host process, which the survival checks watch (a crash in the driver restarts it): its own
+# "Core Audio Driver" process, or coreaudiod on a macOS that runs none (tools/latency/driver-host.sh).
+hp=$(host_pid)
+if [ -z "$hp" ]; then
+    echo "driver host: no \"Core Audio Driver ($DRIVER_BUNDLE)\" process found: the survival checks will fail"
+elif "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>&1 >/dev/null | grep -q 'hosted in coreaudiod'; then
+    echo "driver host: coreaudiod, pid $hp (this macOS runs no \"Core Audio Driver\" processes)"
+else
+    echo "driver host: \"Core Audio Driver ($DRIVER_BUNDLE)\", pid $hp"
+fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
 if [ $PHYSICAL = 1 ]; then
     echo
@@ -592,14 +609,17 @@ else
     fi
     [ -n "$mback" ] && "$PANEL" midi $mback >/dev/null 2>&1
 
-    # Unplug while a stream runs (a silent, input-only one) and replug: coreaudiod survives, the driver
-    # ends the stream cleanly, and a new stream starts after the replug.
+    # Unplug while a stream runs (a silent, input-only one) and replug: the driver's host process and
+    # coreaudiod survive (the host is the one a crash in the driver restarts: tools/latency/driver-host.sh),
+    # the driver ends the stream cleanly, and a new stream starts after the replug.
     caud=$(pgrep -x coreaudiod)
+    host=$(host_pid)
     start=$(now)
-    "$B/chrec" "$DEV" 60 "${TMPDIR:-/tmp}/sixty-hwtest-chrec.wav" >/dev/null 2>&1 &
+    # The stream lasts as long as the prompt waits, so an unplug at any time within the wait is seen.
+    "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/sixty-hwtest-chrec.wav" >/dev/null 2>&1 &
     rec=$!
     sleep 2
-    act phys.replug.stream.unplug "A stream is running, for a minute: unplug the $MODEL's USB cable within it."
+    act phys.replug.stream.unplug "A stream is running: unplug the $MODEL's USB cable."
     if wait_until "the mixer to go" not connected; then
         kill $rec 2>/dev/null; wait $rec 2>/dev/null
         act phys.replug.stream.plug "Plug it back in (into the same port on the mixer)."
@@ -609,10 +629,12 @@ else
         "$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/sixty-hwtest-chrec.wav" >/dev/null 2>&1
         ended=$(driver_log_since "$start" 'Streaming stopped \(box disconnected\)' | head -1)
         started=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
-        if [ $back = 0 ] && [ "$(pgrep -x coreaudiod)" = "$caud" ] && [ -n "$ended" ] && [ "$started" -ge 2 ]; then
-            record PASS "unplug and replug, mid-stream" "stream ended cleanly, a new one started after the replug"
+        host2=$(host_pid)
+        if [ $back = 0 ] && [ -n "$host" ] && [ "$host2" = "$host" ] && [ "$(pgrep -x coreaudiod)" = "$caud" ] &&
+           [ -n "$ended" ] && [ "$started" -ge 2 ]; then
+            record PASS "unplug and replug, mid-stream" "stream ended cleanly, a new one started after the replug; driver host pid $host kept"
         else
-            record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started"
+            record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), driver host pid ${host:-not found} -> ${host2:-not found}, coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started"
         fi
     else
         kill $rec 2>/dev/null; wait $rec 2>/dev/null

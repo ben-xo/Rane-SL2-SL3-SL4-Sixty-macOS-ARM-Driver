@@ -129,6 +129,9 @@ enum {
 
 static os_log_t g_log;
 #define LOG(fmt, ...) os_log(g_log, "[SIXTY] " fmt, ##__VA_ARGS__)
+#ifndef LOG_ERR   /* (a host test may supply its own, to read what is logged) */
+#define LOG_ERR(fmt, ...) os_log_error(g_log, "[SIXTY] " fmt, ##__VA_ARGS__)
+#endif
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
    "DBG" log lines), the 'sixh' debug commands 0xF3-0xF5 (test hooks,
@@ -1433,21 +1436,40 @@ static void dbg_er_log(const char *what) {
    docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"), and not the capture fill template
    (whose every sample is CAP_FILL_MARK, a NaN, see "Early read"), should the kernel ever count bytes as written that
    the controller didn't write. A float is finite unless its exponent bits are all ones. */
+static inline bool cap_sample_finite(uint32_t u) { return (u & 0x7F800000u) != 0x7F800000u; }
 static inline float cap_sample(uint32_t u) {
     float v;
-    if ((u & 0x7F800000u) == 0x7F800000u) return 0.0f;
+    if (!cap_sample_finite(u)) return 0.0f;
     memcpy(&v, &u, sizeof v);
     return v;
 }
+/* The mixer's capture samples are finite [read: its DSP makes them from the converters' integers:
+   docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"]; cap_sample makes any that isn't silence. This stream's
+   live capture samples, and those that weren't finite (g_q, cap_complete): usb_stop_streaming logs an
+   error if any weren't (cap_log_assumptions). Counted in every build, at one compare and add per sample, in
+   the conversion loop (cap_frame_to_float). */
+static uint64_t g_cap_samples, g_cap_nonfinite;
 /* One captured frame of nch channels: each sample is a 32-bit float, little-endian (the Mac's byte
    order), full scale +-1.0, taken as it is, as Rane's driver does [read: convertInputSamples,
-   SIXTY-EIGHT.10.9.kext], except that a sample that isn't finite becomes silence (cap_sample). */
-static inline void cap_frame_to_float(const uint8_t *q, float *fr, int nch) {
+   SIXTY-EIGHT.10.9.kext], except that a sample that isn't finite becomes silence (cap_sample). Returns how
+   many of its samples weren't finite (see g_cap_nonfinite). */
+static inline int cap_frame_to_float(const uint8_t *q, float *fr, int nch) {
+    int nonfinite = 0;
     for (int c = 0; c < nch; c++) {
         uint32_t u;
         memcpy(&u, q + c * 4, sizeof u);
+        nonfinite += !cap_sample_finite(u);
         fr[c] = cap_sample(u);
     }
+    return nonfinite;
+}
+/* An assumption about the mixer's data that didn't hold this stream (every build; one line at error level,
+   only if broken), in the drivers' shared template. Called once the stream's completions have drained, so
+   the counts are final. */
+static void cap_log_assumptions(void) {
+    if (g_cap_nonfinite)
+        LOG_ERR("capture: assumption broken: %llu of %llu samples were NaN or infinite (replaced with silence)",
+                g_cap_nonfinite, g_cap_samples);
 }
 /* The same, from a buffer the controller may still be writing (the early reader). */
 static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr, int nch) {
@@ -1772,6 +1794,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         int n = done[k].completeCount / m->frame_in;
         DBG_DO(dbg_cap_pkt_frames[n]++);
         const uint8_t *p = b + k * m->pkt_in;
+        g_cap_samples += (uint64_t)n * nch;
         for (int s = 0; s < n; s++) {
             float *fr = &g_in_ring[((ring_pos + got) & RING_MASK) * nch];
             /* A frame the early reader placed must be the same frame (early_read_judge counts those
@@ -1779,7 +1802,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
             float was[SIXTY_NCH_IN_MAX];
             bool early = check_early && ring_pos + got < early_head;
             if (early) memcpy(was, fr, nch * sizeof(float));
-            cap_frame_to_float(p + s * m->frame_in, fr, nch);
+            g_cap_nonfinite += (uint64_t)cap_frame_to_float(p + s * m->frame_in, fr, nch);
             if (early) {
                 xfer_early = true;
                 if (memcmp(was, fr, nch * sizeof(float))) { g_er_differ++; xfer_differs = true; }
@@ -2167,6 +2190,7 @@ static bool usb_open_all(void) {
     for (int i = 0; i < CAP_MAP_N; i++) atomic_store(&g_cap_idx_of[i], -1);
     g_cap_next_fc = 0;
     g_cap_start_left = 1;   /* the first transfer: stale and backed-up data (cap_complete) */
+    g_cap_samples = g_cap_nonfinite = 0;
     g_cap_fill_frac = 0;
     clk_reset();
     atomic_store(&g_total_cap_frames, 0);
@@ -2219,6 +2243,9 @@ static void usb_stop_streaming(bool box_attached) {
 #endif
     /* Release the audio interfaces. */
     usb_release_audio();
+    /* An assumption about the mixer's data that didn't hold this stream: usb_release_audio drained g_q, so
+       the counts are final. */
+    cap_log_assumptions();
     LOG("Streaming stopped%{public}s", box_attached ? "" : " (box disconnected)");
 }
 

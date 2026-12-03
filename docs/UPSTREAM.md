@@ -91,7 +91,14 @@ Later SL 4 commits, ported on top of the table above:
 
 | File here | SL 4 commit | What | Adapted to the mixers |
 |---|---|---|---|
-| `tools/hwtest.sh` | `9fc4aff` | the steps at the box last, behind one gate (`phys.gate`: Enter or the ready file, `HWTEST_AT_BOX`, `HWTEST_GATE_WAIT`, default 900 s), skipped rather than failed if nobody comes; the whole list printed at the start and at the gate (`physical_plan`); every instruction from one helper, `act`, in the shared prompt format (`AGENTS.md`, "Testing"), with the same step ids | the mixers' steps (no rate switch: `phys.sleep`, `phys.replug.idle.*`, `phys.replug.stream.*`); the ready file `sixty-hwtest-ready`; no loopback cable to unplug, so the loopback's channel goes back to its usual input at the gate, with no step of its own; `HWTEST_WAIT` 300 s, not 120 s (review lens 36: no wait for a person under 300 s); `act` prints its hint line itself (an optional fourth argument, with a default), so every prompt has one; `tools/check-package.sh` check 11 checks the prompts |
+| `tools/hwtest.sh` | `9fc4aff`, `43677fc` | the steps at the box last, behind one gate (`phys.gate`: Enter or the ready file, `HWTEST_AT_BOX`, `HWTEST_GATE_WAIT`, default 900 s), skipped rather than failed if nobody comes; the whole list printed at the start and at the gate (`physical_plan`); every instruction from one helper, `act`, in the shared prompt format (`AGENTS.md`, "Testing"), with the same step ids; from `43677fc`, the gate through `ack_wait` (Enter or the ready file) and the mid-stream replug's recording lasting the prompt's wait plus 10 s | the mixers' steps (no rate switch: `phys.sleep`, `phys.replug.idle.*`, `phys.replug.stream.*`); the ready file `sixty-hwtest-ready`; no loopback cable to unplug, so the loopback's channel goes back to its usual input at the gate, with no step of its own; `HWTEST_WAIT` 300 s, not 120 s (review lens 36: no wait for a person under 300 s); `act` prints its hint line itself (an optional fourth argument, with a default), so every prompt has one; `tools/check-package.sh` check 11 checks the prompts |
+
+From the SL 3 (pepeleedj/Rane-SL3-Macos-ARM-Driver), ported the same way:
+
+| File here | SL 3 commit | What | Adapted to the mixers |
+|---|---|---|---|
+| `tools/latency/driver-host.sh` | PR #30: `27416de`, `13775e6` | the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", or coreaudiod on a macOS that runs no such processes | none: byte for byte (blob `26256a9`); the bundle is an argument |
+| `tools/hwtest.sh`, `tools/latency/restartcheck.sh` | PR #30: `27416de`, `13775e6` | the survival checks watch the driver's own host (`DRIVER_BUNDLE`, `host_pid`; restartcheck's `SL_DRIVER_BUNDLE`), and hwtest says at the start which host it found | `SixtyDevice.driver`; the Sixty's mid-stream replug has no routing checks to keep beside the host's pid |
 
 `35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is
 waiting for its release. When 1.4.0 is released, this table moves to its tag.
@@ -188,9 +195,9 @@ Changes to the ported panel, latency tools and hwtest that aren't about the Sixt
   - its updater check: the SL 4's matches any `1CC5` device with bcdDevice `0x9900` in `ioreg`, so another
     Rane box in its updater would stop the SL 4's tests; here it goes by the models' product IDs
     (through `sixtypanel`).
-  - from the `9fc4aff` port: `act` prints the hint line itself, so every prompt is two lines; `HWTEST_WAIT`
-    defaults to 300 s; and `tools/check-package.sh` check 11 runs `act` alone and checks hwtest's prompts
-    (the format, stable ids, no wait under 300 s).
+  - from the `9fc4aff` port: `HWTEST_WAIT` defaults to 300 s; and `tools/check-package.sh` check 11 runs
+    `act` alone and checks hwtest's prompts (the format, stable ids, no wait under 300 s). (`act` printing
+    its hint line itself came back to the SL 4 in `43677fc`.)
 ## Until the Sixty-series docs are written
 
 `docs/SIXTY-AUDIO-ENGINE.md` gives what this engine does differently from the SL 4's, and points to the SL 4's
