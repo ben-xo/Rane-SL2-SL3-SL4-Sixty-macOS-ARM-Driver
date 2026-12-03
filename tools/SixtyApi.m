@@ -1000,9 +1000,10 @@ EXPORT int RH_is_boot_device(void *h, int *b) {
 /* The MIDI channels: which channel the mixer's MIDI uses each way (0 = off), a setting Rane's kernel
    extension keeps for every client [read: SixtyTwo.10.9 userclient ProtectedSetMidiData at 0x6846].
    Here the driver keeps it ('sixc', with the beat-clock setting), as it was set, and every handle's
-   callback in every process is called for every set, as Rane's (notify_midi_settings). Rane's MIDI drivers for the Sixty-One and
-   Sixty-Eight rewrite each message's channel to it [read]. As Rane's: 8 for a bad handle or a NULL
-   pointer, 12 without a mixer. */
+   callback in every process is called for every set, as Rane's (notify_midi_settings). Rane's MIDI
+   drivers for the Sixty-One and Sixty-Eight move the mixer's messages to the out channel, all but those
+   on channel 2, and the host's on the in channel to channel 1 [read: docs/SIXTY-MIDI.md, "Per model"].
+   As Rane's: 8 for a bad handle or a NULL pointer, 12 without a mixer. */
 EXPORT int RH_get_midi_channels(void *h, RH_midi_ch_data_t *ch) {
     if (!ch || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
     AudioObjectID dev = ready_hal_device();

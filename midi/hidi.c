@@ -3,10 +3,12 @@
  * hidi.c — the mixers' Hidi messages to and from MIDI 1.0 bytes (see hidi.h).
  *
  * Rane's Sixty MIDI plug-ins (2.0.0b3) copy the bytes both ways and touch them in only two ways: they
- * drop MIDI real-time bytes, and on the Sixty-One and Sixty-Eight they set the channel of the mixer's
- * channel messages [read: SixtyTwoMidiDriver ConvertToMidi 0x5940, ConvertFromMidi 0x5ac0; the
- * per-model differences in SixtyModels.h, midi_settings]. They never parse sysex, so sysex (Serato's
- * Sixty-Four handshake among it) passes through unchanged. This file does the same.
+ * drop MIDI real-time bytes, and on the Sixty-One and Sixty-Eight they move channel messages between
+ * the channels the mixer uses and the MIDI channel settings, leaving channel 2 alone from the mixer
+ * [read: SixtyTwoMidiDriver ConvertToMidi 0x5940, ConvertFromMidi 0x5ac0; SixtyEightMidiDriver
+ * 0x5a05-0x5a22, 0x5c00-0x5c15; the per-model differences in SixtyModels.h, midi_settings]. They never
+ * parse sysex, so sysex (Serato's Sixty-Four handshake among it) passes through unchanged. This file
+ * does the same.
  *
  * It differs from Rane's in how it splits the bytes into messages, because CoreMIDI's event lists carry
  * whole MIDI 1.0 messages (Universal MIDI Packets), where Rane's plug-ins hand CoreMIDI packets of raw
@@ -48,22 +50,33 @@ bool hidi_is_filtered_realtime(uint8_t b) {
 /* For a product ID that isn't a Sixty (the driver never asks for one): nothing rewritten, real-time
    dropped, as on the models that drop it always. */
 static HidiPolicy policy_default(void) {
-    return (HidiPolicy){ .off = false, .drop_realtime = true, .channel = 0 };
+    return (HidiPolicy){ .off = false, .drop_realtime = true, .move_from = 0, .move_to = 0 };
 }
 
-/* Mixer to host [read: SixtyOneMidiDriver HandleHidiMessageCallback 0x566d-0x5675; SixtyTwoMidiDriver
-   0x5660, 0x537b-0x5387]. */
+/* The channels as move_from bits: channel n is bit n-1. */
+#define HIDI_CHANNEL_BIT(n) ((uint16_t)(1u << ((n) - 1)))
+#define HIDI_ALL_CHANNELS   ((uint16_t)0xFFFF)
+
+/* Mixer to host [read: SixtyOneMidiDriver HandleHidiMessageCallback 0x566d-0x5685, ConvertToMidi
+   0x59f5-0x5a12; SixtyEightMidiDriver 0x567d-0x5695, 0x5a05-0x5a22; SixtyTwoMidiDriver 0x5660,
+   0x537b-0x5387]. */
 HidiPolicy hidi_policy_in(int pid, const SixtyMidiSettings *s) {
     const SixtyModel *m = sixty_model_for_pid(pid);
     HidiPolicy p = policy_default();
     if (!m) return p;
     if (m->midi_settings == SIXTY_MIDI_CHANNELS) {
-        /* The Sixty-One and Sixty-Eight: channel 0 is MIDI off; 1-16 is the channel their messages get
-           (Rane's plug-ins pass the setting minus 1 as the low nibble). What Rane's do with a setting
-           above 16 wasn't traced; here it leaves the channel as it is [inferred: the conservative
-           choice]. Real-time bytes are always dropped. */
+        /* The Sixty-One and Sixty-Eight: channel 0 is MIDI off; 1-16 is the channel their messages get,
+           except those on channel 2, which pass as they are. Rane's plug-ins put the setting minus 1 in
+           the low nibble of every channel-voice status whose own low nibble isn't 1. So the
+           Sixty-Eight's FlexFX buttons, which Serato DJ Pro 2.5.5 maps as notes on channel 2, reach it
+           there [read: its Sixty-Eight description]. What Rane's do with a setting above 16 wasn't
+           traced; here it leaves the channel as it is [inferred: the conservative choice]. Real-time
+           bytes are always dropped. */
         if (s->out_channel == 0) p.off = true;
-        else if (s->out_channel >= 1 && s->out_channel <= 16) p.channel = s->out_channel;
+        else if (s->out_channel >= 1 && s->out_channel <= 16) {
+            p.move_from = HIDI_ALL_CHANNELS & (uint16_t)~HIDI_CHANNEL_BIT(2);
+            p.move_to = s->out_channel;
+        }
     } else {
         /* The Sixty-Two and Sixty-Four: channels as they are; real-time bytes pass only with beat clock
            to the host on. */
@@ -72,21 +85,38 @@ HidiPolicy hidi_policy_in(int pid, const SixtyMidiSettings *s) {
     return p;
 }
 
-/* Host to mixer: Rane's ConvertFromMidi copies every byte whatever the channel, so nothing is rewritten
-   this way [read: SixtyTwoMidiDriver 0x5ba5-0x5bca; SixtyOneMidiDriver PrepareOutput 0x5449-0x5457]. */
+/* Host to mixer [read: SixtyOneMidiDriver PrepareOutput 0x5449-0x545f, ConvertFromMidi 0x5b58-0x5b5b,
+   0x5bf0-0x5c05; SixtyEightMidiDriver 0x5459-0x546f, 0x5b68-0x5b6b, 0x5c00-0x5c15; SixtyTwoMidiDriver
+   ConvertFromMidi 0x5af8, 0x5ba5-0x5bca]. */
 HidiPolicy hidi_policy_out(int pid, const SixtyMidiSettings *s) {
     const SixtyModel *m = sixty_model_for_pid(pid);
     HidiPolicy p = policy_default();
     if (!m) return p;
-    if (m->midi_settings == SIXTY_MIDI_CHANNELS) p.off = s->in_channel == 0;
-    else p.drop_realtime = s->clock_receive == 0;
+    if (m->midi_settings == SIXTY_MIDI_CHANNELS) {
+        /* The Sixty-One and Sixty-Eight: channel 0 is MIDI off; with 1-16, messages on that channel go
+           to the mixer on channel 1, and every other channel passes as it is. Rane's plug-ins clear
+           the low nibble of a channel-voice status whose low nibble is the setting minus 1, and copy
+           any other status unchanged. A setting above 16 leaves every channel as it is, as it does from
+           the mixer. */
+        if (s->in_channel == 0) p.off = true;
+        else if (s->in_channel >= 1 && s->in_channel <= 16) {
+            p.move_from = HIDI_CHANNEL_BIT(s->in_channel);
+            p.move_to = 1;
+        }
+    } else {
+        /* The Sixty-Two and Sixty-Four: every byte copied whatever the channel; real-time bytes pass
+           only with beat clock from the host on. */
+        p.drop_realtime = s->clock_receive == 0;
+    }
     return p;
 }
 
-/* A status byte as the policy has it: a channel-voice status gets the policy's channel, if it has one. */
+/* A status byte as the policy has it: a channel-voice status on a channel move_from names gets
+   move_to. */
 static uint8_t rewrite(const HidiPolicy *pol, uint8_t b) {
-    if (b >= MIDI_STATUS && b < MIDI_SYSTEM && pol->channel >= 1 && pol->channel <= 16)
-        return (uint8_t)((b & 0xF0) | (pol->channel - 1));
+    if (b >= MIDI_STATUS && b < MIDI_SYSTEM && pol->move_to >= 1 && pol->move_to <= 16 &&
+        ((pol->move_from >> (b & 0x0F)) & 1u))
+        return (uint8_t)((b & 0xF0) | (pol->move_to - 1));
     return b;
 }
 

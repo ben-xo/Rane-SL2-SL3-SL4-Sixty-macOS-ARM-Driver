@@ -26,7 +26,8 @@
 typedef struct {
     bool off;            /* MIDI is off this way: every byte is dropped */
     bool drop_realtime;  /* the real-time bytes F8 FA FB FC FE FF are dropped (F9 and FD pass) */
-    int  channel;        /* 1-16: channel-voice status bytes are rewritten to this channel; 0 = as they are */
+    uint16_t move_from;  /* bit n set: a channel-voice status byte on channel n+1 is moved to move_to */
+    int  move_to;        /* 1-16: the channel those status bytes get; 0 = every channel is left as it is */
 } HidiPolicy;
 
 /* The policy for the mixer's MIDI to the host, and for the host's to the mixer, for the model with

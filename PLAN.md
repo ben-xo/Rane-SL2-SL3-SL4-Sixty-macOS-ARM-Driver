@@ -312,8 +312,9 @@ The replacements keep:
   - Rane's packer allows 61, more than the report holds, so the replacement cuts at 58.
 - **Rane's plug-ins:**
   - Mixer → host, they split bytes into packets by status byte, and sysex one byte per packet.
-  - On the Sixty-One and Sixty-Eight they rewrite the channel of mixer → host messages to the stored setting
-    (channel 0 = MIDI off) and drop real-time bytes.
+  - On the Sixty-One and Sixty-Eight they move mixer → host messages to the stored MIDI out channel, except
+    those on channel 2, which pass as they are; and host → mixer messages on the MIDI in channel to channel
+    1. Channel 0 is MIDI off that way. They drop real-time bytes.
   - On the Sixty-Two and Sixty-Four they don't rewrite channels, and real-time bytes are gated by the
     beat-clock setting.
   - Defaults: channel 1 in and out; beat clock to the host off, from the host on.

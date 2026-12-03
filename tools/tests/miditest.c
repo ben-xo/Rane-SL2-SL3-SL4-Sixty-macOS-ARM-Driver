@@ -8,8 +8,10 @@
  *   - sysex goes through unchanged both ways, across Hidi messages: a long one from the host is cut
  *     into 58-byte messages, one from the mixer split over reports comes out whole;
  *   - running status from the mixer;
- *   - the channel rewrite and MIDI off on the Sixty-One and Sixty-Eight, and none on the Sixty-Two and
- *     Sixty-Four;
+ *   - the channel handling and MIDI off on the Sixty-One and Sixty-Eight, on every channel, against
+ *     Rane's plug-ins byte for byte, and none on the Sixty-Two and Sixty-Four;
+ *   - the channels Serato DJ Pro's descriptions map, through the Sixty-One's and Sixty-Eight's channel
+ *     handling: the Sixty-Eight's FlexFX notes on channel 2 reach it on channel 2;
  *   - real-time bytes, dropped both ways on the Sixty-One and Sixty-Eight, gated by the beat-clock
  *     settings on the Sixty-Two and Sixty-Four;
  *   - Serato DJ Pro's 26-byte Sixty-Four handshake sysex, both ways, byte for byte, in one Hidi message;
@@ -214,44 +216,113 @@ static void test_running_status(void) {
     CHECK(g.n == 2 && g.ev[0].bytes[0] == 0xF6 && g.ev[1].kind == HIDI_EV_SYSEX, "stray data bytes: %d events", g.n);
 }
 
-/* The channel rewrite and MIDI off, per model and setting. */
+/* Rane's channel handling on the Sixty-One and Sixty-Eight, one byte at a time, written from the
+   disassembly rather than from hidi.c, for a setting of 1-16 (c is the setting minus 1):
+   - mixer to host, a channel-voice status keeps its channel if that is channel 2 (low nibble 1), and
+     otherwise gets c (SixtyEightMidiDriver ConvertToMidi 0x5a05-0x5a22);
+   - host to mixer, a channel-voice status on channel c+1 goes to channel 1 (low nibble 0), and any other
+     is copied (ConvertFromMidi 0x5b68-0x5b6b, 0x5c00-0x5c15).
+   Data bytes and system messages are copied both ways. */
+static uint8_t rane_to_host(uint8_t b, int setting) {
+    if (b < 0x80 || b >= 0xF0 || (b & 0x0F) == 1) return b;
+    return (uint8_t)((b & 0xF0) | (setting - 1));
+}
+static uint8_t rane_to_mixer(uint8_t b, int setting) {
+    if (b < 0x80 || b >= 0xF0 || (b & 0x0F) != setting - 1) return b;
+    return (uint8_t)(b & 0xF0);
+}
+
+/* The channel handling and MIDI off, per model and setting, on every channel. */
 static void test_channels(void) {
-    static const uint8_t msgs[] = { 0x90, 0x40, 0x7F, 0xB0, 0x2E, 0x7F, 0xC1, 0x05, 0xE2, 0x00, 0x40, 0xF0, 0x17, 0x04, 0xF7 };
-    SixtyMidiSettings set[64];
-    int nset = settings_list(set);
+    /* A note-on, a CC, a program change and a pitch bend on each of the 16 channels, then a sysex. */
+    uint8_t msgs[16 * 11 + 4];
+    size_t n = 0;
+    for (int ch = 0; ch < 16; ch++) {
+        const uint8_t one[11] = { (uint8_t)(0x90 | ch), 0x40, 0x7F, (uint8_t)(0xB0 | ch), 0x2E, 0x7F,
+                                  (uint8_t)(0xC0 | ch), 0x05, (uint8_t)(0xE0 | ch), 0x00, 0x40 };
+        memcpy(msgs + n, one, sizeof one);
+        n += sizeof one;
+    }
+    memcpy(msgs + n, (uint8_t[]){ 0xF0, 0x17, 0x04, 0xF7 }, 4);
+    n += 4;
+    static const int chans[] = { 0, 1, 2, 3, 5, 16 };
     for (size_t mi = 0; mi < SIXTY_NMODELS; mi++) {
         const SixtyModel *m = &kSixtyModels[mi];
         bool channels = m->pid == 0x0011 || m->pid == 0x0004;   /* the Sixty-One and Sixty-Eight */
         CHECK(channels == (m->midi_settings == SIXTY_MIDI_CHANNELS), "%s: the wrong MIDI settings kind", m->name);
-        for (int k = 0; k < nset; k++) {
-            HidiPolicy in = hidi_policy_in(m->pid, &set[k]), out = hidi_policy_out(m->pid, &set[k]);
+        for (size_t a = 0; a < sizeof chans / sizeof chans[0]; a++) for (size_t b = 0; b < sizeof chans / sizeof chans[0]; b++) {
+            SixtyMidiSettings set = { .in_channel = chans[a], .out_channel = chans[b], .clock_send = 0, .clock_receive = 1 };
+            HidiPolicy in = hidi_policy_in(m->pid, &set), out = hidi_policy_out(m->pid, &set);
             Got g;
             Sent s;
-            uint8_t sent[64];
-            feed(&in, msgs, sizeof msgs, 58, &g);
-            pack(&out, msgs, sizeof msgs, &s);
+            uint8_t sent[sizeof msgs], want[sizeof msgs];
+            feed(&in, msgs, n, 58, &g);
+            pack(&out, msgs, n, &s);
             size_t ns = sent_bytes(&s, sent);
-            if (channels && set[k].out_channel == 0) {
+            /* Mixer to host: off, or each byte as Rane's has it (unchanged on the Sixty-Two and
+               Sixty-Four). */
+            if (channels && set.out_channel == 0) {
                 CHECK(g.n == 0, "%s, MIDI off from the mixer: %d events", m->name, g.n);
             } else {
-                /* Channel messages get the setting's channel on the Sixty-One and Sixty-Eight; sysex and
-                   data bytes never change. */
-                uint8_t want[sizeof msgs];
-                memcpy(want, msgs, sizeof msgs);
-                if (channels) { want[0] = (uint8_t)(0x90 | (set[k].out_channel - 1)); want[3] = (uint8_t)(0xB0 | (set[k].out_channel - 1));
-                                want[6] = (uint8_t)(0xC0 | (set[k].out_channel - 1)); want[8] = (uint8_t)(0xE0 | (set[k].out_channel - 1)); }
-                CHECK(g.nbytes == sizeof msgs && memcmp(g.bytes, want, sizeof msgs) == 0,
-                      "%s, out channel %d: the mixer's messages came out wrong", m->name, set[k].out_channel);
+                for (size_t i = 0; i < n; i++) want[i] = channels ? rane_to_host(msgs[i], set.out_channel) : msgs[i];
+                CHECK(g.nbytes == n && memcmp(g.bytes, want, n) == 0,
+                      "%s, out channel %d: the mixer's messages came out wrong", m->name, set.out_channel);
             }
-            if (channels && set[k].in_channel == 0) {
+            /* Host to mixer: the same. */
+            if (channels && set.in_channel == 0) {
                 CHECK(s.n == 0, "%s, MIDI off to the mixer: %d messages sent", m->name, s.n);
             } else {
-                /* Host to mixer: never rewritten. */
-                CHECK(ns == sizeof msgs && memcmp(sent, msgs, sizeof msgs) == 0,
-                      "%s, in channel %d: the host's messages were changed", m->name, set[k].in_channel);
+                for (size_t i = 0; i < n; i++) want[i] = channels ? rane_to_mixer(msgs[i], set.in_channel) : msgs[i];
+                CHECK(ns == n && memcmp(sent, want, n) == 0,
+                      "%s, in channel %d: the host's messages came out wrong", m->name, set.in_channel);
             }
         }
     }
+}
+
+/* What Serato DJ Pro 2.5.5's descriptions map, through the Sixty-Eight's and Sixty-One's channel
+   handling with Rane's default settings (channel 1 both ways): its Sixty-Eight description reads the
+   FlexFX on buttons as notes 80, 82, 84 and 86 on channel 2 and everything else on channel 1; its
+   Sixty-One description uses channel 1 alone. Each must reach Serato on the channel it maps, and
+   Serato's channel-1 lamp notes must reach the mixer as they are. */
+static void test_serato_channels(void) {
+    SixtyMidiSettings def = SIXTY_MIDI_SETTINGS_DEFAULT;
+    static const uint8_t flexfx[] = { 0x91, 80, 0x7F, 0x91, 82, 0x7F, 0x91, 84, 0x00, 0x91, 86, 0x7F };
+    static const uint8_t ch1[] = { 0xB0, 116, 0x01, 0xB0, 83, 0x40, 0x90, 31, 0x7F };
+    static const uint8_t lamps[] = { 0x90, 0x5C, 0x7F, 0x90, 0x5D, 0x40, 0x90, 0x5E, 0x00 };
+    for (int pid = 0; pid < 2; pid++) {
+        const SixtyModel *m = sixty_model_for_pid(pid ? 0x0004 : 0x0011);
+        HidiPolicy in = hidi_policy_in(m->pid, &def), out = hidi_policy_out(m->pid, &def);
+        Got g;
+        Sent s;
+        uint8_t sent[64];
+        if (m->pid == 0x0004) {
+            feed(&in, flexfx, sizeof flexfx, 58, &g);
+            CHECK(g.nbytes == sizeof flexfx && memcmp(g.bytes, flexfx, sizeof flexfx) == 0,
+                  "%s: the FlexFX notes on channel 2 didn't reach the host on channel 2", m->name);
+        }
+        feed(&in, ch1, sizeof ch1, 58, &g);
+        CHECK(g.nbytes == sizeof ch1 && memcmp(g.bytes, ch1, sizeof ch1) == 0, "%s: channel 1 from the mixer changed", m->name);
+        pack(&out, lamps, sizeof lamps, &s);
+        CHECK(sent_bytes(&s, sent) == sizeof lamps && memcmp(sent, lamps, sizeof lamps) == 0, "%s: channel 1 to the mixer changed", m->name);
+    }
+    /* The Sixty-Eight with the MIDI out channel set to 5: its channel-1 controls come on 5, and the
+       FlexFX notes still on 2. With the in channel set to 3: the host's channel-3 notes reach the mixer
+       on channel 1, and its channel-1 notes as they are. */
+    const SixtyModel *m = sixty_model_for_pid(0x0004);
+    SixtyMidiSettings five = def, three = def;
+    five.out_channel = 5;
+    three.in_channel = 3;
+    HidiPolicy in5 = hidi_policy_in(m->pid, &five), out3 = hidi_policy_out(m->pid, &three);
+    Got g;
+    Sent s;
+    uint8_t sent[16];
+    static const uint8_t mixed[] = { 0xB0, 83, 0x40, 0x91, 80, 0x7F };
+    feed(&in5, mixed, sizeof mixed, 58, &g);
+    CHECK(g.nbytes == 6 && g.bytes[0] == 0xB4 && g.bytes[3] == 0x91, "Sixty-Eight, out channel 5: %02x %02x", g.bytes[0], g.bytes[3]);
+    static const uint8_t host[] = { 0x92, 0x5C, 0x7F, 0x90, 0x5D, 0x7F };
+    pack(&out3, host, sizeof host, &s);
+    CHECK(sent_bytes(&s, sent) == 6 && sent[0] == 0x90 && sent[3] == 0x90, "Sixty-Eight, in channel 3: %02x %02x", sent[0], sent[3]);
 }
 
 /* Real-time bytes, per model and beat-clock setting. */
@@ -434,6 +505,7 @@ int main(void) {
     test_sysex();
     test_running_status();
     test_channels();
+    test_serato_channels();
     test_realtime();
     test_handshake();
     test_init_string();

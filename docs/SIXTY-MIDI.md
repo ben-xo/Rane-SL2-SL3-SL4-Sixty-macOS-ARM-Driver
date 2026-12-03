@@ -49,12 +49,12 @@ the bytes. So 58 bytes is the most a report holds. Rane's kexts refuse a longer 
 ### What the plug-ins do to the bytes
 
 - **Mixer to host** (`HandleHidiMessageCallback` `0x5600`, `ConvertToMidi` `0x5940`, `USBMIDIHandleInput`
-  `0x51f0`): copy the bytes, apply the real-time filter and the channel rewrite (below), then cut them into
+  `0x51f0`): copy the bytes, apply the real-time filter and the channel handling (below), then cut them into
   packets by a length table per status nibble (`0x6d90`): sysex goes one byte per packet, and a data byte with
   no status before it becomes a packet of its own.
 - **Host to mixer** (`PrepareOutput` `0x53b0`, `USBMIDIPrepareOutput` `0x5480`, `ConvertFromMidi` `0x5ac0`):
-  pack bytes by the same lengths into a buffer that allows up to 61 bytes, apply the real-time filter, and send.
-  `ConvertFromMidi` copies every byte whatever the channel: nothing is rewritten this way (`0x5ba5`–`0x5bca`).
+  pack bytes by the same lengths into a buffer that allows up to 61 bytes, apply the real-time filter and the
+  channel handling (below), and send.
 - **The real-time filter** drops `F8 FA FB FC FE FF` (bit `b − 0xF8` of `0xDD`); `F9` and `FD` pass.
 - **Sysex is never parsed.** The Hidi parsing helpers in the plug-ins are never called.
 
@@ -62,12 +62,22 @@ the bytes. So 58 bytes is the most a report holds. Rane's kexts refuse a longer 
 
 | | Sixty-One, Sixty-Eight | Sixty-Two, Sixty-Four |
 |---|---|---|
-| Channel, mixer to host | set to the MIDI out channel (`outChannel − 1` as the low nibble of `80`–`EF`) (`SixtyOneMidiDriver` `0x566d`) | left as it is (Rane's "leave it" value `0x63`, `SixtyTwoMidiDriver` `0x5660`) |
+| Channel, mixer to host | moved to the MIDI out channel (`outChannel − 1` as the low nibble of `80`–`EF`), except a message on channel 2 (low nibble 1), which passes as it is (`SixtyOneMidiDriver` `0x566d`–`0x5685`, `ConvertToMidi` `0x59f5`–`0x5a12`; `SixtyEightMidiDriver` `0x567d`–`0x5695`, `0x5a05`–`0x5a22`) | left as it is (Rane's "leave it" value `0x63`, `SixtyTwoMidiDriver` `0x5660`) |
+| Channel, host to mixer | a message on the MIDI in channel goes to channel 1 (the low nibble cleared); every other channel passes as it is (`SixtyOneMidiDriver` `0x5449`–`0x545f`, `ConvertFromMidi` `0x5b58`, `0x5bf0`–`0x5c05`; `SixtyEightMidiDriver` `0x5459`–`0x546f`, `0x5b68`, `0x5c00`–`0x5c15`) | left as it is: both of `ConvertFromMidi`'s paths copy the byte (`SixtyTwoMidiDriver` `0x5af8`, `0x5ba5`–`0x5bca`) |
 | MIDI off | channel 0 drops everything that way (`0x5675` from the mixer, `0x5457` to it) | — |
 | Real-time bytes | always dropped, both ways (`0x53a3`) | gated by the beat-clock setting: send gates mixer to host, receive gates host to mixer (`0x537b`–`0x5387`) |
 
 The settings belong to the host, not the mixer. Rane's kexts keep them per model and default to channel 1 both
 ways and beat clock {send 0, receive 1}. Here the HAL plug-in keeps them per model, as the `'sixc'` property.
+
+**The channels Serato DJ Pro 2.5.5 maps** [read: its descriptions, the `channel` attribute of every MIDI
+mapping]: the Sixty-One 1; the Sixty-Two 1 and 3–6; the Sixty-Four 1–4; the Sixty-Eight 1 both ways and 2 from
+the mixer only, where its four FlexFX on buttons are notes 80, 82, 84 and 86. With Rane's default settings the
+Sixty-Eight's channel-2 notes reach Serato on 2 and the rest on 1, as Serato maps them. So the Sixty-Eight
+sends its FlexFX buttons on channel 2, and both mixers send their other controls on a channel other than 2,
+most likely 1, the channel the Sixty-Two's and Sixty-Four's mixer controls arrive on unchanged [inferred].
+With the out channel set to anything but 1, Serato's mappings for those two mixers match only the FlexFX
+notes, with Rane's plug-ins as with this driver.
 
 `sixtypanel` and the Sixty Control Panel show only the settings that change the model's MIDI (the model
 table's `offers`, `plugin/SixtyModels.h`): the channels on the Sixty-One and Sixty-Eight, the beat clock on the
@@ -219,7 +229,7 @@ They come on top of the figures above.
 
 | Test | What it checks |
 |---|---|
-| `make miditest` | The byte handling: the 58-byte cut, sysex across messages both ways, running status, the channel rewrite and MIDI off per model, real-time gating per model and setting, the handshake both ways byte for byte (through the packets too), each model's `init_midi_string` in one Hidi message, and the packet conversion |
+| `make miditest` | The byte handling: the 58-byte cut, sysex across messages both ways, running status, the channel handling on every channel against Rane's byte for byte and MIDI off per model, the channels Serato's Sixty-One and Sixty-Eight descriptions map (the Sixty-Eight's FlexFX notes on channel 2), real-time gating per model and setting, the handshake both ways byte for byte (through the packets too), each model's `init_midi_string` in one Hidi message, and the packet conversion |
 | `make midipushtest` | The mixer's MIDI from the engine to `MIDIReceivedEventList` by push alone, every report in order, and its latency |
 | `make midi` | Both slices build, and each exports the factory |
 
@@ -239,7 +249,7 @@ They come on top of the figures above.
 - The Sixty-Four answers the handshake: on its own, in one report, how fast, and whether it needs
   `init_midi_string` first.
 - What `F0 17 20 01 F7`, `F0 17 55 00 F7` and `B0 2E 7F` do.
-- Which channel the Sixty-One and Sixty-Eight send on before the rewrite, and whether the mixers use running
-  status.
+- Which channels the Sixty-One and Sixty-Eight send on before the channel handling (1, and 2 for the
+  Sixty-Eight's FlexFX buttons, by Serato's mappings), and whether the mixers use running status.
 - Whether the firmware joins a sysex cut across two Hidi messages, and how it sends one longer than 58 bytes.
 - How Serato picks the Sixty-Four's audio device (its description's `mac_audio_device_name` is empty).
