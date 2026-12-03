@@ -100,10 +100,6 @@ BOOL kit_midi_allowed(const uint8_t *b, size_t n, const SixtyModel *sm, NSString
         if (n == len && !memcmp(b, init + i, len)) return YES;
         i += len;
     }
-    /* The state request cut in two, F0 17 then 04 F7 (MIDI-07): both halves of a message in every model's
-       init_midi_string. */
-    static const uint8_t first[2] = { 0xF0, 0x17 }, second[2] = { 0x04, 0xF7 };
-    if (n == 2 && (!memcmp(b, first, 2) || !memcmp(b, second, 2))) return YES;
     /* On the Sixty-Four, the handshake request's format. */
     if (sm->pid == 0x0017 && n == KIT_HANDSHAKE_LEN && !memcmp(b, kHandshakeHead, 8) && b[8] <= 0x7F && b[25] == 0xF7) {
         BOOL nibbles = YES;

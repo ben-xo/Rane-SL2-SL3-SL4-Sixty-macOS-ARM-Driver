@@ -748,19 +748,13 @@ static void step_init_each(KitRun *k) {
         [k part:@"HS-05" name:@"in_state_dump" status:ANS value:@{ @"sysex_after_state_request": sx } evidence:@[ ev ] notes:nil];
 }
 
-/* F0 17 04 F7 cut across two Hidi messages: does the firmware join them (MIDI-07)? */
+/* A sysex cut across two Hidi messages, to the mixer (MIDI-07): not asked. Serato never sends one, and
+   what the firmware does with half a sysex is unknown, so the kit sends only whole messages Serato sends
+   (docs/COMMUNITY-TESTING.md, section 6). How the mixer itself sends a long sysex is answered from the
+   run's reports (end.analysis). */
 static void step_split_sysex(KitRun *k) {
-    double t0 = [k.be now];
-    uint8_t r1[KIT_REPORT_LEN] = { 0 }, r2[KIT_REPORT_LEN] = { 0 };
-    [k hidi:bytes_of((const uint8_t[]){ 0xF0, 0x17 }, 2) reply:r1];
-    [k hidi:bytes_of((const uint8_t[]){ 0x04, 0xF7 }, 2) reply:r2];
-    [k.be sleep:2.0];
-    NSArray *reps = [k reportsFrom:t0 to:t0 + 2.0];
-    NSString *ev = [k writeText:report_lines(reps, t0) name:@"captures/split-sysex.txt"];
-    [k part:@"MIDI-07" name:@"split" status:ANS
-      value:@{ @"reports_after": @(reps.count), @"replies": @[ [NSString stringWithFormat:@"0x%02x", r1[0]], [NSString stringWithFormat:@"0x%02x", r2[0]] ],
-               @"joined": @((BOOL)(reps.count > 0)) }
-   evidence:@[ ev ] notes:@"a state dump in answer means the firmware joins a sysex cut across two Hidi messages"];
+    [k part:@"MIDI-07" name:@"split" status:NAK value:nil evidence:nil
+      notes:@"not asked: a sysex cut across two Hidi messages is something Serato never sends, and the firmware's handling of half a sysex is unknown"];
 }
 
 /* F0 17 04 F7 through CoreMIDI, against 'sixh' (LAT-03, SYS-01). */

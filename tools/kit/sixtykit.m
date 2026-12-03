@@ -115,12 +115,13 @@ static int self_test(void) {
     }
     memset(r, 0, sizeof r); r[0] = 0x01; r[9] = 1;
     EXPECT("a query with arguments allowed", !kit_hid_allowed(r, m68, NULL));
-    /* Hidi: the init_midi_string, each message, the halves of F0 17 04 F7; nothing else. */
+    /* Hidi: the init_midi_string and each of its messages, whole; nothing else, not half a sysex. */
     EXPECT("the Sixty-Eight's init_midi_string refused", kit_midi_allowed(m68->init_midi, m68->init_midi_len, m68, NULL));
     EXPECT("F0 17 04 F7 refused", kit_midi_allowed((const uint8_t[]){ 0xF0, 0x17, 0x04, 0xF7 }, 4, m61, NULL));
     EXPECT("F0 17 55 00 F7 refused (Sixty-One)", kit_midi_allowed((const uint8_t[]){ 0xF0, 0x17, 0x55, 0x00, 0xF7 }, 5, m61, NULL));
     EXPECT("B0 2E 7F allowed on the Sixty-One, whose string hasn't it", !kit_midi_allowed((const uint8_t[]){ 0xB0, 0x2E, 0x7F }, 3, m61, NULL));
-    EXPECT("F0 17 refused", kit_midi_allowed((const uint8_t[]){ 0xF0, 0x17 }, 2, m61, NULL));
+    EXPECT("half a sysex (F0 17) allowed", !kit_midi_allowed((const uint8_t[]){ 0xF0, 0x17 }, 2, m61, NULL));
+    EXPECT("half a sysex (04 F7) allowed", !kit_midi_allowed((const uint8_t[]){ 0x04, 0xF7 }, 2, m61, NULL));
     EXPECT("set control point allowed", !kit_midi_allowed((const uint8_t[]){ 0xF0, 0x17, 0x52, 0x01, 0xF7 }, 5, m68, NULL));
     EXPECT("a lamp note allowed", !kit_midi_allowed((const uint8_t[]){ 0x90, 0x5C, 0x7F }, 3, m68, NULL));
     EXPECT("beat clock allowed", !kit_midi_allowed((const uint8_t[]){ 0xF8 }, 1, m64, NULL));
