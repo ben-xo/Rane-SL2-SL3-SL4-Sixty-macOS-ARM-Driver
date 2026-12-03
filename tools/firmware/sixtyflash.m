@@ -92,6 +92,7 @@
 #import <IOKit/usb/IOUSBLib.h>
 #import <IOUSBHost/IOUSBHost.h>
 #import <CommonCrypto/CommonDigest.h>
+#include <errno.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -654,16 +655,23 @@ static void save_table_backup(const devtable_t *t, const flash_model_t *m) {
     time_t now = time(NULL);
     snprintf(fmt, sizeof fmt, BACKUP_NAME, m->arg);
     strftime(name, sizeof name, fmt, localtime(&now));
+    /* Write it; fwrite may leave the last of it in stdio's buffer: write that out, have the system put
+       the file on the disk, and close it, each checked, before the backup counts as saved. */
+    int err = 0;
     FILE *f = fopen(name, "wb");
-    bool written = f && fwrite(t->raw, 1, PAGE, f) == PAGE;
-    /* fwrite may leave the last of it in stdio's buffer: write that out, have the system put the file
-       on the disk, and close it, each checked, before the backup counts as saved. */
-    if (f) {
-        if (fflush(f) != 0 || fsync(fileno(f)) != 0) written = false;
-        if (fclose(f) != 0) written = false;
+    if (!f) err = errno;
+    else {
+        if (fwrite(t->raw, 1, PAGE, f) != PAGE || fflush(f) != 0 || fsync(fileno(f)) != 0)
+            err = errno ? errno : EIO;
+        if (fclose(f) != 0 && !err) err = errno ? errno : EIO;
     }
-    if (written) printf("saved the mixer's summary table as it was to %s\n", name);
-    else printf("(could not save the mixer's summary table to %s; continuing: it is informational only)\n", name);
+    /* A failed backup is removed, so a short file is never taken for one. */
+    if (err) {
+        if (f) unlink(name);
+        printf("(could not save the mixer's summary table to %s (%s); continuing: it is informational only)\n", name, strerror(err));
+        return;
+    }
+    printf("saved the mixer's summary table as it was to %s\n", name);
 }
 
 /* ---- the running box, through the driver ---- */
