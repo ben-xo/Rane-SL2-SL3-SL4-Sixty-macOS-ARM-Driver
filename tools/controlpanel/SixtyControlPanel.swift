@@ -1,13 +1,16 @@
 // SixtyControlPanel.swift — "Sixty Control Panel", a small app to see the state of a Rane Sixty-series
 // mixer (Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight): the attached model, its firmware and the
 // driver's versions, which of its USB ports this Mac is on and whether a computer is on the other, latency
-// and the input safety offset, and the level of each of the model's input and output channels. It talks
-// to the SixtyDevice HAL plug-in through CoreAudio, as sixtypanel does:
+// and the input safety offset, the level of each of the model's input and output channels, and the MIDI
+// channel and beat-clock settings the model has. It talks to the SixtyDevice HAL plug-in through
+// CoreAudio, as sixtypanel does:
 //   'sixs'  the driver's status (SixtyStatusPacket, plugin/SixtyStatus.h)
 //   'sixq'  the mixer's unsolicited reports queued for this app (64 bytes each, oldest first)
 //   'sixm'  the peak level of each input and output channel since the last read
 //   'sixi'  the input safety offset setting, in microseconds (set with nothing streaming)
-// What tells the models apart (names, channel names, USB ports) comes from plugin/SixtyModels.h, through
+//   'sixc'  the model's MIDI settings: read a SixtyMidiSettingsBlock, write a SixtyMidiSettingsWrite naming
+//           the one field that changes (plugin/SixtyStatus.h)
+// What tells the models apart (names, channel names, USB ports, the settings it has) comes from plugin/SixtyModels.h, through
 // SixtyControlPanel-Bridging.h. The mixers run at 48 kHz only, have no thru, and have their own faders and
 // master level, so the panel has no rate control, no thru switches and no volume.
 // Built by tools/controlpanel/build-app.sh (make controlpanel).
@@ -29,6 +32,10 @@ struct Model: Equatable {
     let inNames: [String]        // and from it
     let usbPorts: Int            // 1 (A only) or 2 (A and B)
     let latestFirmware: [Int]    // [major, minor]: the firmware in Rane's last driver for the model
+    let offersChannels: Bool     // its MIDI channels can be set (SIXTY_OFFERS_MIDI_CHANNELS)
+    let offersBeatClock: Bool    // its beat clock is switched each way (SIXTY_OFFERS_BEAT_CLOCK)
+    let appliesChannels: Bool    // the MIDI driver applies the channels to its MIDI (SIXTY_MIDI_CHANNELS);
+                                 // otherwise it gates real-time bytes by the beat-clock setting
 
     init(_ m: SixtyModel) {
         pid = Int(m.pid)
@@ -39,6 +46,9 @@ struct Model: Equatable {
         inNames = (0..<Int(m.nch_in)).map { String(cString: m.in_names[$0]!) }
         usbPorts = Int(m.usb_ports)
         latestFirmware = [Int(m.fw_maj), Int(m.fw_min)]
+        offersChannels = Int(m.offers) & SIXTY_OFFERS_MIDI_CHANNELS != 0
+        offersBeatClock = Int(m.offers) & SIXTY_OFFERS_BEAT_CLOCK != 0
+        appliesChannels = Int(m.midi_settings) == SIXTY_MIDI_CHANNELS
     }
 }
 
@@ -72,6 +82,7 @@ enum SixtyDriver {
     static let propQueue = fourCC("sixq")
     static let propMeters = fourCC("sixm")
     static let propInSafety = fourCC("sixi")
+    static let propMidiSettings = fourCC("sixc")
 
     static func address(_ selector: AudioObjectPropertySelector,
                         _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
@@ -188,6 +199,38 @@ enum SixtyDriver {
         } == noErr
     }
 
+    /// The attached model's MIDI settings, or nil if the driver has none or they are another model's
+    /// (a mixer of another model took its place since `pid` was read).
+    static func midiSettings(_ dev: AudioObjectID, pid: Int) -> MidiSettings? {
+        guard let bytes = data(dev, propMidiSettings), bytes.count == MemoryLayout<SixtyMidiSettingsBlock>.size else { return nil }
+        var block = SixtyMidiSettingsBlock()
+        _ = withUnsafeMutableBytes(of: &block) { bytes.copyBytes(to: $0) }
+        guard Int(block.model_pid) == pid else { return nil }
+        return MidiSettings(inChannel: Int(block.s.in_channel), outChannel: Int(block.s.out_channel),
+                            clockSend: block.s.clock_send != 0, clockReceive: block.s.clock_receive != 0)
+    }
+
+    /// Change one of the model's MIDI settings: the driver changes only the field named
+    /// (SIXTY_MIDI_FIELD_*), so a change made at the same time by another client isn't lost. False if
+    /// the driver refused it (another model is attached now, or it has no such setting).
+    @discardableResult
+    static func setMidiSetting(_ dev: AudioObjectID, pid: Int, field: Int, _ value: Int) -> Bool {
+        var s = SixtyMidiSettings()
+        switch field {
+        case SIXTY_MIDI_FIELD_IN_CHANNEL: s.in_channel = Int32(value)
+        case SIXTY_MIDI_FIELD_OUT_CHANNEL: s.out_channel = Int32(value)
+        case SIXTY_MIDI_FIELD_CLOCK_SEND: s.clock_send = Int32(value)
+        default: s.clock_receive = Int32(value)
+        }
+        var write = SixtyMidiSettingsWrite(model_pid: UInt32(pid), fields: UInt32(field), s: s)
+        let cf = withUnsafeBytes(of: &write) { Data($0) } as CFData
+        var addr = address(propMidiSettings)
+        var ref = Unmanaged.passUnretained(cf)   // the property's value is the CFDataRef itself
+        return withExtendedLifetime(cf) {
+            AudioObjectSetPropertyData(dev, &addr, 0, nil, UInt32(MemoryLayout<Unmanaged<CFData>>.size), &ref)
+        } == noErr
+    }
+
     static func uint32(_ obj: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope) -> UInt32 {
         var addr = address(selector, scope)
         var value: UInt32 = 0
@@ -211,6 +254,14 @@ enum SixtyDriver {
 
 // MARK: - What the panel shows
 
+/// The model's MIDI settings ('sixc'), as the panel shows them.
+struct MidiSettings: Equatable {
+    var inChannel: Int       // MIDI to the mixer: 1-16, or 0 = off
+    var outChannel: Int      // MIDI from the mixer: 1-16, or 0 = off
+    var clockSend: Bool      // beat clock passes from the mixer to the computer
+    var clockReceive: Bool   // beat clock passes from the computer to the mixer
+}
+
 struct MixerState: Equatable {
     var model: Model
     var streaming: Bool
@@ -224,6 +275,7 @@ struct MixerState: Equatable {
     var outputLatencyMs: Double
     var inputLatencyMs: Double
     var input: InputHealth?  // nil from a driver too old to report it
+    var midi: MidiSettings?  // nil if the driver has none for the model
     struct InputHealth: Equatable {
         let safetyUs: Int        // the input safety offset (the setting, as CoreAudio is using it)
         let earlyRead: UInt32    // 0 not judged yet, 1 working, 2 not working
@@ -348,7 +400,17 @@ final class PanelModel: ObservableObject {
             inputLatencyMs: Double(SixtyDriver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
             input: s.in_safety_us == 0 ? nil : MixerState.InputHealth(
                 safetyUs: Int(s.in_safety_us), earlyRead: s.early_read,
-                hubs: Int(s.hub_depth), dropouts: s.in_dropouts)))
+                hubs: Int(s.hub_depth), dropouts: s.in_dropouts),
+            midi: SixtyDriver.midiSettings(dev, pid: model.pid)))
+    }
+
+    /// Change one MIDI setting (a SIXTY_MIDI_FIELD_*), then show the settings as the driver has them.
+    func setMidiSetting(_ field: Int, _ value: Int, _ model: Model) {
+        guard let dev = device else { return }
+        if !SixtyDriver.setMidiSetting(dev, pid: model.pid, field: field, value) {
+            show("The MIDI setting wasn't changed: the driver refused it.")
+        }
+        refresh()
     }
 
     /// Change the input safety offset. CoreAudio sets the device up again with it (the window shows the
@@ -542,7 +604,7 @@ struct PanelView: View {
         }
     }
 
-    /// The left column: the mixer, its USB ports and its audio settings.
+    /// The left column: the mixer, its USB ports, its audio settings and its MIDI settings.
     @ViewBuilder
     private func mixerSections(_ mixer: MixerState) -> some View {
         Section {
@@ -606,6 +668,61 @@ struct PanelView: View {
             Text("The mixer runs at 48 kHz only. Its volume is set on the mixer, with its faders and master level: the driver adds none. Audio MIDI Setup shows its audio device and its MIDI device. Latency as the driver reports it, not counting each app's own buffer (in Serato DJ: USB Buffer Size). Raise the input safety offset if you hear gaps in the input.")
                 .foregroundStyle(.secondary)
         }
+        midiSection(mixer)
+    }
+
+    /// The MIDI settings the model has: its channels, its beat clock, or both. A Picker or Toggle sets
+    /// one field each.
+    @ViewBuilder
+    private func midiSection(_ mixer: MixerState) -> some View {
+        let m = mixer.model
+        if (m.offersChannels || m.offersBeatClock), let midi = mixer.midi {
+            Section {
+                if m.offersChannels {
+                    Picker("Channel from the mixer", selection: Binding(get: { midi.outChannel }, set: {
+                        model.setMidiSetting(SIXTY_MIDI_FIELD_OUT_CHANNEL, $0, m) })) {
+                        ForEach(Self.channelChoices(midi.outChannel), id: \.self) { Text(Self.channelName($0)).tag($0) }
+                    }
+                    Picker("Channel to the mixer", selection: Binding(get: { midi.inChannel }, set: {
+                        model.setMidiSetting(SIXTY_MIDI_FIELD_IN_CHANNEL, $0, m) })) {
+                        ForEach(Self.channelChoices(midi.inChannel), id: \.self) { Text(Self.channelName($0)).tag($0) }
+                    }
+                }
+                if m.offersBeatClock {
+                    Toggle("Beat clock to the computer", isOn: Binding(get: { midi.clockSend }, set: {
+                        model.setMidiSetting(SIXTY_MIDI_FIELD_CLOCK_SEND, $0 ? 1 : 0, m) }))
+                    Toggle("Beat clock from the computer", isOn: Binding(get: { midi.clockReceive }, set: {
+                        model.setMidiSetting(SIXTY_MIDI_FIELD_CLOCK_RECEIVE, $0 ? 1 : 0, m) }))
+                }
+            } header: {
+                Text("MIDI")
+            } footer: {
+                Text(Self.midiNote(m))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Off and channels 1-16, with the current setting among them (a value outside them is shown as set).
+    static func channelChoices(_ setting: Int) -> [Int] {
+        let choices = Array(0...16)
+        return choices.contains(setting) ? choices : choices + [setting]
+    }
+    static func channelName(_ channel: Int) -> String {
+        channel == 0 ? "Off" : "\(channel)"
+    }
+    /// What the model's settings do to its MIDI (docs/SIXTY-MIDI.md, "Per model").
+    static func midiNote(_ m: Model) -> String {
+        var note = ""
+        if m.offersChannels {
+            note += m.appliesChannels
+                ? "The mixer's MIDI messages reach the computer on the channel from the mixer; Off stops them. Off as the channel to the mixer stops the computer's MIDI reaching it. "
+                : "The \(m.name)'s MIDI keeps the channels the mixer uses: the channel settings are kept for apps that read them through its Api framework. "
+        }
+        if m.offersBeatClock {
+            note += "Beat clock (MIDI clock, start, stop and continue) passes only the ways switched on. "
+        }
+        return note + "The settings are kept by the driver, one set for each model."
     }
 
     /// The input safety offsets to choose from, with the current setting among them.
