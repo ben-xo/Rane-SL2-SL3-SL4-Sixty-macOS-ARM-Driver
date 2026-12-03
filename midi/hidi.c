@@ -69,9 +69,12 @@ HidiPolicy hidi_policy_in(int pid, const SixtyMidiSettings *s) {
            except those on channel 2, which pass as they are. Rane's plug-ins put the setting minus 1 in
            the low nibble of every channel-voice status whose own low nibble isn't 1. So the
            Sixty-Eight's FlexFX buttons, which Serato DJ Pro 2.5.5 maps as notes on channel 2, reach it
-           there [read: its Sixty-Eight description]. What Rane's do with a setting above 16 wasn't
-           traced; here it leaves the channel as it is [inferred: the conservative choice]. Real-time
-           bytes are always dropped. */
+           there [read: its Sixty-Eight description]. Real-time bytes are always dropped.
+           A setting outside 0-16 leaves every channel as it is. Rane's ORs (setting - 1) mod 256 into
+           the status byte's top nibble, so most such settings change the message's type (17 makes a
+           note-off a note-on, and a pitch bend F0), and only 100, Rane's own "leave it" value 0x63,
+           leaves the channels [read: SixtyEightMidiDriver 0x5695 addl $0xff, 0x56d2 movzbl,
+           0x5a05-0x5a22 orl]. */
         if (s->out_channel == 0) p.off = true;
         else if (s->out_channel >= 1 && s->out_channel <= 16) {
             p.move_from = HIDI_ALL_CHANNELS & (uint16_t)~HIDI_CHANNEL_BIT(2);
@@ -96,8 +99,9 @@ HidiPolicy hidi_policy_out(int pid, const SixtyMidiSettings *s) {
         /* The Sixty-One and Sixty-Eight: channel 0 is MIDI off; with 1-16, messages on that channel go
            to the mixer on channel 1, and every other channel passes as it is. Rane's plug-ins clear
            the low nibble of a channel-voice status whose low nibble is the setting minus 1, and copy
-           any other status unchanged. A setting above 16 leaves every channel as it is, as it does from
-           the mixer. */
+           any other status unchanged. A setting outside 0-16 matches no channel, so nothing moves, as
+           in Rane's, except at 100 (0x63), where Rane's moves every channel to 1 [read:
+           SixtyEightMidiDriver 0x546f, 0x5c05-0x5c09]. */
         if (s->in_channel == 0) p.off = true;
         else if (s->in_channel >= 1 && s->in_channel <= 16) {
             p.move_from = HIDI_CHANNEL_BIT(s->in_channel);

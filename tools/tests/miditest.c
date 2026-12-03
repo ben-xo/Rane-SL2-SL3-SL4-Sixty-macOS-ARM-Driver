@@ -9,7 +9,8 @@
  *     into 58-byte messages, one from the mixer split over reports comes out whole;
  *   - running status from the mixer;
  *   - the channel handling and MIDI off on the Sixty-One and Sixty-Eight, on every channel, against
- *     Rane's plug-ins byte for byte, and none on the Sixty-Two and Sixty-Four;
+ *     Rane's plug-ins byte for byte, and none on the Sixty-Two and Sixty-Four; a setting outside 0-16
+ *     leaves every channel as it is;
  *   - the channels Serato DJ Pro's descriptions map, through the Sixty-One's and Sixty-Eight's channel
  *     handling: the Sixty-Eight's FlexFX notes on channel 2 reach it on channel 2;
  *   - real-time bytes, dropped both ways on the Sixty-One and Sixty-Eight, gated by the beat-clock
@@ -276,6 +277,21 @@ static void test_channels(void) {
                 CHECK(ns == n && memcmp(sent, want, n) == 0,
                       "%s, in channel %d: the host's messages came out wrong", m->name, set.in_channel);
             }
+        }
+        /* A setting outside 0-16 (17, Rane's "leave it" value 100, a negative one): every channel left
+           as it is, both ways. Rane's would corrupt most of the mixer's status bytes, and at 100 move
+           the host's messages to channel 1 (docs/SIXTY-MIDI.md). */
+        static const int outside[] = { 17, 100, -1 };
+        for (size_t a = 0; a < sizeof outside / sizeof outside[0]; a++) {
+            SixtyMidiSettings set = { .in_channel = outside[a], .out_channel = outside[a], .clock_send = 0, .clock_receive = 1 };
+            HidiPolicy in = hidi_policy_in(m->pid, &set), out = hidi_policy_out(m->pid, &set);
+            Got g;
+            Sent s;
+            uint8_t sent[sizeof msgs];
+            feed(&in, msgs, n, 58, &g);
+            pack(&out, msgs, n, &s);
+            CHECK(g.nbytes == n && memcmp(g.bytes, msgs, n) == 0, "%s, out channel %d: the mixer's messages changed", m->name, outside[a]);
+            CHECK(sent_bytes(&s, sent) == n && memcmp(sent, msgs, n) == 0, "%s, in channel %d: the host's messages changed", m->name, outside[a]);
         }
     }
 }

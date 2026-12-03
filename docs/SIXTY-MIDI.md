@@ -172,8 +172,17 @@ messages as Universal MIDI Packets, not raw bytes:
   whole in one Hidi message, starting a new one if need be. Serato's 26-byte handshake is one of these. Whether
   the firmware joins a sysex cut across two Hidi messages is unknown, so a sysex is cut only when it is longer
   than 58 bytes. Such a sysex starts a Hidi message of its own and is cut at 58.
-- A channel setting above 16 leaves the channel as it is [inferred: the conservative choice]. What Rane's
-  plug-ins do with one wasn't traced.
+- A channel setting outside 0–16 (which `sixtypanel` and the Sixty Control Panel don't offer, but an Api
+  client or a `'sixc'` write can set) leaves every channel as it is, both ways. Rane's plug-ins don't check
+  the range [read: `SixtyEightMidiDriver` `0x5695`, `0x546f`; `SixtyOneMidiDriver` `0x5685`, `0x545f`]: they
+  take (setting − 1) mod 256, and
+  - from the mixer, OR it into the status byte's top nibble (`SixtyEightMidiDriver` `0x5a1f`), so most such settings change the
+    message's type: 17 makes a note-off a note-on and a pitch bend `F0`. Only 100, their "leave it" value
+    `0x63`, leaves every channel as it is;
+  - to the mixer, compare it with the status's channel nibble (`0x5c12`), which never matches above 16, so
+    nothing moves. Only 100 (`0x63`) moves every channel to 1 (`0x5c05`).
+
+  So this driver does as Rane's except where Rane's would send malformed MIDI, and at 100 to the mixer.
 
 ### Transport (`midi/transport_hal.c`)
 
@@ -229,7 +238,7 @@ They come on top of the figures above.
 
 | Test | What it checks |
 |---|---|
-| `make miditest` | The byte handling: the 58-byte cut, sysex across messages both ways, running status, the channel handling on every channel against Rane's byte for byte and MIDI off per model, the channels Serato's Sixty-One and Sixty-Eight descriptions map (the Sixty-Eight's FlexFX notes on channel 2), real-time gating per model and setting, the handshake both ways byte for byte (through the packets too), each model's `init_midi_string` in one Hidi message, and the packet conversion |
+| `make miditest` | The byte handling: the 58-byte cut, sysex across messages both ways, running status, the channel handling on every channel against Rane's byte for byte, a setting outside 0–16, and MIDI off per model, the channels Serato's Sixty-One and Sixty-Eight descriptions map (the Sixty-Eight's FlexFX notes on channel 2), real-time gating per model and setting, the handshake both ways byte for byte (through the packets too), each model's `init_midi_string` in one Hidi message, and the packet conversion |
 | `make midipushtest` | The mixer's MIDI from the engine to `MIDIReceivedEventList` by push alone, every report in order, and its latency |
 | `make midi` | Both slices build, and each exports the factory |
 
