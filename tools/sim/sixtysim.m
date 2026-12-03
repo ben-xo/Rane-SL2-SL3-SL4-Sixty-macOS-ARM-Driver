@@ -9,6 +9,9 @@
  * each control sends, and every other canned fact, comes from tools/sim/simdata.json, generated into
  * SixtySimData.h, which the driver's simulator is built from too. Each command is one call of command(), so a
  * script of them is a list of argument lines.
+ *
+ * sixtysim replay plays a tester's results back as their mixer (tools/sim/replay.m): the zip is read, checked
+ * and scrubbed here, in user space, and the driver is handed only facts, timed reports and samples.
  */
 #import <Foundation/Foundation.h>
 #import <CoreAudio/CoreAudio.h>
@@ -17,6 +20,7 @@
 #include <unistd.h>
 #include "SixtyModels.h"
 #include "simdata.h"
+#include "replay.h"
 
 #ifndef SIXTY_VERSION
 #error "SIXTY_VERSION is set by the Makefile, from VERSION"
@@ -50,10 +54,18 @@ static void help(FILE *f) {
         "       sixtysim port A|B                   move the simulated cable to the other USB port (the device goes\n"
         "                                           and comes back, as with a real cable)\n"
         "       sixtysim other-port on|off          a computer connects to the mixer's other USB port, or leaves\n"
+        "A tester's results, played back as their mixer (docs/SIMULATOR.md, \"Replay\"):\n"
+        "       sixtysim replay <results zip> [--speed x] [--loop] [--audio <clip>|all|none]\n"
+        "                                           the device becomes \"<model> (SIMULATED REPLAY)\", with their\n"
+        "                                           facts where the results give them, their reports at their\n"
+        "                                           times (x times as fast), and their clips as the capture\n"
+        "       sixtysim replay status              its source, which facts are theirs, and how far it has played\n"
+        "       sixtysim replay off                 back to the plain simulator; the replay's cache is removed\n"
         "       sixtysim --version | --help\n"
         "\n"
         "Switched off by sixtysim off, and by a restart of coreaudiod. Never beside a real mixer: with one\n"
-        "attached it won't switch on, and one plugged in while it is on is left alone until it goes off.\n",
+        "attached it won't switch on, and one plugged in while it is on is left alone until it goes off.\n"
+        "A replay's zip is read only to a cache in your own Library, which replay off, on and off remove.\n",
         SIXTY_VERSION);
 }
 
@@ -164,8 +176,9 @@ static void print_status(NSDictionary *s) {
         return;
     }
     const SixtyModel *m = sixty_model_for_pid([s[@"pid"] intValue]);
-    printf("Simulator: ON — a simulated %s%s on USB port %s, no USB device (facts %s)\n", m ? m->name : "?",
-           [s[@"z"] boolValue] ? " (as a Sixty-Two Z)" : "", [s[@"port"] intValue] ? "B" : "A", [s[@"facts"] UTF8String]);
+    printf("Simulator: ON — a simulated %s%s on USB port %s, no USB device (facts %s)%s\n", m ? m->name : "?",
+           [s[@"z"] boolValue] ? " (as a Sixty-Two Z)" : "", [s[@"port"] intValue] ? "B" : "A", [s[@"facts"] UTF8String],
+           [s[@"replay"] boolValue] ? "\n  A REPLAY of a tester's results: sixtysim replay status says what is theirs" : "");
     printf("  The mixer's reports : %s\n", [s[@"reports"] boolValue] ? "on" : "off (the driver turns them on at connect, and again 2 s later)");
     if (m && m->usb_ports == 2) printf("  Other USB port      : %s\n", [s[@"other"] boolValue] ? "a computer is connected" : "no computer");
     printf("  Streaming           : %s\n", [s[@"streaming"] boolValue] ? "yes (the simulator's clock)" : "no");
@@ -237,8 +250,62 @@ static bool find_control(const SixtyModel *m, const char *name, uint8_t cls, Sim
     return false;
 }
 
+/* sixtysim replay: load the zip, hand it to the driver, and wait for the mixer to come on as the replay. */
+static int replay(AudioObjectID pl, int argc, const char *argv[]) {
+    /* The arguments. */
+    const char *zip = NULL, *audio = "all";
+    double speed = 1;
+    BOOL loop = NO;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--loop")) loop = YES;
+        else if (!strcmp(argv[i], "--speed") && i + 1 < argc) {
+            char *end = NULL;
+            speed = strtod(argv[++i], &end);
+            if (!end || *end || !(speed >= 0.01 && speed <= 1000)) { printf("--speed takes 0.01 to 1000.\n"); return 2; }
+        } else if (!strcmp(argv[i], "--audio") && i + 1 < argc) audio = argv[++i];
+        else if (argv[i][0] != '-' && !zip) zip = argv[i];
+        else { help(stderr); return 2; }
+    }
+    if (!zip) { help(stderr); return 2; }
+    /* The zip, read, checked and scrubbed here: refused, or a replay. */
+    NSString *cache = replay_cache_dir(), *why = nil;
+    NSDictionary *r = replay_load(@(zip), cache, @(audio), &why);
+    if (!r) {
+        printf("Refused: %s\nNothing of it was kept.\n", why.UTF8String);
+        return 1;
+    }
+    /* Handed over, and on. */
+    OSStatus e = replay_hand_over(r, speed, loop, ^OSStatus(NSDictionary *cmd) { return simulator_write(pl, cmd); });
+    if (e) {
+        printf("The driver refused the replay (%d): a real Sixty-series mixer attached, or a driver without replay.\n", (int)e);
+        replay_clean(cache);
+        return 1;
+    }
+    if (wait_state(pl, ^bool(NSDictionary *d) { return [d[@"on"] boolValue] && [d[@"replay"] boolValue] && [d[@"pid"] intValue] == [r[@"pid"] intValue]; })) {
+        printf("The replay didn't come on within %d s: see the driver's log (subsystem com.rane.sixty).\n", WAIT_MS / 1000);
+        return 1;
+    }
+    replay_print(replay_summary(cache), simulator_state(pl));
+    return 0;
+}
+
 static int command(int argc, const char *argv[]) {
     const char *cmd = argc > 0 ? argv[0] : "status";
+    /* A replay's off cleans its cache, with or without the driver. */
+    if (!strcmp(cmd, "replay") && argc == 2 && !strcmp(argv[1], "off")) {
+        AudioObjectID pl = plugin_object();
+        int rc = 0;
+        if (pl != kAudioObjectUnknown && AudioObjectHasProperty(pl, &kSimAddr) && [simulator_state(pl)[@"replay"] boolValue]) {
+            simulator_write(pl, @{ @"cmd": @"replay-off" });
+            if (wait_state(pl, ^bool(NSDictionary *d) { return [d[@"on"] boolValue] && ![d[@"replay"] boolValue]; })) {
+                printf("The replay didn't go.\n");
+                rc = 1;
+            }
+        }
+        if (!replay_clean(replay_cache_dir())) { printf("The replay's cache (%s) couldn't be removed.\n", replay_cache_dir().UTF8String); return 1; }
+        if (!rc) printf("Replay: off; its cache is removed. The plain simulator%s.\n", pl != kAudioObjectUnknown ? " stands in, as before" : " isn't loaded");
+        return rc;
+    }
     /* What needs no driver. */
     if (!strcmp(cmd, "facts") && argc == 1) { print_facts(); return 0; }
     if (!strcmp(cmd, "controls") && argc == 2) {
@@ -253,8 +320,10 @@ static int command(int argc, const char *argv[]) {
     if (!s) { printf("The driver's simulator didn't answer.\n"); return 1; }
     const SixtyModel *on = [s[@"on"] boolValue] ? sixty_model_for_pid([s[@"pid"] intValue]) : NULL;
 
-    /* On, off, status. */
+    /* On, off, status, and a replay. */
     if (!strcmp(cmd, "status") && argc == 1) { print_status(s); return 0; }
+    if (!strcmp(cmd, "replay") && argc == 2 && !strcmp(argv[1], "status")) { replay_print(replay_summary(replay_cache_dir()), s); return 0; }
+    if (!strcmp(cmd, "replay") && argc >= 2) return replay(pl, argc, argv);
     if (!strcmp(cmd, "controls") && argc == 1) {
         if (!on) { printf("The simulator is off: sixtysim controls 61|62|64|68 lists a model's.\n"); return 1; }
         print_controls(on, 0);
@@ -270,7 +339,9 @@ static int command(int argc, const char *argv[]) {
             printf("Refused: a real Sixty-series mixer is attached. Unplug it first: the simulator never stands in beside one.\n");
             return 1;
         }
-        if (wait_state(pl, ^bool(NSDictionary *d) { return [d[@"on"] boolValue] && [d[@"pid"] intValue] == m->pid &&
+        /* A replay on goes, and its cache with it. */
+        replay_clean(replay_cache_dir());
+        if (wait_state(pl, ^bool(NSDictionary *d) { return [d[@"on"] boolValue] && ![d[@"replay"] boolValue] && [d[@"pid"] intValue] == m->pid &&
                                                            [d[@"z"] boolValue] == z && [d[@"port"] intValue] == port; })) {
             printf("The simulator didn't come on within %d s: see the driver's log (subsystem com.rane.sixty).\n", WAIT_MS / 1000);
             return 1;
@@ -280,6 +351,7 @@ static int command(int argc, const char *argv[]) {
     }
     if (!strcmp(cmd, "off") && argc == 1) {
         simulator_write(pl, @{ @"cmd": @"off" });
+        replay_clean(replay_cache_dir());
         if (wait_state(pl, ^bool(NSDictionary *d) { return ![d[@"on"] boolValue]; })) { printf("The simulator didn't go off.\n"); return 1; }
         printf("Simulator: off.\n");
         return 0;
@@ -331,6 +403,7 @@ static int command(int argc, const char *argv[]) {
         int port = !strcasecmp(argv[1], "B") ? 1 : !strcasecmp(argv[1], "A") ? 0 : -1;
         if (port < 0) { help(stderr); return 2; }
         if (port == 1 && on->usb_ports == 1) { printf("The %s has one USB port, A.\n", on->name); return 1; }
+        if ([s[@"replay"] boolValue]) { printf("A replay's port is the tester's: sixtysim replay off first.\n"); return 1; }
         bool z = [s[@"z"] boolValue];
         simulator_write(pl, @{ @"cmd": @"on", @"pid": @(on->pid), @"z": @(z), @"port": @(port) });
         if (wait_state(pl, ^bool(NSDictionary *d) { return [d[@"on"] boolValue] && [d[@"port"] intValue] == port; })) {

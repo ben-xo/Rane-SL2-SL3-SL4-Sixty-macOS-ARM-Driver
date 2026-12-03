@@ -19,6 +19,13 @@ $(SIMDATA_H): tools/sim/simdata.json tools/sim/gen-simdata.py
 	@mkdir -p build/gen
 	python3 -I tools/sim/gen-simdata.py tools/sim/simdata.json $@
 
+# the results schema (tools/kit/results.schema.json) as a C string, for sixtysim's replay of a tester's results
+# (tools/sim/replay.m), which checks a zip against it with no repository at hand
+SCHEMA_H = build/gen/SixtyResultsSchema.h
+$(SCHEMA_H): tools/kit/results.schema.json tools/sim/gen-schema.py
+	@mkdir -p build/gen
+	python3 -I tools/sim/gen-schema.py tools/kit/results.schema.json $@
+
 plugin: $(if $(DEBUG),$(SIMDATA_H))
 	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o SixtyDevice
 	tools/check-txlists.sh SixtyDevice
@@ -111,10 +118,11 @@ package-sim:
 controlpanel:
 	tools/controlpanel/build-app.sh
 
-# sixtysim: drives the debug driver's simulated mixer (tools/sim/sixtysim.m, docs/SIMULATOR.md), both slices.
-# Only the debug run-through package (make package-sim) carries it; make package never builds it.
-sixtysim: $(SIMDATA_H)
-	$(CC) $(ARCH) $(CFLAGS) -Wall -Wextra -Iplugin $(SIMDATA_INC) -framework Foundation -framework CoreAudio tools/sim/sixtysim.m -o sixtysim
+# sixtysim: drives the debug driver's simulated mixer (tools/sim/sixtysim.m, docs/SIMULATOR.md), both slices,
+# with its replay of a tester's results (tools/sim/replay.m). Only the debug run-through package (make
+# package-sim) carries it; make package never builds it.
+sixtysim: $(SIMDATA_H) $(SCHEMA_H)
+	$(CC) $(ARCH) $(CFLAGS) -Wall -Wextra -Iplugin $(SIMDATA_INC) -framework Foundation -framework CoreAudio tools/sim/sixtysim.m tools/sim/replay.m -o sixtysim
 
 # sixtykit: the community test kit (docs/COMMUNITY-TESTING.md, tools/kit/), both slices. It reuses the
 # passthrough client, the latency tools' device helpers and the MIDI driver's Hidi and UMP conversion.
@@ -141,11 +149,12 @@ sixctest:
 	tools/tests/sixctest
 
 # sixstest: host-side checks of the debug driver's simulated mixer (tools/tests/sixstest.m: the driver's source with
-# SIXTY_DEBUG and a stand-in host); then a release build of the same source must have none of it, on either
-# slice (tools/check-sim.sh: no sim_ symbol, no 'sixS' marker)
+# SIXTY_DEBUG and a stand-in host), and of a replay of the kit's simulated results zips (sixtysim's replay
+# loader, tools/sim/replay.m); then a release build of the same source must have none of it, on either slice
+# (tools/check-sim.sh: no sim_ symbol, no 'sixS' marker)
 SIXSTEST_RELEASE = tools/tests/sixstest-release
-sixstest: $(SIMDATA_H)
-	$(CC) $(ARCH) $(CFLAGS) -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/sixstest.m -o tools/tests/sixstest
+sixstest: $(SIMDATA_H) $(SCHEMA_H) kit
+	$(CC) $(ARCH) $(CFLAGS) -Wall -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/sixstest.m tools/sim/replay.m -o tools/tests/sixstest
 	tools/tests/sixstest
 	$(CC) $(ARCH) -bundle $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o $(SIXSTEST_RELEASE)
 	tools/check-sim.sh absent $(SIXSTEST_RELEASE)

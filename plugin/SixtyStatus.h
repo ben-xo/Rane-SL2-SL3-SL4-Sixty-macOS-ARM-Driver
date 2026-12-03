@@ -38,9 +38,15 @@ typedef struct {
                                        0x0004 Sixty-Eight; 0 = no mixer has connected yet */
     uint32_t nch_out;               /* its channels to the mixer: 8 or 10 */
     uint32_t nch_in;                /* its channels from the mixer: 12 */
-    uint32_t simulated;             /* 1 = no mixer: a debug build's simulator stands in for one (sixtysim,
-                                       docs/SIMULATOR.md), and everything here is canned; 0 = a mixer */
+    uint32_t simulated;             /* not 0 = no mixer: a debug build's simulator stands in for one (sixtysim,
+                                       docs/SIMULATOR.md), and everything here is canned: SIXTY_SIMULATED, or
+                                       SIXTY_SIMULATED_REPLAY while it replays a tester's results (sixtysim
+                                       replay); 0 = a mixer */
 } SixtyStatusPacket;
+
+/* The status's simulated. */
+#define SIXTY_SIMULATED        1
+#define SIXTY_SIMULATED_REPLAY 2
 
 /* The MIDI settings ('sixc'): which MIDI channels the mixer's messages use, and whether MIDI beat clock
    passes each way. They are the host's, not the mixer's: Rane's kexts keep them in memory, store what a
