@@ -354,6 +354,7 @@ int main(int argc, char **argv) {
             if (![ans isKindOfClass:[NSDictionary class]]) { fprintf(stderr, "sixtykit: %s isn't a JSON object of answers\n", answers); return 2; }
         }
         printf("sixtykit %s: SIMULATED %s (no mixer, no driver, no device opened)\n", SIXTY_VERSION, m->title);
+        kit_prompts_for(m);
         kit_print_plan(m);
         return run_kit(kit_sim_backend(m, ans, driverSim), m, out ? @(out) : [[NSFileManager defaultManager] currentDirectoryPath], level, fresh);
     }
@@ -378,7 +379,8 @@ int main(int argc, char **argv) {
     /* The model: from the product ID, but only the tester can say whether a Sixty-Two is a Z. */
     const KitModelName *m = NULL;
     for (size_t i = 0; i < 5; i++) if (kKitModels[i].pid == sm->pid) { m = &kKitModels[i]; break; }
-    /* The plan, before the first prompt. The Sixty-Two's is the Z's (--self-test checks it). */
+    /* The plan, before the first prompt, in the model's words. The Sixty-Two's is the Z's (--self-test checks it). */
+    kit_prompts_for(m);
     kit_print_plan(m);
     if (sm->pid == 0x0009) {
         NSString *z = [be ask:@"start.z" text:kit_l(@"Is your mixer a Sixty-Two Z?", @"Tu mezclador es un Sixty-Two Z?") kind:KitAskYesNo];

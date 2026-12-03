@@ -200,17 +200,22 @@ It has never been run on a mixer.
      more gear (a USB 1.1 hub, a second computer or Mac, a second model, an SL box).
 - **To finish, at the Mac:** an optional reinstall, the whole run's MIDI (automatic: it needs every
   report of the run, so it comes last), and an optional uninstall.
-- A guided step asks one short thing at a time: "move the fader of the second channel from the left all
-  the way up and down", "press FX on", "a quiet tone is playing on output pair 2: which of the mixer's
-  channels shows it on its meter? (its place from the left and its label)", "play something into the
-  leftmost channel". Every prompt is two lines in the format the kit shares with `hwtest`
+- A guided step asks one short thing at a time, and **names every control by the text printed on the mixer**
+  (review lens 36), quoted exactly and never translated: "move the fader labelled 'DECK 1' (for the second
+  channel from the left) all the way up and down" on a Sixty-Four, "press the button labelled 'FLEXFX' of the
+  leftmost channel (labelled 'PGM 1' under its fader)" on a Sixty-Eight, "a quiet tone is playing on the Mac's
+  USB output channels 3-4: which of the mixer's channels shows it on its meter? (its place from the left and
+  its label)". A selector position printed with Rane's USB symbol is "the position marked with the USB symbol
+  and '1'": no selector prints the word USB. The labels, each with its page in the model's owner's manual,
+  are the panel data in `tools/sim/simdata.json` (`docs/SIMULATOR.md`, "The facts"), and the prompts are built
+  from it, never typed per prompt. Every prompt is two lines in the format the kit shares with `hwtest`
   (`AGENTS.md`, "Testing"): `>>> [PROMPT <id> wait=<n>s] <text>`, or `wait=none` for a typed answer, which
-  waits without limit, then its hint, which reminds the tester to keep the master and monitors down. A step
-  that waits for the tester to do something gives them 300 s, or 600 s where an optional step may mean
-  fetching another device. A channel is
-  always named by its place from the left and, where known, the mixer's label, never by a Serato deck
-  number; the kit asks which deck numbering the tester's Serato uses (four decks: 1-2 on the leftmost pair
-  of channels, or on the centre pair) and records it.
+  waits without limit, then its hint, which reminds the tester to keep the main and headphone levels down,
+  named as the model prints them. A step that waits for the tester to do something gives them 300 s, or
+  600 s where an optional step may mean fetching another device. A channel is always named by its place
+  from the left and its labels, never by a Serato deck number; the kit asks which deck numbering the
+  tester's Serato uses (four decks: 1-2 on the leftmost pair of channels, or on the centre pair) and
+  records it.
 - Every step can be skipped ("x": I can't do this), and the skip is recorded. A step that fails or is
   skipped never stops the run. It takes 30 to 60 minutes; a run stopped at any point carries on from
   there when the kit is run again, at the gate of the group it stopped in.

@@ -118,7 +118,7 @@ sixtysim: $(SIMDATA_H)
 
 # sixtykit: the community test kit (docs/COMMUNITY-TESTING.md, tools/kit/), both slices. It reuses the
 # passthrough client, the latency tools' device helpers and the MIDI driver's Hidi and UMP conversion.
-KIT_SRC = tools/kit/sixtykit.m tools/kit/kit.m tools/kit/steps.m tools/kit/backend_real.m tools/kit/backend_sim.m \
+KIT_SRC = tools/kit/sixtykit.m tools/kit/kit.m tools/kit/steps.m tools/kit/labels.m tools/kit/backend_real.m tools/kit/backend_sim.m \
           tools/SixtyPassthrough.m midi/hidi.c midi/ump.c
 kit: $(SIMDATA_H)
 	$(CC) $(ARCH) $(CFLAGS) -Wall -Wextra -Wno-unused-parameter -Itools -Iplugin -Imidi -Itools/latency $(SIMDATA_INC) -framework Foundation \

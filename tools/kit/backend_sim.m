@@ -186,13 +186,15 @@
     if (kind == KitAskYesNo) return [key isEqual:@"serato.offer"] ? @"n" : @"y";
     /* Text: what a tester would type, given the layout the docs expect. */
     if ([key hasPrefix:@"out.pair"]) {
+        /* Pair p on the pth channel from the left, by its place and its label as printed (the panel data). */
         int p = [key substringFromIndex:8].intValue;
-        if (_sm->nch_out == 8) return p == 1 ? @"1 Deck 1" : p == 2 ? @"2 Deck 2" : @"none";
-        static const char *lab[] = { "1 Deck 3", "2 Deck 1", "3 Deck 2", "4 Deck 4", "none" };
-        return @(lab[MIN(p, 5) - 1]);
+        const SimdataLabel *f = panel_label(_sm->uid, [NSString stringWithFormat:@"channel%d.fader", p].UTF8String);
+        const SimdataLabel *n = panel_label(_sm->uid, [NSString stringWithFormat:@"channel%d.name", p].UTF8String);
+        const char *l = f && f->label && f->label[0] ? f->label : n && n->label ? n->label : NULL;
+        return l ? [NSString stringWithFormat:@"%d %s", p, l] : @"none";
     }
     if ([key isEqual:@"serato.numbering"]) return @"b";
-    if ([key isEqual:@"serato.lamps"]) return @"the FX on lamp of the leftmost channel";
+    if ([key isEqual:@"serato.lamps"]) return @"the FLEXFX lamp of the leftmost channel";
     if ([key isEqual:@"phys.twomacs"]) return @"this";
     if ([key isEqual:@"out.aux"]) return @"the aux output only; no meter moves";
     return @"no";

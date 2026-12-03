@@ -38,10 +38,18 @@ static NSString *one_line(NSString *s) {
     return [[s componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]] componentsJoinedByString:@" "];
 }
 
+/* The reminder each hint ends with, in the model's words once kit_prompts_for has been told it. */
+static NSString *g_reminder_en = @"(The mixer's main and headphone levels down; raise a fader only when a step asks.)";
+static NSString *g_reminder_es = @"(Los niveles principal y de auriculares del mezclador al minimo; sube un fader solo cuando un paso lo pida.)";
+
+void kit_prompts_for(const KitModelName *m) {
+    g_reminder_en = kit_fill(m, 0, 1, @"({main.level} and {phones.level} down; raise a fader only when a step asks.)", NO);
+    g_reminder_es = kit_fill(m, 0, 1, @"({main.level} y {phones.level} al minimo; sube un fader solo cuando un paso lo pida.)", YES);
+}
+
 static void kit_prompt(NSString *key, NSString *text, NSString *hint, double seconds) {
     NSString *wait = seconds < 0 ? @"none" : [NSString stringWithFormat:@"%.0fs", ceil(seconds)];
-    NSString *reminder = kit_l(@"(Monitors and master down; raise a fader only when a step asks.)",
-                               @"(Monitores y master al minimo; sube un fader solo cuando un paso lo pida.)");
+    NSString *reminder = kit_l(g_reminder_en, g_reminder_es);
     printf("\n>>> [PROMPT %s wait=%s] %s\n    %s %s\n", key.UTF8String, wait.UTF8String, one_line(text).UTF8String,
            one_line(hint).UTF8String, reminder.UTF8String);
     fflush(stdout);
@@ -614,8 +622,9 @@ static NSString *minutes(int seconds) {
     return seconds < 60 ? [NSString stringWithFormat:@"%d s", seconds] : [NSString stringWithFormat:@"%d min", (seconds + 59) / 60];
 }
 
-/* A phase's steps for the model, as plan lines: "- <key> ~<time> wait=<n>s|none|auto <what the tester does>". */
-static void print_phase_plan(const KitModelName *m, KitPhase ph, int *guided, int *guidedSecs, int *autoSecs, int *longest) {
+/* A phase's steps for the model, as plan lines: "- <key> ~<time> wait=<n>s|none|auto <what the tester does>", each in the
+   model's words (labels.m), for the USB port the Mac is on (0: not known yet). */
+static void print_phase_plan(const KitModelName *m, int port, KitPhase ph, int *guided, int *guidedSecs, int *autoSecs, int *longest) {
     for (size_t i = 0; i < kKitNSteps; i++) {
         const KitStep *s = &kKitSteps[i];
         if (s->phase != ph || !applies(s, m)) continue;
@@ -623,7 +632,7 @@ static void print_phase_plan(const KitModelName *m, KitPhase ph, int *guided, in
         int w = step_wait(s, m);
         NSString *wait = s->kind == 'a' ? @"auto" : w ? [NSString stringWithFormat:@"wait=%ds", w] : @"wait=none";
         printf("     - %-22s ~%-7s %-10s %s\n", s->key, minutes(s->est).UTF8String, wait.UTF8String,
-               kit_l(@(s->planEn ?: s->en), @(s->planEs ?: s->es)).UTF8String);
+               kit_fill(m, port, 1, kit_l(@(s->planEn ?: s->en), @(s->planEs ?: s->es)), g_kit_es).UTF8String);
         if (s->kind == 'g') { if (guided) (*guided)++; if (guidedSecs) *guidedSecs += s->est; }
         else if (autoSecs) *autoSecs += s->est;
         if (longest && w > *longest) *longest = w;
@@ -655,7 +664,7 @@ void kit_print_plan(const KitModelName *m) {
         printf("   [%s] %s%s\n", kPhases[ph].tag, kit_l(@(kPhases[ph].en), @(kPhases[ph].es)).UTF8String,
                phase_guided(ph) ? [NSString stringWithFormat:kit_l(@" (after a gate: ENTER when you're there; it waits up to %.0f s)",
                                                                   @" (tras una pausa: ENTER cuando estes alli; espera hasta %.0f s)"), gate_wait()].UTF8String : "");
-        print_phase_plan(m, ph, &guided, &guidedSecs, &autoSecs, &longest);
+        print_phase_plan(m, 0, ph, &guided, &guidedSecs, &autoSecs, &longest);
     }
     printf("   %s\n", [NSString stringWithFormat:kit_l(@"In all: %d guided steps, about %@ of your time; about %@ of automatic checks, all before the first guided "
                                                       "group except the measurements named above. The longest wait for you: %d s; a typed answer waits until you give it.",
@@ -703,7 +712,8 @@ NSString *kit_run_all(KitRun *k) {
         /* A guided group starts at its gate: its steps again, then ENTER or the ready file. */
         NSString *skipWhy = nobody;
         if (phase_guided(ph) && !nobody && !atMixer) {
-            print_phase_plan(k.model, ph, NULL, NULL, NULL, NULL);
+            SixtyStatusPacket st;
+            print_phase_plan(k.model, [k statusNow:&st] && st.port_a <= 2 ? st.port_a : 0, ph, NULL, NULL, NULL, NULL);
             KitGate g = [k.be gate:[NSString stringWithFormat:@"%s.gate", kPhases[ph].tag]
                               text:kit_l(@"Ready? The steps above follow, one at a time.", @"Listo? Siguen los pasos de arriba, uno a uno.")
                            timeout:gate_wait() readyFile:ready];

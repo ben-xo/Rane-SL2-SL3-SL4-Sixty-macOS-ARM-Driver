@@ -44,6 +44,21 @@ typedef struct {
 extern const KitModelName kKitModels[5];
 const KitModelName *kit_model_named(const char *key);
 
+/* ---- The mixer's own words (labels.m): every control a prompt names, by the text printed on the model's panel
+   (tools/sim/simdata.json's panel; review lens 36) ---- */
+
+/* A prompt's template with each {placeholder} filled for the model (labels.m lists them): ch is the channel a {ch...}
+   means (1 = the leftmost), port the USB port this Mac is on (1 = A, 2 = B, 0 = not known); es the language. */
+NSString *kit_fill(const KitModelName *m, int port, int ch, NSString *tmpl, BOOL es);
+/* A channel's place: "the leftmost channel". */
+NSString *kit_place(const KitModelName *m, int ch, BOOL es);
+/* Whether the model has the control ("fx.usb_insert_b"). */
+BOOL kit_has_control(const KitModelName *m, NSString *id);
+/* Why the model has no such step, with its source, for a procedure the model doesn't have; nil if it has it. */
+NSString *kit_none(const KitModelName *m, NSString *procedure);
+/* The model whose labels the prompts' reminder uses: called once the model is known, before the plan. */
+void kit_prompts_for(const KitModelName *m);
+
 /* ---- Audio ---- */
 
 /* Fills the output buffer: nch channels interleaved, frames frames, the first at sampleTime. Runs on the
@@ -94,7 +109,8 @@ typedef enum {
        >>> [PROMPT <key> wait=<n>s] <text>        (wait=none: no limit)
            <hint>
    The marker is never translated; the text and the hint are in the tester's language, and the hint ends
-   with the reminder to keep the monitors down. kit_prompt_ask is for an answer (it waits without limit);
+   with the reminder to keep the main and headphone levels down, named as the model prints them once
+   kit_prompts_for has been told the model. kit_prompt_ask is for an answer (it waits without limit);
    kit_prompt_wait for a condition the kit watches for, up to seconds. */
 void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind);
 void kit_prompt_wait(NSString *key, NSString *text, double seconds);
