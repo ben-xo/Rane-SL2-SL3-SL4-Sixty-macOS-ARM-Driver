@@ -1,0 +1,12 @@
+# build products (see Makefile)
+/tools/latency/bin/
+/build/
+*.o
+*.dSYM/
+.DS_Store
+# local analysis of Rane's binaries and firmware: never commit it
+debug/
+# the flasher's backups of a mixer's table
+*-table-backup-*.bin
+# Rane's firmware, as the firmware extractor writes it: never commit it
+*_firmware_*.bin
