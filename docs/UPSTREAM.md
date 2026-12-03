@@ -30,6 +30,22 @@ then, and the history after the port commit shows what this driver changed.
 `35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is
 waiting for its release. When 1.4.0 is released, this table moves to its tag.
 
+## Pending upstream
+
+SL 4 changes made or planned after `35ad7ae`, to port here when they land:
+
+- **SL 4 1.4.0's final commit:** it sets the CHANGELOG date only, so there's no code to port. The table above
+  moves to the `v1.4.0` tag.
+- **The SL alignment's phase 1 ports to the SL 4:**
+  - `chrec` and `meters` without a fixed channel count;
+  - hwtest's early stops;
+  - the uninstaller removing `SL4Device.firmware`;
+  - the rest of that phase.
+- **Buffer safety, after 1.4.0 (SL 4 issue #7):**
+  - every IO buffer from `ioDataWithCapacity:`, the flashers' included;
+  - a `check-kernel-buffers` build check.
+- **A `TxList` comment about KernelUserShared lists.**
+
 ## Until the Sixty-series docs are written
 
 Ported comments refer to `docs/SIXTY-AUDIO-ENGINE.md` and `docs/SIXTY-COMMANDS.md`, which later PRs add.
