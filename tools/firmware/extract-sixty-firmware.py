@@ -13,16 +13,15 @@ Output  : <model>_firmware_<maj>.<min>.bin per mixer, e.g. sixty-two_firmware_2.
           Rane header and the flash sections; what sixtyflash writes)
 
 Each image is embedded in the x86_64 slice of its mixer's Api framework, obfuscated with a 256-byte
-repeating XOR key: out[i] = in[i] ^ key[i % 256]. It is the same key as the SL 2's, SL 3's and SL 4's.
-Neither is found by a fixed offset: the key is the 256-byte block whose SHA-256 is KEY_SHA256, and the
-image is where the key turns the bytes into the start of Rane's header ("Copyright 20") followed by a
-Sixty-series mixer's test bytes. Its length comes from the de-obfuscated header. The result is then
-checked exactly as Rane's IsValidFirmwareImage checks an image (header, length, CRC-32, every
-summary-table entry), plus the layout the mixer's boot program and the write protocol rely on (seven
-sections, whole pages, nothing outside 0x4000-0x7CFFF), and its SHA-256 is compared with the known
-build's for that mixer. A different build, a damaged file, an image for another mixer than the
-framework's, or a wrong match therefore stops here instead of producing an image that sixtyflash
-could write.
+repeating XOR key: out[i] = in[i] ^ key[i % 256]. Neither is found by a fixed offset: the key is the
+256-byte block whose SHA-256 is KEY_SHA256, and the image is where the key turns the bytes into the
+start of Rane's header ("Copyright 20") followed by a Sixty-series mixer's test bytes. Its length
+comes from the de-obfuscated header. The result is then checked exactly as Rane's IsValidFirmwareImage
+checks an image (header, length, CRC-32, every summary-table entry), plus the layout the mixer's boot
+program and the write protocol rely on (seven sections, whole pages, nothing outside 0x4000-0x7CFFF),
+and its SHA-256 is compared with the known build's for that mixer. A different build, a damaged file,
+an image for another mixer than the framework's, or a wrong match therefore stops here instead of
+producing an image that sixtyflash could write.
 
 The image format is in docs/SIXTY-COMMANDS.md ("Firmware images"). No vendor code is executed. Python 3
 standard library only, plus macOS's pkgutil for a .pkg.
