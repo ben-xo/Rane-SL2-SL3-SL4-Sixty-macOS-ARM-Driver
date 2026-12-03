@@ -24,7 +24,7 @@ only to check what is already built.
   - `unsafe:` it needs a firmware write, a ⚠ command (`0x14`, `0x16`, `0x17`, `0x1a`, `0x1b`), an opcode of
     unknown effect or a debug build. The kit never does these, and these rows stay open (`docs/COMMUNITY-TESTING.md`,
     section 6);
-  - `none:` no run can answer it; it needs more static analysis. One row.
+  - `none:` no run can answer it; it needs more static analysis. Two rows (MIDI-10, FW-10).
 - **Models** says which models the question applies to. Results are always recorded per model.
 
 Not listed: the reasoning behind design choices that no mixer can settle (the rejected MIDI designs in `PLAN.md`,
