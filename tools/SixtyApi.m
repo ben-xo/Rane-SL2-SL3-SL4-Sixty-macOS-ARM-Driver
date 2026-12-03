@@ -123,8 +123,9 @@ enum {
     SYSEX_CONTROL_POINT = 0x52,  /* F0 17 52 <1|2> F7: a Sixty-Eight message; the SL 4 refuses it */
 };
 
-/* The driver's status ('sixs'), defined once in plugin/SixtyStatus.h */
+/* The driver's status ('sixs'), defined once in plugin/SixtyStatus.h, and the mixers' table */
 #include "SixtyStatus.h"
+#include "SixtyModels.h"
 
 /* Rane's API types (sizes from Rane's copies of them) */
 typedef struct {
@@ -237,8 +238,8 @@ static Client *clients_snapshot(int *n) {
  * The driver: its device, status and properties
  * ============================================================================ */
 
-/* The SL 4's CoreAudio device, cached; the cache is dropped whenever the system's device list
-   changes (the device only exists while a box is attached). */
+/* The mixer's CoreAudio device, cached; the cache is dropped whenever the system's device list
+   changes (the device only exists while a mixer is attached). */
 static _Atomic AudioObjectID g_dev = kAudioObjectUnknown;
 static OSStatus devices_changed(AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a, void *c) {
     atomic_store(&g_dev, kAudioObjectUnknown);
@@ -255,13 +256,19 @@ static AudioObjectID find_hal_device(void) {
     /* Use the cached device while there is one. */
     AudioObjectID dev = atomic_load(&g_dev);
     if (dev != kAudioObjectUnknown) return dev;
-    /* Otherwise look it up by the HAL plug-in's device UID, and cache it. */
+    /* Otherwise look it up by the device UID the HAL plug-in gives this framework's model, and cache
+       it. The UID is per model (plugin/SixtyDevice.m, device_uid_copy), so with a mixer of another
+       model attached there is no device here: this framework talks only to its own mixer. */
+    static CFStringRef uid;
+    static dispatch_once_t uid_once;
+    dispatch_once(&uid_once, ^{
+        uid = CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), sixty_model_for_pid(PID)->uid);
+    });
     AudioObjectPropertyAddress a = {
         kAudioHardwarePropertyTranslateUIDToDevice,
         kAudioObjectPropertyScopeGlobal,
         kAudioObjectPropertyElementMain
     };
-    CFStringRef uid = CFSTR("com.rane.sixty.hal.device");
     UInt32 sz = sizeof(dev);
     if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof(uid), &uid, &sz, &dev) != noErr) return kAudioObjectUnknown;
     atomic_store(&g_dev, dev);
@@ -289,8 +296,15 @@ static bool hal_get_status(SixtyStatusPacket *outSt) {
     return ok;
 }
 
-/* An SL 4 running its firmware (not in boot mode, which the driver never opens) is in the USB
-   registry. */
+/* The status says this framework's mixer is connected (the driver has opened it). The model is
+   checked as well as the UID, for a cached device that another model's mixer took over before the
+   device-list change reached this process. */
+static bool status_connected(const SixtyStatusPacket *st) {
+    return st->connected && st->model_pid == PID;
+}
+
+/* A mixer of this framework's model running its firmware (not in boot mode, which the driver never
+   opens) is in the USB registry. */
 static bool in_usb_registry(void) {
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
     if (!m) return false;
@@ -308,7 +322,7 @@ static bool in_usb_registry(void) {
     return false;
 }
 
-/* The SL 4 HAL plug-in is loaded in coreaudiod. */
+/* The HAL plug-in, which drives every model, is loaded in coreaudiod. */
 static bool driver_loaded(void) {
     AudioObjectPropertyAddress a = { kAudioHardwarePropertyTranslateBundleIDToPlugIn, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     CFStringRef bundle = CFSTR("io.github.ben-xo.sixtydevice");
@@ -332,7 +346,7 @@ static AudioObjectID ready_hal_device(void) {
         AudioObjectID dev = find_hal_device();
         SixtyStatusPacket st;
         bool have_st = dev != kAudioObjectUnknown && hal_get_status(&st);
-        if (have_st && st.connected) return dev;
+        if (have_st && status_connected(&st)) return dev;
         /* Not ready, and not about to be (no box, a box in boot mode, which the driver never opens,
            or no driver to open it), or waited long enough. */
         if (waited >= READY_WAIT_MS || (have_st && st.boot_mode) || !in_usb_registry() || !driver_loaded())
@@ -507,7 +521,7 @@ static void poll_driver(void) {
     /* Connected or not. */
     AudioObjectID dev = find_hal_device();
     SixtyStatusPacket st;
-    bool connected = dev != kAudioObjectUnknown && hal_get_status(&st) && st.connected;
+    bool connected = dev != kAudioObjectUnknown && hal_get_status(&st) && status_connected(&st);
     /* The box went: tell the clients. */
     if (!connected) {
         if (g_was_connected) notify_port_status(0, 0);
