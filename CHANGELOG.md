@@ -42,7 +42,8 @@ arm64 and x86_64 and checked without a mixer (the host-side tests, `make package
   user's copy of Rane's 2.0.0b3 drivers), `sixtyflash` (Rane's update sequence and every safety check of the
   SL flashers) and `sixtydump` (read-only).
 - **Tests:** `make hwtest` (the hardware tests in one run; with no mixer it runs the checks that need none
-  and stops), `tools/latency/` (round-trip latency and glitch tests, with the loopback through the mixer,
+  and stops; the steps at the mixer come last, behind one gate, with their whole list and waits printed up
+  front, every prompt in the shared format of `AGENTS.md`, and none waiting less than 300 s), `tools/latency/` (round-trip latency and glitch tests, with the loopback through the mixer,
   [inferred]), `sixtyapitest`, and host-side tests that need no mixer (`make captest`, `sixctest`,
   `apisettest`, `miditest`, `midipushtest`).
 - **Community testing** (`docs/COMMUNITY-TESTING.md`), never run on a mixer:

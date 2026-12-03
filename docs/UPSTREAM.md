@@ -87,6 +87,12 @@ Not ported, because the mixers don't have what they test:
 - `tools/latency/ratetest.sh`, which times speech while someone flips the SL 4's 48/96 kHz switch: the mixers
   run at 48 kHz only.
 
+Later SL 4 commits, ported on top of the table above:
+
+| File here | SL 4 commit | What | Adapted to the mixers |
+|---|---|---|---|
+| `tools/hwtest.sh` | `9fc4aff` | the steps at the box last, behind one gate (`phys.gate`: Enter or the ready file, `HWTEST_AT_BOX`, `HWTEST_GATE_WAIT`, default 900 s), skipped rather than failed if nobody comes; the whole list printed at the start and at the gate (`physical_plan`); every instruction from one helper, `act`, in the shared prompt format (`AGENTS.md`, "Testing"), with the same step ids | the mixers' steps (no rate switch: `phys.sleep`, `phys.replug.idle.*`, `phys.replug.stream.*`); the ready file `sixty-hwtest-ready`; no loopback cable to unplug, so the loopback's channel goes back to its usual input at the gate, with no step of its own; `HWTEST_WAIT` 300 s, not 120 s (review lens 36: no wait for a person under 300 s); `act` prints its hint line itself (an optional fourth argument, with a default), so every prompt has one; `tools/check-package.sh` check 11 checks the prompts |
+
 `35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is
 waiting for its release. When 1.4.0 is released, this table moves to its tag.
 
@@ -182,6 +188,9 @@ Changes to the ported panel, latency tools and hwtest that aren't about the Sixt
   - its updater check: the SL 4's matches any `1CC5` device with bcdDevice `0x9900` in `ioreg`, so another
     Rane box in its updater would stop the SL 4's tests; here it goes by the models' product IDs
     (through `sixtypanel`).
+  - from the `9fc4aff` port: `act` prints the hint line itself, so every prompt is two lines; `HWTEST_WAIT`
+    defaults to 300 s; and `tools/check-package.sh` check 11 runs `act` alone and checks hwtest's prompts
+    (the format, stable ids, no wait under 300 s).
 ## Until the Sixty-series docs are written
 
 `docs/SIXTY-AUDIO-ENGINE.md` gives what this engine does differently from the SL 4's, and points to the SL 4's

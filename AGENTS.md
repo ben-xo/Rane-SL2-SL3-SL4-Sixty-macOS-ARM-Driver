@@ -284,5 +284,22 @@ three drivers", read the SL drivers and this one: the same rules hold here.
   monitor, moving the mixer's controls.
 - Client changes: `sixtyapitest 61|62|68` (both slices: `arch -x86_64` for the one Serato loads), and Serato DJ
   Pro 2.5.5 where possible, which loads the model's Api framework (or, for the Sixty-Four, connects over MIDI).
-- When testing with someone at the hardware, ask for each physical step explicitly (set up the loopback,
-  replug, sleep the Mac), and order the tests so they need the fewest of those steps.
+- **Physical test steps respect the tester's time** (review lens 36, Ben, 2026-12-03). Run every automatic part
+  first, and call the person only when the physical part is near. Give the whole sequence of physical actions
+  up front, with timings, not one prompt at a time. Nothing that needs a person to move waits less than 300 s;
+  a typed answer waits without limit. `make hwtest` works this way: the steps at the mixer come last, behind
+  a gate (Enter, or `touch` the ready file it names), and are skipped, not failed, if nobody comes.
+- **The shared prompt format**, for the test kit and every `hwtest` of the four drivers (the SL 2,
+  SL 3 and SL 4 copy it from here). Every instruction that waits on a person is two lines, each
+  newline-terminated and flushed at once, before the tool blocks on input or on a condition:
+
+  ```
+  >>> [PROMPT <id> wait=<n>s] <text>
+      <answer hint>
+  ```
+
+  `wait=none` for a prompt that waits without limit. `<id>` is the step's stable key (`[a-z0-9._-]+`, e.g.
+  `phys.replug.idle.unplug`). The text and the hint are in the tester's language (English or Spanish,
+  `docs/LOCALISATION.md`); the marker, `>>> [PROMPT <id> wait=…]`, is never translated, so one pattern finds
+  every prompt in any language: `^>>> \[PROMPT [a-z0-9._-]+ wait=([0-9]+s|none)\] .+$`. Nothing else
+  starts a line with `>>>`. `tools/check-package.sh` (check 11) checks hwtest's prompts.

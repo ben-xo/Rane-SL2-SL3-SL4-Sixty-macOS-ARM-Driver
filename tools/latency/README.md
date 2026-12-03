@@ -82,7 +82,8 @@ What the route means for the results:
   of 0. Any comparison of captured samples must allow that (`same_but_lsb` and `is_silence` in
   `common.h`); the tools that use thresholds are far above it.
 - **No feedback loop:** the mixers have no thru, so nothing has to be unplugged afterwards. Set the mixer
-  channel back to its usual input when the tests are done.
+  channel back to its usual input when the tests are done (hwtest says when: at its gate before the steps
+  at the mixer).
 
 ## Setup
 
@@ -113,8 +114,16 @@ runs them in the order that needs the fewest physical steps:
    heartbeat sent), IO buffer sizes, the level meters, and with a debug build `dptest.sh`, the capture
    packet sizes and the `sixtydbg` fault hooks (a USB stall, errored capture packets);
 3. steps for someone at the mixer: sleeping and waking the Mac, and unplugging and replugging while idle
-   (a MIDI setting must survive it) and while a (silent) stream runs. The script prints each step and
-   waits until it sees the change, so nothing needs typing. `ARGS="--no-physical"` skips them.
+   (a MIDI setting must survive it) and while a (silent) stream runs. They all come last, behind one gate.
+   The run prints the whole list of steps at the start and again at the gate, then waits there until
+   someone is at the mixer: press Enter, or `touch` the ready file it names. `HWTEST_AT_BOX=1` skips the
+   gate, and `HWTEST_GATE_WAIT` (default 900 s) is how long it waits there; if nobody comes, the steps are
+   skipped, not failed. After the gate, each step waits (`HWTEST_WAIT`, default 300 s) until it sees the
+   change, so nothing more needs typing. After a `--loopback` run, the gate is the moment to set the mixer
+   channel back to its usual input. `ARGS="--no-physical"` skips the steps at the mixer.
+   Each instruction is two lines, `>>> [PROMPT <id> wait=<n>s] <text>` and its hint, indented: the format
+   the SL and Sixty test scripts and the test kit share (`AGENTS.md`, "Testing"), so a watcher can grep for
+   it.
 
 Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that need
 the debug build's counters and hooks; run it again with a debug build to cover those. `dptest.sh` (and so
