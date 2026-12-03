@@ -1,6 +1,8 @@
 #!/bin/bash
-# check-package.sh <package> [version] — static checks of a built installer package, run by `make package`.
-# Nothing is installed: the package is only listed and expanded into a temporary folder.
+# check-package.sh <package> [version] [zip] — static checks of a built installer package and its download
+# zip (default: Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip beside the package), run by `make package`.
+# Nothing is installed or run: the package is only listed and expanded, and the zip listed and unpacked,
+# into a temporary folder.
 #   1. Its payload, as pkgutil --payload-files lists it, is exactly Installer/package/payload.txt.
 #   2. Its receipt ID is io.github.ben-xo.ranesixty.driver, and the package, the driver and the MIDI
 #      plug-in carry the version (default: VERSION); no page is left with @VERSION@.
@@ -9,11 +11,16 @@
 #   4. Each stub kext's CFBundleVersion passes Serato DJ Pro 2.5.5's check: at least 2.0.0b3, with each
 #      dotted part read as hex (PLAN.md, section 5).
 #   5. bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones).
+#   6. The firmware tools: sixtydump and sixtyflash are in /usr/local/bin and say they have never been used
+#      on a mixer; the zip holds the Installer folder's files and tools/firmware's extractor, README and
+#      install script; and neither the package nor the zip holds a firmware image (a .bin file, or any
+#      file starting with Rane's image header, "Copyright 20").
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-PKG=${1:?usage: check-package.sh <package> [version]}
+PKG=${1:?usage: check-package.sh <package> [version] [zip]}
 VERSION=${2:-$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)}
+ZIP=${3:-$(dirname "$PKG")/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip}
 [ -n "$VERSION" ] || { echo "check-package.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
 EXPECTED="$ROOT/Installer/package/payload.txt"
 PKG_ID=io.github.ben-xo.ranesixty.driver
@@ -130,5 +137,29 @@ while IFS= read -r -d '' s; do
     fi
 done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
 [ "$FAILS" = "$mark" ] && pass "$nscripts scripts parse (bash -n, and sh -n for /bin/sh ones)"
+
+# 6. The firmware tools, the zip, and no firmware image anywhere.
+mark=$FAILS
+for t in sixtydump sixtyflash; do
+    [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
+done
+strings "$P/usr/local/bin/sixtyflash" 2>/dev/null | grep -q 'IT HAS NEVER BEEN USED ON A MIXER' || fail "sixtyflash doesn't say it has never been used on a mixer"
+strings "$P/usr/local/bin/sixtydump" 2>/dev/null | grep -q 'It has never been run on a mixer' || fail "sixtydump doesn't say it has never been run on a mixer"
+if [ -f "$ZIP" ]; then
+    mkdir -p "$WORK/zip"
+    unzip -q "$ZIP" -d "$WORK/zip"
+    for f in Installer/Instalar-Rane-Sixty.command Installer/Desinstalar-Rane-Sixty.command Installer/LEEME-INSTRUCCIONES.txt \
+             Installer/RaneSixty-macOS-Universal.pkg tools/firmware/extract-sixty-firmware.py tools/firmware/README.md \
+             tools/firmware/sixty-firmware-install.sh; do
+        [ -f "$WORK/zip/$f" ] || fail "the zip has no $f"
+    done
+else
+    fail "no zip at $ZIP"
+fi
+while IFS= read -r -d '' f; do
+    case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
+    [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
+done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
+[ "$FAILS" = "$mark" ] && pass "the firmware tools are in /usr/local/bin and say they are untried; the zip holds tools/firmware; no firmware image"
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi

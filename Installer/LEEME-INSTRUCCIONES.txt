@@ -45,15 +45,28 @@ si tu Mac lo admite.
 2. CONTENIDO DE ESTA CARPETA
 ----------------------------
 - RaneSixty-macOS-Universal.pkg  -> Instalador grafico de macOS. Instala
-                                    el driver CoreAudio, el driver MIDI y
+                                    el driver CoreAudio, el driver MIDI,
                                     las librerias SixtyOneApi,
                                     SixtyTwoApi y SIXTY-EIGHTApi para
-                                    Serato DJ Pro 2.5.5.
+                                    Serato DJ Pro 2.5.5 y las utilidades
+                                    sixtydump y sixtyflash (en
+                                    /usr/local/bin).
 - Instalar-Rane-Sixty.command    -> Instalador automatico en 1 clic
                                     (elimina la cuarentena de Gatekeeper
                                     e instala todo).
 - Desinstalar-Rane-Sixty.command -> Elimina el driver y sus componentes
                                     si deseas desinstalarlo.
+- tools/firmware (junto a esta carpeta) -> Herramientas de firmware: el
+                                    extractor que saca el firmware de tu
+                                    copia de los drivers de Rane, y su
+                                    README (en ingles). El firmware de
+                                    Rane no se incluye.
+
+* sixtyflash (la actualizacion de firmware por USB) NUNCA SE HA USADO CON
+  UN MEZCLADOR: no ha habido ninguno con el que probarlo. Si una
+  actualizacion se interrumpe, el mezclador deberia quedarse en su modo
+  de actualizacion y poder escribirse otra vez, pero eso se ha deducido
+  del codigo de Rane y no se ha probado nunca con un Sixty.
 
 
 3. COMO INSTALARLO EN CUALQUIER MAC

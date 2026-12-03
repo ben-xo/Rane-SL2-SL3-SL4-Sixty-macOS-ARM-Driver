@@ -23,6 +23,13 @@ chmod -R 755 "/Library/Extensions/SixtyFour.10.9.kext"
 chown -R root:wheel "/Library/Extensions/SIXTY-EIGHT.10.9.kext"
 chmod -R 755 "/Library/Extensions/SIXTY-EIGHT.10.9.kext"
 
+for tool in sixtydump sixtyflash; do
+    if [ -f "/usr/local/bin/$tool" ]; then
+        chown root:wheel "/usr/local/bin/$tool"
+        chmod 755 "/usr/local/bin/$tool"
+    fi
+done
+
 # Remove quarantine attributes if present
 xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" 2>/dev/null || true
 xattr -dr com.apple.quarantine "/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin" 2>/dev/null || true

@@ -65,3 +65,8 @@
 ./Library/Frameworks/SixtyTwoApi.framework/Versions/A/_CodeSignature
 ./Library/Frameworks/SixtyTwoApi.framework/Versions/A/_CodeSignature/CodeResources
 ./Library/Frameworks/SixtyTwoApi.framework/Versions/Current
+./usr
+./usr/local
+./usr/local/bin
+./usr/local/bin/sixtydump
+./usr/local/bin/sixtyflash

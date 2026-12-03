@@ -1,7 +1,7 @@
 #!/bin/bash
 # build-pkg.sh [version] — build the installer package and the download zip from this checkout:
 #   build/RaneSixty-macOS-Universal.pkg             what Instalar-Rane-Sixty.command installs
-#   build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip  the Installer folder, as published
+#   build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip  the Installer folder and tools/firmware, as published
 # Nothing committed is touched: copy the results over Installer/RaneSixty-macOS-Universal.pkg and
 # Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip to publish them. Run by `make package` (VERSION=x.y.z).
 #
@@ -15,7 +15,10 @@
 #                                                       Rane's Info.plist only: no code, nothing loads
 #                                                       (Serato DJ Pro 2.5.5 checks the version of Rane's
 #                                                       kext at these paths)
-# The driver, the MIDI plug-in and the frameworks are ad-hoc signed. The package runs
+#   /usr/local/bin/sixtydump, sixtyflash                the firmware tools (tools/sixtydump.m,
+#                                                       tools/firmware/sixtyflash.m); sixtyflash has never
+#                                                       been used on a mixer
+# The driver, the MIDI plug-in, the frameworks and the tools are ad-hoc signed. The package runs
 # Installer/package/scripts as its pre- and post-install scripts (the preinstall removes Rane's own
 # drivers for all four mixers).
 set -euo pipefail
@@ -32,7 +35,7 @@ STAGE="$WORK/root"
 
 # Build everything from source (release driver, no debug code), with this version.
 cd "$ROOT"
-make VERSION="$VERSION" DEBUG= plugin api midi
+make VERSION="$VERSION" DEBUG= plugin api midi dump flash
 
 # The driver bundle.
 DRV="$STAGE/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
@@ -66,6 +69,13 @@ for KEXT in SixtyOne SixtyTwo SixtyFour SIXTY-EIGHT; do
     cp -X "$PKGSRC/metadata/$KEXT-kext-Info.plist" "$STAGE/Library/Extensions/$KEXT.10.9.kext/Contents/Info.plist"
 done
 
+# The command-line tools, as the SL 4's package installs its own.
+mkdir -p "$STAGE/usr/local/bin"
+for TOOL in sixtydump sixtyflash; do
+    cp -X "$TOOL" "$STAGE/usr/local/bin/$TOOL"
+    codesign --force --sign - "$STAGE/usr/local/bin/$TOOL"
+done
+
 # The component package. Bundles install where listed: not relocated to a copy found elsewhere.
 pkgbuild --analyze --root "$STAGE" "$WORK/components.plist" >/dev/null
 i=0
@@ -85,11 +95,13 @@ mkdir -p "$OUT"
 productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resources" \
     --package-path "$WORK/pkgs" "$OUT/RaneSixty-macOS-Universal.pkg"
 
-# The download zip: the Installer folder's user-facing files with the new package.
+# The download zip: the Installer folder's user-facing files with the new package, and tools/firmware
+# as committed (the extractor, its README and the install script; never an image, which git ignores).
 Z="$WORK/zip"
-mkdir -p "$Z/Installer"
+mkdir -p "$Z/Installer" "$Z/tools"
 cp Installer/*.command Installer/LEEME-INSTRUCCIONES.txt "$OUT/RaneSixty-macOS-Universal.pkg" "$Z/Installer/"
+git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$Z" && tar xf -)
 rm -f "$OUT/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip"
-(cd "$Z" && zip -qry "$OUT/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip" Installer)
+(cd "$Z" && zip -qry "$OUT/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip" Installer tools)
 
 echo "built $OUT/RaneSixty-macOS-Universal.pkg ($VERSION) and $OUT/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip"
