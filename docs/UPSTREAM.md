@@ -102,9 +102,14 @@ SL 4 changes made or planned after `35ad7ae`, to port here when they land:
   - hwtest's early stops (also made here, below);
   - the uninstaller removing `SL4Device.firmware` (this repo's already removes `SixtyDevice.firmware`);
   - the rest of that phase.
-- **Buffer safety, after 1.4.0 (SL 4 issue #7):**
+- **Buffer safety, after 1.4.0 (SL 4 issue #7, its PR #8; passed its hardware tests on 2026-12-03):**
   - every IO buffer from `ioDataWithCapacity:`, the flashers' included;
   - a `check-kernel-buffers` build check.
+- **The SL 4's capture fill mark (its PR #9):** the SL 4 moves to the SL 2's mark, `0xFF` in the low byte of
+  each 4-byte slot, which its samples always leave 0 [measured on an SL 4: 0 of 1.9M samples at 48 kHz and
+  3.8M at 96]. It has no DSP: its FPGA packs the codecs' samples. Nothing to port: this driver's mark is its
+  own (`CAP_FILL_MARK`, a signalling NaN, as float samples need). When #9 merges, add the SL 4 to
+  `CAP_FILL_MARK`'s cross-reference in `plugin/SixtyDevice.m` ("Early read") beside the SL 2.
 - **A `TxList` comment about KernelUserShared lists.**
 
 ## Made here, to carry back to the SL 4
