@@ -134,7 +134,9 @@ and never looks for a mixer.
 `check-firmware-tools.sh <folder>` checks the extractor and `sixtyflash --check IMAGE` on a folder holding
 Rane's four Api frameworks (or packages), from a checkout of this repository: the four versions and CRCs,
 each image passing, and each kind of bad image refused with its own message. It needs no mixer, and isn't
-run by `make`.
+run by `make`. It refuses to run while a Rane USB device (an SL box or a Sixty-series mixer) is attached, and
+also when it can't read the USB device tree: `rane-attached.sh` holds that check, and `make flashargstest`
+tests it against a stand-in `ioreg`.
 
 ## Files
 
@@ -147,6 +149,9 @@ run by `make`.
 - `sixtyflash.m` — the flasher. Each model's values are in one table at the top.
 - `sixty-firmware-install.sh` — install images next to the HAL driver for `sixtyflash`.
 - `check-firmware-tools.sh` — the checks above, without a mixer.
+- `rane-attached.sh` — the check that no Rane USB device is attached, failing closed, for any script that runs
+  a flasher binary; `test-rane-attached.sh` tests it.
+- `test-sixtyflash-args.sh` — sixtyflash's argument rules, on a build that stops after parsing them.
 
 Outside this folder: `tools/sixtydump.m` reads what can be read safely (through the driver for a running
 mixer; the updater flag, the updater's version and the summary table, `0x15`, directly, for a mixer in its

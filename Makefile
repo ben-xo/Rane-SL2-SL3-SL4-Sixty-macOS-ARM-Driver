@@ -173,9 +173,11 @@ hwtest: plugin api panel apitest latency
 	tools/hwtest.sh $(ARGS)
 
 # flashargstest: sixtyflash's argument rules (exactly one action, and the options that go with it), on a
-# build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sixtyflash-args.sh)
+# build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sixtyflash-args.sh);
+# and the lens-40 guard against an attached Rane device, against a stand-in ioreg (tools/firmware/test-rane-attached.sh)
 flashargstest:
 	tools/firmware/test-sixtyflash-args.sh
+	tools/firmware/test-rane-attached.sh
 
 clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest $(SIXSTEST_RELEASE)

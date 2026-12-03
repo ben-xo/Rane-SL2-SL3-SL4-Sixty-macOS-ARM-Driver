@@ -58,11 +58,9 @@ expect() {
 
 # Never with a Rane USB device attached (review lens 40: no flasher binary runs while a box is attached,
 # outside an approved run plan): every run below returns before looking for a mixer, but the rule doesn't
-# depend on that. Rane's vendor ID is 0x1CC5 (7365).
-if ioreg -p IOUSB -l -w0 2>/dev/null | grep -qE '"idVendor" = 7365$'; then
-    echo "check-firmware-tools: a Rane USB device (an SL box or a Sixty-series mixer) is attached: not running sixtyflash. Unplug it first."
-    exit 1
-fi
+# depend on that. The guard fails closed: if the USB tree can't be read, nothing runs (rane-attached.sh).
+. "$(dirname "$0")/rane-attached.sh"
+no_rane_attached check-firmware-tools || exit 1
 
 # Build sixtyflash.
 make -C "$ROOT" -s flash >/dev/null

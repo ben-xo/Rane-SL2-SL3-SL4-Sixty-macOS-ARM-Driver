@@ -74,7 +74,9 @@ target in the `Makefile` says what it builds.
 - **No flasher binary runs in any form while a box is attached** (an SL box or a mixer: review lens 40),
   outside a run plan Ben has approved. That includes `--help`, `--check` and usage errors. The kit and
   `sixtydiag` never run `sixtyflash`; `tools/firmware/check-firmware-tools.sh` refuses to run with a Rane USB
-  device attached; `test-sixtyflash-args.sh` builds its own copy that stops after parsing.
+  device attached, or when it can't read the USB tree (`rane-attached.sh`, which fails closed; any new script
+  that runs a flasher binary sources it; `test-rane-attached.sh` checks it against a stand-in `ioreg`);
+  `test-sixtyflash-args.sh` builds its own copy that stops after parsing.
 - **Recovery from an interrupted update is [inferred], never tried:** the updater lives in flash it refuses
   to write and checks every section at each reset, so an interrupted update should leave the mixer in the
   updater, where `sixtyflash` can write it again. `sixtyflash` keeps Rane's sequence and every check the SL
