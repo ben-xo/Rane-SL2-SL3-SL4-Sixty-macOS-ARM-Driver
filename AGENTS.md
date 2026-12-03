@@ -45,6 +45,7 @@ been checked on a mixer, and say in the docs when it has, with the test configur
 | `tools/sixtyapitest.c` | An Api framework checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/tests/` | Host-side tests that need no mixer (`make captest`, `sixctest`, `apisettest`, `miditest`, `midipushtest`) |
 | `tools/kit/` | The community test kit, `sixtykit` (`make kit`): its steps, its safety gate on what it sends, the real backend and the simulation; `kittest.py` (`make kittest`), `ingest.py` for maintainers, and the results schema (`docs/COMMUNITY-TESTING.md`, `docs/KIT-RESULTS.md`) |
+| `tools/sim/` | The simulated mixer's facts, `simdata.json`, made a C header at build time by `gen-simdata.py` and read through `simdata.h` by the test kit's simulation (`docs/SIMULATOR.md`) |
 | `tools/sixtydiag.sh` | The diagnostic, `sixtydiag`: one text file for a tester's issue |
 | `.github/ISSUE_TEMPLATE/` | The issue forms: one per model, and a catch-all |
 | `tools/check-txlists.sh`, `tools/check-package.sh` | Build checks: the transaction lists' alignment, and the built package |

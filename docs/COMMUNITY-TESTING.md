@@ -216,7 +216,9 @@ silent.
 
 **For maintainers.**
 - `sixtykit --simulate MODEL` runs the whole kit against a simulation of the mixer, the driver, CoreAudio,
-  CoreMIDI and the tester, opening no device; `make kittest` runs it for each model, non-interactively, and
+  CoreMIDI and the tester, opening no device. Its mixer answers and sends what the simulator's facts say
+  (`tools/sim/simdata.json`, which the debug driver's simulator uses too: `docs/SIMULATOR.md`). `make kittest`
+  runs it for each model, non-interactively, and
   checks every question's record against `docs/OPEN-QUESTIONS.md` (it fails when the document gains a
   question the kit doesn't handle), the schema, the privacy rules and every send.
 - `sixtykit --list-ids` gives each question and the steps that answer it; `--self-test` checks the safety

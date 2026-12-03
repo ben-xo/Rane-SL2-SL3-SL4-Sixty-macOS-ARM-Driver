@@ -10,6 +10,14 @@ PLUGIN_DEFS = $(if $(DEBUG),-DSIXTY_DEBUG=1)
 
 all: plugin
 
+# the simulated mixer's facts (tools/sim/simdata.json, docs/SIMULATOR.md) as a C header, for the debug
+# driver's simulator, sixtysim and the test kit's simulation: no JSON is parsed at run time
+SIMDATA_H = build/gen/SixtySimData.h
+SIMDATA_INC = -Itools/sim -Ibuild/gen
+$(SIMDATA_H): tools/sim/simdata.json tools/sim/gen-simdata.py
+	@mkdir -p build/gen
+	python3 -I tools/sim/gen-simdata.py tools/sim/simdata.json $@
+
 plugin:
 	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o SixtyDevice
 	tools/check-txlists.sh SixtyDevice
@@ -97,8 +105,8 @@ controlpanel:
 # passthrough client, the latency tools' device helpers and the MIDI driver's Hidi and UMP conversion.
 KIT_SRC = tools/kit/sixtykit.m tools/kit/kit.m tools/kit/steps.m tools/kit/backend_real.m tools/kit/backend_sim.m \
           tools/SixtyPassthrough.m midi/hidi.c midi/ump.c
-kit:
-	$(CC) $(ARCH) $(CFLAGS) -Wall -Wextra -Wno-unused-parameter -Itools -Iplugin -Imidi -Itools/latency -framework Foundation \
+kit: $(SIMDATA_H)
+	$(CC) $(ARCH) $(CFLAGS) -Wall -Wextra -Wno-unused-parameter -Itools -Iplugin -Imidi -Itools/latency $(SIMDATA_INC) -framework Foundation \
 	    -framework CoreAudio -framework CoreMIDI -framework IOKit -framework SystemConfiguration $(KIT_SRC) -o sixtykit
 
 # kittest: the kit simulated for every model, non-interactively (tools/kit/kittest.py): every question in

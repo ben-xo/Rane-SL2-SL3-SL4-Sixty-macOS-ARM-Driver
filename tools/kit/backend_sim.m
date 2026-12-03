@@ -10,13 +10,16 @@
  * asks for an action also acts it out on the simulated mixer (a replug, a source played into a channel, the
  * loopback set up).
  *
- * What the simulated mixer does is what the docs expect of a real one [inferred], with a few deliberate
- * oddities for the kit's checks to find: a report with running status, a serial number that isn't RH.01.00
- * on the Sixty-Two Z, and the user's home folder and name in the driver's log (which the results must not
- * keep).
+ * What the simulated mixer answers and sends comes from the simulator's facts, tools/sim/simdata.json
+ * (docs/SIMULATOR.md), which the debug driver's simulator uses too: the replies to the queries, when the
+ * reports are on, the state dump, what each control sends and the handshake's answer. On top of them the
+ * kit's simulation has a few deliberate oddities for the kit's checks to find: the state dump's messages
+ * packed in pairs with running status, a serial number that isn't RH.01.00 on the Sixty-Two Z, and the
+ * user's home folder and name in the driver's log (which the results must not keep).
  */
 #import "kit.h"
 #include "hidi.h"
+#include "simdata.h"
 #include <math.h>
 
 /* A report or MIDI message due at a time. */
@@ -101,7 +104,7 @@
 /* ---- The mixer's reports ---- */
 
 - (NSData *)report:(uint8_t)op hidi:(const uint8_t *)b length:(size_t)n {
-    uint8_t r[KIT_REPORT_LEN] = { op, 0x1C, 0xC5, 0x00, (uint8_t)(_sm->pid & 0xFF) };
+    uint8_t r[KIT_REPORT_LEN] = { op, kSimdataReportHeader[0], kSimdataReportHeader[1], kSimdataReportHeader[2], (uint8_t)(_sm->pid & 0xFF) };
     if (op == 0x40) { r[5] = (uint8_t)n; memcpy(r + 6, b, n); }
     else if (n) memcpy(r + 5, b, MIN(n, (size_t)59));
     return [NSData dataWithBytes:r length:KIT_REPORT_LEN];
@@ -114,26 +117,33 @@
     [_due addObject:e];
 }
 
-/* Reports are on once the driver's 0x36 lands, off again as the mixer finishes starting up, and on for good
-   after the driver's settle check 2 s after the connect (as START-04 expects [inferred]). */
+/* Reports are on once the driver's 0x36 lands, off again as the mixer finishes starting up (the facts'
+   reports_off_after_ms), and on for good after the driver's settle check 2 s after the connect (START-04). */
 - (BOOL)reportsOn:(double)t {
     double since = t - _connectedAt;
-    return _attached && (since < 1.5 ? since > 0.3 : since > 2.0);
+    return _attached && (since < SIMDATA_REPORTS_OFF_AFTER_MS / 1000.0 ? since > 0.3 : since > 2.0);
 }
 
-/* The state dump: every control's state, on MIDI channel 1, one report with running status. */
+/* The state dump: every control's value (the facts' defaults) and, on the Sixty-Eight, its active port. The
+   kit's oddity: messages with the same status go in pairs, the second with running status. */
 - (void)stateDumpAt:(double)t {
     if (![self reportsOn:t]) return;
     NSMutableArray<NSData *> *msgs = [NSMutableArray array];
-    [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xB0, 0x00, 0x40 } length:3]];
-    int nch = _sm->nch_out == 8 ? 2 : 4;
-    for (int c = 0; c < nch; c++) {
-        [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xB0, (uint8_t)(83 + c), 0x00, (uint8_t)(101 + c), 0x40 } length:5]];
-        [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xB0, (uint8_t)(116 + c), 0x01 } length:3]];
+    SimdataCtl ctl[64];
+    int n = simdata_controls(_sm, ctl, 64);
+    for (int i = 0; i < n; i++) {
+        if (ctl[i].c->cls == SIMDATA_BUTTON) continue;
+        const SimdataCtl *a = &ctl[i], *b = i + 1 < n && ctl[i + 1].c->cls != SIMDATA_BUTTON && ctl[i + 1].status == a->status ? &ctl[i + 1] : NULL;
+        if (b) {
+            [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ a->status, a->number, a->c->def, b->number, b->c->def } length:5]];
+            i++;
+        } else {
+            [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ a->status, a->number, a->c->def } length:3]];
+        }
     }
-    if (_m->bit == KM68) [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xF0, 0x17, 0x31, (uint8_t)_port, 0xF7 } length:5]];
+    if (_m->bit == KM68) [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xF0, 0x17, SIMDATA_PORT_SYSEX, (uint8_t)_port, 0xF7 } length:5]];
     for (NSUInteger i = 0; i < msgs.count; i++)
-        [self queue:[self report:0x40 hidi:msgs[i].bytes length:msgs[i].length] at:t + 0.003 + 0.001 * i];
+        [self queue:[self report:0x40 hidi:msgs[i].bytes length:msgs[i].length] at:t + 0.003 + SIMDATA_DUMP_SPACING_MS / 1000.0 * i];
 }
 
 /* What the mixer does with MIDI from the host. */
@@ -147,15 +157,14 @@
     size_t len = d.length;
     for (size_t i = 0; i + 3 < len + 1; i++)
         if (len - i >= 4 && m[i] == 0xF0 && m[i + 1] == 0x17 && m[i + 2] == 0x04 && m[i + 3] == 0xF7) [self stateDumpAt:t];
-    /* The Sixty-Four answers the handshake request: the request's header, and 16 nibbles that depend on the
-       challenge (a stand-in, not the real cipher). */
+    /* The Sixty-Four answers the handshake request: the request's header, and the facts' fixed, fake 16
+       nibbles (no key, no cipher). */
     if (_m->bit == KM64 && len == 26 && m[0] == 0xF0 && m[1] == 0x00 && [self reportsOn:t]) {
         uint8_t a[26];
         memcpy(a, m, 9);
-        uint32_t h = 2166136261u;
-        for (int i = 9; i < 25; i++) { h = (h ^ m[i]) * 16777619u; a[i] = (uint8_t)((h >> 7) & 0x0F); }
+        memcpy(a + 9, kSimdataHandshakeNibbles, 16);
         a[25] = 0xF7;
-        [self queue:[self report:0x40 hidi:a length:26] at:t + 0.008];
+        [self queue:[self report:0x40 hidi:a length:26] at:t + SIMDATA_HANDSHAKE_REPLY_MS / 1000.0];
     }
 }
 
@@ -196,23 +205,25 @@
     else if ([key isEqual:@"out.insert.off"]) _insert = NO;
     else if ([key isEqual:@"end.uninstall"]) _uninstalled = YES;
     else if ([key hasPrefix:@"midi.ctl."]) {
-        /* The control moves: a CC (or note) sweep, as reports. */
+        /* The control the prompt names moves, as the facts say it sends: a CC swept up and down, or a button
+           pressed and released (each FlexFX on button in turn). */
         NSString *c = [key substringFromIndex:9];
-        uint8_t st = 0xB0, num = 0;
-        if ([c isEqual:@"crossfader"]) num = 0;
-        else if ([c isEqual:@"fader2"]) num = 84;
-        else if ([c isEqual:@"eq1"]) num = 101;
-        else if ([c isEqual:@"filter1"]) num = 65;
-        else if ([c isEqual:@"cue1"]) { st = 0x90; num = 0x30; }
-        else if ([c isEqual:@"fx"]) { st = 0x90; num = 0x31; }
-        else if ([c isEqual:@"recsource"]) num = 33;
-        else if ([c hasPrefix:@"selector"]) num = (uint8_t)(115 + [c substringFromIndex:8].intValue);
-        else if ([c isEqual:@"flexfx"]) { st = 0x91; num = 80; }
-        for (int i = 0; i < 16; i++) {
-            uint8_t v = (uint8_t)(i < 8 ? i * 16 : (15 - i) * 16), n2 = [c isEqual:@"flexfx"] ? (uint8_t)(80 + 2 * (i / 4)) : num;
-            if (st != 0xB0) v = i % 2 ? 0 : 0x7F;
-            uint8_t msg[3] = { st, n2, v };
-            [self queue:[self report:0x40 hidi:msg length:3] at:t + 0.05 + 0.02 * i];
+        NSDictionary *names = @{ @"crossfader": @"xfader", @"fader2": @"fader2", @"eq1": @"eq-hi1", @"filter1": @"filter1",
+                                 @"cue1": @"cue1", @"fx": @"fx1", @"recsource": @"recsource" };
+        NSMutableArray *moved = [NSMutableArray array];
+        if ([c hasPrefix:@"selector"]) [moved addObject:[NSString stringWithFormat:@"input%d", [c substringFromIndex:8].intValue]];
+        else if ([c isEqual:@"flexfx"]) for (int i = 1; i <= 4; i++) [moved addObject:[NSString stringWithFormat:@"fx%d", i]];
+        else if (names[c]) [moved addObject:names[c]];
+        int k = 0;
+        for (NSString *name in moved) {
+            SimdataCtl ctl;
+            if (!simdata_find(_sm, name.UTF8String, &ctl)) continue;
+            BOOL button = ctl.c->cls == SIMDATA_BUTTON;
+            for (int i = 0; i < (button ? 4 : 16); i++, k++) {
+                uint8_t v = button ? kSimdataButtonPress[i % 2] : (uint8_t)(i < 8 ? i * 16 : (15 - i) * 16);
+                uint8_t msg[3] = { ctl.status, ctl.number, v };
+                [self queue:[self report:0x40 hidi:msg length:3] at:t + 0.05 + 0.02 * k];
+            }
         }
         _t += 0.5;
         [self deliverUntil:_t];
@@ -283,7 +294,7 @@
 
 - (NSArray<NSDictionary *> *)usbDevices {
     if (!_attached) return @[];
-    NSString *serial = _m->bit == KM62Z ? @"SIMULATED-SERIAL-0042" : @"RH.01.00";
+    NSString *serial = _m->bit == KM62Z ? @"SIMULATED-SERIAL-0042" : @SIMDATA_SERIAL;
     NSMutableArray *ifs = [NSMutableArray array];
     int classes[] = { 0xFF, 0xFF, 0xFF, 0x03 }, eps[] = { 0, 1, 1, 2 };
     for (int i = 0; i < 4; i++)
@@ -315,7 +326,7 @@
     st->sample_rate = 48000;
     st->version_maj = _sm->fw_maj;
     st->version_min = _sm->fw_min;
-    memcpy(st->serial, "RH.01.00", 8);
+    memcpy(st->serial, SIMDATA_SERIAL, strlen(SIMDATA_SERIAL));
     st->port_a = (uint8_t)(_port + 1);
     st->port_b = _otherComputer ? (uint8_t)(2 - _port) : 0;
     double run = _spec ? _t - _audioStart - 0.01 : 0;
@@ -345,9 +356,9 @@
     reply[0] = req[0];
     memcpy(reply + 1, req + 1, 4);
     switch (req[0]) {
-    case 0x01: reply[5] = _sm->fw_maj; reply[6] = _sm->fw_min; reply[7] = 0x5f; reply[8] = 0x1e; reply[9] = 0x22; reply[10] = 0x10; break;
-    case 0x0a: reply[5] = 2; break;
-    case 0x13: reply[5] = 0; break;
+    case 0x01: reply[5] = _sm->fw_maj; reply[6] = _sm->fw_min; memcpy(reply + 7, kSimdataBuildStamp, 4); break;
+    case 0x0a: reply[5] = SIMDATA_PORT_SPEED; break;
+    case 0x13: reply[5] = SIMDATA_BOOT_DEVICE; break;
     case 0x45: reply[5] = (uint8_t)_port; reply[6] = _otherComputer; break;
     case 0x41: [self takeMidi:req + 6 length:req[5] at:_t]; break;
     }
@@ -441,7 +452,7 @@
                 if (nout == 8 && _source <= 2) { x[(_source - 1) * 2] = v; x[(_source - 1) * 2 + 1] = v; }
             }
             /* The DSP's copy of bit 0, on odd frames. */
-            if (((long long)(s0 + f)) & 1)
+            if (SIMDATA_BIT0_COPY && (((long long)(s0 + f)) & 1))
                 for (UInt32 p = 0; p + 1 < nin; p += 2) {
                     uint32_t a, b;
                     memcpy(&a, &x[p], 4); memcpy(&b, &x[p + 1], 4);

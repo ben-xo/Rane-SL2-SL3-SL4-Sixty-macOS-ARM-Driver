@@ -1,0 +1,136 @@
+{
+  "about": "The simulated Sixty-series mixer's facts (docs/SIMULATOR.md): what the debug driver's simulator answers and sends, and what the test kit's own simulation (sixtykit --simulate) uses. tools/sim/gen-simdata.py turns this file into build/gen/SixtySimData.h at build time; the per-model facts the driver itself uses (product IDs, channels, names, Rane's last firmware) stay in plugin/SixtyModels.h. Each fact names the docs/OPEN-QUESTIONS.md questions it stands for and its evidence: when a tester's results answer a question, change the value here, tag it measured, and say on what.",
+  "schema_version": 1,
+  "tags": {
+    "read": "from Rane's or Serato's binaries, descriptors or firmware (the docs give where): not yet seen on a mixer",
+    "inferred": "reasoned from what was read, or taken from the SL 4: a guess until a mixer shows it",
+    "measured": "seen on a mixer: the note names the test configuration",
+    "sim": "the simulator's own stand-in, not a claim about the mixer: an obviously fake value, or a choice that makes the simulation usable"
+  },
+  "facts": {
+    "reply_ms": {
+      "value": 2, "tag": "inferred", "ids": ["HID-02"],
+      "what": "how long the mixer takes to answer a command: \"a few ms\" for its main processor, from the SL 4"
+    },
+    "unknown_reply": {
+      "value": 255, "tag": "read", "ids": ["HID-01"],
+      "what": "the reply opcode to a command the mixer doesn't have (0xFF), with the request's tag"
+    },
+    "serial": {
+      "value": "RH.01.00", "tag": "read", "ids": ["USB-02"],
+      "what": "the USB serial string, the same on every mixer"
+    },
+    "build_stamp": {
+      "value": [0, 0, 0, 0], "tag": "sim", "ids": ["FW-01"],
+      "what": "0x01's build stamp, bytes 7-10: zero, an obviously fake value (the version itself is Rane's last firmware for the model, from plugin/SixtyModels.h)"
+    },
+    "port_speed": {
+      "value": 2, "tag": "inferred", "ids": ["USB-05"],
+      "what": "0x0a's answer: 2, high speed (the layout is the SL 4's)"
+    },
+    "boot_device": {
+      "value": 0, "tag": "inferred", "ids": ["FW-02"],
+      "what": "0x13's answer on a running mixer: 0 (the SL 4's)"
+    },
+    "report_header": {
+      "value": [28, 197, 0], "tag": "read", "ids": ["HID-03"],
+      "what": "bytes 1-3 of the mixer's own reports, 1C C5 00, then its product ID's low byte where a reply has its tag"
+    },
+    "reports_off_after_ms": {
+      "value": 1500, "tag": "inferred", "ids": ["START-03", "START-04"],
+      "what": "the mixer sends reports only after 0x36 with [5] = 1, and turns them off again this long after it connects, as it finishes starting up; the driver's settle check, 2 s after the connect, turns them on again (the SL 4 does so)"
+    },
+    "hidi_reply": {
+      "value": 65, "tag": "inferred", "ids": ["HID-04"],
+      "what": "the mixer answers a Hidi message (0x41) with 0x41 at once"
+    },
+    "dump_spacing_ms": {
+      "value": 1, "tag": "inferred", "ids": ["MIDI-05"],
+      "what": "the state dump (F0 17 04 F7) comes as one report per message, this far apart"
+    },
+    "port_sysex": {
+      "value": 49, "tag": "sim", "ids": ["PORT-06"],
+      "what": "the Sixty-Eight's active-port sysex in its state dump: F0 17 <this> <port> F7. Serato reads the port from byte 3 of a sysex [read]; the opcode 0x31 is a stand-in"
+    },
+    "handshake_reply_ms": {
+      "value": 8, "tag": "sim", "ids": ["HS-03"],
+      "what": "how long the simulated Sixty-Four takes to answer the handshake request"
+    },
+    "handshake_nibbles": {
+      "value": [15, 10, 12, 14, 15, 10, 12, 14, 15, 10, 12, 14, 15, 10, 12, 14], "tag": "sim", "ids": ["HS-01", "HS-02"],
+      "what": "the 16 nibbles of the simulated Sixty-Four's handshake answer, after the request's 9-byte header: F A C E repeated, the same for every challenge. Fixed and fake: the simulator holds no key, and Serato rejects it, as it should"
+    },
+    "challenge_reply": {
+      "value": "SIM-FAKE", "tag": "sim", "ids": ["API-01"],
+      "what": "the answer to the 0x37 challenge: these 8 ASCII bytes, the same for every challenge, so the Api frameworks' paths run; Serato rejects it, as it should"
+    },
+    "bridge_alone_reply": {
+      "value": 254, "tag": "read", "ids": ["PORT-04"],
+      "what": "a bridge packet (0x42) with no computer on the other port is refused with 0xFE (the SL 4's)"
+    },
+    "one_port_index": {
+      "value": 0, "tag": "inferred", "ids": ["PORT-02"],
+      "what": "0x45's [5] on the one-port Sixty-One: 0, port A"
+    },
+    "bit0_copy": {
+      "value": true, "tag": "read", "ids": ["FMT-04"],
+      "what": "on every other frame the DSP copies bit 0 of capture channel 2k into channel 2k+1"
+    },
+    "loop_route": {
+      "value": "the Deck output pairs, each through its channel's fader, summed into Record In", "tag": "inferred", "ids": ["CH-03", "CH-06"],
+      "what": "where the simulator's loopback goes: what a channel set to USB reaches through the program mix and the record bus"
+    },
+    "loop_extra_frames": {
+      "value": 0, "tag": "sim", "ids": ["LAT-01"],
+      "what": "the loopback's delay beyond the latency the driver reports, in frames: the simulator's own latency, not the mixer's"
+    },
+    "tone_level_dbfs": {
+      "value": -36, "tag": "sim", "ids": ["CH-03"],
+      "what": "the level of the test tone on every input pair but Record In"
+    },
+    "tone_hz": {
+      "value": [220, 330, 440, 550, 660, 770], "tag": "sim", "ids": ["CH-03"],
+      "what": "the test tone's frequency on each input pair, in the model's order (Record In carries the loopback instead)"
+    },
+    "midi_channel": {
+      "value": 1, "tag": "inferred", "ids": ["MIDI-02"],
+      "what": "the MIDI channel the mixer's controls use (before the MIDI driver's channel setting), unless a control says otherwise: 1, by Serato's mappings through Rane's channel handling"
+    },
+    "button_ms": {
+      "value": 100, "tag": "sim", "ids": ["MIDI-01"],
+      "what": "how long sixtysim holds a button down between its press and its release"
+    },
+    "button_press": {
+      "value": [127, 0], "tag": "sim", "ids": ["MIDI-01"],
+      "what": "a button's press and release: a note on at the first velocity, then a note on at the second (0, a release)"
+    }
+  },
+  "controls": [
+    { "name": "xfader", "class": "xfader", "type": "cc", "number": 0, "default": 64, "tag": "read", "ids": ["MIDI-01"],
+      "what": "the crossfader" },
+    { "name": "fader{n}", "class": "fader", "type": "cc", "number": 83, "default": 0, "tag": "read", "ids": ["MIDI-01", "CH-02"],
+      "what": "the fader of the nth channel from the left (CC 83-86)" },
+    { "name": "eq-hi{n}", "class": "knob", "type": "cc", "number": 101, "default": 64, "tag": "read", "ids": ["MIDI-01"],
+      "what": "the high EQ of the nth channel from the left (CC 101-104)" },
+    { "name": "eq-mid{n}", "class": "knob", "type": "cc", "number": 77, "default": 64, "tag": "inferred", "ids": ["MIDI-01"],
+      "what": "the mid EQ of the nth channel from the left: Serato maps CC 77-80 and 71-74 to the EQ [read]; which is mid and which low is a guess" },
+    { "name": "eq-low{n}", "class": "knob", "type": "cc", "number": 71, "default": 64, "tag": "inferred", "ids": ["MIDI-01"],
+      "what": "the low EQ of the nth channel from the left (see eq-mid)" },
+    { "name": "filter{n}", "class": "knob", "type": "cc", "number": 65, "default": 64, "tag": "read", "ids": ["MIDI-01"],
+      "what": "the filter of the nth channel from the left (CC 65-68)" },
+    { "name": "input{n}", "class": "switch", "type": "cc", "number": 116, "default": 1, "tag": "read", "ids": ["MIDI-01", "CH-02", "SERATO-04"],
+      "what": "the input selector of the nth channel from the left (CC 116-119); which value means phono, line or USB isn't known, and the default is a stand-in" },
+    { "name": "xfassign{n}", "class": "switch", "type": "cc", "number": 120, "default": 1, "models": ["sixty-eight"], "tag": "read", "ids": ["MIDI-01", "CH-02"],
+      "what": "the crossfader assign of the nth channel from the left (CC 120-123); the default is a stand-in" },
+    { "name": "recsource", "class": "switch", "type": "cc", "number": 33, "default": 0, "tag": "read", "ids": ["CH-04"],
+      "what": "the record source selector (CC 33); the default is a stand-in" },
+    { "name": "cue{n}", "class": "button", "type": "note", "number": 48, "tag": "sim", "ids": ["MIDI-01"],
+      "what": "the cue button of the nth channel from the left: notes 48-51 are stand-ins, the numbers aren't known" },
+    { "name": "fx{n}", "class": "button", "type": "note", "number": 56, "models": ["sixty-one", "sixty-two", "sixty-four"], "tag": "sim", "ids": ["MIDI-01"],
+      "what": "the FX on button of the nth channel from the left: notes 56-59 are stand-ins, the numbers aren't known" },
+    { "name": "fx{n}", "class": "button", "type": "note", "number": 80, "step": 2, "midi_channel": 2, "models": ["sixty-eight"], "tag": "read", "ids": ["MIDI-01", "MIDI-03"],
+      "what": "the FlexFX on button of the nth channel from the left: notes 80, 82, 84, 86 on MIDI channel 2 [read: Serato's mapping]; that the mixer sends them so is [inferred]" },
+    { "name": "insert", "class": "button", "type": "note", "number": 31, "tag": "read", "ids": ["MIDI-01"],
+      "what": "the USB insert button (note 31)" }
+  ]
+}
