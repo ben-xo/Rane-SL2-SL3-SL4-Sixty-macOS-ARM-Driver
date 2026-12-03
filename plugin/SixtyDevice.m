@@ -7,8 +7,8 @@
  * No external daemon, no kernel extension, no root helper required.
  *
  * Capabilities:
- *   - The model's channels (8 or 10 out, 12 in: plugin/SixtyModels.h), 24-bit (32-bit container)
- *     Isochronous USB Audio at the box's rate, 48 or 96 kHz:
+ *   - The model's channels (8 or 10 out, 12 in: plugin/SixtyModels.h), 32-bit float Isochronous
+ *     USB Audio at the box's rate, 48 or 96 kHz:
  *     the SL 4 chooses its rate itself and the device follows it (docs/SIXTY-COMMANDS.md)
  *   - Low-latency playback: transfers queued 128 ms ahead, audio written into them shortly
  *     before they play; packet sizes predicted from the box's clock and steered to match capture
@@ -58,7 +58,7 @@
 #define EP_HID_IN    0x81
 
 /* The channels, frame bytes and packet sizes are the attached model's (SixtyModels.h: 8 or 10 channels
-   out, 12 in; 4 bytes per channel, 24-bit left-justified in 32-bit int; packets of up to 7 frames).
+   out, 12 in; 4 bytes per channel, a 32-bit float; packets of up to 7 frames).
    Storage for them is sized for the largest model (SIXTY_NCH_OUT_MAX and friends). */
 #define CAP_PKTS     8       /* 1 ms per transfer */
 #define CAP_NXF      64
@@ -1202,13 +1202,15 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
                 while (k < PLAY_PKTS - 1 && j >= off[k + 1]) k++;
                 uint8_t *q = fbuf + k * pkt_bytes + (j - off[k]) * frame_bytes;
                 const float *src = buf + (size_t)(i + s) * nch;
-                /* Clip to [-1, 1] and convert to the box's 32-bit integer samples. */
+                /* Clip to [-1, 1] and store the float, little-endian (the Mac's byte order), as Rane's
+                   driver does [read: clipOutputSamples, SIXTY-EIGHT.10.9.kext]; a NaN, which the clip lets
+                   through, goes as silence. */
                 for (int c = 0; c < nch; c++) {
                     float v = src[c];
                     if (v > 1.0f) v = 1.0f;
                     else if (v < -1.0f) v = -1.0f;
-                    int32_t raw = (int32_t)(v * 2147483392.0f);
-                    memcpy(q + c * 4, &raw, 4);
+                    else if (v != v) v = 0.0f;
+                    memcpy(q + c * 4, &v, 4);
                 }
             }
             DBG_DO(atomic_fetch_add_explicit(&dbg_dp_written, n, memory_order_relaxed));
@@ -1321,13 +1323,10 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  * - How many frames a packet carried is only reported with its completion. So every buffer is
  *   filled from a template (g_cap_fill) before it is queued, and the early reader counts how many
  *   bytes at the end of a packet's slot still match it. In the template, each 32-bit sample slot
- *   (little-endian) holds 0xA5 in its pad byte, the sample's position in the buffer plus one in the
+ *   (little-endian) holds 0xA5 in its low byte, the sample's position in the buffer plus one in the
  *   next two, and 0x7E or 0x81 in its top byte, alternating from one channel to the next and from one
- *   frame to the next. The SL 2's samples have a pad byte that is always 0, which marks arrival by
- *   itself; whether the SL 4's is always 0 is not known (its FPGA fills it), so the mark is something
- *   audio doesn't produce either way: a whole frame matching it would need every channel at
- *   alternating near-full-scale values, at the exact values for that position. Silence, ordinary
- *   audio, clipping (0x7FFFFF / 0x800000 in the top bytes) and test tones don't.
+ *   frame to the next. A whole frame matching it would need every channel at the exact values for
+ *   that position.
  * - The written part of a packet ends where the template stops matching. If that is on a frame
  *   boundary, that is the frame count. If not (a frame caught part-written, or the last frame's last
  *   bytes happen to match the template), the packet is counted from the kernel's completeCount if
@@ -1408,25 +1407,22 @@ static void dbg_er_log(const char *what) {
 }
 #endif
 
-/* One captured frame of nch channels: each 32-bit sample holds 24-bit audio in its top bytes; scale to
-   float. */
+/* One captured frame of nch channels: each sample is a 32-bit float, little-endian (the Mac's byte
+   order), full scale +-1.0, copied as it is, as Rane's driver does [read: convertInputSamples,
+   SIXTY-EIGHT.10.9.kext]. */
 static inline void cap_frame_to_float(const uint8_t *q, float *fr, int nch) {
-    for (int c = 0; c < nch; c++) {
-        int32_t raw32;
-        memcpy(&raw32, q + c * 4, 4);
-        fr[c] = (float)(raw32 >> 8) * (1.0f / 8388608.0f);
-    }
+    memcpy(fr, q, (size_t)nch * sizeof(float));
 }
 /* The same, from a buffer the controller may still be writing (the early reader). */
 static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr, int nch) {
     for (int c = 0; c < nch; c++) {
         uint32_t u = (uint32_t)q[c * 4] | (uint32_t)q[c * 4 + 1] << 8 | (uint32_t)q[c * 4 + 2] << 16 |
                      (uint32_t)q[c * 4 + 3] << 24;
-        fr[c] = (float)((int32_t)u >> 8) * (1.0f / 8388608.0f);
+        memcpy(&fr[c], &u, sizeof(float));
     }
 }
 
-/* Build the capture fill template (see "Early read"): per 32-bit sample slot, little-endian, the pad
+/* Build the capture fill template (see "Early read"): per 32-bit sample slot, little-endian, the low
    byte 0xA5, then the slot's position in the buffer plus one, then 0x7E or 0x81, alternating by
    channel and by frame. */
 static void cap_fill_init(void) {
