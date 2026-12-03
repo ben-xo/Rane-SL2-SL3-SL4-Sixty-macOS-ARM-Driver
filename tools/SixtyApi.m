@@ -9,7 +9,7 @@
  * SixtyDevice CoreAudio HAL plug-in's custom properties:
  *   'sixh'  write a 64-byte HID command; the next read returns the box's reply
  *   'sixs'  read the driver's status (SixtyStatusPacket, plugin/SixtyStatus.h)
- *   'sixq'  read this process's queued unsolicited reports (the box's 0x40 0x43 0x46 0x49 0x4B)
+ *   'sixq'  read this process's queued unsolicited reports (the box's 0x40 0x43 0x46 0x49)
  * Without the plug-in there is no path to the box: every call that needs it returns "not connected".
  *
  * Serato DJ Pro 2.5.5 looks up ten functions: SIXTY_open, SIXTY_close, SIXTY_driver_timer,
@@ -73,12 +73,10 @@ enum {
     SIXTY_CMD_HIDI            = 0x41,  /* [5] length <= 58, [6..] MIDI-style messages; reply 0x41 or 0xFE */
     SIXTY_CMD_BRIDGE          = 0x42,  /* [5..63] packet for the other port; reply 0x42, or 0xFE without one */
     SIXTY_CMD_PORT_STATUS     = 0x45,  /* reply [5] this port's index (0/1), [6] 1 = other port connected */
-    SIXTY_CMD_GET_RATE        = 0x4A,  /* reply [5..7] sample rate, 24-bit BE (48000 or 96000) */
     SIXTY_REPORT_HIDI         = 0x40,  /* [5] length, [6..] messages (channel 2: 81/91 nn 40) */
     SIXTY_REPORT_BRIDGE       = 0x43,  /* [5..63] the other port's 0x42 packet */
     SIXTY_REPORT_OTHER_GONE   = 0x46,  /* [5] the other port's index: its computer disconnected */
     SIXTY_REPORT_OTHER_CAME   = 0x49,  /* [5] the other port's index: a computer connected there */
-    SIXTY_REPORT_RATE         = 0x4B,  /* [5..7] the box's new sample rate, 24-bit BE */
 };
 
 /* Hidi (MIDI-style) bytes, as Rane's AHidiStringWriter builds them */
@@ -112,10 +110,6 @@ typedef struct {
 } RH_usb_port_status_t;
 
 typedef struct {
-    int rate;
-} SIXTY_samplerate_t;
-
-typedef struct {
     int a, b;
 } RH_midi_ch_data_t;
 
@@ -135,7 +129,6 @@ typedef void (*hidi_cb_t)(RH_hidimsg_data_t *);
 typedef void (*bridge_cb_t)(RH_bridgepacket_data_t *);
 typedef void (*port_cb_t)(RH_usb_port_status_t *);
 typedef void (*midi_cb_t)(RH_midi_ch_data_t *);
-typedef void (*rate_cb_t)(SIXTY_samplerate_t *);
 
 /* One open handle and its callbacks */
 typedef struct {
@@ -144,7 +137,6 @@ typedef struct {
     bridge_cb_t bridge;
     port_cb_t   port;
     midi_cb_t   midi;
-    rate_cb_t   rate;
 } Client;
 
 static pthread_mutex_t g_cmd_lock = PTHREAD_MUTEX_INITIALIZER;     /* one command at a time per process */
@@ -154,7 +146,6 @@ static pthread_mutex_t g_state_lock = PTHREAD_MUTEX_INITIALIZER;   /* the fields
 static Client   *g_clients;              /* open handles */
 static int       g_nclients, g_cap_clients;
 static uintptr_t g_next_handle = 1;      /* Rane's counter starts at 1 and never reuses a value */
-static bool      g_ever_opened;          /* RH_open has been called in this process */
 static int       g_buffer_ms = 5;        /* the control panel's latency setting; see RH_set_buffer_millisecs */
 static RH_midi_ch_data_t g_midi;         /* RH_set_midi_channels' value */
 
@@ -462,17 +453,6 @@ static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]) {
         /* A computer connected to the other port: [5] is its index (0/1 -> port 1/2). */
         notify_port_status(g_this_port, pkt[5] ? 2 : 1);
         break;
-    case SIXTY_REPORT_RATE: {
-        /* The box changed its sample rate: [5..7], big-endian. */
-        int rate = (pkt[5] << 16) | (pkt[6] << 8) | pkt[7];
-        TRACE(": sample-rate callback %d", rate);
-        for (int i = 0; i < n; i++) {
-            if (!cs[i].rate) continue;
-            SIXTY_samplerate_t s = { rate };
-            cs[i].rate(&s);
-        }
-        break;
-    }
     default:
         break;
     }
@@ -566,7 +546,6 @@ static void *open_handle(int bufferMs) {
     /* Give it the next handle, with no callbacks. */
     uintptr_t id = g_next_handle++;
     g_clients[g_nclients++] = (Client){ .id = id };
-    g_ever_opened = true;
     if (bufferMs >= 1 && bufferMs <= 50) g_buffer_ms = bufferMs;
     TRACE(": handle %lu, open handles %d", (unsigned long)id, g_nclients);
     /* Start polling the driver if this is the only handle. */
@@ -888,7 +867,7 @@ EXPORT int RH_flush_hidi_queue(void *h) {
 }
 
 /* ============================================================================
- * Exported SIXTY_* functions: Rane's forward to the RH_* ones, except the sample-rate functions
+ * Exported SIXTY_* functions: Rane's forward to the RH_* ones
  * ============================================================================ */
 
 EXPORT void *SIXTY_open(void)                                         { return RH_open(); }
@@ -925,20 +904,6 @@ EXPORT int SIXTY_set_alt_product_id(void *h)                          { return R
 EXPORT int SIXTY_is_boot_device(void *h, int *b)                      { return RH_is_boot_device(h, b); }
 EXPORT int SIXTY_flush_hidi_queue(void *h)                            { return RH_flush_hidi_queue(h); }
 
-/* The box's sample rate (0x4A): [5..7], big-endian, 48000 or 96000. The box chooses it; the host
-   cannot set it. */
-EXPORT int SIXTY_get_sample_rate(void *h, int *rate) {
-    if (!rate || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
-    uint8_t r[HID_REPORT_LEN];
-    int e = hid_command(SIXTY_CMD_GET_RATE, NULL, 0, r);
-    if (e) return RET(e);
-    *rate = (r[5] << 16) | (r[6] << 8) | r[7];
-    return RET(RH_OK);
-}
-
-/* Called with the box's new rate when it changes it (0x4B). */
-EXPORT int SIXTY_set_samplerate_callback(void *h, rate_cb_t cb) { return RET(SET_CALLBACK(h, rate, cb)); }
-
 /* ============================================================================
  * C++ entry points Rane's library also exports (mangled names, C linkage here)
  * ============================================================================ */
@@ -950,15 +915,3 @@ EXPORT void *_Z15RH_open_privatei(int ms)    { return open_handle(ms); }
 /* The result of the last attempt to open Rane's kernel extension (its control panel warns on
    kIOReturnNotReady). There is no kernel extension to open here: always kIOReturnSuccess. */
 EXPORT kern_return_t _Z32RH_private_last_connection_errorv(void) { return KERN_SUCCESS; }
-
-/* SIXTY_set_samplerate(int), no handle: Rane's tells its kernel extension to reformat its audio engine
-   to the box's rate (its settings service calls it with SIXTY_get_sample_rate's answer at connect).
-   The HAL plug-in follows the box's rate by itself (0x4A at connect, 0x4B on a change), so there is
-   nothing to do: 0, or 4 before any handle was opened, as Rane's (no kernel connection yet). */
-EXPORT int _Z18SIXTY_set_sampleratei(int rate) {
-    TRACE(": %d (the driver follows the box itself)", rate);
-    pthread_mutex_lock(&g_state_lock);
-    bool opened = g_ever_opened;
-    pthread_mutex_unlock(&g_state_lock);
-    return RET(opened ? RH_OK : RH_ERR_NO_REPLY);
-}
