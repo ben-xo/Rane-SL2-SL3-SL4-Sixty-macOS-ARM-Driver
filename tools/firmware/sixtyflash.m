@@ -23,6 +23,7 @@
  *     --leave-updater  UNTESTED. For a mixer left in its updater by 0x17 alone (an update that
  *                      stopped before writing anything): repair the summary table's own CRC and
  *                      restart the mixer into the firmware it already holds, without a reflash
+ *     --help           say what sixtyflash does and how far it can be trusted
  *     IMAGE            check that image file alone, as sixtyflash checks an image before writing it,
  *                      and never look for a mixer: for the model --model names, or else the one its
  *                      header names. Only with --check. Exit status 0 if sixtyflash would write it
@@ -852,10 +853,43 @@ static int leave_updater(const flash_model_t *m, uint64_t updater_id, const devt
 
 /* tools/sixtydump.m includes this file for the image, USB and updater helpers above, without main. */
 #ifndef SIXTYFLASH_NO_MAIN
-static void usage(const char *argv0) {
-    fprintf(stderr, "usage: %s [--model MODEL] [--firmware PATH] [--check] [--force] [--yes] [--wait SECONDS]\n"
+static void usage(FILE *out, const char *argv0) {
+    fprintf(out, "usage: %s [--model MODEL] [--firmware PATH] [--check] [--force] [--yes] [--wait SECONDS]\n"
                     "       %s --leave-updater [--check] [--yes] [--wait SECONDS]   (untested)\n"
                     "       %s --check [--model MODEL] [--force] IMAGE\n", argv0, argv0, argv0);
+}
+
+/* --help: what it does, and that it is untried. */
+static void help(const char *argv0) {
+    printf("sixtyflash: write a Rane Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight's firmware over USB, with\n"
+           "Rane's own update sequence (0x17, 0x15, 0x14, 0x16).\n"
+           "\n"
+           "IT HAS NEVER BEEN USED ON A MIXER. No Sixty-series mixer has been available to try it on. What it\n"
+           "does comes from Rane's driver code and firmware. If an update stops part way, the mixer should stay\n"
+           "in its firmware updater, which sixtyflash can write again: that recovery depends on the updater\n"
+           "staying intact, which is read from Rane's code but has never been tried on a Sixty-series mixer.\n"
+           "\n");
+    usage(stdout, argv0);
+    printf("\n"
+           "  (no options)     update the mixer connected, if the image for its model is newer than what it runs;\n"
+           "                   it says what it will do and asks for a typed \"yes\" first\n"
+           "  --firmware PATH  the image, or a folder holding images; the default is\n"
+           "                   %s\n"
+           "  --model MODEL    sixty-one, sixty-two, sixty-four or sixty-eight: refuse unless it is that model\n"
+           "  --check          say what would be done and change nothing (--dry-run is the same); a running\n"
+           "                   mixer is asked only 0x01, 0x13, 0x45 and 0x0a\n"
+           "  --check IMAGE    check that image file alone, as sixtyflash checks an image before writing it;\n"
+           "                   no mixer is looked for\n"
+           "  --force          also write an image that is older than or the same as what the mixer runs, or\n"
+           "                   that isn't Rane's known build for the model (it must still pass every other check)\n"
+           "  --yes            don't ask before changing the mixer\n"
+           "  --wait SECONDS   wait up to this long for the mixer to be connected\n"
+           "  --leave-updater  UNTESTED: restart a mixer that 0x17 alone left in its updater, without a reflash\n"
+           "  --help           this\n"
+           "\n"
+           "Images come from your own copy of Rane's drivers: tools/firmware/extract-sixty-firmware.py. Exit status:\n"
+           "0 done or nothing to do (or, with IMAGE, the image would be written); 1 failed or refused; 2 bad\n"
+           "arguments; 3 (--check) the mixer would be written. See tools/firmware/README.md.\n", kDefaultFirmware);
 }
 
 /* The model --model names, or NULL. */
@@ -898,7 +932,8 @@ int main(int argc, char **argv) {
     bool check = false, force = false, yes = false, leave = false, fw_given = false, wait_given = false;
     int waitsecs = 0;
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) check = true;
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { help(argv[0]); return 0; }
+        else if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) check = true;
         else if (!strcmp(argv[i], "--force")) force = true;
         else if (!strcmp(argv[i], "--yes")) yes = true;
         else if (!strcmp(argv[i], "--leave-updater")) leave = true;
@@ -911,7 +946,7 @@ int main(int argc, char **argv) {
             }
         }
         else if (argv[i][0] != '-' && !image_only) image_only = argv[i];
-        else { usage(argv[0]); return 2; }
+        else { usage(stderr, argv[0]); return 2; }
     }
 
     /* --check IMAGE: that file alone, before anything looks for a mixer. */
