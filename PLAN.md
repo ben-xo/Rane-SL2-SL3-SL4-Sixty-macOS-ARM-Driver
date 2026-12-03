@@ -481,7 +481,7 @@ Ben answered the plan's open questions on 2026-12-03:
 5. **`sixtyflash` ships in the package,** with every flasher safety check from the SL 4 and SL 2 #38 (phase 6).
    Its docs say plainly that it hasn't been used on a mixer.
 6. **No driver-side output volume:** a device with a physical volume control gets none from the driver. The
-   Sixties have none; the SL 4 keeps its own (section 4).
+   Sixties get none, because they have faders and a master level; the SL 4 keeps its own (section 4).
 7. **The engine split:** port the single SL 4 file now, and follow the SL repos' `engine.m`/`device_*.m` split
    when it lands.
 8. **The MP25 and MP26** stay out. The model table leaves room for them.
