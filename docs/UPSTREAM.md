@@ -23,7 +23,7 @@ then, and the history after the port commit shows what this driver changed.
 |---|---|---|---|
 | `plugin/SixtyDevice.m` | `plugin/SL4Device.m` | `35ad7ae` (`release/1.4.0`) | — |
 | `plugin/SixtyStatus.h` | `plugin/SL4Status.h` | `35ad7ae` | — |
-| `plugin/Device-Info.plist` | `plugin/Device-Info.plist` | `35ad7ae` | — |
+| `plugin/Device-Info.plist` | `plugin/Device-Info.plist` | `35ad7ae` | — (after it: its own CFPlugIn factory UUID) |
 | `tools/check-txlists.sh` | `tools/check-txlists.sh` | `35ad7ae` | — |
 | `Makefile` | `Makefile` | `35ad7ae` | only the `plugin`, `check-txlists` and `clean` targets so far |
 
