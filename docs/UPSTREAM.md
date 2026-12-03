@@ -31,9 +31,12 @@ the difference here. A fix made here goes back to the SL 4 through the same tabl
 | bundle IDs `io.github.pepeleedj.sl4…` | `io.github.ben-xo.sixty…`, on the GitHub account this repo lives on |
 | installer organization `io.github.pepeleedj` | `io.github.ben-xo` |
 | package ID `com.pepelee.ranesl4.driver` | `io.github.ben-xo.ranesixty.driver` |
+| installer files `RaneSL4-…`, `Rane-SL4-Installer-…`, `Instalar-Rane-SL4.command`, `Desinstalar-Rane-SL4.command` | `RaneSixty-…`, `Rane-Sixty-Installer-…`, `Instalar-Rane-Sixty.command`, `Desinstalar-Rane-Sixty.command` |
 
-Prose naming the SL 4 isn't renamed: the commits that adapt a file make its comments describe the mixers, and
-keep the SL 4 only as a cross-reference ("c.f. the SL 4, which …").
+Rane's SL 4 names aren't renamed: its kext IDs, daemon labels, paths and file names stay in the port, and the
+commits that adapt the file replace them with Rane's names for the Sixty-series mixers. Prose naming the SL 4
+isn't renamed either: the commits that adapt a file make its comments describe the mixers, and keep the SL 4
+only as a cross-reference ("c.f. the SL 4, which …").
 
 ## Ported files
 
@@ -45,6 +48,8 @@ keep the SL 4 only as a cross-reference ("c.f. the SL 4, which …").
 | `tools/check-txlists.sh` | `tools/check-txlists.sh` | `35ad7ae` | — |
 | `tools/SixtyApi.m` | `tools/SL4Api.m` | `35ad7ae` | — |
 | `tools/sixtyapitest.c` | `tools/sl4apitest.c` | `35ad7ae` | — |
+| `Installer/package/scripts/preinstall` | same | `35ad7ae` | — |
+| `Installer/package/scripts/postinstall` | same | `35ad7ae` | — |
 | `Makefile` | `Makefile` | `35ad7ae` | only the `plugin`, `check-txlists`, `api`, `apitest` and `clean` targets so far |
 
 `35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is

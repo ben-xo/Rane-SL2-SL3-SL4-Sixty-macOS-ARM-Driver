@@ -1,0 +1,31 @@
+#!/bin/bash
+# Post-install script for the Rane SL 4 macOS Driver
+
+chown -R root:wheel "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
+chmod -R 755 "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
+
+chown -R root:wheel "/Library/Frameworks/SixtyApi.framework"
+chmod -R 755 "/Library/Frameworks/SixtyApi.framework"
+
+chown -R root:wheel "/Applications/SL 4 Control Panel.app"
+chmod -R 755 "/Applications/SL 4 Control Panel.app"
+
+chown -R root:wheel "/Library/Extensions/SL4.10.9.kext"
+chmod -R 755 "/Library/Extensions/SL4.10.9.kext"
+
+for tool in sixtypanel sixtydump sixtyflash; do
+    if [ -f "/usr/local/bin/$tool" ]; then
+        chown root:wheel "/usr/local/bin/$tool"
+        chmod 755 "/usr/local/bin/$tool"
+    fi
+done
+
+# Remove quarantine attributes if present
+xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" 2>/dev/null || true
+xattr -dr com.apple.quarantine "/Library/Frameworks/SixtyApi.framework" 2>/dev/null || true
+xattr -dr com.apple.quarantine "/Applications/SL 4 Control Panel.app" 2>/dev/null || true
+
+# Restart CoreAudio daemon so the SL 4 HAL driver loads immediately without rebooting
+killall -9 coreaudiod 2>/dev/null || launchctl kickstart -kp system/com.apple.audio.coreaudiod 2>/dev/null || true
+
+exit 0
