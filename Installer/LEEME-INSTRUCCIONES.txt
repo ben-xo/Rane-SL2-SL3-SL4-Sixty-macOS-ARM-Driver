@@ -1,0 +1,118 @@
+========================================================================
+       DRIVER RANE SL4 PARA MAC (APPLE SILICON M1 / M2 / M3 / M4)
+              Idea original y proyecto por: pepelee (PPLEE)
+            Instagram: @pepeleedj (instagram.com/pepeleedj/)
+========================================================================
+
+1. COMPATIBILIDAD
+-----------------
+- Procesadores: Cualquier Mac con procesador Apple Silicon de la serie M
+  (M1, M2, M3, M4 y sus variantes Pro, Max, Ultra), asi como Macs Intel.
+  Todos los binarios estan compilados como Universal (arm64 + x86_64).
+- Sistema Operativo: macOS 12 Monterey, macOS 13 Ventura, macOS 14 Sonoma,
+  macOS 15 Sequoia y posteriores.
+- Compatibilidad con Serato DJ Pro y DAWs:
+  * Funciona nativamente con Serato DJ Pro 2.5.5 (ultima version de Serato
+    compatible con Rane SL4; versiones posteriores eliminaron el soporte de
+    la SL4).
+  * Incluye la app "SL 4 Control Panel" (en Aplicaciones, macOS 13 o
+    posterior), que sustituye al panel "SL 4" de Ajustes del Sistema.
+  * Funciona como tarjeta de sonido de 10 entradas y 10 salidas (24-bit,
+    48 / 96 kHz) en Ableton Live, Traktor, Mixxx, Logic Pro, Rekordbox y
+    el audio del sistema de macOS.
+- Arquitectura: Driver CoreAudio en espacio de usuario (HAL Plug-In sobre
+  IOUSBHost) + puente nativo SixtyApi.framework. NO utiliza extensiones de
+  kernel (.kext) activas, por lo que NO requiere desactivar la seguridad
+  del Mac (SIP / Reduced Security) ni reiniciar el ordenador.
+- Si estaba instalado el driver original de Rane para la SL4 (su kext, el
+  panel "SL 4 Audio Control Panel" y el servicio SL4SettingsService), el
+  instalador lo elimina: este driver lo sustituye.
+
+
+2. CONTENIDO DE ESTA CARPETA
+----------------------------
+- RaneSixty-macOS-Universal.pkg  -> Instalador grafico de macOS con el logo
+                                  y creditos de pepelee (@pepeleedj). Instala
+                                  automaticamente el driver CoreAudio, la
+                                  libreria SixtyApi.framework para Serato DJ
+                                  Pro 2.5.5, la app SL 4 Control Panel y las
+                                  utilidades sixtypanel, sixtydump y sixtyflash.
+- Instalar-Rane-Sixty.command    -> Instalador automatico en 1 clic (elimina
+                                  la cuarentena de Gatekeeper e instala todo).
+- Panel-Control-SL4.command    -> Abre la app SL 4 Control Panel (o muestra
+                                  el estado de la Rane SL4 en Terminal).
+- Desinstalar-Rane-Sixty.command -> Elimina el driver y sus componentes si
+                                  deseas desinstalarlo.
+
+
+3. COMO INSTALARLO EN CUALQUIER MAC
+-----------------------------------
+Tienes dos formas de instalarlo (ambas instalan exactamente lo mismo y NO
+requieren reiniciar el ordenador):
+
+OPCION A (Recomendada y mas rapida):
+1. Haz doble clic en "Instalar-Rane-Sixty.command".
+   (Si macOS pregunta si deseas abrirlo, haz clic derecho -> Abrir).
+2. Escribe la contrasena de tu Mac cuando la pida en la ventana y pulsa ENTER.
+3. ¡Listo! El motor de audio se recargara solo y la Rane SL4 funcionara al
+   instante en Serato DJ Pro 2.5.5, en la app SL 4 Control Panel, y en
+   cualquier software de audio (Ableton Live, Traktor, Logic Pro, etc.).
+
+OPCION B (Con el asistente grafico RaneSixty-macOS-Universal.pkg):
+1. Haz clic derecho sobre "RaneSixty-macOS-Universal.pkg" y selecciona "Abrir"
+   para ver el asistente con el logo de PPLEE (@pepeleedj).
+2. Si macOS muestra un aviso de que el paquete no esta firmado por Apple:
+   - Ve a "Ajustes del Sistema" -> "Privacidad y seguridad".
+   - Baja hasta abajo y pulsa en "Abrir igualmente" junto al aviso de
+     RaneSixty-macOS-Universal.pkg.
+3. Sigue los pasos del instalador e introduce tu contrasena.
+
+* NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:
+  Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de Apple,
+  abre la app Terminal, escribe:
+    xattr -cr 
+  (con un espacio al final), arrastra esta carpeta dentro de la Terminal y
+  pulsa ENTER. Luego abre "Instalar-Rane-Sixty.command" o el ".pkg".
+
+
+4. USO CON SERATO DJ PRO 2.5.5
+------------------------------
+- Descarga e instala Serato DJ Pro 2.5.5 (ultima version con soporte oficial
+  para Rane SL4).
+- En Macs con procesador M1/M2/M3/M4, si es la primera vez que abres una app
+  Intel como Serato DJ Pro 2.5.5, macOS te instalara Rosetta 2 en un clic si
+  aun no lo tenias instalado.
+- Conecta tu Rane SL4 por USB y abre Serato DJ Pro 2.5.5: detectara la
+  tarjeta al instante y activara los modos ABS / REL / INT y THRU.
+
+
+5. COMO FUNCIONA EL DRIVER EN EL DIA A DIA
+------------------------------------------
+- Conexion en caliente: Puedes enchufar y desenchufar la Rane SL4 por USB en
+  cualquier momento.
+- Canales de Audio (10 Entradas / 10 Salidas a 24-bit / 48 o 96 kHz):
+    * Canales 1 y 2: Deck 1
+    * Canales 3 y 4: Deck 2
+    * Canales 5 y 6: Deck 3
+    * Canales 7 y 8: Deck 4
+    * Canales 9 y 10: Aux (Entrada / Salida Auxiliar)
+- Frecuencia de muestreo: la elige la propia SL4 (48 kHz o 96 kHz, con su
+  interruptor SAMPLE RATE, en la parte trasera), no el ordenador. El driver
+  la sigue sola: para cambiarla, cambia el interruptor en la SL4. No se puede cambiar desde
+  Configuracion de Audio MIDI ni desde la app.
+- App SL 4 Control Panel (en Aplicaciones):
+    * Activa o desactiva Thru en cada plato (Decks 1-4; Aux no tiene
+      Thru), muestra la frecuencia de muestreo de la SL4, el puerto USB de
+      la SL4 al que esta conectado este Mac, el volumen de salida y
+      medidores de nivel.
+    * La SL4 no informa de la posicion de sus selectores Phono / Line, asi
+      que no se muestran: revisalos en la propia SL4.
+- Volumen de salida: la SL4 no tiene control de volumen propio, asi que lo
+  aporta el driver (barra de menus, teclas de volumen y Configuracion de
+  Audio MIDI). Afecta a todo lo que suena por la SL4, incluidos los platos
+  de Serato: si suenan bajos, revisa el volumen de la SL4.
+
+========================================================================
+  Creditos: Idea original y proyecto por pepelee (PPLEE)
+  Instagram: https://www.instagram.com/pepeleedj/ (@pepeleedj)
+========================================================================

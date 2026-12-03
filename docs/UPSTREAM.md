@@ -52,6 +52,9 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `Installer/package/scripts/postinstall` | same | `35ad7ae` | — |
 | `Installer/package/Distribution.xml` | same | `35ad7ae` | — |
 | `Installer/package/resources/{en,es}.lproj/{Welcome,Conclusion}.html` | same | `35ad7ae` | — |
+| `Installer/Instalar-Rane-Sixty.command` | `Installer/Instalar-Rane-SL4.command` | `35ad7ae` | — |
+| `Installer/Desinstalar-Rane-Sixty.command` | `Installer/Desinstalar-Rane-SL4.command` | `35ad7ae` | — |
+| `Installer/LEEME-INSTRUCCIONES.txt` | same | `35ad7ae` | — |
 | `Makefile` | `Makefile` | `35ad7ae` | only the `plugin`, `check-txlists`, `api`, `apitest` and `clean` targets so far |
 
 `35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is
