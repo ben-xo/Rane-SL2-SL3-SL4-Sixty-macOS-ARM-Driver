@@ -1,4 +1,5 @@
-// sinetest <device> <out-ch> <in-ch> <seconds> [buffer-frames]   (device: "mixer", or a name)
+// sinetest <device> <out-ch> <in-ch> <seconds> [buffer-frames]   (device: "mixer", or a name; a channel
+// by number or by its name on the device)
 // Glitch detector through a physical loopback. Plays a continuous 997 Hz sine on <out-ch>, captures
 // <in-ch>, and checks every captured sample against the sine recurrence
 //     x[n+1] - 2 cos(w) x[n] + x[n-1] = 0
@@ -64,7 +65,8 @@ int main(int argc, char **argv) {
     // Find the device and read the arguments.
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "device not found\n"); return 1; }
-    g_out_ch = atoi(argv[2]); g_in_ch = atoi(argv[3]);
+    g_out_ch = (int)channel_arg(d, kAudioObjectPropertyScopeOutput, argv[2]); g_in_ch = (int)channel_arg(d, kAudioObjectPropertyScopeInput, argv[3]);
+    if (!g_out_ch || !g_in_ch) { fprintf(stderr, "no output \"%s\" or no input \"%s\" on the device\n", argv[2], argv[3]); return 2; }
     double secs = atof(argv[4]);
     // Read the sample rate, apply the IO buffer size if given, and read back the size in use.
     AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };

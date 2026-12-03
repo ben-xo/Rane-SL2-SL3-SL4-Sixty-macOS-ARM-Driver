@@ -1,5 +1,6 @@
-// chtone <device> <seconds> <ch...>  (device: "mixer", or a name) — play a 440 Hz sine on the given 1-based
-// output channels of a device via a direct IOProc (the way Audio MIDI Setup's test tone does).
+// chtone <device> <seconds> <ch...>  — play a 440 Hz sine on the given output channels of a device via a
+// direct IOProc (the way Audio MIDI Setup's test tone does). The device is "mixer" (the attached
+// Sixty-series mixer) or a name; each channel is a number, from 1, or its name on the device.
 #include <CoreAudio/CoreAudio.h>
 #include <math.h>
 #include <stdio.h>
@@ -35,7 +36,11 @@ int main(int argc, char **argv) {
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "device not found\n"); return 1; }
     // Turn the 1-based channel list into a bit mask.
-    for (int i = 3; i < argc; i++) g_mask |= 1 << (atoi(argv[i]) - 1);
+    for (int i = 3; i < argc; i++) {
+        UInt32 ch = channel_arg(d, kAudioObjectPropertyScopeOutput, argv[i]);
+        if (!ch || ch > 31) { fprintf(stderr, "no output \"%s\" on the device\n", argv[i]); return 2; }
+        g_mask |= 1 << (ch - 1);
+    }
     // Read the sample rate, so the tone is 440 Hz at any rate.
     AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     UInt32 s = sizeof g_sr; AudioObjectGetPropertyData(d, &ra, 0, NULL, &s, &g_sr);

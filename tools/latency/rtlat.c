@@ -1,4 +1,5 @@
-// rtlat <device> <out-ch> <in-ch> [clicks] [buffer-frames]   (device: "mixer", or a name)
+// rtlat <device> <out-ch> <in-ch> [clicks] [buffer-frames]   (device: "mixer", or a name; a channel by
+// number or by its name on the device, e.g. "Deck 1 Out L" and "Record In L")
 // Round-trip latency through a physical loopback cable (device output -> device input).
 // Starts IO from cold, writes a short click on <out-ch> every 0.5 s, finds each click in <in-ch>,
 // and reports, using the HAL's own sample timestamps:
@@ -71,7 +72,8 @@ int main(int argc, char **argv) {
     // Find the device and read the arguments.
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "device not found\n"); return 1; }
-    g_out_ch = atoi(argv[2]); g_in_ch = atoi(argv[3]);
+    g_out_ch = (int)channel_arg(d, kAudioObjectPropertyScopeOutput, argv[2]); g_in_ch = (int)channel_arg(d, kAudioObjectPropertyScopeInput, argv[3]);
+    if (!g_out_ch || !g_in_ch) { fprintf(stderr, "no output \"%s\" or no input \"%s\" on the device\n", argv[2], argv[3]); return 2; }
     g_nclicks = argc > 4 ? atoi(argv[4]) : 6; if (g_nclicks > MAXCLICK) g_nclicks = MAXCLICK;
 
     // Read the sample rate (a click every 0.5 s) and apply the IO buffer size, if given.
