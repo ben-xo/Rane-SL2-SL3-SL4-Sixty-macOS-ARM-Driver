@@ -24,9 +24,12 @@ the difference here. A fix made here goes back to the SL 4 through the same tabl
 | `kSL4Prop…` | `kSixtyProp…` |
 | HAL property codes `'sl4h'`, `'sl4i'`, `'sl4m'`, `'sl4q'`, `'sl4s'` | `'sixh'`, `'sixi'`, `'sixm'`, `'sixq'`, `'sixs'` |
 | `find_sl4_service` | `find_sixty_service` |
+| the passthrough's functions `sl4h_…` | `sixh_…`, after the property they use |
 | log prefix `[SL4]` | `[SIXTY]` |
 | `docs/SL4-…` | `docs/SIXTY-…` |
 | tools `sl4flash`, `sl4panel`, `sl4dump`, `sl4dbg`, `sl4apitest`, `install-sl4.sh` | `sixtyflash`, `sixtypanel`, `sixtydump`, `sixtydbg`, `sixtyapitest`, `install-sixty.sh` |
+| `SL4FLASH_NO_MAIN` | `SIXTYFLASH_NO_MAIN` |
+| the table backups `sl4flash` writes, `sl4-table-backup-…` | `sixty-table-backup-…` |
 | log subsystem and queue labels `com.rane.sl4…` | `com.rane.sixty…`, as the SL repos name theirs today |
 | bundle IDs `io.github.pepeleedj.sl4…` | `io.github.ben-xo.sixty…`, on the GitHub account this repo lives on |
 | installer organization `io.github.pepeleedj` | `io.github.ben-xo` |
@@ -57,7 +60,10 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `Installer/LEEME-INSTRUCCIONES.txt` | same | `35ad7ae` | — |
 | `Installer/build-pkg.sh` | same | `35ad7ae` | — |
 | `docs/RELEASING.md` | same | `35ad7ae` | — |
-| `Makefile` | `Makefile` | `35ad7ae` | only the `plugin`, `check-txlists`, `api`, `apitest`, `package` and `clean` targets so far |
+| `tools/SixtyPassthrough.h`, `tools/SixtyPassthrough.m` | `tools/SL4Passthrough.h`, `tools/SL4Passthrough.m` | `35ad7ae` | — |
+| `tools/sixtydump.m` | `tools/sl4dump.m` | `35ad7ae` | — |
+| `tools/firmware/sixtyflash.m` | `tools/firmware/sl4flash.m` | `35ad7ae` | — |
+| `Makefile` | `Makefile` | `35ad7ae` | only the `plugin`, `check-txlists`, `api`, `apitest`, `dump`, `flash`, `package` and `clean` targets so far |
 
 `35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is
 waiting for its release. When 1.4.0 is released, this table moves to its tag.

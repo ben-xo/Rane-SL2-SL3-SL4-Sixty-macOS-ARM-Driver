@@ -65,6 +65,12 @@ api:
 	tools/check-api-exports.sh SixtyTwoApi tools/api-exports/SixtyTwoApi.txt
 	tools/check-api-exports.sh SIXTY-EIGHTApi tools/api-exports/SIXTY-EIGHTApi.txt
 
+dump:
+	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/sixtydump.m tools/SixtyPassthrough.m -o sixtydump
+
+flash:
+	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sixtyflash.m tools/SixtyPassthrough.m -o sixtyflash
+
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION); then
 # the package's static checks (tools/check-package.sh: the payload against Installer/package/payload.txt,
 # architectures, signatures, versions, Serato's kext version check, every script's syntax). Installs nothing.
@@ -88,7 +94,7 @@ apisettest:
 	tools/tests/apisettest
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtydump sixtyflash tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
 	rm -rf SixtyMidiDriver.plugin build
 
-.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest package clean
+.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest dump flash package clean
