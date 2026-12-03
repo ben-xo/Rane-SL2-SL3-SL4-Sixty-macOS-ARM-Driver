@@ -17,7 +17,7 @@ func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor 
 }
 
 // Draws on a 1024 × 1024 canvas, origin bottom left; the caller scales the context for other sizes.
-// The picture is a dark mixer on a light rounded square: four channel strips, each with three knobs over
+// The picture is a dark mixer on a light rounded square: four channels, each with three knobs over
 // a channel fader, a stereo level meter between the second and third, and a crossfader across the bottom.
 func drawIcon(_ ctx: CGContext) {
     let space = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -105,11 +105,11 @@ func drawIcon(_ ctx: CGContext) {
         }
     }
 
-    // The four channel strips: three knobs each, then the channel fader, at a different height in each.
-    let strips: [CGFloat] = [308, 412, 612, 716]
+    // The four channels: three knobs each, then the channel fader, at a different height in each.
+    let channelX: [CGFloat] = [308, 412, 612, 716]
     let faderLevels: [CGFloat] = [0.85, 0.6, 0.75, 0.35]
     let knobAngles: [[CGFloat]] = [[0.0, -0.6, 0.5], [0.4, 0.0, -0.3], [-0.5, 0.3, 0.0], [0.2, 0.7, -0.4]]
-    for (i, x) in strips.enumerated() {
+    for (i, x) in channelX.enumerated() {
         for (k, y) in [CGFloat(770), 690, 610].enumerated() {
             knob(x, y, knobAngles[i][k])
         }
