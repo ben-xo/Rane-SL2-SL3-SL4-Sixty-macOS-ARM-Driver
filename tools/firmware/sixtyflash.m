@@ -4,8 +4,11 @@
  * update sequence. It has never been used on a mixer: everything below comes from Rane's driver code
  * and firmware.
  *
- *   sixtyflash [--firmware PATH] [--check] [--force] [--yes] [--wait SECONDS]
+ *   sixtyflash [--model MODEL] [--firmware PATH] [--check] [--force] [--yes] [--wait SECONDS]
  *   sixtyflash --leave-updater [--check] [--yes] [--wait SECONDS]
+ *   sixtyflash --check [--model MODEL] [--force] IMAGE
+ *     --model MODEL    sixty-one, sixty-two, sixty-four or sixty-eight: refuse unless the mixer (or,
+ *                      with IMAGE, the image) is that model
  *     --firmware PATH  the firmware image, or a directory holding it (*.bin, recognised by its
  *                      header; the one for the attached mixer's model is taken);
  *                      default: /Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware
@@ -20,6 +23,10 @@
  *     --leave-updater  UNTESTED. For a mixer left in its updater by 0x17 alone (an update that
  *                      stopped before writing anything): repair the summary table's own CRC and
  *                      restart the mixer into the firmware it already holds, without a reflash
+ *     IMAGE            check that image file alone, as sixtyflash checks an image before writing it,
+ *                      and never look for a mixer: for the model --model names, or else the one its
+ *                      header names. Only with --check. Exit status 0 if sixtyflash would write it
+ *                      (with --force, if that is what it takes), 1 if not
  *
  *   Exit status: 0 done, or nothing to do; 1 failed or refused; 2 bad arguments; 3 (--check only)
  *   the mixer would be written.
@@ -846,24 +853,75 @@ static int leave_updater(const flash_model_t *m, uint64_t updater_id, const devt
 /* tools/sixtydump.m includes this file for the image, USB and updater helpers above, without main. */
 #ifndef SIXTYFLASH_NO_MAIN
 static void usage(const char *argv0) {
-    fprintf(stderr, "usage: %s [--firmware PATH] [--check] [--force] [--yes] [--wait SECONDS]\n"
-                    "       %s --leave-updater [--check] [--yes] [--wait SECONDS]   (untested)\n", argv0, argv0);
+    fprintf(stderr, "usage: %s [--model MODEL] [--firmware PATH] [--check] [--force] [--yes] [--wait SECONDS]\n"
+                    "       %s --leave-updater [--check] [--yes] [--wait SECONDS]   (untested)\n"
+                    "       %s --check [--model MODEL] [--force] IMAGE\n", argv0, argv0, argv0);
+}
+
+/* The model --model names, or NULL. */
+static const flash_model_t *model_for_arg(const char *arg) {
+    for (size_t i = 0; i < NMODELS; i++)
+        if (!strcmp(kModels[i].arg, arg)) return &kModels[i];
+    return NULL;
+}
+
+/* --check IMAGE: the checks sixtyflash makes of an image before it writes one, on that file alone,
+   for model m (or, if m is NULL, the model its header names). No mixer is looked for: nothing here
+   touches USB or the driver. 0 if sixtyflash would write it (with --force, if force), 1 if not. */
+static int check_image_only(const char *path, const flash_model_t *m, bool force) {
+    printf("checking the image %s alone: no mixer is looked for\n", path);
+    if (!m) {
+        NSData *d = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:path]];
+        if (!d) { printf("cannot read %s\n", path); return 1; }
+        m = image_model(d.bytes, d.length);
+        if (!m) {
+            printf("%s: not a Sixty-series image (header bytes 0x20-0x26 are not type 02, VID 1CC5 and a Sixty's PID)\n", path);
+            return 1;
+        }
+    }
+    image_t im = {0};
+    if (!load_image(path, m, &im)) return 1;
+    if (!im.known && !force) {
+        printf("check: sixtyflash would not write it: it isn't Rane's known build for the %s (--force writes it anyway)\n", m->name);
+        return 1;
+    }
+    printf("check: the image passes every check sixtyflash makes before writing a %s%s\n", m->name,
+           im.known ? "" : " (with --force: it isn't Rane's known build)");
+    return 0;
 }
 
 int main(int argc, char **argv) {
   @autoreleasepool {
     if (!models_consistent()) { printf("sixtyflash: its model table doesn't match plugin/SixtyModels.h (a build error); not running\n"); return 1; }
-    const char *fw = kDefaultFirmware;
-    bool check = false, force = false, yes = false, leave = false;
+    const char *fw = kDefaultFirmware, *image_only = NULL;
+    const flash_model_t *want = NULL;
+    bool check = false, force = false, yes = false, leave = false, fw_given = false, wait_given = false;
     int waitsecs = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) check = true;
         else if (!strcmp(argv[i], "--force")) force = true;
         else if (!strcmp(argv[i], "--yes")) yes = true;
         else if (!strcmp(argv[i], "--leave-updater")) leave = true;
-        else if (!strcmp(argv[i], "--firmware") && i + 1 < argc) fw = argv[++i];
-        else if (!strcmp(argv[i], "--wait") && i + 1 < argc) waitsecs = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--firmware") && i + 1 < argc) { fw = argv[++i]; fw_given = true; }
+        else if (!strcmp(argv[i], "--wait") && i + 1 < argc) { waitsecs = atoi(argv[++i]); wait_given = true; }
+        else if (!strcmp(argv[i], "--model") && i + 1 < argc) {
+            if (!(want = model_for_arg(argv[++i]))) {
+                fprintf(stderr, "unknown model %s: sixty-one, sixty-two, sixty-four or sixty-eight\n", argv[i]);
+                return 2;
+            }
+        }
+        else if (argv[i][0] != '-' && !image_only) image_only = argv[i];
         else { usage(argv[0]); return 2; }
+    }
+
+    /* --check IMAGE: that file alone, before anything looks for a mixer. */
+    if (image_only) {
+        if (!check || leave || fw_given || wait_given) {
+            fprintf(stderr, "an IMAGE argument is only for --check (with --model and --force), and checks that file alone;\n"
+                            "to write an image, give it with --firmware\n");
+            return 2;
+        }
+        return check_image_only(image_only, want, force);
     }
 
     /* Find the mixer: exactly one Sixty-series USB device, running its firmware (reached through the
@@ -899,6 +957,11 @@ int main(int argc, char **argv) {
         usleep(250000);
     }
     const flash_model_t *model = b[0].model;
+    if (want && want != model) {
+        printf("the mixer connected is a %s, not the %s --model names; nothing changed\n", model->name, want->name);
+        release_boxes(b, n);
+        return 1;
+    }
 
     /* The image for its model (--leave-updater writes none, but compares with one if there is one). */
     image_t im = {0};
