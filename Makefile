@@ -25,6 +25,13 @@ captest:
 	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/captest.m -o tools/tests/captest
 	tools/tests/captest
 
+# miditest: host-side checks of the MIDI driver's byte handling, no mixer needed (tools/tests/miditest.c);
+# both slices are built, and the one for this Mac runs
+MIDI_CFLAGS = -O2 -Wall -Wextra -mmacosx-version-min=12.0 -Iplugin -Imidi
+miditest:
+	$(CC) $(ARCH) $(MIDI_CFLAGS) tools/tests/miditest.c -o tools/tests/miditest
+	tools/tests/miditest
+
 # the Api frameworks Serato DJ Pro 2.5.5 loads (PLAN.md, section 5): tools/SixtyApi.m built once per
 # mixer, each with Rane's install name, into the repository root as SixtyOneApi, SixtyTwoApi and
 # SIXTY-EIGHTApi; each slice's exports are then checked against Rane's (tools/api-exports/)
@@ -43,6 +50,6 @@ apitest:
 	$(CC) $(ARCH) -O2 tools/sixtyapitest.c -o sixtyapitest
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest tools/tests/captest
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest tools/tests/captest tools/tests/miditest
 
-.PHONY: all plugin check-txlists captest api apitest clean
+.PHONY: all plugin check-txlists captest miditest api apitest clean

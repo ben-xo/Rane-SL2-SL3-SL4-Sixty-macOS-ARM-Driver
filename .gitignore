@@ -5,6 +5,7 @@
 /SIXTY-EIGHTApi
 /sixtyapitest
 /tools/tests/captest
+/tools/tests/miditest
 /tools/latency/bin/
 /build/
 *.o

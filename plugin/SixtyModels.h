@@ -31,7 +31,20 @@ typedef struct {
     const char *uid;                /* the model's part of the device and model UIDs */
     const char *const *out_names;   /* the name of each channel to the mixer: nch_out of them */
     const char *const *in_names;    /* ... and from it: nch_in */
+    const char *midi_name;          /* the MIDI device's name, which its entity and endpoints share, as
+                                       Rane's MIDI plug-ins name it: Serato DJ Pro finds the mixer's MIDI
+                                       ports by it [read: Rane's <model>MidiDriver CreateDevice, e.g.
+                                       SixtyTwoMidiDriver 0x5090; Serato DJ Pro 2.5.5's port-name table
+                                       at 0x100b96d4d] */
+    uint8_t midi_settings;          /* which of the MIDI settings ('sixc') Rane's MIDI plug-in applies to
+                                       the model's MIDI (docs/SIXTY-MIDI.md) */
 } SixtyModel;
+
+/* SixtyModel.midi_settings [read: Rane's <model>MidiDriver PrepareOutput and HandleHidiMessageCallback,
+   e.g. SixtyOneMidiDriver 0x5449, 0x566d; SixtyTwoMidiDriver 0x5427, 0x5660]:
+   SIXTY_MIDI_CHANNELS: the MIDI channels (0 = MIDI off); real-time bytes are always dropped.
+   SIXTY_MIDI_BEAT_CLOCK: the beat-clock switches gate real-time bytes; channels are left as they are. */
+enum { SIXTY_MIDI_CHANNELS = 1, SIXTY_MIDI_BEAT_CLOCK = 2 };
 
 /* The channels [inferred]: pair n of Serato DJ Pro's endpoint list for the model is taken as USB
    channels 2n-1 and 2n, as Serato's lists for the SL 3 and SL 4 match their measured channel orders
@@ -58,16 +71,20 @@ static const char *const kSixty4DeckIn[12] = {
 static const SixtyModel kSixtyModels[] = {
     { .pid = 0x0011, .alt_pid = 0x0012, .nch_out = 8, .nch_in = 12, .frame_out = 32, .frame_in = 48,
       .pkt_out = 224, .pkt_in = 336, .name = "Sixty-One", .product = "Rane SIXTY-ONE", .uid = "sixty-one",
-      .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn },
+      .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn,
+      .midi_name = "SixtyOne", .midi_settings = SIXTY_MIDI_CHANNELS },
     { .pid = 0x0009, .alt_pid = 0x000A, .nch_out = 8, .nch_in = 12, .frame_out = 32, .frame_in = 48,
       .pkt_out = 224, .pkt_in = 336, .name = "Sixty-Two", .product = "Rane SIXTY-TWO", .uid = "sixty-two",
-      .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn },
+      .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn,
+      .midi_name = "SixtyTwo", .midi_settings = SIXTY_MIDI_BEAT_CLOCK },
     { .pid = 0x0017, .alt_pid = 0, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
       .pkt_out = 280, .pkt_in = 336, .name = "Rane Sixty-Four", .product = "Rane Sixty-Four", .uid = "sixty-four",
-      .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn },
+      .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn,
+      .midi_name = "Rane Sixty-Four", .midi_settings = SIXTY_MIDI_BEAT_CLOCK },
     { .pid = 0x0004, .alt_pid = 0x0005, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
       .pkt_out = 280, .pkt_in = 336, .name = "SIXTY-EIGHT", .product = "Rane SIXTY-EIGHT", .uid = "sixty-eight",
-      .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn },
+      .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn,
+      .midi_name = "SIXTY-EIGHT", .midi_settings = SIXTY_MIDI_CHANNELS },
 };
 #define SIXTY_NMODELS (sizeof kSixtyModels / sizeof kSixtyModels[0])
 
