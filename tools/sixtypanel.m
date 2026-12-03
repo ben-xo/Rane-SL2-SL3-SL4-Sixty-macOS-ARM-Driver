@@ -166,11 +166,15 @@ static void print_status(AudioObjectID dev, const SixtyModel *m) {
     }
 
     /* Print it; a mixer in its firmware updater has no other status to show. The debug driver's simulator,
-       standing in for a mixer (docs/SIMULATOR.md), gets a banner first. */
+       standing in for a mixer (docs/SIMULATOR.md), gets a banner first; a replay of a tester's results says so. */
     if (s.simulated) {
         printf("%s==================================================\n", warn_on());
         printf("  SIMULATED MIXER: no mixer is attached. A debug\n");
         printf("  driver's simulator stands in for one (sixtysim):\n");
+        if (s.simulated == SIXTY_SIMULATED_REPLAY) {
+            printf("  a REPLAY of a tester's results (sixtysim replay\n");
+            printf("  status says what is theirs).\n");
+        }
         printf("  nothing below was measured.\n");
         printf("==================================================%s\n", warn_off());
     }

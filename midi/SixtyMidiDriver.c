@@ -15,7 +15,8 @@
  * Serato finds the ports by that name and pairs the source with the destination by the device that owns
  * them [read: Serato DJ Pro 2.5.5, RtMidi's EndpointName 0x100b9c00b and the group key 0x100b9ac57]. While a
  * debug driver's simulator stands in for the mixer (docs/SIMULATOR.md), the device and entity are named with
- * " (SIMULATED)" after Rane's name, which no app takes for the mixer.
+ * " (SIMULATED)" after Rane's name, or " (SIMULATED REPLAY)" while it replays a tester's results, which no app
+ * takes for the mixer.
  *
  * The device is made the first time its mixer appears, saved in the MIDI setup (MIDISetupAddDevice),
  * and kept: when the mixer goes it is marked offline, and when it comes back the same device (and so
@@ -142,14 +143,15 @@ static void port_adopt(int i, MIDIDeviceRef dev) {
 }
 
 /* The name model i's device and entity show (the endpoints take the entity's): Rane's, with " (SIMULATED)"
-   while a debug driver's simulator stands in for the mixer (docs/SIMULATOR.md), so no app takes it for a
-   mixer. The caller releases it. */
-static CFStringRef port_name(int i, bool simulated) {
-    return CFStringCreateWithFormat(NULL, NULL, CFSTR("%s%s"), kSixtyModels[i].midi_name, simulated ? " (SIMULATED)" : "");
+   while a debug driver's simulator stands in for the mixer, or " (SIMULATED REPLAY)" while it replays a
+   tester's results (docs/SIMULATOR.md), so no app takes it for a mixer. The caller releases it. */
+static CFStringRef port_name(int i, uint32_t simulated) {
+    return CFStringCreateWithFormat(NULL, NULL, CFSTR("%s%s"), kSixtyModels[i].midi_name,
+                                    simulated == SIXTY_SIMULATED_REPLAY ? " (SIMULATED REPLAY)" : simulated ? " (SIMULATED)" : "");
 }
 
 /* Make model i's device, as Rane's plug-in makes it, and save it in the MIDI setup. */
-static void port_create(int i, bool simulated) {
+static void port_create(int i, uint32_t simulated) {
     const SixtyModel *m = &kSixtyModels[i];
     CFStringRef name = port_name(i, simulated);
     MIDIDeviceRef dev = 0;
@@ -165,7 +167,7 @@ static void port_create(int i, bool simulated) {
 
 /* Model i's mixer came or went: its device online (made first if it has none), named for a mixer or the
    simulator, or offline. */
-static void port_set_online(int i, bool online, bool simulated) {
+static void port_set_online(int i, bool online, uint32_t simulated) {
     Port *p = &g_ports[i];
     if (online && !p->dev) port_create(i, simulated);
     if (!p->dev) return;
@@ -183,7 +185,7 @@ static void port_set_online(int i, bool online, bool simulated) {
  * The transport's callbacks (its queue)
  * ============================================================================ */
 
-static void on_present(int pid, bool present, bool simulated) {
+static void on_present(int pid, bool present, uint32_t simulated) {
     int i = port_index(pid);
     if (i < 0) return;
     /* Coming: start the parser afresh and drop MIDI left for the mixer from before. Going: stop

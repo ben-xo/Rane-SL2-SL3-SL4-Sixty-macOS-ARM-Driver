@@ -274,6 +274,7 @@ struct MixerState: Equatable {
     var input: InputHealth?  // nil from a driver too old to report it
     var midi: MidiSettings?  // nil if the driver has none for the model
     var simulated: Bool      // a debug driver's simulator stands in for the mixer (docs/SIMULATOR.md)
+    var replay: Bool         // ... replaying a tester's results (sixtysim replay)
     struct InputHealth: Equatable {
         let safetyUs: Int        // the input safety offset (the setting, as CoreAudio is using it)
         let earlyRead: UInt32    // 0 not judged yet, 1 working, 2 not working
@@ -400,7 +401,8 @@ final class PanelModel: ObservableObject {
                 safetyUs: Int(s.in_safety_us), earlyRead: s.early_read,
                 hubs: Int(s.hub_depth), dropouts: s.in_dropouts),
             midi: SixtyDriver.midiSettings(dev, pid: model.pid),
-            simulated: s.simulated != 0))
+            simulated: s.simulated != 0,
+            replay: s.simulated == UInt32(SIXTY_SIMULATED_REPLAY)))
     }
 
     /// Change one MIDI setting (a SIXTY_MIDI_FIELD_*), then show the settings as the driver has them.
@@ -567,10 +569,12 @@ extension LabeledRow where Content == Text {
 
 /// Says that no mixer is attached: a debug driver's simulator stands in for one (sixtysim, docs/SIMULATOR.md).
 struct SimulatedBanner: View {
+    let replay: Bool
     var body: some View {
         VStack(spacing: 2) {
-            Text("SIMULATED MIXER").font(.title2.bold())
-            Text("No mixer is attached: a debug driver's simulator stands in for one (sixtysim). Nothing here was measured.")
+            Text(replay ? "SIMULATED MIXER: REPLAY" : "SIMULATED MIXER").font(.title2.bold())
+            Text(replay ? "No mixer is attached: a debug driver's simulator replays a tester's results (sixtysim replay). Nothing here was measured."
+                        : "No mixer is attached: a debug driver's simulator stands in for one (sixtysim). Nothing here was measured.")
                 .font(.callout)
         }
         .foregroundColor(.white)
@@ -652,7 +656,7 @@ struct PanelView: View {
     @ViewBuilder
     private func connected(_ mixer: MixerState) -> some View {
         VStack(spacing: 0) {
-            if mixer.simulated { SimulatedBanner() }
+            if mixer.simulated { SimulatedBanner(replay: mixer.replay) }
             HStack(alignment: .top, spacing: 0) {
                 column { mixerSections(mixer) }
                 column { levelSections(mixer) }

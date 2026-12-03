@@ -14,8 +14,9 @@
 /* What the transport tells the driver. Every call comes on the transport's own serial queue, in order. */
 typedef struct {
     /* The mixer with this product ID is now reachable (present) or not. One mixer at a time is. simulated:
-       a debug driver's simulator stands in for it (its status says so; docs/SIMULATOR.md). */
-    void (*present)(int pid, bool present, bool simulated);
+       its status's simulated, not 0 while a debug driver's simulator stands in for it (SIXTY_SIMULATED, or
+       SIXTY_SIMULATED_REPLAY while it replays a tester's results; docs/SIMULATOR.md). */
+    void (*present)(int pid, bool present, uint32_t simulated);
     /* A Hidi message from it: the bytes of one 0x40 report ([5] is len, [6..] the bytes), with the
        host time it was read at. */
     void (*hidi)(int pid, const uint8_t *data, uint8_t len, uint64_t host_time);

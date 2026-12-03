@@ -58,7 +58,7 @@ static bool              g_tp_running;
 static bool              g_tp_retry_pending;
 static _Atomic AudioObjectID g_tp_dev = kAudioObjectUnknown;   /* the present mixer's device */
 static _Atomic int       g_tp_pid;                              /* ... and its product ID; 0 = none */
-static bool              g_tp_sim;                              /* ... and the driver's simulator stands in for it */
+static uint32_t          g_tp_sim;                              /* ... and its status's simulated (0: a mixer) */
 static SixtyMidiSettings g_tp_settings;     /* its settings, as last passed on */
 static bool              g_tp_missed_logged;
 static _Atomic uint32_t  g_tp_tag = 1;
@@ -157,7 +157,7 @@ static void tp_detach(void) {
 /* Start using a mixer's device: listen to its queue and settings, drop what was queued before (the
    first read also gives this process its place in the queue), and say it came, and whether the driver's
    simulator stands in for it. */
-static void tp_attach(AudioObjectID dev, int pid, bool sim) {
+static void tp_attach(AudioObjectID dev, int pid, uint32_t sim) {
     AudioObjectPropertyAddress q = tp_addr(kTpPropUnsolQueue), c = tp_addr(kTpPropMidiSettings);
     OSStatus e1 = AudioObjectAddPropertyListenerBlock(dev, &q, g_tp_q, g_tp_on_queue);
     OSStatus e2 = AudioObjectAddPropertyListenerBlock(dev, &c, g_tp_q, g_tp_on_settings);
@@ -168,7 +168,8 @@ static void tp_attach(AudioObjectID dev, int pid, bool sim) {
     atomic_store(&g_tp_pid, pid);
     g_tp_sim = sim;
     g_tp_missed_logged = false;
-    os_log(tp_log(), "%{public}s: MIDI online%{public}s", sixty_model_for_pid(pid)->midi_name, sim ? " (SIMULATED)" : "");
+    os_log(tp_log(), "%{public}s: MIDI online%{public}s", sixty_model_for_pid(pid)->midi_name,
+           sim == SIXTY_SIMULATED_REPLAY ? " (SIMULATED REPLAY)" : sim ? " (SIMULATED)" : "");
     g_tp_cb.present(pid, true, sim);
     tp_read_settings(true);
 }
@@ -196,12 +197,13 @@ static void tp_rescan(void) {
     /* Usable: its status says this model, running firmware. A device listed but not yet usable (the
        plug-in lists it as the mixer arrives, and opens it just after; or the mixer is in its firmware
        updater, and may leave it without the list changing) is looked at again shortly. */
-    bool usable = false, sim = false;
+    bool usable = false;
+    uint32_t sim = 0;
     if (dev != kAudioObjectUnknown) {
         SixtyStatusPacket st;
         CFIndex n = tp_read_data(dev, kTpPropStatus, &st, sizeof st);
         usable = n >= (CFIndex)offsetof(SixtyStatusPacket, nch_out) && !st.boot_mode && (int)st.model_pid == pid;
-        sim = usable && st.simulated;   /* zero-filled from a driver whose status predates the field */
+        sim = usable ? st.simulated : 0;   /* zero-filled from a driver whose status predates the field */
         if (!usable) tp_rescan_later(n >= 0 && st.boot_mode ? TP_BOOT_MS : TP_RETRY_MS);
     }
     if (!usable) { dev = kAudioObjectUnknown; pid = 0; }
