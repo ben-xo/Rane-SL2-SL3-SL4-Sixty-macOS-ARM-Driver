@@ -68,7 +68,8 @@ SL 4 changes made or planned after `35ad7ae`, to port here when they land:
 
 ## Until the Sixty-series docs are written
 
-Ported comments refer to `docs/SIXTY-AUDIO-ENGINE.md` and `docs/SIXTY-COMMANDS.md`, which later PRs add.
-Until then, the SL 4's `docs/SL4-AUDIO-ENGINE.md` and `docs/SL4-COMMANDS.md` at the commit above are what they
-mean, for what the mixers share with the SL 4. Facts about the mixers carry their evidence in the comment
+`docs/SIXTY-AUDIO-ENGINE.md` gives what this engine does differently from the SL 4's, and points to the SL 4's
+engine doc for the shared design. Ported comments also refer to `docs/SIXTY-COMMANDS.md`, which is still to
+come; until then, the SL 4's `docs/SL4-COMMANDS.md` at the commit above is what they mean, for what the mixers
+share with the SL 4. Facts about the mixers carry their evidence in the comment
 ([read] or [inferred]), with the details in `PLAN.md`. Comments that name the SL 4 compare the code with it.

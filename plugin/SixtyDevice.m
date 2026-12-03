@@ -1260,9 +1260,17 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  *   of +-1.0 [inferred: its DSP mixes audio from converters, and Rane's driver copies them into the
  *   HAL's float buffers as audio]. A float's top byte is 0x7F or 0xFF only at a size of 2^127 or more,
  *   infinity or NaN, so no sample from the mixer matches even a slot's top byte, the first byte
- *   compared: the written part of a packet is found to the byte. (c.f. the SL 4's template, whose top
- *   bytes 0x7E and 0x81 suit its 24-bit samples: as a float, 0x81 there is a negative value of 2.4e-38
- *   to 9.4e-38 in size, which a DSP's decaying filter tail can produce.)
+ *   compared: the written part of a packet is found to the byte. Each slot is one exact bit pattern,
+ *   compared byte by byte, not "any NaN": a signalling NaN (quiet bit clear) whose payload is 0xA5 and
+ *   the slot's position. A NaN the mixer might send itself is a quiet one (an FPU's default NaN, such
+ *   as 0x7FC00000, is quiet), so it differs from every slot in its quiet bit (bit 22, in the third
+ *   byte), and the template's last byte alone never makes it read as the end of the data (make
+ *   captest checks this). (c.f. the SL 2, which marks the low byte of each 4-byte slot with
+ *   0xFF, a byte its 24-bit samples always leave 0; and the SL 3 and SL 4, whose patterned templates
+ *   use top bytes 0x7E and 0x81, which suit 24-bit samples: as a float, 0x81 there is a negative
+ *   value of 2.4e-38 to 9.4e-38 in size, which a DSP's decaying filter tail can produce.) Nothing
+ *   the mixer's firmware writes into the stream can match a slot: its fills are zeros, and stale or
+ *   bit-0-altered finite samples (docs/SIXTY-AUDIO-ENGINE.md, "Capture samples").
  * - The written part of a packet ends where the template stops matching. If that is on a frame
  *   boundary, that is the frame count. If not (a frame caught part-written), the packet is counted
  *   from the kernel's completeCount if the kernel has already filled it in, and is otherwise left to
@@ -1345,7 +1353,9 @@ static void dbg_er_log(const char *what) {
 
 /* A captured sample's bits as the float a client gets: the float itself, or silence (0) if it isn't
    finite. Every byte from the mixer reaches the input ring through here, so no NaN or infinity reaches
-   a client, whose mix one NaN would poison: not one the mixer sent, and not the capture fill template
+   a client, whose mix one NaN would poison: not one the mixer sent (its DSP's float processing doesn't
+   clamp the capture side, so one would take an internal fault, but can't be ruled out:
+   docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"), and not the capture fill template
    (whose every sample is a NaN, see "Early read"), should the kernel ever count bytes as written that
    the controller didn't write. A float is finite unless its exponent bits are all ones. */
 static inline float cap_sample(uint32_t u) {
