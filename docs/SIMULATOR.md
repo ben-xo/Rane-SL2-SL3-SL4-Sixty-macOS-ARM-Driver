@@ -224,6 +224,8 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
      'FLEXFX' twice, `button fx1`; each 'PGM n SOURCE' selector,
      `switch input<n> 2`, `switch input<n> 1`; on the Sixty-Eight, every channel's 'FLEXFX', `button fx1` to
      `button fx4`. Press ENTER in the kit after each;
+   - *the labels no drawing shows* (`panel.labels`): type what the panel data guesses ('HEADPHONES' for the
+     Sixty-Eight's headphone jacks, 'FLEXFX MIX LEVEL' for its FlexFX level knob), or `x`;
    - *audio out and in* (`out.pairs`, `out.aux_insert`, `in.channels`, `in.settings`, `in.clip`): the kit plays
      tones and asks what a meter shows; every input pair already carries its own tone, so answer as the panel's
      meters show, or type `x` to skip;

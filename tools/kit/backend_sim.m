@@ -193,6 +193,11 @@
         const char *l = f && f->label && f->label[0] ? f->label : n && n->label ? n->label : NULL;
         return l ? [NSString stringWithFormat:@"%d %s", p, l] : @"none";
     }
+    if ([key hasPrefix:@"panel."]) {
+        /* A label no drawing shows: the simulated tester reads the manual's own name for it. */
+        const SimdataLabel *l = panel_label(_sm->uid, [key substringFromIndex:6].UTF8String);
+        return l && l->guess[0] ? @(l->guess) : @"none";
+    }
     if ([key isEqual:@"serato.numbering"]) return @"b";
     if ([key isEqual:@"serato.lamps"]) return @"the FLEXFX lamp of the leftmost channel";
     if ([key isEqual:@"phys.twomacs"]) return @"this";

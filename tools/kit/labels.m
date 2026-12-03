@@ -16,6 +16,7 @@
  *   {ch.source.analogue}   the positions that pick an analogue input: 'PH / CD 1' or 'PH / CD 2'
  *   {ch.source.positions}  every position, as printed
  *   {each.source.usb}      every channel in turn, with {chN.source} on {chN.source.usb}
+ *   {unconfirmed}          every control the model's drawings don't show the label of, each "(labelled '...'?)"
  *   {<control>}            a control that isn't a channel's: {xfader}, {main.level}, {phones.level}, {fx.usb_insert}, ...
  *   {q:<control>}          a control's label alone, quoted, where the sentence already says whose it is: {q:ch.eq_low}
  *   {proc.<step>}          what the step asks on this model (the panel's procedures), itself a template
@@ -235,6 +236,11 @@ static NSString *expand(const KitModelName *m, int port, int ch, NSString *ph, B
         const SimdataLabel *l = label_of(m, id);
         return l && l->label && l->label[0] && strcmp(l->label, "?") ? quoted(l->label, es) : nil;
     }
+    if ([ph isEqual:@"unconfirmed"]) {
+        NSMutableArray *each = [NSMutableArray array];
+        for (NSDictionary *u in kit_unconfirmed(m)) [each addObject:control(m, u[@"id"], 0, es)];
+        return each.count ? join(each, es, NO) : nil;
+    }
     if ([ph isEqual:@"each.source.usb"]) {
         NSMutableArray *each = [NSMutableArray array];
         for (int n = 1; n <= nch_of(m); n++)
@@ -293,6 +299,17 @@ static NSString *fill(const KitModelName *m, int port, int ch, NSString *t, BOOL
 }
 
 NSString *kit_fill(const KitModelName *m, int port, int ch, NSString *tmpl, BOOL es) { return fill(m, port, ch, tmpl, es, 0); }
+
+NSArray<NSDictionary *> *kit_unconfirmed(const KitModelName *m) {
+    NSMutableArray *out = [NSMutableArray array];
+    const char *uid = uid_of(m);
+    for (int i = 0; i < SIMDATA_NPANEL; i++) {
+        const SimdataLabel *l = &kSimdataPanel[i];
+        if (strcmp(l->model, uid) || !l->label || strcmp(l->label, "?")) continue;
+        [out addObject:@{ @"id": @(l->id), @"ids": @(l->ids), @"guess": @(l->guess), @"tag": @(l->tag), @"source": @(l->src) }];
+    }
+    return out;
+}
 
 NSString *kit_none(const KitModelName *m, NSString *procedure) {
     const SimdataProcedure *p = panel_procedure(uid_of(m), procedure.UTF8String);

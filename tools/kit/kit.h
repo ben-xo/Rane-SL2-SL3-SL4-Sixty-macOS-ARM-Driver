@@ -54,6 +54,9 @@ NSString *kit_fill(const KitModelName *m, int port, int ch, NSString *tmpl, BOOL
 NSString *kit_place(const KitModelName *m, int ch, BOOL es);
 /* Whether the model has the control ("fx.usb_insert_b"). */
 BOOL kit_has_control(const KitModelName *m, NSString *id);
+/* The labels no drawing shows that the kit names on the model (the panel's "?"): each {id, ids (its
+   docs/OPEN-QUESTIONS.md PANEL questions), guess (the manual's own name), tag, source}. */
+NSArray<NSDictionary *> *kit_unconfirmed(const KitModelName *m);
 /* Why the model has no such step, with its source, for a procedure the model doesn't have; nil if it has it. */
 NSString *kit_none(const KitModelName *m, NSString *procedure);
 /* The model whose labels the prompts' reminder uses: called once the model is known, before the plan. */

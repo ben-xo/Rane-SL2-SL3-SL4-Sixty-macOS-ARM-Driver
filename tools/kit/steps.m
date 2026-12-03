@@ -949,6 +949,27 @@ static void step_controls(KitRun *k) {
     }
 }
 
+/* The labels the kit names that no drawing of Rane's shows (the front panels: docs/OPEN-QUESTIONS.md, PANEL): the
+   prompts give each as the manual names it, "(labelled 'PHONES'?)", and here the tester reads each off the mixer. */
+static void step_panel_labels(KitRun *k) {
+    NSMutableDictionary<NSString *, NSMutableDictionary *> *byQ = [NSMutableDictionary dictionary];
+    for (NSDictionary *u in kit_unconfirmed(k.model)) {
+        NSString *a = ask_t(k, [@"panel." stringByAppendingString:u[@"id"]], 0,
+                            [NSString stringWithFormat:@"What is printed on the mixer for {%@}? Type it exactly as printed, or \"none\" if nothing is.", u[@"id"]],
+                            [NSString stringWithFormat:@"Que hay impreso en el mezclador para {%@}? Escribelo tal como esta impreso, o \"none\" si no hay nada.", u[@"id"]],
+                            KitAskText);
+        for (NSString *q in [u[@"ids"] componentsSeparatedByString:@", "]) {
+            NSMutableDictionary *v = byQ[q] ?: (byQ[q] = [NSMutableDictionary dictionary]);
+            v[u[@"id"]] = @{ @"read": a ?: @"skipped", @"manual_name": u[@"guess"], @"evidence": [NSString stringWithFormat:@"[%@: %@]", u[@"tag"], u[@"source"]] };
+        }
+    }
+    for (NSString *q in byQ) {
+        NSUInteger read = [[byQ[q] allValues] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"read != 'skipped'"]].count;
+        [k part:q name:@"labels" status:read == byQ[q].count ? ANS : read ? PAR : SKP value:byQ[q] evidence:nil
+          notes:@"what the tester read on the mixer, beside the manual's own name for it; a reading goes into tools/sim/simdata.json's panel, tagged measured"];
+    }
+}
+
 /* ============================================================================
  * 3. Audio out
  * ============================================================================ */
@@ -1006,9 +1027,9 @@ static void step_aux_insert(KitRun *k) {
         NSString *ans = nil;
         if (![k.be audioStart:spec]) {
             ans = ask_t(k, @"out.aux", 1, @"A quiet tone is playing on the Mac's USB output channels 5-6. Turn {aux.level} up a little: where is the tone "
-                        "seen or heard (a meter, the headphones, an output)? Type it, or \"none\".",
+                        "seen or heard (a meter, headphones in {front.phones_jacks}, an output)? Type it, or \"none\".",
                         @"Suena un tono suave en los canales de salida USB 5-6 del Mac. Sube un poco {aux.level}: donde se ve o se oye el tono "
-                        "(un medidor, los auriculares, una salida)? Escribelo, o \"none\".", KitAskText);
+                        "(un medidor, unos auriculares en {front.phones_jacks}, una salida)? Escribelo, o \"none\".", KitAskText);
             note_capture([k.be audioStop]);
         }
         [k part:@"CH-05" name:@"aux" status:ans ? ANS : SKP value:@{ @"answer": ans ?: [NSNull null] } evidence:nil notes:nil];
@@ -1025,10 +1046,12 @@ static void step_aux_insert(KitRun *k) {
     }
     NSString *err = nil;
     KitCapture *cap = play(k, tone(3u << io, 440.0, k.level), 2.0, 0, &err);
-    NSString *ans = [k ask:@"out.insert.heard"
-                        en:[NSString stringWithFormat:@"While the kit played a tone to the Mac's USB output channels %d-%d (the USB insert's return), did anything change at the mixer? Type it, or \"no\".", io + 1, io + 2]
-                        es:[NSString stringWithFormat:@"Mientras el kit tocaba un tono en los canales de salida USB %d-%d del Mac (el retorno del USB insert), cambio algo en el mezclador? Escribelo, o \"no\".", io + 1, io + 2]
-                      kind:KitAskText];
+    NSString *ans = ask_t(k, @"out.insert.heard", 1,
+                          [NSString stringWithFormat:@"While the kit played a tone to the Mac's USB output channels %d-%d (the USB insert's return), did anything "
+                           "change at the mixer (a meter, or in headphones in {front.phones_jacks} with {phones.level} up a little)? Type it, or \"no\".", io + 1, io + 2],
+                          [NSString stringWithFormat:@"Mientras el kit tocaba un tono en los canales de salida USB %d-%d del Mac (el retorno del USB insert), cambio "
+                           "algo en el mezclador (un medidor, o en unos auriculares en {front.phones_jacks} con {phones.level} un poco arriba)? Escribelo, o \"no\".", io + 1, io + 2],
+                          KitAskText);
     ask_t(k, @"out.insert.off", 1, @"Turn the USB insert off again: {proc.usb_insert_off}. Press ENTER.",
           @"Desactiva otra vez el USB insert: {proc.usb_insert_off}. Pulsa ENTER.", KitAskDo);
     if (cap) note_capture(cap);
@@ -1607,10 +1630,10 @@ static void step_two_macs(KitRun *k) {
     NSString *ans = nil, *serato = nil;
     if (![k.be audioStart:spec]) {
         ans = ask_t(k, @"phys.twomacs", 1, @"Optional: with a second Mac, with this driver, on the mixer's other USB jack. This Mac plays a quiet tone to "
-                    "{ch1} now ({ch1.source} on {ch1.source.usb}); start audio on the other Mac too. Which do you hear: this, other, both or neither? "
+                    "{ch1} now ({ch1.source} on {ch1.source.usb}); start audio on the other Mac too. Which do you hear, in headphones in {front.phones_jacks}: this, other, both or neither? "
                     "(Type x if you have no second Mac.)",
                     @"Opcional: con un segundo Mac, con este driver, en el otro conector USB del mezclador. Este Mac toca ahora un tono suave en {ch1} "
-                    "({ch1.source} en {ch1.source.usb}); pon audio tambien en el otro Mac. Cual oyes: this, other, both o neither? "
+                    "({ch1.source} en {ch1.source.usb}); pon audio tambien en el otro Mac. Cual oyes, en unos auriculares en {front.phones_jacks}: this, other, both o neither? "
                     "(Escribe x si no tienes un segundo Mac.)", KitAskText);
         note_capture([k.be audioStop]);
     }
@@ -1923,6 +1946,7 @@ const KitQuestion kKitQuestions[] = {
     { "FMT-05", 'a', KMALL, NULL },
     { "CH-01", 'g', KMALL, NULL }, { "CH-02", 'g', KMALL, NULL }, { "CH-03", 'g', KMALL, NULL }, { "CH-04", 'g', KMALL, NULL },
     { "CH-05", 'g', KMALL, NULL }, { "CH-06", 'g', KMALL, NULL },
+    { "PANEL-01", 'g', KMALL, NULL }, { "PANEL-02", 'g', KM62S, NULL }, { "PANEL-03", 'g', KM68, NULL },
     { "START-01", 'a', KMALL, NULL }, { "START-02", 'a', KMALL, NULL }, { "START-03", 'a', KMALL, NULL }, { "START-04", 'g', KMALL, NULL },
     { "START-05", 'a', KMALL, NULL }, { "START-06", 'a', KMALL, NULL },
     { "CAP-01", 'u', KMALL, "only a debug build logs the capture packet sizes; the kit never asks for one" },
@@ -2040,6 +2064,10 @@ const KitStep kKitSteps[] = {
     { "loop.latency", S5, "LAT-01", KMALL, step_loop_latency, "Latency at each buffer size", "Latencia con cada tamano de buffer", GUIDED(KitPhaseMixer, 60, 0), .after = "loop.setup",
       PLAN("Automatic for about 40 s, on the loopback: latency at each buffer size; then turn {ch1.source} back to its usual position.",
            "Automatico unos 40 s, con el bucle: la latencia con cada tamano de buffer; despues vuelve a poner {ch1.source} en su posicion habitual.") },
+    { "panel.labels", S1, "PANEL-01,PANEL-02,PANEL-03", KMALL, step_panel_labels, "The labels no drawing shows", "Las etiquetas que ningun dibujo muestra",
+      GUIDED(KitPhaseMixer, 60, 0),
+      PLAN("Read off the mixer what is printed for {unconfirmed}, and type each as printed.",
+           "Lee en el mezclador lo que hay impreso para {unconfirmed}, y escribe cada uno tal como esta impreso.") },
     { "midi.controls", S2, "MIDI-01,MIDI-03,CH-02", KMALL, step_controls, "The mixer's controls", "Los controles del mezclador", GUIDED(KitPhaseMixer, 180, 0),
       PLAN("Move each control the kit names, ENTER after each: the crossfader, a fader, the {q:ch.eq_high} and {q:ch.filter} knobs, a cue button, "
            "{q:ch.flexfx}, {?proc.record_source|the record source in the mixer's menu ({q:shift} and a cue button), }each channel's selector "

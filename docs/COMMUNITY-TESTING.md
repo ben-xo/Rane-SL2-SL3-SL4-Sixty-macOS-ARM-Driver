@@ -196,8 +196,10 @@ It has never been run on a mixer.
   2. **At the mixer:** first the loopback's set-up (the leftmost channel's selector on the position that
      plays USB 1-2 from this Mac, its fader up, to the record bus: no cable), and straight after it the
      measurements that need it, about 2 minutes, automatic (levels, stale audio, a 30 s glitch test,
-     latency), then setting the channel back; then the controls, the output pairs' tones, the USB aux and the
-     FlexFX bus's USB insert, a source into each channel, the channel's settings, a channel at its loudest.
+     latency), then setting the channel back; then reading off the mixer the labels no drawing of Rane's shows
+     (the front panel's: `docs/OPEN-QUESTIONS.md`, PANEL), the controls, the output pairs' tones, the USB aux
+     and the FlexFX bus's USB insert, a source into each channel, the channel's settings, a channel at its
+     loudest.
   3. **The physical steps:** unplug and replug, idle and while streaming (and on the Sixty-Four once more
      for its handshake), sleep and wake, the USB jacks A and B, and the optional steps for testers with
      more gear (a USB 1.1 hub, a second computer or Mac, a second model, an SL box).
@@ -211,7 +213,9 @@ It has never been run on a mixer.
   its label)". A selector position printed with Rane's USB symbol is "the position marked with the USB symbol
   and '1'": no selector prints the word USB. The labels, each with its page in the model's owner's manual,
   are the panel data in `tools/sim/simdata.json` (`docs/SIMULATOR.md`, "The facts"), and the prompts are built
-  from it, never typed per prompt. Every prompt is two lines in the format the kit shares with `hwtest`
+  from it, never typed per prompt. A label no drawing shows (the front panels') is given as the manual names
+  it, marked unconfirmed, "the headphone jacks on the front (labelled 'PHONES'?)", and the kit asks the tester
+  to read it off the mixer (`docs/OPEN-QUESTIONS.md`, PANEL). Every prompt is two lines in the format the kit shares with `hwtest`
   (`AGENTS.md`, "Testing"): `>>> [PROMPT <id> wait=<n>s] <text>`, or `wait=none` for a typed answer, which
   waits without limit, then its hint, which reminds the tester to keep the main and headphone levels down,
   named as the model prints them. A step that waits for the tester to do something gives them 300 s, or

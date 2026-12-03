@@ -294,7 +294,8 @@ three drivers", read the SL drivers and this one: the same rules hold here.
 - **Every control, switch and port a prompt names is named by the text printed on the mixer** (review lens 36,
   Ben, 2026-12-03), from Rane's manuals, never by this project's own names or Serato's endpoint names: the
   test kit builds its prompts from the panel data in `tools/sim/simdata.json`, each label with its page, and a
-  label no drawing shows is given as the manual names it, marked unconfirmed: "(labelled 'PHONES'?)".
+  label no drawing shows is given as the manual names it, marked unconfirmed, "(labelled 'PHONES'?)", and the
+  tester's reading of it is recorded (`docs/OPEN-QUESTIONS.md`, PANEL).
 - **The shared prompt format**, the same in the test kit and every `hwtest` of the four drivers (the SL 2,
   SL 3 and SL 4 copy it from here). Every instruction that waits on a person is two lines, each
   newline-terminated and flushed at once, before the tool blocks on input or on a condition:

@@ -3,7 +3,9 @@
 
 1. The kit's question table is docs/OPEN-QUESTIONS.md's: the same IDs in the same order, each classed the
    same; every auto and guided question has a step that answers it, and every unsafe and none one a reason
-   and no step. So a question added to the document and not to the kit fails here.
+   and no step. So a question added to the document and not to the kit fails here. Every label of the panel
+   data (tools/sim/simdata.json) that no drawing shows ("?") names a PANEL question of the document, which a
+   step asks; and each model's run asks the tester to read each of its own (panel.<id>).
 2. sixtykit --self-test: its safety gate.
 3. sixtykit --simulate, for each model, non-interactively, with scripted answers (one guided step skipped):
    - it finishes and writes rane-sixty-results-<model>-<date>.zip;
@@ -92,6 +94,22 @@ def doc_questions():
             kind = re.match(r"\w*", cells[col]).group(0)
             rows.append((cells[0], {"auto": "a", "guided": "g", "unsafe": "u", "none": "n"}.get(kind, "?")))
     return rows
+
+
+def panel_unconfirmed():
+    """Each model's labels no drawing shows, from tools/sim/simdata.json's panel: {model: {id: [question IDs]}}, a
+    {n} id once per channel."""
+    panel = json.loads((ROOT / "tools" / "sim" / "simdata.json").read_text())["panel"]["models"]
+    out = {}
+    for model, md in panel.items():
+        nch = 4 if model in ("sixty-four", "sixty-eight") else 2
+        for lid, e in md["labels"].items():
+            labels = e.get("label")
+            for n in range(1, nch + 1) if "{n}" in lid else [0]:
+                lab = labels[n - 1] if isinstance(labels, list) else labels
+                if lab == "?":
+                    out.setdefault(model, {})[lid.replace("{n}", str(n))] = e.get("ids", [])
+    return out
 
 
 def init_strings():
@@ -334,6 +352,13 @@ def main():
     kinds = {k[0]: k[1] for k in kit}
     diff = [q for q, kind in doc if kinds.get(q) != kind]
     check(not diff, "each question is classed as the document classes it" + (f" (not: {diff})" if diff else ""))
+    # The labels no drawing shows: each a PANEL question's, which a step asks.
+    unconfirmed = panel_unconfirmed()
+    steps_of = {k[0]: k[2] for k in kit}
+    orphan = [f"{m} {lid}" for m, labels in unconfirmed.items() for lid, ids in labels.items()
+              if not ids or any(not i.startswith("PANEL-") or steps_of.get(i, "-") == "-" for i in ids)]
+    check(unconfirmed and not orphan, f"every label no drawing shows names a PANEL question that a step asks "
+          f"({sum(len(v) for v in unconfirmed.values())} labels)" + (f" (not: {orphan[:3]})" if orphan else ""))
     nostep = [k[0] for k in kit if k[1] in "ag" and k[2] == "-"]
     check(not nostep, "every auto and guided question has a step" + (f" (none for {nostep})" if nostep else ""))
     wrong = [k[0] for k in kit if k[1] in "un" and (k[2] != "-" or not k[3])]
@@ -365,6 +390,10 @@ def main():
             res = check_zip(model, zpath, schema, inits[model], private, skipped)
             check_prompts(f"{model}:", r.stdout)
             check_names(f"{model}:", r.stdout)
+            want = {f"panel.{lid}" for lid in panel_unconfirmed().get("sixty-two" if model == "sixty-two-z" else model, {})}
+            asked = {line.split()[2] for line in r.stdout.splitlines() if line.startswith(">>> [PROMPT panel.")}
+            check(want and want == asked, f"{model}: the tester is asked to read each label no drawing shows ({', '.join(sorted(want))})"
+                  + (f" (asked: {sorted(asked)})" if want != asked else ""))
             plan, steps = check_phases(f"{model}:", r.stdout)
             guided = [k for k, (ph, kind, _) in plan.items() if kind == "guided" and ph != "start"]
             print(f"      {model}: {sum(1 for k, ph, _ in steps if ph == 'auto')} automatic steps first, then {len(guided)} guided "

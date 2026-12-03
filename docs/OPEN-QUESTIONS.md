@@ -77,6 +77,19 @@ Serato checks their values.
 | CH-05 | Where does USB playback 5-6 ("Aux Out") go, and does the USB insert work as the manuals describe: the FlexFX bus's insert, not a channel's? | [read: Rane's owner's manuals] Playback 5-6 is the section headed by the USB symbol and `AUX` on the Sixty-One and Sixty-Two (SP-6; both ports summed on the Sixty-Two) (Rane's Sixty-One owner's manual, pp. 12, 14; Rane's Sixty-Two owner's manual, pp. 12, 15). The USB insert is on the FlexFX bus, not on a channel: a channel goes onto the bus with its `FLEXFX` button, and the insert sends the bus on record 9-10 and returns it on playback 7-8 (9-10 on the Sixty-Four and Sixty-Eight). It is turned on with the button marked with the USB symbol and `INSERT` (the Sixty-One, with `DRY / WET` towards `WET`: p. 16; the Sixty-Two, with the effects `ON`: p. 18), `A INSERT` or `B INSERT` by the port, with `ON` and `LEVEL` in `FLEXFX` (the Sixty-Four, pp. 17, 23), or `5 INSERT` with `FLEXFX ON` and the front panel's FlexFX mix level (the Sixty-Eight, pp. 16-17). What is heard and captured [unknown] | `PLAN.md:96-103`, `plugin/SixtyModels.h:83-98` | guided: "turn the USB aux's `LEVEL` up a little: where is the tone on the Mac's output channels 5-6 seen or heard?"; "put the leftmost channel on the FlexFX bus and turn on the bus's USB insert" by the model's procedure, each control named as printed, while the kit plays to the insert's return and records its send; what is heard and what is captured | all (the aux: Sixty-One, Sixty-Two) | `out.aux_insert` |
 | CH-06 | Does the loopback route work: a channel on its USB input reaches USB In "Record" (11–12) through the program mix and the record bus, at a usable level (above -30 dB)? | Yes [inferred from the channel names] | `PLAN.md:175`, `PLAN.md:503`, `PLAN.md:564`, `AGENTS.md:274-275`, `tools/latency/README.md:7-9`, `tools/latency/README.md:47-86`, `tools/hwtest.sh:22-32`, `tools/hwtest.sh:302-306`, `tools/hwtest.sh:350-369`, `tools/latency/dptest.sh:11-14`, `tools/latency/restartcheck.sh:10-13`, `docs/COMMUNITY-TESTING.md:78-80` | guided: "set the leftmost channel's selector to the position that plays USB playback 1-2 from this Mac (CH-02: the USB symbol with `1` on the Sixty-One and Sixty-Eight, `A` or `B` on the Sixty-Two, `3A` or `3B` on the Sixty-Four), its fader up and its knobs centred, its crossfader path open, every other channel down", each named as printed; auto: `startcheck`'s tone found on Record In, and its level | all | `loop.setup` |
 
+## PANEL: the labels no drawing shows
+
+The kit names every control by the text printed on the mixer, read from Rane's owner's-manual drawings
+(`tools/sim/simdata.json`'s panel). The manuals draw only the top and rear panels: these are the labels the kit
+needs that no drawing shows. Its prompts give each as the manual names it, marked unconfirmed ("(labelled
+'PHONES'?)"), and the tester's reading is recorded; a reading goes into the panel data, tagged measured.
+
+| ID | Question | Current belief | Used in | How a tester's run answers it | Models | Kit step |
+|---|---|---|---|---|---|---|
+| PANEL-01 | What is printed by the headphone jacks on the front panel (1/4 in and 3.5 mm)? | No drawing shows the front [unknown]; the manuals call them the headphone jacks, and the top panel's section is `PHONES` (`HEADPHONES` on the Sixty-Eight) [read: Rane's Sixty-One owner's manual, pp. 11, 15; Rane's Sixty-Two owner's manual, pp. 11, 14; Rane's Sixty-Four owner's manual, p. 13; Rane's Sixty-Eight owner's manual, p. 13] | `tools/sim/simdata.json` (`front.phones_jacks`) | guided: "what is printed for the headphone jacks on the front (labelled 'PHONES'?)? Type it exactly as printed"; the answer. The listening prompts name the jacks so | all | `panel.labels` |
+| PANEL-02 | What are the Sixty-Two's front-panel switches that reverse each channel fader labelled? | The manual puts a REVERSE and a CONTOUR control for each fader, and the crossfader's, on the front panel, and draws only the top [read: Rane's Sixty-Two owner's manual, p. 14]; its MIDI table calls them "Deck 1 Reverse" and "Deck 2 Reverse" [read: p. 35]; the Sixty-One prints `REVERSE` on its top panel [read: Rane's Sixty-One owner's manual, p. 10]; the Sixty-Two's print [unknown] | `tools/sim/simdata.json` (`channel1.reverse`, `channel2.reverse`) | guided: "what is printed for the switch on the front that reverses the left channel's fader (labelled 'REVERSE'?)?", and the right's; the answers. The loopback's set-up asks for it off | Sixty-Two | `panel.labels` |
+| PANEL-03 | What is the Sixty-Eight's front-panel FlexFX level knob labelled? | `FLEXFX MIX LEVEL` in the manual's text and the data sheet's flow chart [read: Rane's Sixty-Eight owner's manual, pp. 16-17; Rane's Sixty-Eight data sheet, p. 3]; the print [inferred] | `tools/sim/simdata.json` (`fx.mix_level`) | guided: "what is printed for the FlexFX level knob on the front (labelled 'FLEXFX MIX LEVEL'?)?"; the answer. The USB insert's step asks for it up | Sixty-Eight | `panel.labels` |
+
 ## START: stream start and the mixer's reports
 
 | ID | Question | Current belief | Used in | How a tester's run answers it | Models | Kit step |
@@ -204,6 +217,7 @@ Serato checks their values.
 | HID | 5 | 4 | 0 | 1 | 0 |
 | FMT | 5 | 5 | 0 | 0 | 0 |
 | CH | 6 | 0 | 6 | 0 | 0 |
+| PANEL | 3 | 0 | 3 | 0 | 0 |
 | START | 6 | 5 | 1 | 0 | 0 |
 | CAP | 2 | 1 | 0 | 1 | 0 |
 | PLAY | 1 | 1 | 0 | 0 | 0 |
@@ -215,7 +229,7 @@ Serato checks their values.
 | API | 3 | 3 | 0 | 0 | 0 |
 | SERATO | 7 | 0 | 7 | 0 | 0 |
 | SYS | 8 | 3 | 5 | 0 | 0 |
-| **All** | **85** | **44** | **29** | **10** | **2** |
+| **All** | **88** | **44** | **32** | **10** | **2** |
 
 A row is counted by the first way its answer column gives; many `auto` rows also have a guided step (a replug, a
 setting on the mixer), and some answer only part of their question without a debug build (START-05, PLAY-01,
