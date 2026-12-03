@@ -32,6 +32,11 @@ English is the fallback, never the file name or the folder.
   from the first entry of `defaults read -g AppleLanguages`, and defines `msg EN ES`, which prints the
   message in that language. It works under `bash` with `set -euo pipefail`, and falls back to English if
   `defaults` fails.
+- **Run as the user, not as root:** `defaults read -g` reads the preferences of whoever runs it. A
+  double-clicked `.command` runs as the user and calls `sudo` only for the commands that need it, so it
+  speaks the user's language. A whole script run with `sudo` (for example `sudo bash
+  Desinstalar-Rane-<X>.command`) reads root's preferences and speaks English. Keep `sudo` inside the
+  scripts, on the commands that need it.
 - **Copied, not sourced:** a `.command` is double-clicked from wherever the user put it, and the
   control-panel one is often copied out of the folder alone. A sourced file that's missing would stop a
   `set -e` script before it says anything. `tools/check-package.sh` compares each copy with
