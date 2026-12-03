@@ -1,11 +1,12 @@
 # Releasing
 
-How a maintainer cuts a release of the SL 4 driver: the version, the installers, the tag and the GitHub
-release. Contributors don't need this: their pull requests leave the version and the committed installers
-alone (AGENTS.md).
+How a maintainer cuts a release of the Sixty-series driver: the version, the installers, the tag and the
+GitHub release. Contributors don't need this: their pull requests leave the version and the committed
+installers alone.
 
-A release goes through a pull request like any other change. The PR carries the version bump and the
-rebuilt installers, and is tested before it is merged; the tag and the GitHub release are made from the
+From the first release on, every change goes through a pull request, and users get released versions, not
+`main` (PLAN.md, section 8). A release is a pull request like any other. The PR carries the version bump and
+the rebuilt installers, and is tested before it is merged; the tag and the GitHub release are made from the
 merge commit afterwards.
 
 ## 1. Choose the version
@@ -13,25 +14,30 @@ merge commit afterwards.
 `MAJOR.MINOR.PATCH`: the patch number for fixes only, the minor number when something is added (a tool,
 an option, a status field), the major number for a change users must act on.
 
+The version never needs to pass Serato DJ Pro 2.5.5's driver check: Serato reads the stub kexts' version,
+which is Rane's `2.0.0b3`, not this one.
+
 ## 2. Bump it, and close the CHANGELOG section
 
-`VERSION` is the one source of the version. The Makefile passes it to the driver, `SixtyApi` and `sixtypanel`
-(`-DSIXTY_VERSION`), and `Installer/build-pkg.sh` and `tools/controlpanel/build-app.sh` read it; all of
-them stop if it is missing. Two files still carry a copy, and must match:
+`VERSION` is the one source of the version. The Makefile passes it to the driver, the Api frameworks and
+the MIDI plug-in (`-DSIXTY_VERSION`, the frameworks' `-current_version`, and the MIDI plug-in's
+`Info.plist`), and `Installer/build-pkg.sh` reads it; all of them stop if it is missing. Two files still
+carry a copy, and must match:
 
 | File | Why |
 |---|---|
-| `plugin/Device-Info.plist` | `CFBundleShortVersionString`, `CFBundleVersion`: `make install` (`tools/install-sixty.sh`) installs this file as it is. The package stamps the version itself. |
-| `tools/controlpanel/Info.plist` | The same two keys. `build-app.sh` stamps them from `VERSION`, so this copy is only kept in step. |
+| `plugin/Device-Info.plist` | `CFBundleShortVersionString`, `CFBundleVersion`. The package stamps the version itself, so this copy is only kept in step. |
+| `midi/Info.plist` | The same two keys. `make midi` stamps them from `VERSION`, so this copy is only kept in step. |
 
 ```
 echo X.Y.Z > VERSION
-sed -i '' 's/OLD/X.Y.Z/g' plugin/Device-Info.plist tools/controlpanel/Info.plist
+sed -i '' 's/OLD/X.Y.Z/g' plugin/Device-Info.plist midi/Info.plist
 git grep -n 'OLD' -- ':!CHANGELOG.md' ':!docs'     # nothing should be left
 ```
 
-In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — YYYY-MM-DD`, and put a new, empty
-`## [Unreleased]` above it. Commit this on its own ("Version X.Y.Z").
+In `CHANGELOG.md` (the first release creates it, in the SL repos' format), turn `## [Unreleased]` into
+`## [X.Y.Z] — YYYY-MM-DD`, and put a new, empty `## [Unreleased]` above it. Commit this on its own
+("Version X.Y.Z").
 
 ## 3. Build and check the installers
 
@@ -39,27 +45,26 @@ In `CHANGELOG.md`, turn `## [Unreleased]` into `## [X.Y.Z] — YYYY-MM-DD`, and 
 make package        # build/RaneSixty-macOS-Universal.pkg and build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
 ```
 
-`build-pkg.sh` builds everything from source (the release driver, no debug code), fills the version into
-the installer's pages, and draws the installer's background. Before committing the result, check it:
+`build-pkg.sh` builds everything from source (the release driver, no debug code) and fills the version into
+the installer's pages. `make package` then runs `tools/check-package.sh`, which must end in `check-package:
+PASS`. It checks, without installing anything:
+- the payload against `Installer/package/payload.txt` (change that list in the same commit as anything that
+  changes what the package installs);
+- the receipt ID and the version of the package, the driver, the MIDI plug-in and the pages;
+- that every binary has both architectures, is built for macOS 12.0 and is signed, and that the driver is a
+  release build;
+- that each stub kext's version passes Serato's check;
+- every script's syntax.
+
+Then look at what it doesn't check:
 
 ```
-pkgutil --expand-full build/RaneSixty-macOS-Universal.pkg /tmp/pkgcheck
-P=/tmp/pkgcheck/RaneSixty-Core.pkg/Payload
-find "$P" -type f                                   # the driver, SixtyApi, the kext Info.plist, the app and the tools
-defaults read "$P/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/Info.plist" CFBundleShortVersionString
-defaults read "$P/Applications/SL 4 Control Panel.app/Contents/Info.plist" CFBundleShortVersionString
-"$P/usr/local/bin/sixtypanel" --version
-# Every binary: both architectures, and the macOS it needs (12.0; the app 13.0). A build host's SDK
-# default would show here as a newer minos.
-find "$P" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O || exit 0; printf "%s: %s, minos %s\n" "${1#$2}" \
-    "$(lipo -archs "$1")" "$(vtool -show-build "$1" | awk "/minos/{print \$2}" | sort -u | tr "\n" " ")"' _ {} "$P" \;
-strings "$P/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/MacOS/SixtyDevice" | grep -c 'DBG '   # 0: a release build
-grep -h 'class="sub"' /tmp/pkgcheck/Resources/*/Welcome.html                            # X.Y.Z in English and Spanish
-unzip -l build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip   # the Installer folder and tools/firmware only
+D=$(mktemp -d); pkgutil --expand-full build/RaneSixty-macOS-Universal.pkg "$D/x"
+grep -h 'class="sub"' "$D"/x/Resources/*/Welcome.html                  # X.Y.Z in English and Spanish
+unzip -l build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip                # the Installer folder only
 ```
 
-The zip takes `tools/firmware` from the files git tracks, so no extracted firmware (Rane's) can get into
-it. Then copy the results over the committed installers and commit them on their own:
+Then copy the results over the committed installers and commit them on their own:
 
 ```
 cp build/RaneSixty-macOS-Universal.pkg Installer/
@@ -68,9 +73,24 @@ cp build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip .
 
 ## 4. Test, and raise the pull request
 
-Test the release on hardware as for any change (AGENTS.md, Testing): at least `make hwtest
-ARGS="--loopback"` with the release's driver. The PR description says what was tested and what was not.
-Merge it when it is ready.
+Test the release as for any change. Without a mixer:
+- the host-side tests: `make captest sixctest apisettest miditest midipushtest`;
+- `make apitest`, then `./sixtyapitest 61`, `62` and `68` against the installed frameworks, each slice
+  (`arch -x86_64` for the one Serato loads);
+- install the package on a Mac with no mixer, and check that the driver and MIDI plug-in load (step 6);
+- uninstall it with `Installer/Desinstalar-Rane-Sixty.command`, and check that nothing is left behind:
+
+```
+pkgutil --pkg-info io.github.ben-xo.ranesixty.driver                 # no receipt
+grep -i sixty Installer/package/payload.txt | sed 's#^\./#/#' | while IFS= read -r f; do
+    [ -e "$f" ] || [ -L "$f" ] && echo "left: $f"; done                 # nothing
+```
+
+Installing and uninstalling restart `coreaudiod` and every logged-in user's `MIDIServer`.
+
+With a mixer, where one is available: the mixer in Audio MIDI Setup (audio and MIDI), playback and
+capture, and Serato DJ Pro 2.5.5. The PR description says what was tested on hardware, on what, and what
+was not. Merge it when it is ready.
 
 ## 5. Tag the merge commit and publish the release
 
@@ -78,17 +98,18 @@ After the merge, check the merge commit holds what was tested, then tag it. Tags
 signed, like the commits.
 
 ```
-git fetch upstream
-C=$(gh pr view N -R pepeleedj/Rane-SL4-macOS-ARM-Driver --json mergeCommit -q .mergeCommit.oid)
+git fetch origin
+C=$(gh pr view N -R ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver --json mergeCommit -q .mergeCommit.oid)
 git diff --stat $C origin/<release branch>          # nothing: the merge holds the tested tree
 git tag -s vX.Y.Z $C -m "Release X.Y.Z ..."          # a few lines on what the release brings
 git tag -v vX.Y.Z
-git push upstream vX.Y.Z
 git push origin vX.Y.Z
 ```
 
 The release's files come from the merge commit, so they are exactly what is committed. Its notes are an
-install line, the version's CHANGELOG section and the files' SHA-256:
+install line, whether the release has been tested on hardware, the version's CHANGELOG section and the
+files' SHA-256. Until a release has been tested on a mixer, its notes say plainly that it hasn't, and it is
+published as a pre-release (`--prerelease`):
 
 ```
 D=$(mktemp -d)
@@ -96,21 +117,26 @@ git show $C:Installer/RaneSixty-macOS-Universal.pkg > $D/RaneSixty-macOS-Univers
 git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
 { echo '**Install:** download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and run `Installer/Instalar-Rane-Sixty.command`, or open `RaneSixty-macOS-Universal.pkg` directly. Universal (Apple Silicon and Intel).'
   echo
+  echo '**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on.'
+  echo
   git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f'
   echo; echo '**SHA-256**'; echo '```'
   (cd $D && shasum -a 256 RaneSixty-macOS-Universal.pkg Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip)
   echo '```'; } > $D/notes.md
-gh release create vX.Y.Z -R pepeleedj/Rane-SL4-macOS-ARM-Driver --verify-tag \
-    --title "Rane SL 4 driver X.Y.Z" --notes-file $D/notes.md \
+gh release create vX.Y.Z -R ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver --verify-tag --prerelease \
+    --title "Rane Sixty-series driver X.Y.Z" --notes-file $D/notes.md \
     $D/RaneSixty-macOS-Universal.pkg $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
 ```
 
-The README's download links point at the committed installers on `main` (`raw/main/<file>`), so they serve
-the new release as soon as its PR is merged; the file names must stay the same.
+Download links in the README point at the committed installers on `main` (`raw/main/<file>`), so that they
+serve the new release as soon as its PR is merged; the file names must stay the same.
 
 ## 6. Install it
 
-Install the released package on a Mac with a box (`open Installer/RaneSixty-macOS-Universal.pkg`) and check
-that it took: `pkgutil --pkg-info io.github.ben-xo.ranesixty.driver` shows the version, the installed binaries are
-the package's, and the log shows `SixtyDevice X.Y.Z (release) AudioServerPlugIn Initialized` with the box
-connected.
+Install the released package (`open Installer/RaneSixty-macOS-Universal.pkg`) and check that it took:
+- `pkgutil --pkg-info io.github.ben-xo.ranesixty.driver` shows the version;
+- `pkgutil --pkg-files io.github.ben-xo.ranesixty.driver` lists the files in `Installer/package/payload.txt`;
+- the installed binaries are the package's;
+- the log (`log show --last 5m --predicate 'subsystem == "com.rane.sixty"'`) shows `SixtyDevice X.Y.Z
+  (release) AudioServerPlugIn Initialized`, and `SixtyMidiDriver X.Y.Z started` once MIDIServer has loaded the
+  MIDI plug-in (opening Audio MIDI Setup starts it).
