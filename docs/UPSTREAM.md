@@ -7,17 +7,33 @@ came from, so that a fix can be carried across in either direction (`PLAN.md`, s
 
 ## How a file is ported
 
-1. Take the SL 4 file at the recorded commit, through the renames in `tools/sl4-rename.sed`:
-   `sed -E -f tools/sl4-rename.sed <SL 4 file> > <file here>`. These change identifiers, names and paths only:
-   `SL4_` → `SIXTY_`, `SL4Device` → `SixtyDevice`, the HAL property codes `'sl4h'` → `'sixh'` and so on, the
-   tool names, the log subsystem (`com.rane.sl4` → `com.rane.sixty`, as the SL repos name theirs today), and the
-   bundle and package IDs (`io.github.pepeleedj.sl4…` → `io.github.ben-xo.sixty…`, the GitHub account this repo
-   lives on; the package ID `com.pepelee.ranesl4.driver` → `io.github.ben-xo.ranesixty.driver`).
+1. Take the SL 4 file at the recorded commit, and apply the renames below. They change identifiers, names and
+   paths only.
 2. Commit that as the port, with nothing else in the commit.
 3. Adapt the file to the Sixty-series mixers in later commits, one change each.
 
-So `git diff` between step 1's output for a newer SL 4 commit and the port commit shows the SL 4's fixes since
-then, and the history after the port commit shows what this driver changed.
+To bring a newer SL 4 fix across, apply the same renames to the SL 4 file before and after the fix, and apply
+the difference here. A fix made here goes back to the SL 4 through the same table, read right to left.
+
+### The renames
+
+| SL 4 | Here |
+|---|---|
+| `SL4Device`, `SL4Status`, `SL4Passthrough`, `SL4Api` | `SixtyDevice`, `SixtyStatus`, `SixtyPassthrough`, `SixtyApi` |
+| `SL4_` (macros, constants, the HAL entry points) | `SIXTY_` |
+| `kSL4Prop…` | `kSixtyProp…` |
+| HAL property codes `'sl4h'`, `'sl4i'`, `'sl4m'`, `'sl4q'`, `'sl4s'` | `'sixh'`, `'sixi'`, `'sixm'`, `'sixq'`, `'sixs'` |
+| `find_sl4_service` | `find_sixty_service` |
+| log prefix `[SL4]` | `[SIXTY]` |
+| `docs/SL4-…` | `docs/SIXTY-…` |
+| tools `sl4flash`, `sl4panel`, `sl4dump`, `sl4dbg`, `sl4apitest`, `install-sl4.sh` | `sixtyflash`, `sixtypanel`, `sixtydump`, `sixtydbg`, `sixtyapitest`, `install-sixty.sh` |
+| log subsystem and queue labels `com.rane.sl4…` | `com.rane.sixty…`, as the SL repos name theirs today |
+| bundle IDs `io.github.pepeleedj.sl4…` | `io.github.ben-xo.sixty…`, on the GitHub account this repo lives on |
+| installer organization `io.github.pepeleedj` | `io.github.ben-xo` |
+| package ID `com.pepelee.ranesl4.driver` | `io.github.ben-xo.ranesixty.driver` |
+
+Prose naming the SL 4 isn't renamed: the commits that adapt a file make its comments describe the mixers, and
+keep the SL 4 only as a cross-reference ("c.f. the SL 4, which …").
 
 ## Ported files
 
