@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * kit.h — the community test kit, sixtykit (docs/COMMUNITY-TESTING.md): its run, its results, and the one
+ * interface through which it reaches the world.
+ *
+ * Everything the kit's steps use of the Mac, the mixer, CoreAudio and CoreMIDI goes through KitBackend:
+ * backend_real.m talks to them; backend_sim.m stands in for all of them with canned inputs
+ * (sixtykit --simulate), so a whole run, its results and its zip can be made and checked on a Mac with no
+ * mixer and no driver, opening no device. The steps (steps.m) never know which backend they run on.
+ *
+ * What the kit sends the mixer is checked before any backend sees it (kit_hid_allowed, kit_midi_allowed in
+ * kit.m): only the read-only queries sixtydump and sixtypanel make, and the MIDI Serato DJ Pro 2.5.5 sends
+ * on every connect. Anything else stops the kit. The results file's layout is docs/KIT-RESULTS.md.
+ */
+#import <Foundation/Foundation.h>
+#include <CoreAudio/CoreAudio.h>
+#include "SixtyModels.h"
+#include "SixtyStatus.h"
+
+#define KIT_REPORT_LEN     64
+#define KIT_SCHEMA_VERSION 1
+#define KIT_RATE           48000.0
+
+/* ---- What the tester reads: English or Spanish (docs/LOCALISATION.md, section 4) ---- */
+
+/* YES when the first of the user's preferred languages is Spanish. Results stay English. */
+extern BOOL g_kit_es;
+NSString *kit_l(NSString *en, NSString *es);
+
+/* ---- Models ---- */
+
+/* The models a question applies to. The Sixty-Two Z is its own bit: it reports the Sixty-Two's product ID
+   [inferred], so only the tester can say which it is. */
+typedef enum { KM61 = 1, KM62 = 2, KM62Z = 4, KM64 = 8, KM68 = 16, KMALL = 31, KM62S = KM62 | KM62Z } KitModels;
+
+typedef struct {
+    const char *key;      /* --simulate's name, and the results file's model_key */
+    const char *title;    /* "Sixty-Two Z" */
+    KitModels bit;
+    uint16_t pid;
+    const char *api;      /* the Api framework's name and its functions' prefix, or NULL (the Sixty-Four) */
+    const char *prefix;
+} KitModelName;
+extern const KitModelName kKitModels[5];
+const KitModelName *kit_model_named(const char *key);
+
+/* ---- Audio ---- */
+
+/* Fills the output buffer: nch channels interleaved, frames frames, the first at sampleTime. Runs on the
+   IO thread (or the simulation's), so it must not allocate or block. */
+typedef void (^KitGenerator)(float *out, UInt32 nch, UInt32 frames, double sampleTime);
+
+@interface KitAudioSpec : NSObject
+@property (copy) KitGenerator generator;   /* nil: silence */
+@property UInt32 bufferFrames;             /* the IO buffer size to ask for; 0 = the device's */
+@property double maxSeconds;               /* room for this much capture */
+@end
+
+/* One IO cycle's timestamps. */
+typedef struct { double in_sample, out_sample; uint64_t host_ns; UInt32 frames; } KitCycle;
+
+@interface KitCapture : NSObject
+@property UInt32 nch;                      /* input channels */
+@property UInt32 nchOut;                   /* output channels */
+@property NSMutableData *samples;          /* float, frames x nch, interleaved */
+@property size_t frames;
+@property NSMutableData *cycles;           /* KitCycle, one per IO cycle */
+@property double firstInSample, firstOutSample;
+@property UInt32 bufferFrames;             /* the IO buffer size in use */
+@property double rate;
+@property int inputGaps;                   /* cycles whose input didn't follow on from the last */
+@property int overloads;                   /* the HAL's IO overloads */
+- (const float *)data;
+@end
+
+/* ---- The backend ---- */
+
+/* How a prompt is answered. */
+typedef enum {
+    KitAskDo,         /* do something, then ENTER */
+    KitAskText,       /* type an answer */
+    KitAskYesNo,      /* y/s or n */
+} KitAskKind;
+
+@protocol KitBackend <NSObject>
+- (BOOL)isSimulation;
+/* Seconds since the run started, on the clock every timestamp below uses. */
+- (double)now;
+- (void)sleep:(double)seconds;
+
+/* The tester. text is already in the tester's language. Returns nil if the tester can't do it (skip),
+   otherwise what was typed (@"" for KitAskDo; @"y" or @"n" for KitAskYesNo). key names the prompt, so a
+   simulation can act it out and give its scripted answer. */
+- (NSString *)ask:(NSString *)key text:(NSString *)text kind:(KitAskKind)kind;
+/* Show text, then wait until cond holds (YES), the tester skips or the timeout passes (NO). */
+- (BOOL)waitFor:(NSString *)key text:(NSString *)text until:(BOOL (^)(void))cond timeout:(double)seconds;
+/* Say something to the tester. */
+- (void)say:(NSString *)text;
+
+/* The Mac: macos, arch ("Apple silicon" / "Intel"), process_arch, mac_model, rosetta (bool). */
+- (NSDictionary *)macInfo;
+/* What is installed: driver_version, kit_paths ({path: present}), serato_version, rane_midi_plugins
+   ({name: archs}), midiserver_archs. */
+- (NSDictionary *)installed;
+/* Strings that must never reach the results: the home folder, user names, host names, the Mac's serial. */
+- (NSArray<NSString *> *)privateStrings;
+
+/* The USB registry (read only, nothing opened): every Sixty-series device (vendor 0x1cc5, a Sixty product
+   ID or alternate ID), each as {props: {...}, interfaces: [{...}], children: [...]}. */
+- (NSArray<NSDictionary *> *)usbDevices;
+/* IOServiceNameMatching(name), as Serato DJ Pro looks the mixer up: {found, class, idVendor, idProduct}. */
+- (NSDictionary *)nameMatch:(NSString *)name;
+
+/* The driver's CoreAudio device for the attached mixer: present (and *pid set), or not. */
+- (BOOL)driverDevice:(uint16_t *)pid;
+/* 'sixs'. */
+- (BOOL)status:(SixtyStatusPacket *)st;
+/* The device's properties: name, uid, rate, rates, channels in/out, latency and safety offsets, buffer
+   frame range, clock domain; other_devices (a count), rane_clock_domains (other Rane devices' clock
+   domains, no names). */
+- (NSDictionary *)audioDeviceInfo;
+/* One 'sixh' write and read: req (64 bytes, already allowed by kit.m) in, the reply out. */
+- (BOOL)hid:(const uint8_t *)req reply:(uint8_t *)reply;
+/* 'sixq': from now on, every report this process reads is passed to handler, with its time. */
+- (void)startReports:(void (^)(double t, NSData *report))handler;
+
+/* CoreMIDI: the mixer's MIDI device {found, name, manufacturer, model, unique_id, offline, entities,
+   sources, destinations}, and other_devices (a count). */
+- (NSDictionary *)midiInfo;
+/* Listen to the mixer's MIDI source; every message received is passed to handler, with its time. */
+- (BOOL)midiOpen:(void (^)(double t, NSData *bytes))handler;
+/* Send to the mixer's MIDI destination (already allowed by kit.m). */
+- (BOOL)midiSend:(NSData *)bytes;
+- (void)midiClose;
+
+/* Audio on the mixer's device: start IO (nil = started, else why not); stop it and take the capture. */
+- (NSString *)audioStart:(KitAudioSpec *)spec;
+- (KitCapture *)audioStop;
+
+/* The driver's log (subsystem com.rane.sixty) since time t, as text. */
+- (NSString *)driverLogSince:(double)t;
+/* The Mac's sleeps and wakes since time t: "Sleep" / "Wake" lines from the power log. */
+- (NSArray<NSString *> *)powerEventsSince:(double)t;
+/* coreaudiod's process ID (0 if not running). */
+- (int)coreaudiodPid;
+
+/* The model's Api framework as Serato DJ Pro 2.5.5 loads it, probed in a child process (its own 'sixq'
+   reader), in the given architecture: {loaded, opened, port_callback, port_status, hidimsg_reports, error}.
+   Only calls that send the allowed queries are made: open, get_usb_port_status, get_all_controls. */
+- (NSDictionary *)apiProbe:(const KitModelName *)m arch:(NSString *)arch;
+/* The text of each diagnostic file (rane-sixty-diagnostic-*.txt) on the Desktop, newest first. */
+- (NSArray<NSString *> *)diagnostics;
+/* Show the results folder in the Finder. */
+- (void)reveal:(NSString *)path;
+@end
+
+id<KitBackend> kit_real_backend(void);
+id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers);
+
+/* ---- The run ---- */
+
+@interface KitRun : NSObject
+@property id<KitBackend> be;
+@property const KitModelName *model;      /* what the tester says the mixer is */
+@property const SixtyModel *sm;            /* its entry in the model table */
+@property NSString *outDir;                /* the results folder */
+@property double level;                    /* test tone level, linear (default -30 dBFS) */
+@property NSMutableDictionary *config;
+@property NSMutableDictionary *scratch;    /* what steps keep for later steps: saved for a resume, never in the results */
+@property NSMutableDictionary *parts;      /* id -> {part -> {status, value, evidence, notes}} */
+@property NSMutableArray *validation;
+@property NSMutableDictionary *stepState;  /* step key -> {status, seconds} */
+@property BOOL loopbackWorks;              /* the loopback through the mixer carries the tone (CH-06) */
+@property BOOL stopped;                    /* a safety stop: no more steps */
+
+/* Record one part of a question's answer. status: answered, partial, skipped, not-asked, failed. */
+- (void)part:(NSString *)qid name:(NSString *)part status:(NSString *)status value:(id)value
+    evidence:(NSArray *)evidence notes:(NSString *)notes;
+/* Record a validation check: result pass, fail or skip. */
+- (void)check:(NSString *)name result:(NSString *)result detail:(NSString *)detail;
+
+/* The mixer, through the driver: send one query or Hidi message (allowed ones only), with its reply. */
+- (BOOL)query:(uint8_t)op reply:(uint8_t *)reply;
+- (BOOL)hidi:(NSData *)midi reply:(uint8_t *)reply;
+- (BOOL)midiSend:(NSData *)midi;
+
+/* The reports read from 'sixq', and the MIDI received from CoreMIDI, between two times: arrays of
+   {t, bytes}. */
+- (NSArray<NSDictionary *> *)reportsFrom:(double)t0 to:(double)t1;
+- (NSArray<NSDictionary *> *)midiFrom:(double)t0 to:(double)t1;
+
+/* Is the mixer here and usable? *why says what isn't, in the tester's language. */
+- (BOOL)mixerReady:(NSString **)why;
+- (BOOL)statusNow:(SixtyStatusPacket *)st;
+
+/* The tester. Every guided prompt reminds them to keep the faders and monitors down first. */
+- (NSString *)ask:(NSString *)key en:(NSString *)en es:(NSString *)es kind:(KitAskKind)kind;
+- (BOOL)waitFor:(NSString *)key en:(NSString *)en es:(NSString *)es until:(BOOL (^)(void))cond timeout:(double)s;
+- (void)sayEn:(NSString *)en es:(NSString *)es;
+
+/* Files in the results folder, scrubbed of anything private: the path within the folder. */
+- (NSString *)writeText:(NSString *)text name:(NSString *)name;
+- (NSString *)writeJSON:(id)obj name:(NSString *)name;
+- (NSString *)writeWav:(KitCapture *)cap from:(size_t)frame frames:(size_t)n name:(NSString *)name;
+- (NSString *)scrub:(NSString *)text;
+- (void)save;
+/* Resume from the folder's saved state; NO if there is none for this model. */
+- (BOOL)load;
+/* Listen to the mixer's MIDI again (after MIDIServer restarted). */
+- (void)reopenMidi;
+@end
+
+/* The user's home folder, user names and host names: what kit.m scrubs, whatever the backend. */
+NSArray<NSString *> *kit_user_strings(void);
+
+/* The safety gate: what the kit may send the mixer (kit.m). */
+BOOL kit_hid_allowed(const uint8_t req[KIT_REPORT_LEN], const SixtyModel *sm, NSString **why);
+BOOL kit_midi_allowed(const uint8_t *bytes, size_t n, const SixtyModel *sm, NSString **why);
+
+/* The questions and steps (steps.m). */
+typedef struct {
+    const char *id;
+    char kind;           /* 'a' auto, 'g' guided, 'u' unsafe, 'n' none: as docs/OPEN-QUESTIONS.md gives it */
+    KitModels models;    /* the models it applies to */
+    const char *reason;  /* why it isn't asked (unsafe and none) */
+} KitQuestion;
+typedef struct {
+    const char *key;
+    const char *section;
+    const char *ids;     /* the questions it answers, comma-separated */
+    KitModels models;
+    void (*run)(KitRun *k);
+    const char *en, *es; /* its title, for the tester */
+} KitStep;
+extern const KitQuestion kKitQuestions[];
+extern const size_t kKitNQuestions;
+extern const KitStep kKitSteps[];
+extern const size_t kKitNSteps;
+
+/* Run every step in order, resuming from the folder's state; then the records, the results file and the
+   zip. Returns the zip's path, or nil after a safety stop. */
+NSString *kit_run_all(KitRun *k);
+/* The results file's records, from the parts recorded (kit.m). */
+NSDictionary *kit_records(KitRun *k);

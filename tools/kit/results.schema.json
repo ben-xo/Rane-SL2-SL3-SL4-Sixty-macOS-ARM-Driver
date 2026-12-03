@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rane-sixty-kit-results/1",
+  "title": "The Rane Sixty-series test kit's results.json, schema version 1 (docs/KIT-RESULTS.md)",
+  "type": "object",
+  "required": ["schema", "schema_version", "simulated", "config", "validation", "records", "steps", "files"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "rane-sixty-kit-results" },
+    "schema_version": { "const": 1 },
+    "simulated": { "type": "boolean" },
+    "config": {
+      "type": "object",
+      "required": ["model", "model_key", "product_id", "firmware", "macos", "arch", "mac_model", "usb_port", "hub_depth",
+                   "driver_version", "driver_build", "kit_version"],
+      "additionalProperties": true,
+      "properties": {
+        "model": { "enum": ["Sixty-One", "Sixty-Two", "Sixty-Two Z", "Sixty-Four", "Sixty-Eight"] },
+        "model_key": { "enum": ["sixty-one", "sixty-two", "sixty-two-z", "sixty-four", "sixty-eight"] },
+        "product_id": { "type": "string", "pattern": "^0x[0-9a-f]{4}$" },
+        "firmware": { "type": "string" },
+        "firmware_build_stamp": { "type": "string" },
+        "macos": { "type": "string" },
+        "arch": { "enum": ["Apple silicon", "Intel", ""] },
+        "process_arch": { "type": "string" },
+        "mac_model": { "type": "string" },
+        "usb_port": { "enum": ["A", "B", "not known"] },
+        "hub_depth": { "type": "integer", "minimum": 0 },
+        "usb_link": { "type": "string" },
+        "driver_version": { "type": "string" },
+        "driver_build": { "enum": ["release", "debug"] },
+        "kit_version": { "type": "string" },
+        "tester_language": { "enum": ["en", "es"] },
+        "serato_version": { "type": "string" },
+        "serato_deck_numbering": { "type": "string" },
+        "test_level_dbfs": { "type": ["number", "null"] }
+      }
+    },
+    "validation": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "result", "detail"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "result": { "enum": ["pass", "fail", "skip"] },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "records": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Z]+-[0-9]{2}$" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["id", "kind", "status", "value", "evidence", "notes", "parts", "steps"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Z]+-[0-9]{2}$" },
+          "kind": { "enum": ["a", "g", "u", "n"] },
+          "status": { "enum": ["answered", "partial", "skipped", "not-asked", "failed"] },
+          "value": { "type": ["object", "null"] },
+          "evidence": { "type": "array", "items": { "type": "string" } },
+          "notes": { "type": "string" },
+          "parts": {
+            "type": "object",
+            "additionalProperties": { "enum": ["answered", "partial", "skipped", "not-asked", "failed"] }
+          },
+          "steps": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "section", "status", "seconds"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string" },
+          "section": { "type": "string" },
+          "status": { "enum": ["done", "failed", "not-run", "not-applicable"] },
+          "seconds": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "files": { "type": "array", "items": { "type": "string" } }
+  }
+}

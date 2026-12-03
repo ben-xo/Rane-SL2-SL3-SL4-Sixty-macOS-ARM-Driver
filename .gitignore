@@ -8,6 +8,8 @@
 /sixtypanel
 /sixtydump
 /sixtyflash
+/sixtykit
+/tools/kit/__pycache__/
 /Sixty Control Panel.app/
 /tools/tests/captest
 /tools/tests/miditest

@@ -1,0 +1,489 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * backend_sim.m — the test kit's simulation (sixtykit --simulate <model>): a stand-in for the mixer, the driver,
+ * CoreAudio, CoreMIDI and the tester, so a whole run, its results and its zip can be made and checked with no
+ * mixer and no driver. It opens no device and reads no USB or audio state: everything here is canned, and
+ * marked so in the results ("simulated": true).
+ *
+ * Time is simulated too: sleep: moves the clock on and delivers what falls due, so a run takes seconds.
+ * The tester's answers are scripted per prompt key (with --answers FILE to change them); each prompt that
+ * asks for an action also acts it out on the simulated mixer (a replug, a source played into a channel, the
+ * loopback set up).
+ *
+ * What the simulated mixer does is what the docs expect of a real one [inferred], with a few deliberate
+ * oddities for the kit's checks to find: a report with running status, a serial number that isn't RH.01.00
+ * on the Sixty-Two Z, and the user's home folder and name in the driver's log (which the results must not
+ * keep).
+ */
+#import "kit.h"
+#include "hidi.h"
+#include <math.h>
+
+/* A report or MIDI message due at a time. */
+@interface SimEvent : NSObject
+@property double t;
+@property NSData *report;      /* a 64-byte report for 'sixq' */
+@end
+@implementation SimEvent
+@end
+
+@interface KitSim : NSObject <KitBackend>
+@end
+
+@implementation KitSim {
+    const KitModelName *_m;
+    const SixtyModel *_sm;
+    NSDictionary *_answers;
+    double _t;
+    BOOL _attached, _loopback, _insert, _otherComputer, _uninstalled, _midiOffline;
+    int _port;                      /* 0 = A, 1 = B */
+    int _source;                    /* the channel a source plays into (1-4), 0 = none */
+    double _sourceAmp;
+    double _connectedAt;            /* when the mixer was last connected */
+    NSMutableArray<SimEvent *> *_due;
+    void (^_reports)(double, NSData *);
+    void (^_midi)(double, NSData *);
+    NSMutableArray *_log, *_power;
+    NSArray *_rclk;
+    /* Audio */
+    KitAudioSpec *_spec;
+    double _audioStart;
+    int _streams;
+}
+
+- (instancetype)initWithModel:(const KitModelName *)m answers:(NSDictionary *)answers {
+    if ((self = [super init])) {
+        _m = m;
+        _sm = sixty_model_for_pid(m->pid);
+        _answers = answers ?: @{};
+        _attached = YES;
+        _connectedAt = -600;
+        _due = [NSMutableArray array];
+        _log = [NSMutableArray array];
+        _power = [NSMutableArray array];
+        _rclk = @[];
+        [self log:[NSString stringWithFormat:@"SixtyDevice 0.0.0 (release) AudioServerPlugIn Initialized"] at:-900];
+        [self log:[NSString stringWithFormat:@"%s USB connected", _sm->product] at:-600];
+        /* A path and a name the results must not keep (the scrubber's test). */
+        [self log:[NSString stringWithFormat:@"SixtyMidiDriver: settings read from %@/Library/Preferences for %@", NSHomeDirectory(), NSUserName()] at:-590];
+    }
+    return self;
+}
+
+- (BOOL)isSimulation { return YES; }
+- (double)now { return _t; }
+
+- (void)log:(NSString *)line at:(double)t {
+    [_log addObject:@{ @"t": @(t), @"line": [NSString stringWithFormat:@"2026-12-03 10:%02d:%02d.000 Df coreaudiod[123:456] [com.rane.sixty:HAL] %@",
+                                                                       (int)fmod(fabs(t) / 60, 60), (int)fmod(fabs(t), 60), line] }];
+}
+
+/* ---- Time, and what falls due ---- */
+
+- (void)deliverUntil:(double)t {
+    [_due sortUsingComparator:^NSComparisonResult(SimEvent *a, SimEvent *b) { return a.t < b.t ? NSOrderedAscending : a.t > b.t ? NSOrderedDescending : NSOrderedSame; }];
+    while (_due.count && _due[0].t <= t) {
+        SimEvent *e = _due[0];
+        [_due removeObjectAtIndex:0];
+        if (_reports) _reports(e.t, e.report);
+        /* The MIDI driver passes the Hidi bytes on, a millisecond later. */
+        const uint8_t *b = e.report.bytes;
+        if (_midi && b[0] == 0x40 && !_midiOffline) _midi(e.t + 0.0008, [NSData dataWithBytes:b + 6 length:b[5]]);
+    }
+}
+
+- (void)sleep:(double)s {
+    if (s < 0) s = 0;
+    _t += s;
+    [self deliverUntil:_t];
+}
+
+/* ---- The mixer's reports ---- */
+
+- (NSData *)report:(uint8_t)op hidi:(const uint8_t *)b length:(size_t)n {
+    uint8_t r[KIT_REPORT_LEN] = { op, 0x1C, 0xC5, 0x00, (uint8_t)(_sm->pid & 0xFF) };
+    if (op == 0x40) { r[5] = (uint8_t)n; memcpy(r + 6, b, n); }
+    else if (n) memcpy(r + 5, b, MIN(n, (size_t)59));
+    return [NSData dataWithBytes:r length:KIT_REPORT_LEN];
+}
+
+- (void)queue:(NSData *)report at:(double)t {
+    SimEvent *e = [SimEvent new];
+    e.t = t;
+    e.report = report;
+    [_due addObject:e];
+}
+
+/* Reports are on once the driver's 0x36 lands, off again as the mixer finishes starting up, and on for good
+   after the driver's settle check 2 s after the connect (as START-04 expects [inferred]). */
+- (BOOL)reportsOn:(double)t {
+    double since = t - _connectedAt;
+    return _attached && (since < 1.5 ? since > 0.3 : since > 2.0);
+}
+
+/* The state dump: every control's state, on MIDI channel 1, one report with running status. */
+- (void)stateDumpAt:(double)t {
+    if (![self reportsOn:t]) return;
+    NSMutableArray<NSData *> *msgs = [NSMutableArray array];
+    [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xB0, 0x00, 0x40 } length:3]];
+    int nch = _sm->nch_out == 8 ? 2 : 4;
+    for (int c = 0; c < nch; c++) {
+        [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xB0, (uint8_t)(83 + c), 0x00, (uint8_t)(101 + c), 0x40 } length:5]];
+        [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xB0, (uint8_t)(116 + c), 0x01 } length:3]];
+    }
+    if (_m->bit == KM68) [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xF0, 0x17, 0x31, (uint8_t)_port, 0xF7 } length:5]];
+    for (NSUInteger i = 0; i < msgs.count; i++)
+        [self queue:[self report:0x40 hidi:msgs[i].bytes length:msgs[i].length] at:t + 0.003 + 0.001 * i];
+}
+
+/* What the mixer does with MIDI from the host. */
+- (void)takeMidi:(const uint8_t *)b length:(size_t)n at:(double)t {
+    static NSMutableData *pending;
+    NSMutableData *d = [NSMutableData dataWithBytes:b length:n];
+    /* The firmware joins a sysex cut across two messages [simulated]. */
+    if (n == 2 && b[0] == 0xF0) { pending = d; return; }
+    if (pending && n && b[0] < 0x80) { [pending appendData:d]; d = pending; pending = nil; }
+    const uint8_t *m = d.bytes;
+    size_t len = d.length;
+    for (size_t i = 0; i + 3 < len + 1; i++)
+        if (len - i >= 4 && m[i] == 0xF0 && m[i + 1] == 0x17 && m[i + 2] == 0x04 && m[i + 3] == 0xF7) [self stateDumpAt:t];
+    /* The Sixty-Four answers the handshake request: the request's header, and 16 nibbles that depend on the
+       challenge (a stand-in, not the real cipher). */
+    if (_m->bit == KM64 && len == 26 && m[0] == 0xF0 && m[1] == 0x00 && [self reportsOn:t]) {
+        uint8_t a[26];
+        memcpy(a, m, 9);
+        uint32_t h = 2166136261u;
+        for (int i = 9; i < 25; i++) { h = (h ^ m[i]) * 16777619u; a[i] = (uint8_t)((h >> 7) & 0x0F); }
+        a[25] = 0xF7;
+        [self queue:[self report:0x40 hidi:a length:26] at:t + 0.008];
+    }
+}
+
+/* ---- The tester ---- */
+
+- (NSString *)answerFor:(NSString *)key kind:(KitAskKind)kind {
+    id a = _answers[key];
+    if (a == [NSNull null] || [a isEqual:@"x"]) return nil;
+    if ([a isKindOfClass:[NSString class]]) return a;
+    /* What a tester with one mixer and no USB 1.1 hub can't do. */
+    if ([key isEqual:@"phys.swap"] || [key isEqual:@"phys.usb11.unplug"]) return nil;
+    if (kind == KitAskDo) return @"";
+    if (kind == KitAskYesNo) return [key isEqual:@"serato.offer"] ? @"n" : @"y";
+    /* Text: what a tester would type, given the layout the docs expect. */
+    if ([key hasPrefix:@"out.pair"]) {
+        int p = [key substringFromIndex:8].intValue;
+        if (_sm->nch_out == 8) return p == 1 ? @"1 Deck 1" : p == 2 ? @"2 Deck 2" : @"none";
+        static const char *lab[] = { "1 Deck 3", "2 Deck 1", "3 Deck 2", "4 Deck 4", "none" };
+        return @(lab[MIN(p, 5) - 1]);
+    }
+    if ([key isEqual:@"serato.numbering"]) return @"b";
+    if ([key isEqual:@"serato.lamps"]) return @"the FX on lamp of the leftmost channel";
+    if ([key isEqual:@"phys.twomacs"]) return @"this";
+    if ([key isEqual:@"out.aux"]) return @"the aux output only; no meter moves";
+    return @"no";
+}
+
+/* Act out what the prompt asks of the tester. */
+- (void)act:(NSString *)key {
+    double t = _t;
+    if ([key hasPrefix:@"loop.setup"]) _loopback = YES;
+    else if ([key isEqual:@"loop.done"]) _loopback = NO;
+    else if ([key hasPrefix:@"in.channel"]) { _source = [key substringFromIndex:10].intValue; _sourceAmp = 0.1; }
+    else if ([key isEqual:@"in.set.base"]) { _source = 1; _sourceAmp = 0.1; }
+    else if ([key isEqual:@"in.clip"]) { _source = 1; _sourceAmp = 1.05; }
+    else if ([key isEqual:@"in.stop"] || [key isEqual:@"in.clip.done"] || [key isEqual:@"in.set.done"]) _source = 0;
+    else if ([key isEqual:@"out.insert"]) _insert = YES;
+    else if ([key isEqual:@"out.insert.off"]) _insert = NO;
+    else if ([key isEqual:@"end.uninstall"]) _uninstalled = YES;
+    else if ([key hasPrefix:@"midi.ctl."]) {
+        /* The control moves: a CC (or note) sweep, as reports. */
+        NSString *c = [key substringFromIndex:9];
+        uint8_t st = 0xB0, num = 0;
+        if ([c isEqual:@"crossfader"]) num = 0;
+        else if ([c isEqual:@"fader2"]) num = 84;
+        else if ([c isEqual:@"eq1"]) num = 101;
+        else if ([c isEqual:@"filter1"]) num = 65;
+        else if ([c isEqual:@"cue1"]) { st = 0x90; num = 0x30; }
+        else if ([c isEqual:@"fx"]) { st = 0x90; num = 0x31; }
+        else if ([c isEqual:@"recsource"]) num = 33;
+        else if ([c hasPrefix:@"selector"]) num = (uint8_t)(115 + [c substringFromIndex:8].intValue);
+        else if ([c isEqual:@"flexfx"]) { st = 0x91; num = 80; }
+        for (int i = 0; i < 16; i++) {
+            uint8_t v = (uint8_t)(i < 8 ? i * 16 : (15 - i) * 16), n2 = [c isEqual:@"flexfx"] ? (uint8_t)(80 + 2 * (i / 4)) : num;
+            if (st != 0xB0) v = i % 2 ? 0 : 0x7F;
+            uint8_t msg[3] = { st, n2, v };
+            [self queue:[self report:0x40 hidi:msg length:3] at:t + 0.05 + 0.02 * i];
+        }
+        _t += 0.5;
+        [self deliverUntil:_t];
+    }
+}
+
+- (NSString *)ask:(NSString *)key text:(NSString *)text kind:(KitAskKind)kind {
+    NSString *a = [self answerFor:key kind:kind];
+    printf("  [simulated tester] %s -> %s\n", key.UTF8String, a ? (a.length ? a.UTF8String : "(done)") : "(can't do this)");
+    if (a) [self act:key];
+    [self sleep:1.0];
+    return a;
+}
+
+- (void)say:(NSString *)text { printf("%s\n", text.UTF8String); }
+
+- (BOOL)waitFor:(NSString *)key text:(NSString *)text until:(BOOL (^)(void))cond timeout:(double)seconds {
+    NSString *a = [self answerFor:key kind:KitAskDo];
+    printf("  [simulated tester] %s -> %s\n", key.UTF8String, a ? "(done)" : "(can't do this)");
+    if (!a) return NO;
+    /* The physical steps. */
+    if ([key hasSuffix:@".unplug"] || [key isEqual:@"phys.swap"]) {
+        _attached = NO; _midiOffline = YES;
+        [self log:[NSString stringWithFormat:@"%s USB disconnected", _sm->product] at:_t];
+        if (_spec) { [self log:@"Streaming stopped (box disconnected)" at:_t]; }
+    } else if ([key hasSuffix:@".replug"] || [key isEqual:@"phys.swap.back"]) {
+        if ([key hasPrefix:@"phys.portB"]) _port = 1;
+        if ([key hasPrefix:@"phys.portA"]) _port = 0;
+        _attached = YES; _midiOffline = NO;
+        _connectedAt = _t + 1.0;
+        [self log:[NSString stringWithFormat:@"%s opened on attempt 2", _sm->product] at:_t + 1.0];
+        [self log:[NSString stringWithFormat:@"%s USB connected", _sm->product] at:_t + 1.0];
+    } else if ([key isEqual:@"phys.sleep"]) {
+        [_power addObject:@{ @"t": @(_t + 1), @"e": @"Sleep" }];
+        [_power addObject:@{ @"t": @(_t + 16), @"e": @"Wake" }];
+        _connectedAt = _t + 17;
+        _t += 15;
+    } else if ([key isEqual:@"phys.other.connect"]) {
+        _otherComputer = YES;
+        uint8_t idx = (uint8_t)!_port;
+        [self queue:[self report:0x49 hidi:&idx length:1] at:_t + 0.5];
+    } else if ([key isEqual:@"phys.other.disconnect"]) {
+        _otherComputer = NO;
+        uint8_t idx = (uint8_t)!_port;
+        [self queue:[self report:0x46 hidi:&idx length:1] at:_t + 0.5];
+    } else if ([key isEqual:@"phys.slbox"]) {
+        _rclk = @[ @((int)'RAN4') ];
+    } else if ([key isEqual:@"serato.portb"]) {
+        _port = 1;
+    }
+    [self sleep:2.0];
+    return cond();
+}
+
+/* ---- The Mac ---- */
+
+- (NSDictionary *)macInfo {
+    return @{ @"macos": @"27.0.1", @"arch": @"Apple silicon", @"process_arch": @"arm64", @"mac_model": @"Mac14,2", @"rosetta": @YES };
+}
+
+- (NSDictionary *)installed {
+    NSMutableDictionary *paths = [NSMutableDictionary dictionary];
+    for (NSString *p in @[ @"/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver", @"/usr/local/bin/sixtykit" ]) paths[p] = @(!_uninstalled);
+    return @{ @"driver_version": @"0.0.0", @"kit_paths": paths, @"serato_version": @"2.5.5", @"rane_midi_plugins": @{}, @"midiserver_archs": @"arm64e" };
+}
+
+- (NSArray<NSString *> *)privateStrings { return kit_user_strings(); }
+
+- (NSArray<NSDictionary *> *)usbDevices {
+    if (!_attached) return @[];
+    NSString *serial = _m->bit == KM62Z ? @"SIMULATED-SERIAL-0042" : @"RH.01.00";
+    NSMutableArray *ifs = [NSMutableArray array];
+    int classes[] = { 0xFF, 0xFF, 0xFF, 0x03 }, eps[] = { 0, 1, 1, 2 };
+    for (int i = 0; i < 4; i++)
+        [ifs addObject:@{ @"bInterfaceNumber": @(i), @"bAlternateSetting": @(i == 1 || i == 2 ? (_spec ? 1 : 0) : 0), @"bInterfaceClass": @(classes[i]),
+                          @"bInterfaceSubClass": @0, @"bInterfaceProtocol": @0, @"bNumEndpoints": @(eps[i]) }];
+    return @[ @{ @"props": @{ @"idVendor": @0x1cc5, @"idProduct": @(_sm->pid), @"bcdDevice": @0x0100, @"kUSBProductString": @(_sm->product),
+                              @"kUSBVendorString": @"Rane", @"kUSBSerialNumberString": serial, @"Device Speed": @2, @"locationID": @(_port ? 0x01200000 : 0x01100000) },
+                 @"interfaces": ifs, @"class": @"IOUSBHostDevice" } ];
+}
+
+- (NSDictionary *)nameMatch:(NSString *)name {
+    if (!_attached || ![name isEqual:@(_sm->product)]) return @{ @"found": @NO };
+    return @{ @"found": @YES, @"class": @"IOUSBHostDevice", @"idVendor": @0x1cc5, @"idProduct": @(_sm->pid) };
+}
+
+/* ---- The driver ---- */
+
+- (BOOL)driverDevice:(uint16_t *)pid {
+    if (!_attached) return NO;
+    if (pid) *pid = _sm->pid;
+    return YES;
+}
+
+- (BOOL)status:(SixtyStatusPacket *)st {
+    if (!_attached) { memset(st, 0, sizeof *st); return NO; }
+    memset(st, 0, sizeof *st);
+    st->connected = _t >= _connectedAt;
+    st->streaming = _spec != nil;
+    st->sample_rate = 48000;
+    st->version_maj = _sm->fw_maj;
+    st->version_min = _sm->fw_min;
+    memcpy(st->serial, "RH.01.00", 8);
+    st->port_a = (uint8_t)(_port + 1);
+    st->port_b = _otherComputer ? (uint8_t)(2 - _port) : 0;
+    double run = _spec ? _t - _audioStart - 0.01 : 0;
+    uint64_t base = (uint64_t)_streams * 1000000;
+    st->cap_frames = base + (uint64_t)(fmax(0, run) * KIT_RATE);
+    st->play_frames = st->cap_frames;
+    st->in_safety_us = 1500;
+    st->early_read = run > 1.0 || _streams ? 1 : 0;
+    st->usb_link = 2;
+    st->model_pid = _sm->pid;
+    st->nch_out = _sm->nch_out;
+    st->nch_in = _sm->nch_in;
+    return YES;
+}
+
+- (NSDictionary *)audioDeviceInfo {
+    return @{ @"name": @(_sm->name), @"uid": [NSString stringWithFormat:@"com.rane.sixty.hal.device.%s", _sm->uid], @"rate": @48000, @"rates": @[ @48000 ],
+              @"channels_in": @(_sm->nch_in), @"channels_out": @(_sm->nch_out), @"latency_in": @32, @"latency_out": @29,
+              @"safety_in": @72, @"safety_out": @16, @"clock_domain": @((int)'RAN6'), @"other_devices": @3, @"rane_clock_domains": _rclk };
+}
+
+- (BOOL)hid:(const uint8_t *)req reply:(uint8_t *)reply {
+    memset(reply, 0, KIT_REPORT_LEN);
+    _t += 0.0021;
+    [self deliverUntil:_t];
+    if (!_attached) return NO;
+    reply[0] = req[0];
+    memcpy(reply + 1, req + 1, 4);
+    switch (req[0]) {
+    case 0x01: reply[5] = _sm->fw_maj; reply[6] = _sm->fw_min; reply[7] = 0x5f; reply[8] = 0x1e; reply[9] = 0x22; reply[10] = 0x10; break;
+    case 0x0a: reply[5] = 2; break;
+    case 0x13: reply[5] = 0; break;
+    case 0x45: reply[5] = (uint8_t)_port; reply[6] = _otherComputer; break;
+    case 0x41: [self takeMidi:req + 6 length:req[5] at:_t]; break;
+    }
+    return YES;
+}
+
+- (void)startReports:(void (^)(double, NSData *))handler { _reports = handler; }
+
+/* ---- CoreMIDI ---- */
+
+- (NSDictionary *)midiInfo {
+    return @{ @"found": @YES, @"name": @(_sm->midi_name), @"manufacturer": @"Rane", @"model": @(_sm->midi_name), @"unique_id": @(-1234567),
+              @"offline": @(_midiOffline), @"entities": @1, @"sources": @1, @"destinations": @1, @"other_devices": @2 };
+}
+
+- (BOOL)midiOpen:(void (^)(double, NSData *))handler { _midi = handler; return YES; }
+- (BOOL)midiSend:(NSData *)bytes {
+    _t += 0.0003;
+    [self deliverUntil:_t];
+    if (_midiOffline) return NO;
+    [self takeMidi:bytes.bytes length:bytes.length at:_t + 0.0012];
+    return YES;
+}
+- (void)midiClose { _midi = nil; }
+
+/* ---- Audio ---- */
+
+- (NSString *)audioStart:(KitAudioSpec *)spec {
+    if (!_attached) return @"no device";
+    _spec = spec;
+    _audioStart = _t;
+    [self log:[NSString stringWithFormat:@"Streaming started on %s (48000 Hz)", _sm->product] at:_t];
+    return nil;
+}
+
+/* The capture: as the docs expect the mixer [inferred]: the leftmost channel's USB pair, when the loopback is
+   set up, comes back on Record In 6 dB down after the buffer and 2 ms; a source played into a channel shows on
+   its Deck In pair (and PGM, on the two-channel models); the DSP copies bit 0 of channel 2k into 2k+1 on odd
+   frames. */
+- (KitCapture *)audioStop {
+    KitAudioSpec *spec = _spec;
+    if (!spec) return nil;
+    _spec = nil;
+    _streams++;
+    if (_attached) [self log:@"Streaming stopped" at:_t];
+    UInt32 buf = spec.bufferFrames ? spec.bufferFrames : 512, nin = _sm->nch_in, nout = _sm->nch_out;
+    size_t frames = (size_t)(fmax(0, _t - _audioStart) * KIT_RATE);
+    frames -= frames % buf;
+    KitCapture *c = [KitCapture new];
+    c.nch = nin; c.nchOut = nout; c.rate = KIT_RATE; c.bufferFrames = buf; c.frames = frames;
+    c.samples = [NSMutableData dataWithLength:frames * nin * sizeof(float)];
+    c.cycles = [NSMutableData data];
+    double s0 = 1000000.0 * _streams, gap = buf + 16 + 72;
+    c.firstInSample = s0;
+    c.firstOutSample = s0 + gap;
+    /* Output history, every output channel, by output sample time from firstOutSample. */
+    NSMutableData *hist = [NSMutableData dataWithLength:(frames + buf) * nout * sizeof(float)];
+    float *h = hist.mutableBytes, *in = c.samples.mutableBytes;
+    size_t delay = buf + 96;   /* the loop's latency beyond the cycle gap */
+    double gain = 0.5;
+    int lo = 0, insertOut = -1, insertIn = -1, recIn = -1;
+    for (UInt32 ch = 0; ch < nout; ch++) if (!strcmp(_sm->out_names[ch], "USB Insert Out L")) insertOut = (int)ch;
+    for (UInt32 ch = 0; ch < nin; ch++) {
+        if (!strcmp(_sm->in_names[ch], "USB Insert In L")) insertIn = (int)ch;
+        if (!strcmp(_sm->in_names[ch], "Record In L")) recIn = (int)ch;
+    }
+    for (size_t f0 = 0; f0 < frames; f0 += buf) {
+        /* This cycle's output, from the generator. */
+        if (spec.generator) spec.generator(h + f0 * nout, nout, buf, c.firstOutSample + f0);
+        KitCycle cy = { s0 + f0, s0 + f0 + gap, (uint64_t)((_audioStart + f0 / KIT_RATE) * 1e9 * (1.0 + 20e-6)), buf };
+        [c.cycles appendBytes:&cy length:sizeof cy];
+        for (size_t f = f0; f < f0 + buf; f++) {
+            float *x = in + f * nin;
+            /* The loopback: an input sample at time s holds what was played at s - gap - delay. */
+            long src = (long)f - (long)(gap + delay);
+            if (_loopback && src >= 0) {
+                x[recIn] = (float)(gain * h[src * nout + lo]);
+                x[recIn + 1] = (float)(gain * h[src * nout + lo + 1]);
+            }
+            if (_insert && insertOut >= 0 && insertIn >= 0 && src >= 0) {
+                x[insertIn] = (float)(gain * h[src * nout + insertOut]);
+                x[insertIn + 1] = (float)(gain * h[src * nout + insertOut + 1]);
+            }
+            if (_source) {
+                float v = (float)(_sourceAmp * sin(2 * M_PI * 220.0 * f / KIT_RATE));
+                int deck = -1;
+                char want[32];
+                snprintf(want, sizeof want, "Deck %d In L", _source);
+                for (UInt32 ch = 0; ch < nin; ch++) if (!strcmp(_sm->in_names[ch], want)) deck = (int)ch;
+                if (deck >= 0) { x[deck] = v; x[deck + 1] = v; }
+                if (nout == 8 && _source <= 2) { x[(_source - 1) * 2] = v; x[(_source - 1) * 2 + 1] = v; }
+            }
+            /* The DSP's copy of bit 0, on odd frames. */
+            if (((long long)(s0 + f)) & 1)
+                for (UInt32 p = 0; p + 1 < nin; p += 2) {
+                    uint32_t a, b;
+                    memcpy(&a, &x[p], 4); memcpy(&b, &x[p + 1], 4);
+                    b = (b & ~1u) | (a & 1u);
+                    memcpy(&x[p + 1], &b, 4);
+                }
+        }
+    }
+    return c;
+}
+
+/* ---- The rest ---- */
+
+- (NSString *)driverLogSince:(double)t {
+    NSMutableString *s = [NSMutableString string];
+    for (NSDictionary *e in _log) if ([e[@"t"] doubleValue] >= t) [s appendFormat:@"%@\n", e[@"line"]];
+    return s;
+}
+
+- (NSArray<NSString *> *)powerEventsSince:(double)t {
+    NSMutableArray *a = [NSMutableArray array];
+    for (NSDictionary *e in _power) if ([e[@"t"] doubleValue] >= t && [e[@"t"] doubleValue] <= _t) [a addObject:e[@"e"]];
+    return a;
+}
+
+- (int)coreaudiodPid { return 123; }
+
+- (NSDictionary *)apiProbe:(const KitModelName *)m arch:(NSString *)arch {
+    return @{ @"framework": [NSString stringWithFormat:@"/Library/Frameworks/%s.framework/%s", m->api, m->api], @"arch": arch,
+              @"loaded": @YES, @"opened": @YES, @"port_callback": @YES, @"port_status": @[ @(_port + 1), @0 ], @"hidimsg_reports": @12 };
+}
+
+- (NSArray<NSString *> *)diagnostics {
+    return @[ [NSString stringWithFormat:@"Rane Sixty-series diagnostic (SIMULATED)\nsixtydiag_version: 0.0.0\ndriver_installed: no\narch: Apple silicon\n"
+              "home: %@\n\n== Rane's MIDI plug-ins (SYS-08)\nSixtyTwoMidiDriver.plugin: x86_64\nmidiserver: arm64e\n"
+              "coremidi_lists_rane_device: no\n\n== end\n", NSHomeDirectory()] ];
+}
+
+- (void)reveal:(NSString *)path {}
+
+@end
+
+id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers) {
+    return [[KitSim alloc] initWithModel:model answers:answers];
+}

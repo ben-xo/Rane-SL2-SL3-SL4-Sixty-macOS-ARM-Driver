@@ -93,6 +93,20 @@ package:
 controlpanel:
 	tools/controlpanel/build-app.sh
 
+# sixtykit: the community test kit (docs/COMMUNITY-TESTING.md, tools/kit/), both slices. It reuses the
+# passthrough client, the latency tools' device helpers and the MIDI driver's Hidi and UMP conversion.
+KIT_SRC = tools/kit/sixtykit.m tools/kit/kit.m tools/kit/steps.m tools/kit/backend_real.m tools/kit/backend_sim.m \
+          tools/SixtyPassthrough.m midi/hidi.c midi/ump.c
+kit:
+	$(CC) $(ARCH) $(CFLAGS) -Wall -Wextra -Wno-unused-parameter -Itools -Iplugin -Imidi -Itools/latency -framework Foundation \
+	    -framework CoreAudio -framework CoreMIDI -framework IOKit -framework SystemConfiguration $(KIT_SRC) -o sixtykit
+
+# kittest: the kit simulated for every model, non-interactively (tools/kit/kittest.py): every question in
+# docs/OPEN-QUESTIONS.md has its record, the results file matches its schema, nothing private is in it, and
+# the kit sends nothing it may not. Opens no device.
+kittest: kit
+	python3 -I tools/kit/kittest.py
+
 # sixtyapitest: checks an Api framework as Serato DJ Pro 2.5.5 uses it, with or without its mixer:
 #   ./sixtyapitest 61|62|68 [path], and arch -x86_64 ./sixtyapitest ... for the slice Serato loads
 apitest:
@@ -126,7 +140,7 @@ hwtest: plugin api panel apitest latency
 	tools/hwtest.sh $(ARGS)
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest midi api apitest panel dump flash controlpanel latency hwtest package clean
+.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest midi api apitest panel dump flash controlpanel latency hwtest package kit kittest clean

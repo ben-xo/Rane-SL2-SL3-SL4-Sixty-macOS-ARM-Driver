@@ -1,0 +1,80 @@
+# The test kit's results
+
+What `sixtykit` (`docs/COMMUNITY-TESTING.md`) writes, for a maintainer to read and to ingest
+(`tools/kit/ingest.py`). The layout is versioned: this is **schema version 1**, and
+`tools/kit/results.schema.json` is its machine-readable form, which `make kittest` checks every simulated run
+against. A change that a reader of version 1 couldn't follow takes the next version.
+
+## The zip
+
+One run, one folder, zipped beside it: `rane-sixty-results-<model>-<date>.zip`, `<model>` the model's key
+(`sixty-one`, `sixty-two`, `sixty-two-z`, `sixty-four`, `sixty-eight`) and `<date>` `YYYY-MM-DD`. A second run on
+the same day takes `-2`, `-3`… Everything in it is English, whatever language the tester used.
+
+| File | What it is |
+|---|---|
+| `results.json` | The results, below |
+| `summary.txt` | The same, for the tester to read before attaching the zip |
+| `driver-log.txt` | The driver's log (subsystem `com.rane.sixty`: the HAL plug-in and the MIDI driver), from 30 minutes before the run |
+| `captures/hid-reports.txt` | Every report the kit read from the driver's `'sixq'`, with its time: the mixer's `0x40` (Hidi), `0x43`, `0x46` and `0x49` reports, 64 bytes in hex |
+| `captures/coremidi-in.txt` | Every MIDI message from the mixer's CoreMIDI source, with its time |
+| `captures/sent.txt` | Everything the kit sent the mixer, with its time and path (`sixh`, the report; `coremidi`, the MIDI) |
+| `captures/*.json` | The USB registry's view of the mixer, the audio and MIDI devices, the Api framework probe, the handshake's challenges and answers |
+| `captures/*.txt` | The reports around a step: the state dump, each `init_midi_string` message, the controls moved |
+| `captures/*.wav` | Short clips (a quarter of a second) of every input channel, 32-bit float, 48 kHz |
+
+Times in the captures are seconds since the kit started; a run stopped and started again begins a new
+`# session`, with its own clock.
+
+## `results.json`
+
+```json
+{
+  "schema": "rane-sixty-kit-results",
+  "schema_version": 1,
+  "simulated": false,
+  "config": { "model": "Sixty-Four", "firmware": "1.11", "macos": "27.0.1", "arch": "Apple silicon", ... },
+  "validation": [ { "name": "glitch test, 30 s, no heartbeat", "result": "pass", "detail": "0 glitches, 0 level drops" }, ... ],
+  "records": { "LAT-01": { "id": "LAT-01", "status": "answered", "value": { ... }, ... }, ... },
+  "steps": [ { "key": "loop.latency", "section": "5. The loopback through the mixer", "status": "done", "seconds": 61.2 }, ... ],
+  "files": [ "captures/hid-reports.txt", ... ]
+}
+```
+
+- **`simulated`**: `true` for `sixtykit --simulate`, whose results are canned. Never ingest one.
+- **`config`**: the test configuration a [measured] fact names (`docs/OPEN-QUESTIONS.md`):
+  - `model` (as the tester named it: only the tester can say a Sixty-Two is a Z), `model_key`, `product_id`;
+  - `firmware` (`0x01`'s major.minor) and `firmware_build_stamp`;
+  - `macos`, `arch` (`Apple silicon` or `Intel`), `process_arch`, `mac_model` (the model identifier, e.g.
+    `Mac14,2`);
+  - `usb_port` (`A` or `B`, from `0x45`), `hub_depth` (0 = connected directly), `usb_link`;
+  - `driver_version`, `driver_build` (`release` or `debug`), `kit_version`;
+  - `serato_version`, and `serato_deck_numbering`: how the tester's Serato DJ Pro numbers four decks, `a`
+    (1-2 the leftmost pair of channels, 3-4 the rightmost), `b` (1-2 the centre pair, 3-4 the outer pair),
+    `don't know`, or `two channels`;
+  - `tester_language`, `test_level_dbfs`.
+- **`validation`**: the checks of what is built, as hwtest makes them: `pass`, `fail` or `skip`, and a detail.
+- **`records`**: one per question in `docs/OPEN-QUESTIONS.md`, keyed by its ID, every ID present:
+  - `id`; `kind`, as the document classes it (`a` auto, `g` guided, `u` unsafe, `n` none);
+  - `status`:
+    - `answered`: every part of the question the kit asks was answered;
+    - `partial`: some parts were, and the notes say what is missing (a part the kit never asks, such as one
+      needing a debug build or a send outside the kit's limits, is `not-asked` and makes the record partial);
+    - `skipped`: the tester couldn't do it, or the step didn't run;
+    - `not-asked`: an unsafe or none question, or one that doesn't apply to the model; its notes start
+      `not asked:` and give the reason;
+    - `failed`: the step ran and the measurement failed (no answer, IO didn't start);
+  - `value`: an object of the parts' values, by part name, or `null`;
+  - `parts`: each part's status;
+  - `evidence`: files in the zip that hold the raw data;
+  - `notes`: what to know reading the value, a line per part, the parts not answered first;
+  - `steps`: the kit's steps that answer the question (`sixtykit --list-ids`).
+- **`steps`**: every step, `done`, `failed`, `not-run` or `not-applicable` (to the model), and how long it took.
+- **`files`**: every file in the folder, as the zip holds them.
+
+## What is never in it
+
+As `docs/COMMUNITY-TESTING.md`, section 1, says, and `make kittest` checks: no user or host name, no path
+in the home folder (they become `~`), no serial number (the mixer's is only `RH.01.00` or `other`), no
+unique ID, and no other device's name (only counts). The Sixty-Four handshake's challenges and answers are
+kept, for a maintainer to check offline; no key is.

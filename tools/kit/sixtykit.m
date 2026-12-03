@@ -1,0 +1,350 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * sixtykit — the Rane Sixty-series community test kit (docs/COMMUNITY-TESTING.md).
+ *
+ * It does two things in one run, step by step, in the order of COMMUNITY-TESTING.md's test script: it checks
+ * what is built (as hwtest does), and it gathers what docs/OPEN-QUESTIONS.md still asks, one record per
+ * question ID. It writes one folder, zipped on the Desktop (rane-sixty-results-<model>-<date>.zip): results.json
+ * (docs/KIT-RESULTS.md), summary.txt, the captures and the driver's log.
+ *
+ *   sixtykit [--out DIR] [--level DBFS] [--fresh]      a run with the mixer attached
+ *   sixtykit --simulate MODEL [--answers FILE] [--out DIR] [--fresh]
+ *                                                      a run with everything simulated: no device is opened
+ *   sixtykit --list-ids                                every question and the steps that answer it
+ *   sixtykit --self-test                               the safety gate's checks
+ *   sixtykit --probe                                   the driver's audio and MIDI devices, for sixtydiag
+ *   sixtykit --help | --version
+ *
+ * It sends the mixer only the read-only queries sixtydump and sixtypanel make (0x01, 0x0a, 0x13, 0x45) and the
+ * MIDI Serato DJ Pro 2.5.5 sends on every connect (the model's init_midi_string; on the Sixty-Four the
+ * handshake request, with a random challenge): kit.m checks every send, and stops the kit on any other. It
+ * plays test tones at -30 dBFS unless told lower or a little higher (--level, -60 to -20 dBFS). It has never
+ * been run on a mixer. What the tester reads is in English or Spanish, by the Mac's language; the results stay
+ * English.
+ */
+#import "kit.h"
+#include <dlfcn.h>
+
+#ifndef SIXTY_VERSION
+#error "SIXTY_VERSION is set by the Makefile, from VERSION"
+#endif
+
+static void help(FILE *f) {
+    fprintf(f,
+        "sixtykit %s: the Rane Sixty-series community test kit (docs/COMMUNITY-TESTING.md)\n"
+        "It has never been run on a mixer: no Sixty-series mixer has been available.\n"
+        "\n"
+        "usage: sixtykit [--out DIR] [--level DBFS] [--fresh]\n"
+        "       sixtykit --simulate MODEL [--answers FILE] [--out DIR] [--fresh]\n"
+        "       sixtykit --list-ids | --self-test | --probe | --help | --version\n"
+        "\n"
+        "With a mixer attached, it checks the driver step by step and asks you to do a few things (plug and unplug,\n"
+        "move controls, play a source), recording the answers to docs/OPEN-QUESTIONS.md by question ID. Each step\n"
+        "can be skipped; a run can be stopped and started again, and carries on where it was. The results go to\n"
+        "~/Desktop/rane-sixty-results-<model>-<date>/ and a zip of it beside it: read them, then attach the zip to\n"
+        "your GitHub issue. Nothing private is kept: home paths become ~, and no user, host or serial is recorded.\n"
+        "\n"
+        "It sends the mixer only the read-only queries 0x01, 0x0a, 0x13 and 0x45, and the MIDI Serato DJ Pro 2.5.5\n"
+        "sends on every connect; never a firmware write or a command marked unsafe. Test tones are quiet.\n"
+        "\n"
+        "  --out DIR        put the results folder in DIR (default: the Desktop; with --simulate, here)\n"
+        "  --level DBFS     the test tone level, -60 to -20 (default -30)\n"
+        "  --fresh          start a new run even if an unfinished one is in the folder\n"
+        "  --simulate MODEL simulate the mixer (sixty-one, sixty-two, sixty-two-z, sixty-four, sixty-eight), the\n"
+        "                   driver, CoreAudio, CoreMIDI and the tester; opens no device\n"
+        "  --answers FILE   with --simulate: a JSON object of prompt keys and answers (\"x\" = can't do this)\n"
+        "  --list-ids       every question in docs/OPEN-QUESTIONS.md as the kit treats it, with its steps\n"
+        "  --self-test      check the safety gate: what the kit may and may not send\n"
+        "  --probe          print the driver's audio and MIDI devices (sends nothing to the mixer)\n"
+        "\n"
+        "Exit status: 0 a run finished (its zip written) or a check passed; 1 a run stopped (no mixer, or one in its\n"
+        "firmware updater) or a check failed; 2 bad arguments.\n", SIXTY_VERSION);
+}
+
+/* ---- --list-ids ---- */
+
+/* Every question a step names is in the table: 0 if so, else 1 (each one said on stderr). */
+static int list_ids_quiet(void) {
+    int bad = 0;
+    for (size_t s = 0; s < kKitNSteps; s++)
+        for (NSString *id in [@(kKitSteps[s].ids) componentsSeparatedByString:@","]) {
+            if (!id.length) continue;
+            BOOL known = NO;
+            for (size_t i = 0; i < kKitNQuestions; i++) if (!strcmp(kKitQuestions[i].id, id.UTF8String)) known = YES;
+            if (!known) { fprintf(stderr, "step %s names %s, which isn't in the question table\n", kKitSteps[s].key, id.UTF8String); bad = 1; }
+        }
+    return bad;
+}
+
+static int list_ids(void) {
+    for (size_t i = 0; i < kKitNQuestions; i++) {
+        const KitQuestion *q = &kKitQuestions[i];
+        NSMutableArray *steps = [NSMutableArray array];
+        for (size_t s = 0; s < kKitNSteps; s++)
+            if ([[@(kKitSteps[s].ids) componentsSeparatedByString:@","] containsObject:@(q->id)]) [steps addObject:@(kKitSteps[s].key)];
+        printf("%s\t%c\t%s\t%s\n", q->id, q->kind, steps.count ? [steps componentsJoinedByString:@","].UTF8String : "-",
+               q->reason ? q->reason : "");
+    }
+    /* A step's ID the table doesn't have is a bug: say so. */
+    return list_ids_quiet();
+}
+
+/* ---- --self-test: the safety gate ---- */
+
+static int self_test(void) {
+    int fails = 0;
+    const SixtyModel *m61 = sixty_model_for_pid(0x0011), *m64 = sixty_model_for_pid(0x0017), *m68 = sixty_model_for_pid(0x0004);
+    uint8_t r[KIT_REPORT_LEN];
+#define EXPECT(what, ...) do { if (!(__VA_ARGS__)) { printf("FAIL: %s\n", what); fails++; } } while (0)
+    /* The queries are allowed, alone. */
+    for (int op = 0; op < 256; op++) {
+        memset(r, 0, sizeof r);
+        r[0] = (uint8_t)op;
+        BOOL ok = kit_hid_allowed(r, m68, NULL);
+        BOOL want = op == 0x01 || op == 0x0a || op == 0x13 || op == 0x45;
+        if (ok != want) { printf("FAIL: opcode 0x%02x %s\n", op, ok ? "allowed" : "refused"); fails++; }
+    }
+    /* Never the unsafe commands, whatever their arguments. */
+    uint8_t unsafe[] = { 0x14, 0x15, 0x16, 0x17, 0x1a, 0x1b, 0x37, 0x42, 0x44, 0x4a, 0xf3, 0xf4, 0xf5 };
+    for (size_t i = 0; i < sizeof unsafe; i++) {
+        memset(r, 0, sizeof r);
+        r[0] = unsafe[i];
+        r[5] = 1;
+        const char *what = [NSString stringWithFormat:@"0x%02x allowed", unsafe[i]].UTF8String;
+        EXPECT(what, !kit_hid_allowed(r, m68, NULL));
+    }
+    memset(r, 0, sizeof r); r[0] = 0x01; r[9] = 1;
+    EXPECT("a query with arguments allowed", !kit_hid_allowed(r, m68, NULL));
+    /* Hidi: the init_midi_string, each message, the halves of F0 17 04 F7; nothing else. */
+    EXPECT("the Sixty-Eight's init_midi_string refused", kit_midi_allowed(m68->init_midi, m68->init_midi_len, m68, NULL));
+    EXPECT("F0 17 04 F7 refused", kit_midi_allowed((const uint8_t[]){ 0xF0, 0x17, 0x04, 0xF7 }, 4, m61, NULL));
+    EXPECT("F0 17 55 00 F7 refused (Sixty-One)", kit_midi_allowed((const uint8_t[]){ 0xF0, 0x17, 0x55, 0x00, 0xF7 }, 5, m61, NULL));
+    EXPECT("B0 2E 7F allowed on the Sixty-One, whose string hasn't it", !kit_midi_allowed((const uint8_t[]){ 0xB0, 0x2E, 0x7F }, 3, m61, NULL));
+    EXPECT("F0 17 refused", kit_midi_allowed((const uint8_t[]){ 0xF0, 0x17 }, 2, m61, NULL));
+    EXPECT("set control point allowed", !kit_midi_allowed((const uint8_t[]){ 0xF0, 0x17, 0x52, 0x01, 0xF7 }, 5, m68, NULL));
+    EXPECT("a lamp note allowed", !kit_midi_allowed((const uint8_t[]){ 0x90, 0x5C, 0x7F }, 3, m68, NULL));
+    EXPECT("beat clock allowed", !kit_midi_allowed((const uint8_t[]){ 0xF8 }, 1, m64, NULL));
+    /* The handshake request's format, on the Sixty-Four only. */
+    uint8_t hs[26] = { 0xF0, 0x00, 0x20, 0x7F, 0x01, 0x02, 0x01, 0x01, 0x42 };
+    for (int i = 9; i < 25; i++) hs[i] = (uint8_t)(i & 0x0F);
+    hs[25] = 0xF7;
+    EXPECT("the handshake request refused on the Sixty-Four", kit_midi_allowed(hs, 26, m64, NULL));
+    EXPECT("the handshake request allowed on the Sixty-Eight", !kit_midi_allowed(hs, 26, m68, NULL));
+    hs[12] = 0x10;
+    EXPECT("a handshake request with a byte past a nibble allowed", !kit_midi_allowed(hs, 26, m64, NULL));
+    /* A Hidi report: its length and the bytes after it checked too. */
+    memset(r, 0, sizeof r); r[0] = 0x41; r[5] = 4; memcpy(r + 6, (const uint8_t[]){ 0xF0, 0x17, 0x04, 0xF7 }, 4);
+    EXPECT("the state request in a 0x41 report refused", kit_hid_allowed(r, m61, NULL));
+    r[20] = 0x14;
+    EXPECT("a 0x41 report with bytes after its message allowed", !kit_hid_allowed(r, m61, NULL));
+    memset(r, 0, sizeof r); r[0] = 0x41; r[5] = 59;
+    EXPECT("a 0x41 report of 59 bytes allowed", !kit_hid_allowed(r, m61, NULL));
+    /* Every question the steps name is in the table. */
+    EXPECT("a step names a question the table hasn't", list_ids_quiet() == 0);
+    printf("sixtykit self-test: %s (%d failures)\n", fails ? "FAIL" : "PASS", fails);
+    return fails ? 1 : 0;
+}
+
+/* ---- --api-probe MODEL (run by the real backend, in a child process) ---- */
+
+typedef struct { int this_port, other_port; } RHPort;
+typedef struct { uint8_t length; uint8_t data[58]; } RHHidi;
+static _Atomic int g_port_calls, g_hidi_calls;
+static RHPort g_port_seen;
+static void port_cb(RHPort *p) { if (p) g_port_seen = *p; g_port_calls++; }
+static void hidi_cb(RHHidi *m) { g_hidi_calls++; }
+
+/* Only the calls that send what the kit allows: open (0x13 and 0x45 at connect), get_usb_port_status
+   (0x45) and get_all_controls (F0 17 04 F7). Never driver_timer (0x37). */
+static int api_probe(const char *key) {
+    const KitModelName *m = kit_model_named(key);
+    NSMutableDictionary *r = [NSMutableDictionary dictionary];
+#if defined(__arm64__)
+    r[@"arch"] = @"arm64";
+#else
+    r[@"arch"] = @"x86_64";
+#endif
+    if (!m || !m->api) { r[@"error"] = @"no Api framework for this model"; goto out; }
+    {
+        NSString *path = [NSString stringWithFormat:@"/Library/Frameworks/%s.framework/%s", m->api, m->api];
+        r[@"framework"] = path;
+        void *lib = dlopen(path.UTF8String, RTLD_NOW);
+        r[@"loaded"] = @(lib != NULL);
+        if (!lib) { r[@"error"] = @(dlerror() ?: "dlopen failed"); goto out; }
+#define SYM(name) dlsym(lib, [NSString stringWithFormat:@"%s%s", m->prefix, name].UTF8String)
+        void *(*open_f)(void) = SYM("open");
+        void (*close_f)(void *) = SYM("close");
+        int (*status_f)(void *, RHPort *) = SYM("get_usb_port_status");
+        int (*portcb_f)(void *, void (*)(RHPort *)) = SYM("set_usb_port_status_callback");
+        int (*hidicb_f)(void *, void (*)(RHHidi *)) = (int (*)(void *, void (*)(RHHidi *)))dlsym(lib, "RH_set_hidimsg_callback");
+        int (*all_f)(void *) = (int (*)(void *))dlsym(lib, "RH_get_all_controls");
+        if (!open_f || !close_f || !status_f || !portcb_f || !hidicb_f || !all_f) { r[@"error"] = @"a function is missing"; goto out; }
+        void *h = open_f();
+        r[@"opened"] = @(h != NULL);
+        if (!h) goto out;
+        portcb_f(h, port_cb);
+        hidicb_f(h, hidi_cb);
+        usleep(500000);
+        r[@"port_callback"] = @(g_port_calls > 0);
+        RHPort st = { 0, 0 };
+        int e = status_f(h, &st);
+        r[@"port_status"] = @[ @(st.this_port), @(st.other_port) ];
+        r[@"port_status_result"] = @(e);
+        r[@"port_callback_value"] = @[ @(g_port_seen.this_port), @(g_port_seen.other_port) ];
+        r[@"get_all_controls_result"] = @(all_f(h));
+        usleep(1500000);
+        r[@"hidimsg_reports"] = @(g_hidi_calls);
+        close_f(h);
+    }
+out:;
+    NSData *d = [NSJSONSerialization dataWithJSONObject:r options:0 error:nil];
+    fwrite(d.bytes, 1, d.length, stdout);
+    printf("\n");
+    return 0;
+}
+
+/* ---- --probe (for sixtydiag): nothing is sent to the mixer ---- */
+
+static void print_dict(const char *head, NSDictionary *d) {
+    printf("%s\n", head);
+    for (NSString *k in [d.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+        id v = d[k];
+        if ([v isKindOfClass:[NSArray class]]) v = [v componentsJoinedByString:@", "];
+        printf("  %s: %s\n", k.UTF8String, [v description].UTF8String);
+    }
+}
+
+static int probe(void) {
+    id<KitBackend> be = kit_real_backend();
+    uint16_t pid = 0;
+    printf("driver_device: %s\n", [be driverDevice:&pid] ? [NSString stringWithFormat:@"yes (product ID 0x%04x)", pid].UTF8String : "none");
+    print_dict("audio_device:", [be audioDeviceInfo]);
+    print_dict("midi_device:", [be midiInfo]);
+    return 0;
+}
+
+/* ---- A run ---- */
+
+static NSString *date_today(void) {
+    NSDateFormatter *f = [NSDateFormatter new];
+    f.dateFormat = @"yyyy-MM-dd";
+    f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    return [f stringFromDate:[NSDate date]];
+}
+
+/* The folder for this model: an unfinished one to carry on with (unless fresh), or a new one. */
+static NSString *results_folder(NSString *dir, const KitModelName *m, BOOL fresh, id<KitBackend> be, BOOL *resume) {
+    NSString *base = [NSString stringWithFormat:@"rane-sixty-results-%s-", m->key];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    *resume = NO;
+    if (!fresh) {
+        NSArray *names = [[fm contentsOfDirectoryAtPath:dir error:nil] sortedArrayUsingSelector:@selector(compare:)];
+        for (NSString *n in names.reverseObjectEnumerator) {
+            NSString *p = [dir stringByAppendingPathComponent:n];
+            if (![n hasPrefix:base] || [n hasSuffix:@".zip"] || ![fm fileExistsAtPath:[p stringByAppendingPathComponent:@".kit-state.json"]]) continue;
+            if ([fm fileExistsAtPath:[p stringByAppendingPathExtension:@"zip"]]) continue;
+            NSString *a = [be ask:@"start.resume" text:kit_l([NSString stringWithFormat:@"An unfinished run is in %@. Carry on with it?", n],
+                                                            [NSString stringWithFormat:@"Hay una prueba sin terminar en %@. Quieres continuarla?", n])
+                             kind:KitAskYesNo];
+            if ([a isEqual:@"y"]) { *resume = YES; return p; }
+            break;
+        }
+    }
+    NSString *p = [dir stringByAppendingPathComponent:[base stringByAppendingString:date_today()]];
+    for (int i = 2; [fm fileExistsAtPath:p] || [fm fileExistsAtPath:[p stringByAppendingPathExtension:@"zip"]]; i++)
+        p = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%@%@-%d", base, date_today(), i]];
+    return p;
+}
+
+static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, double level, BOOL fresh) {
+    KitRun *k = [KitRun new];
+    k.be = be;
+    k.model = m;
+    k.sm = sixty_model_for_pid(m->pid);
+    k.level = pow(10.0, level / 20.0);
+    BOOL resume = NO;
+    k.outDir = results_folder(dir, m, fresh, be, &resume);
+    if (resume && ![k load]) resume = NO;
+    printf("%s\n", kit_l([NSString stringWithFormat:@"Results folder: %@%@", k.outDir, resume ? @" (carrying on)" : @""],
+                         [NSString stringWithFormat:@"Carpeta de resultados: %@%@", k.outDir, resume ? @" (continuando)" : @""]).UTF8String);
+    NSString *zip = kit_run_all(k);
+    if (!zip) return 1;
+    printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done. Your results are in %@ and %@.\nRead summary.txt (and results.json) first: "
+                            "then drag the zip into your GitHub issue.", k.outDir, zip.lastPathComponent],
+                           [NSString stringWithFormat:@"Terminado. Tus resultados estan en %@ y %@.\nLee primero summary.txt (y results.json); "
+                            "despues arrastra el zip a tu issue de GitHub.", k.outDir, zip.lastPathComponent]).UTF8String);
+    [be reveal:k.outDir];
+    return 0;
+}
+
+int main(int argc, char **argv) {
+  @autoreleasepool {
+    NSString *first = [NSLocale preferredLanguages].firstObject.lowercaseString;
+    g_kit_es = [first isEqual:@"es"] || [first hasPrefix:@"es-"] || [first hasPrefix:@"es_"];
+    const char *simulate = NULL, *answers = NULL, *out = NULL;
+    double level = -30;
+    BOOL fresh = NO;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        BOOL more = i + 1 < argc;
+        if (!strcmp(a, "--help") || !strcmp(a, "-h")) { help(stdout); return 0; }
+        else if (!strcmp(a, "--version")) { printf("sixtykit %s\n", SIXTY_VERSION); return 0; }
+        else if (!strcmp(a, "--list-ids")) return list_ids();
+        else if (!strcmp(a, "--self-test")) return self_test();
+        else if (!strcmp(a, "--probe")) return probe();
+        else if (!strcmp(a, "--api-probe") && more) return api_probe(argv[++i]);
+        else if (!strcmp(a, "--simulate") && more) simulate = argv[++i];
+        else if (!strcmp(a, "--answers") && more) answers = argv[++i];
+        else if (!strcmp(a, "--out") && more) out = argv[++i];
+        else if (!strcmp(a, "--level") && more) {
+            char *end = NULL;
+            level = strtod(argv[++i], &end);
+            if (!end || *end || level < -60 || level > -20) { fprintf(stderr, "sixtykit: --level takes -60 to -20 (dBFS)\n"); return 2; }
+        }
+        else if (!strcmp(a, "--fresh")) fresh = YES;
+        else { help(stderr); return 2; }
+    }
+    if (answers && !simulate) { fprintf(stderr, "sixtykit: --answers needs --simulate\n"); return 2; }
+
+    /* A simulated run: everything stands in, nothing is opened. */
+    if (simulate) {
+        const KitModelName *m = kit_model_named(simulate);
+        if (!m) { fprintf(stderr, "sixtykit: --simulate takes sixty-one, sixty-two, sixty-two-z, sixty-four or sixty-eight\n"); return 2; }
+        NSDictionary *ans = nil;
+        if (answers) {
+            NSData *d = [NSData dataWithContentsOfFile:@(answers)];
+            ans = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+            if (![ans isKindOfClass:[NSDictionary class]]) { fprintf(stderr, "sixtykit: %s isn't a JSON object of answers\n", answers); return 2; }
+        }
+        printf("sixtykit %s: SIMULATED %s (no mixer, no driver, no device opened)\n", SIXTY_VERSION, m->title);
+        return run_kit(kit_sim_backend(m, ans), m, out ? @(out) : [[NSFileManager defaultManager] currentDirectoryPath], level, fresh);
+    }
+
+    /* A real run: say what it is, then find the mixer; stop if there's none, or it can't be used. */
+    printf("%s\n", kit_l(@"Rane Sixty-series test kit. This driver and this kit have not been tested on a mixer yet: thank you for trying them.\n"
+                         "Keep the master, booth and headphone levels down: the kit plays quiet test tones and tells you when to raise a fader.\n"
+                         "Every step can be skipped (type x). You can stop at any time (Ctrl-C) and run the kit again to carry on.",
+                         @"Kit de pruebas Rane serie Sixty. Este driver y este kit aun no se han probado con un mezclador: gracias por probarlos.\n"
+                         "Manten bajos el master, la cabina y los auriculares: el kit toca tonos de prueba suaves y te dice cuando subir un fader.\n"
+                         "Cada paso se puede saltar (escribe x). Puedes parar en cualquier momento (Ctrl-C) y volver a ejecutar el kit para seguir.").UTF8String);
+    id<KitBackend> be = kit_real_backend();
+    KitRun *probeRun = [KitRun new];
+    probeRun.be = be;
+    NSString *why = nil;
+    NSArray *devs = [be usbDevices];
+    const SixtyModel *sm = devs.count == 1 ? sixty_model_for_pid([devs[0][@"props"][@"idProduct"] intValue]) : NULL;
+    if (![probeRun mixerReady:&why] || !sm) {
+        printf("\n%s\n", (why ?: kit_l(@"No Sixty-series mixer is connected.", @"No hay ningun mezclador de la serie Sixty conectado.")).UTF8String);
+        return 1;
+    }
+    /* The model: from the product ID, but only the tester can say whether a Sixty-Two is a Z. */
+    const KitModelName *m = NULL;
+    for (size_t i = 0; i < 5; i++) if (kKitModels[i].pid == sm->pid) { m = &kKitModels[i]; break; }
+    if (sm->pid == 0x0009) {
+        NSString *z = [be ask:@"start.z" text:kit_l(@"Is your mixer a Sixty-Two Z?", @"Tu mezclador es un Sixty-Two Z?") kind:KitAskYesNo];
+        if ([z isEqual:@"y"]) m = kit_model_named("sixty-two-z");
+    }
+    NSString *dir = out ? @(out) : [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop"];
+    return run_kit(be, m, dir, level, fresh);
+  }
+}

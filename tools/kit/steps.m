@@ -1,0 +1,1990 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * steps.m — the test kit's steps, in the order of docs/COMMUNITY-TESTING.md, section 3 (no cables, MIDI,
+ * audio out, audio in, the loopback, sleep and replug, Serato DJ Pro 2.5.5, uninstall), each recording the
+ * questions of docs/OPEN-QUESTIONS.md it answers, by ID, and the checks of what is built.
+ *
+ * The audio analyses follow the latency tools' methods (tools/latency/README.md): rtlat's clicks for the
+ * round trip, sinetest's sine recurrence for glitches and level drops, startcheck's tone-then-silence for
+ * stale audio, chrec's first signal. Captured samples are compared allowing the lowest mantissa bit
+ * (docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"). Tones play at the run's level (-30 dBFS by default).
+ */
+#import "kit.h"
+#include "hidi.h"
+#include <math.h>
+
+#define ANS @"answered"
+#define PAR @"partial"
+#define SKP @"skipped"
+#define NAK @"not-asked"
+#define FLD @"failed"
+
+/* Why a part the kit could ask is left out: its sends, or a debug build. */
+#define NOT_SENT(what) [NSString stringWithFormat:@"%@ not sent: the kit sends only the read-only queries and Serato's connect MIDI (COMMUNITY-TESTING.md, section 6)", what]
+#define DEBUG_ONLY @"needs a debug build, which the kit never asks for"
+
+/* ============================================================================
+ * Helpers
+ * ============================================================================ */
+
+static id num(double x) { return isfinite(x) ? @(round(x * 1000.0) / 1000.0) : (id)[NSNull null]; }
+static double dbfs(double x) { return x > 0 ? 20.0 * log10(x) : -INFINITY; }
+static NSString *hexs(const uint8_t *b, size_t n) {
+    NSMutableString *s = [NSMutableString string];
+    for (size_t i = 0; i < n; i++) [s appendFormat:i ? @" %02x" : @"%02x", b[i]];
+    return s;
+}
+static NSString *hexd(NSData *d) { return hexs(d.bytes, d.length); }
+static NSData *bytes_of(const uint8_t *b, size_t n) { return [NSData dataWithBytes:b length:n]; }
+
+/* The Hidi bytes of a 0x40 report, or nil. */
+static NSData *hidi_of(NSData *report) {
+    const uint8_t *r = report.bytes;
+    if (report.length < KIT_REPORT_LEN || r[0] != 0x40 || r[5] > HIDI_MAX_LEN) return nil;
+    return [NSData dataWithBytes:r + 6 length:r[5]];
+}
+
+/* The messages in the Hidi bytes of a run of reports, in order, joining a sysex across reports. Each is
+   {t, bytes, sysex, spans (a sysex that began in an earlier report), running (a channel message whose status
+   was missing: running status)}; a data byte with no status before it and nothing to run on is a message
+   of its own, flagged orphan. */
+static NSArray<NSDictionary *> *midi_messages(NSArray<NSDictionary *> *reports) {
+    NSMutableArray *out = [NSMutableArray array];
+    NSMutableData *sx = nil;
+    BOOL sx_spans = NO;
+    uint8_t running = 0;
+    for (NSDictionary *r in reports) {
+        NSData *h = hidi_of(r[@"bytes"]);
+        if (!h) continue;
+        const uint8_t *b = h.bytes;
+        size_t n = h.length, i = 0;
+        if (sx) sx_spans = YES;
+        while (i < n) {
+            uint8_t c = b[i];
+            if (sx) {
+                [sx appendBytes:&c length:1];
+                i++;
+                if (c == 0xF7) {
+                    [out addObject:@{ @"t": r[@"t"], @"bytes": sx, @"sysex": @YES, @"spans": @(sx_spans) }];
+                    sx = nil;
+                }
+                continue;
+            }
+            if (c == 0xF0) { sx = [NSMutableData dataWithBytes:&c length:1]; sx_spans = NO; i++; continue; }
+            if (c >= 0xF8) { [out addObject:@{ @"t": r[@"t"], @"bytes": bytes_of(&c, 1), @"realtime": @YES }]; i++; continue; }
+            if (c >= 0x80) {
+                size_t len = hidi_msg_length(c);
+                if (c < 0xF0) running = c;
+                size_t take = MIN(len, n - i);
+                [out addObject:@{ @"t": r[@"t"], @"bytes": bytes_of(b + i, take) }];
+                i += take;
+                continue;
+            }
+            /* A data byte where a status should be. */
+            if (running) {
+                size_t len = hidi_msg_length(running) - 1, take = MIN(len, n - i);
+                NSMutableData *m = [NSMutableData dataWithBytes:&running length:1];
+                [m appendBytes:b + i length:take];
+                [out addObject:@{ @"t": r[@"t"], @"bytes": m, @"running": @YES }];
+                i += take;
+            } else {
+                [out addObject:@{ @"t": r[@"t"], @"bytes": bytes_of(b + i, 1), @"orphan": @YES }];
+                i++;
+            }
+        }
+    }
+    return out;
+}
+
+static NSArray *sysexes(NSArray<NSDictionary *> *msgs) {
+    return [msgs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"sysex == YES"]];
+}
+
+/* Reports of one opcode. */
+static NSArray *reports_op(NSArray<NSDictionary *> *reports, uint8_t op) {
+    return [reports filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *r, NSDictionary *b) {
+        return ((const uint8_t *)[r[@"bytes"] bytes])[0] == op;
+    }]];
+}
+
+/* A summary of channel messages: "b0 54 (ch 1): 0-127, 40 messages". */
+static NSArray *control_summary(NSArray<NSDictionary *> *msgs) {
+    NSMutableDictionary *seen = [NSMutableDictionary dictionary];
+    NSMutableArray *order = [NSMutableArray array];
+    for (NSDictionary *m in msgs) {
+        NSData *d = m[@"bytes"];
+        const uint8_t *b = d.bytes;
+        if ([m[@"sysex"] boolValue]) {
+            NSString *key = [NSString stringWithFormat:@"sysex %@", hexs(b, MIN(d.length, (NSUInteger)4))];
+            if (!seen[key]) { seen[key] = [@{ @"message": key, @"count": @0, @"example": hexd(d) } mutableCopy]; [order addObject:key]; }
+            seen[key][@"count"] = @([seen[key][@"count"] intValue] + 1);
+            continue;
+        }
+        if (d.length < 2 || b[0] < 0x80 || b[0] >= 0xF0) continue;
+        NSString *key = [NSString stringWithFormat:@"%02x %02x", b[0], b[1]];
+        int v = d.length > 2 ? b[2] : -1;
+        if (!seen[key]) {
+            seen[key] = [@{ @"message": key, @"type": (b[0] & 0xF0) == 0xB0 ? @"cc" : (b[0] & 0xF0) == 0x90 || (b[0] & 0xF0) == 0x80 ? @"note" : @"other",
+                            @"number": @(b[1]), @"channel": @((b[0] & 0x0F) + 1), @"count": @0, @"min": @(v), @"max": @(v) } mutableCopy];
+            [order addObject:key];
+        }
+        NSMutableDictionary *e = seen[key];
+        e[@"count"] = @([e[@"count"] intValue] + 1);
+        if (v < [e[@"min"] intValue]) e[@"min"] = @(v);
+        if (v > [e[@"max"] intValue]) e[@"max"] = @(v);
+    }
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *key in order) [out addObject:seen[key]];
+    return out;
+}
+
+/* A line per report, for an evidence file: its time from t0 and its bytes. */
+static NSString *report_lines(NSArray<NSDictionary *> *reports, double t0) {
+    NSMutableString *s = [NSMutableString string];
+    for (NSDictionary *r in reports) {
+        NSData *d = r[@"bytes"];
+        const uint8_t *b = d.bytes;
+        NSData *h = hidi_of(d);
+        [s appendFormat:@"%+9.3f ms  %02x %@%@\n", ([r[@"t"] doubleValue] - t0) * 1000.0, b[0],
+                        h ? @"hidi: " : @"", h ? hexd(h) : hexs(b + 1, 16)];
+    }
+    return s;
+}
+
+/* The state request, F0 17 04 F7, and the model's init_midi_string's messages one by one. */
+static NSData *state_request(void) { return bytes_of((const uint8_t[]){ 0xF0, 0x17, 0x04, 0xF7 }, 4); }
+static NSArray<NSData *> *init_messages(const SixtyModel *sm) {
+    NSMutableArray *out = [NSMutableArray array];
+    const uint8_t *b = sm->init_midi;
+    size_t n = sm->init_midi_len;
+    for (size_t i = 0; i < n;) {
+        size_t len = 1;
+        if (b[i] == 0xF0) { while (i + len < n && b[i + len - 1] != 0xF7) len++; }
+        else len = hidi_msg_length(b[i]);
+        [out addObject:bytes_of(b + i, len)];
+        i += len;
+    }
+    return out;
+}
+
+/* Sixty-Four handshake request: Serato DJ Pro 2.5.5's format (docs/SIXTY-MIDI.md), with a random byte and
+   a random 8-byte challenge as 16 nibbles. The kit keeps the challenge and the answer for maintainers to
+   check offline; it holds no key and computes nothing. */
+static NSData *handshake_request(void) {
+    uint8_t m[26] = { 0xF0, 0x00, 0x20, 0x7F, 0x01, 0x02, 0x01, 0x01 };
+    m[8] = (uint8_t)arc4random_uniform(0x80);
+    for (int i = 9; i < 25; i++) m[i] = (uint8_t)arc4random_uniform(0x10);
+    m[25] = 0xF7;
+    return bytes_of(m, 26);
+}
+
+/* Wait up to s seconds for a CoreMIDI message from t0 that passes test; its entry, or nil. */
+static NSDictionary *wait_midi(KitRun *k, double t0, double s, BOOL (^test)(NSData *)) {
+    double end = t0 + s;
+    while ([k.be now] < end) {
+        for (NSDictionary *m in [k midiFrom:t0 to:INFINITY]) if (test(m[@"bytes"])) return m;
+        [k.be sleep:0.002];
+    }
+    for (NSDictionary *m in [k midiFrom:t0 to:INFINITY]) if (test(m[@"bytes"])) return m;
+    return nil;
+}
+static NSDictionary *wait_report(KitRun *k, double t0, double s, BOOL (^test)(NSData *)) {
+    double end = t0 + s;
+    while ([k.be now] < end) {
+        for (NSDictionary *r in [k reportsFrom:t0 to:INFINITY]) if (test(r[@"bytes"])) return r;
+        [k.be sleep:0.002];
+    }
+    for (NSDictionary *r in [k reportsFrom:t0 to:INFINITY]) if (test(r[@"bytes"])) return r;
+    return nil;
+}
+static BOOL (^is_hidi)(NSData *) = ^BOOL(NSData *d) { return ((const uint8_t *)d.bytes)[0] == 0x40; };
+
+static double median(NSArray<NSNumber *> *v) {
+    if (!v.count) return NAN;
+    NSArray *s = [v sortedArrayUsingSelector:@selector(compare:)];
+    return [s[s.count / 2] doubleValue];
+}
+static double maxof(NSArray<NSNumber *> *v) {
+    double m = -INFINITY;
+    for (NSNumber *x in v) m = fmax(m, x.doubleValue);
+    return v.count ? m : NAN;
+}
+
+/* The mixer's channels: 2 on the Sixty-One and Sixty-Two, 4 on the others. */
+static int channels(KitRun *k) { return k.sm->nch_out == 8 ? 2 : 4; }
+/* One of the mixer's channels, as the tester finds it: by its place from the left, and on the Sixty-Four by Rane's label
+   over it (Deck 3, Deck 1, Deck 2, Deck 4 from the left [read: PLAN.md, section 2]). Never by a Serato deck
+   number, which depends on the tester's Serato set-up. */
+static NSString *channel_name(KitRun *k, int s) {
+    int n = channels(k);
+    NSString *en, *es;
+    if (n == 2) { en = s == 1 ? @"the left channel" : @"the right channel"; es = s == 1 ? @"el canal de la izquierda" : @"el canal de la derecha"; }
+    else {
+        NSArray *e = @[ @"the leftmost channel", @"the second channel from the left", @"the third channel from the left", @"the rightmost channel" ];
+        NSArray *x = @[ @"el canal de mas a la izquierda", @"el segundo canal por la izquierda", @"el tercer canal por la izquierda", @"el canal de mas a la derecha" ];
+        en = e[s - 1]; es = x[s - 1];
+    }
+    if (k.model->bit == KM64) {
+        int label[] = { 3, 1, 2, 4 };
+        en = [en stringByAppendingFormat:@" (labelled Deck %d)", label[s - 1]];
+        es = [es stringByAppendingFormat:@" (con la etiqueta Deck %d)", label[s - 1]];
+    }
+    return kit_l(en, es);
+}
+/* The same, in English, for the results. */
+static NSString *channel_key(int s) { return [NSString stringWithFormat:@"channel_%d_from_left", s]; }
+
+/* An input or output pair's name: "Deck 1 In". */
+static NSString *pair_name(const char *const *names, int pair) {
+    NSString *l = @(names[pair * 2]);
+    return [l hasSuffix:@" L"] ? [l substringToIndex:l.length - 2] : l;
+}
+static int find_channel(const char *const *names, int n, const char *name) {
+    for (int c = 0; c < n; c++) if (!strcmp(names[c], name)) return c;
+    return -1;
+}
+
+/* ============================================================================
+ * Audio: generators and analyses
+ * ============================================================================ */
+
+/* A sine on the channels in mask (bit c = channel c), at amp. */
+static KitGenerator tone(uint32_t mask, double freq, double amp) {
+    __block double phase = 0;
+    return ^(float *out, UInt32 nch, UInt32 frames, double st) {
+        double w = 2 * M_PI * freq / KIT_RATE;
+        for (UInt32 f = 0; f < frames; f++) {
+            float v = (float)(amp * sin(phase));
+            phase += w;
+            for (UInt32 c = 0; c < nch; c++) out[f * nch + c] = (mask >> c) & 1 ? v : 0.0f;
+        }
+        phase = fmod(phase, 2 * M_PI);
+    };
+}
+
+/* Two levels in turn: amp for the first `split` seconds of output, then amp2. */
+static KitGenerator two_levels(uint32_t mask, double freq, double amp, double amp2, double split) {
+    __block double phase = 0, first = -1;
+    return ^(float *out, UInt32 nch, UInt32 frames, double st) {
+        if (first < 0) first = st;
+        double w = 2 * M_PI * freq / KIT_RATE;
+        for (UInt32 f = 0; f < frames; f++) {
+            double a = (st + f - first) < split * KIT_RATE ? amp : amp2;
+            float v = (float)(a * sin(phase));
+            phase += w;
+            for (UInt32 c = 0; c < nch; c++) out[f * nch + c] = (mask >> c) & 1 ? v : 0.0f;
+        }
+        phase = fmod(phase, 2 * M_PI);
+    };
+}
+
+/* rtlat's clicks: 48 samples at amp on one channel, every 0.5 s from 0.75 s into the output, their
+   output sample times kept in clicks->t. */
+#define KIT_CLICKS_MAX 16
+#define KIT_CLICK_LEN 48
+typedef struct { int ch, max, written; double next, amp, t[KIT_CLICKS_MAX]; } Clicks;
+static KitGenerator clicks_gen(Clicks *cl) {
+    return ^(float *out, UInt32 nch, UInt32 frames, double st) {
+        memset(out, 0, sizeof(float) * nch * frames);
+        if (cl->next < 0) cl->next = st + KIT_RATE * 0.75;
+        while (cl->written < cl->max && cl->next < st + frames) {
+            if (cl->next >= st) {
+                UInt32 s0 = (UInt32)(cl->next - st);
+                for (UInt32 f = s0; f < frames && f < s0 + KIT_CLICK_LEN; f++)
+                    if ((UInt32)cl->ch < nch) out[f * nch + cl->ch] = (float)cl->amp;
+                cl->t[cl->written++] = cl->next;
+            }
+            cl->next += KIT_RATE * 0.5;
+        }
+    };
+}
+
+/* Peak and RMS of input channel ch over frames [a, b). */
+static void level(KitCapture *c, UInt32 ch, size_t a, size_t b, double *peak, double *rms) {
+    double p = 0, s = 0;
+    size_t n = 0;
+    const float *x = c.data;
+    for (size_t i = a; i < b && i < c.frames; i++, n++) {
+        double v = x[i * c.nch + ch];
+        p = fmax(p, fabs(v));
+        s += v * v;
+    }
+    if (peak) *peak = p;
+    if (rms) *rms = n ? sqrt(s / n) : 0;
+}
+
+/* Every input channel's peak over [a, b), in dBFS, by name. */
+static NSDictionary *input_levels(KitRun *k, KitCapture *c, size_t a, size_t b) {
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    for (UInt32 ch = 0; ch < c.nch && ch < k.sm->nch_in; ch++) {
+        double p;
+        level(c, ch, a, b, &p, NULL);
+        d[@(k.sm->in_names[ch])] = num(dbfs(p));
+    }
+    return d;
+}
+
+/* The input pairs that carry signal over [a, b): above -60 dBFS and within 20 dB of the loudest. */
+static NSArray *pairs_with_signal(KitRun *k, KitCapture *c, size_t a, size_t b) {
+    double best = 0, pk[SIXTY_NCH_IN_MAX] = { 0 };
+    for (UInt32 ch = 0; ch < c.nch && ch < SIXTY_NCH_IN_MAX; ch++) { level(c, ch, a, b, &pk[ch], NULL); best = fmax(best, pk[ch]); }
+    NSMutableArray *out = [NSMutableArray array];
+    for (int p = 0; p < (int)c.nch / 2; p++) {
+        double v = fmax(pk[2 * p], pk[2 * p + 1]);
+        if (dbfs(v) > -60 && dbfs(v) > dbfs(best) - 20) [out addObject:pair_name(k.sm->in_names, p)];
+    }
+    return out;
+}
+
+/* Run audio for s seconds with a generator; the capture, or nil (and *err) if IO didn't start. */
+static KitCapture *play(KitRun *k, KitGenerator g, double s, UInt32 buffer, NSString **err) {
+    KitAudioSpec *spec = [KitAudioSpec new];
+    spec.generator = g;
+    spec.bufferFrames = buffer;
+    spec.maxSeconds = s + 1;
+    NSString *e = [k.be audioStart:spec];
+    if (e) { if (err) *err = e; return nil; }
+    [k.be sleep:s];
+    return [k.be audioStop];
+}
+
+/* The loudest |sample| over every capture of the run, and how many went beyond +-1.0 (FMT-02). */
+static double g_peak_all;
+static long g_over_one;
+static void note_capture(KitCapture *c) {
+    const float *x = c.data;
+    for (size_t i = 0; i < c.frames * c.nch; i++) {
+        double v = fabs(x[i]);
+        if (v > g_peak_all) g_peak_all = v;
+        if (v > 1.0) g_over_one++;
+    }
+}
+
+/* rtlat's analysis: each click found in input ch, its hidden latency (input sample time where it appears
+   less the output sample time it was written at). */
+static NSDictionary *click_latency(KitCapture *c, UInt32 ch, const Clicks *cl, double amp) {
+    const float *x = c.data;
+    double sr = c.rate ? c.rate : KIT_RATE;
+    size_t quiet_end = cl->written && cl->t[0] > c.firstInSample ? (size_t)(cl->t[0] - c.firstInSample) : 0;
+    double noise = 0;
+    for (size_t i = (size_t)(0.3 * sr); i < quiet_end && i < c.frames; i++) noise = fmax(noise, fabs(x[i * c.nch + ch]));
+    double thresh = fmax(noise * 4.0, amp * 0.05);
+    NSMutableArray *hidden = [NSMutableArray array];
+    for (int i = 0; i < cl->written; i++) {
+        double o = cl->t[i] - c.firstInSample;
+        size_t from = o > 0 ? (size_t)o : 0, to = (size_t)(o + sr * 0.45);
+        for (size_t j = from; j < to && j < c.frames; j++)
+            if (fabs(x[j * c.nch + ch]) > thresh) { [hidden addObject:@((double)j - o)]; break; }
+    }
+    double gap = 0;
+    if (c.cycles.length >= sizeof(KitCycle)) {
+        const KitCycle *cy = c.cycles.bytes;
+        size_t n = c.cycles.length / sizeof(KitCycle);
+        gap = cy[n - 1].out_sample - cy[n - 1].in_sample;
+    }
+    double h = 0;
+    for (NSNumber *v in hidden) h += v.doubleValue;
+    h = hidden.count ? h / hidden.count : NAN;
+    return @{ @"buffer_frames": @(c.bufferFrames), @"clicks": @(cl->written), @"found": @(hidden.count),
+              @"hidden_ms": num(1000.0 * h / sr), @"cycle_gap_ms": num(1000.0 * gap / sr),
+              @"round_trip_ms": num(1000.0 * (h + gap) / sr), @"noise_floor": num(noise) };
+}
+
+static int cmpd(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }
+
+/* sinetest's analysis of input ch, after the first second: glitches (the sine recurrence broken) and level
+   drops (a 10 ms window below half the typical). */
+static NSDictionary *sine_check(KitCapture *c, UInt32 ch, double freq) {
+    double sr = c.rate ? c.rate : KIT_RATE;
+    size_t start = (size_t)sr;
+    if (c.frames < start + 1000) return @{ @"error": @"too little captured" };
+    const float *x = c.data;
+    size_t m = c.frames - 1 - start;
+    double c2 = 2 * cos(2 * M_PI * freq / sr), peak = 0;
+    double *r = malloc(m * sizeof(double)), *sorted = malloc(m * sizeof(double));
+    for (size_t i = 0; i < m; i++) {
+        size_t n = start + i;
+        double a = x[(n - 1) * c.nch + ch], b = x[n * c.nch + ch], d = x[(n + 1) * c.nch + ch];
+        r[i] = fabs(d - c2 * b + a);
+        peak = fmax(peak, fabs(b));
+    }
+    memcpy(sorted, r, m * sizeof(double));
+    qsort(sorted, m, sizeof(double), cmpd);
+    double thresh = fmax(sorted[m / 2] * 30.0, peak * 0.02);
+    int glitches = 0;
+    size_t last = 0;
+    for (size_t i = 0; i < m; i++)
+        if (r[i] > thresh) { if (!glitches || start + i - last > 64) glitches++; last = start + i; }
+    size_t win = (size_t)(sr / 100), nw = m / win;
+    double *wp = malloc((nw + 1) * sizeof(double)), *ws = malloc((nw + 1) * sizeof(double));
+    for (size_t j = 0; j < nw; j++) {
+        double p = 0;
+        for (size_t i = 0; i < win; i++) p = fmax(p, fabs(x[(start + j * win + i) * c.nch + ch]));
+        wp[j] = ws[j] = p;
+    }
+    qsort(ws, nw, sizeof(double), cmpd);
+    double typical = nw ? ws[nw / 2] : 0;
+    int drops = 0;
+    for (size_t j = 0; j < nw; j++)
+        if (wp[j] < typical * 0.5 && (j == 0 || wp[j - 1] >= typical * 0.5)) drops++;
+    NSDictionary *out = @{ @"seconds_analysed": num((double)m / sr), @"glitches": @(glitches), @"level_drops": @(drops),
+                           @"peak": num(peak), @"typical_level_dbfs": num(dbfs(typical)), @"input_gaps": @(c.inputGaps),
+                           @"hal_overloads": @(c.overloads) };
+    free(r); free(sorted); free(wp); free(ws);
+    return out;
+}
+
+/* The mixer's clock against the Mac's, from the capture's timestamps: the input samples per host second,
+   by a straight-line fit over the run. */
+static NSDictionary *clock_rate(KitCapture *c) {
+    size_t n = c.cycles.length / sizeof(KitCycle);
+    if (n < 10) return @{ @"error": @"too few IO cycles" };
+    const KitCycle *cy = c.cycles.bytes;
+    double sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (size_t i = 0; i < n; i++) {
+        double t = (cy[i].host_ns - cy[0].host_ns) / 1e9, s = cy[i].in_sample - cy[0].in_sample;
+        sx += t; sy += s; sxx += t * t; sxy += t * s;
+    }
+    double rate = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+    double secs = (cy[n - 1].host_ns - cy[0].host_ns) / 1e9;
+    return @{ @"measured_hz": num(rate), @"ppm_from_48000": num((rate / 48000.0 - 1.0) * 1e6), @"seconds": num(secs) };
+}
+
+/* The DSP's copy of bit 0 of channel 2k into 2k+1 on every other frame (FMT-04): for each input pair,
+   how often the two low bits agree on even and on odd frames (by input sample time), where the first
+   channel isn't silent; and what each silent channel holds. */
+static NSDictionary *lsb_pattern(KitRun *k, KitCapture *c, size_t a, size_t b) {
+    const float *x = c.data;
+    NSMutableDictionary *pairs = [NSMutableDictionary dictionary], *silent = [NSMutableDictionary dictionary];
+    for (UInt32 p = 0; p < c.nch / 2; p++) {
+        long agree[2] = { 0 }, total[2] = { 0 };
+        for (size_t i = a; i < b && i < c.frames; i++) {
+            float l = x[i * c.nch + 2 * p], r = x[i * c.nch + 2 * p + 1];
+            if (l == 0) continue;
+            uint32_t ul, ur;
+            memcpy(&ul, &l, 4); memcpy(&ur, &r, 4);
+            int par = ((long long)(c.firstInSample + i)) & 1;
+            total[par]++;
+            if ((ul & 1) == (ur & 1)) agree[par]++;
+        }
+        if (total[0] + total[1] > 100)
+            pairs[pair_name(k.sm->in_names, (int)p)] = @{ @"even_frames_agree": num(total[0] ? (double)agree[0] / total[0] : NAN),
+                                                          @"odd_frames_agree": num(total[1] ? (double)agree[1] / total[1] : NAN),
+                                                          @"frames": @(total[0] + total[1]) };
+    }
+    for (UInt32 ch = 0; ch < c.nch && ch < k.sm->nch_in; ch++) {
+        long zero = 0, tiny = 0, other = 0;
+        double pk;
+        level(c, ch, a, b, &pk, NULL);
+        if (pk > 1e-6) continue;
+        for (size_t i = a; i < b && i < c.frames; i++) {
+            uint32_t u;
+            float v = x[i * c.nch + ch];
+            memcpy(&u, &v, 4);
+            if ((u & 0x7FFFFFFF) == 0) zero++; else if ((u & 0x7FFFFFFF) == 1) tiny++; else other++;
+        }
+        silent[@(k.sm->in_names[ch])] = @{ @"zero": @(zero), @"smallest_denormal": @(tiny), @"other": @(other) };
+    }
+    return @{ @"pairs": pairs, @"silent_channels": silent };
+}
+
+/* The loopback's channels: out "Deck 1 Out L" and "R", in "Record In L" and "R" (tools/latency/README.md). */
+static int loop_out(KitRun *k) { return find_channel(k.sm->out_names, k.sm->nch_out, "Deck 1 Out L"); }
+static int loop_in(KitRun *k) { return find_channel(k.sm->in_names, k.sm->nch_in, "Record In L"); }
+
+/* Parts that need the loopback, when it doesn't work. */
+static void no_loopback(KitRun *k, NSArray *ids) {
+    for (NSString *qid in ids)
+        [k part:qid name:@"loopback" status:SKP value:nil evidence:nil notes:@"the loopback through the mixer didn't carry the tone (CH-06)"];
+}
+
+/* ============================================================================
+ * 0. Start
+ * ============================================================================ */
+
+static void step_start(KitRun *k) {
+    SixtyStatusPacket st;
+    [k statusNow:&st];
+    NSDictionary *mac = [k.be macInfo], *inst = [k.be installed];
+    NSArray *usb = [k.be usbDevices];
+    NSDictionary *props = usb.count ? usb[0][@"props"] : @{};
+    uint8_t r[KIT_REPORT_LEN] = { 0 };
+    NSString *fw = @"not known", *build = @"";
+    if ([k query:0x01 reply:r]) {
+        fw = [NSString stringWithFormat:@"%u.%02u", r[5], r[6]];
+        build = [NSString stringWithFormat:@"%02x%02x%02x%02x", r[7], r[8], r[9], r[10]];
+    }
+    [k.config addEntriesFromDictionary:@{
+        @"model": @(k.model->title), @"model_key": @(k.model->key), @"product_id": [NSString stringWithFormat:@"0x%04x", [props[@"idProduct"] intValue]],
+        @"firmware": fw, @"firmware_build_stamp": build,
+        @"macos": mac[@"macos"] ?: @"", @"arch": mac[@"arch"] ?: @"", @"process_arch": mac[@"process_arch"] ?: @"",
+        @"mac_model": mac[@"mac_model"] ?: @"",
+        @"usb_port": st.port_a == 1 ? @"A" : st.port_a == 2 ? @"B" : @"not known", @"hub_depth": @(st.hub_depth),
+        @"usb_link": st.usb_link == 2 ? @"high speed" : st.usb_link == 1 ? @"full speed" : @"not known",
+        @"driver_version": inst[@"driver_version"] ?: @"not installed", @"driver_build": st.debug_build ? @"debug" : @"release",
+        @"kit_version": @(SIXTY_VERSION), @"tester_language": g_kit_es ? @"es" : @"en",
+        @"serato_version": inst[@"serato_version"] ?: @"not installed", @"test_level_dbfs": num(dbfs(k.level)),
+    }];
+    [k check:@"a Sixty-series mixer, running its firmware, with the driver" result:@"pass"
+      detail:[NSString stringWithFormat:@"%s, firmware %@", k.model->title, fw]];
+    /* Nothing else may talk to the mixer meanwhile. */
+    [k ask:@"start.quit" en:@"Quit Serato DJ Pro and any other app using the mixer, then press ENTER."
+        es:@"Cierra Serato DJ Pro y cualquier otra app que use el mezclador, y pulsa ENTER." kind:KitAskDo];
+}
+
+/* ============================================================================
+ * 1. Plugged in, nothing else cabled
+ * ============================================================================ */
+
+static void step_status(KitRun *k) {
+    SixtyStatusPacket st;
+    BOOL ok = [k statusNow:&st];
+    BOOL pass = ok && st.connected && !st.boot_mode && st.model_pid == k.sm->pid && (st.version_maj || st.version_min) &&
+                st.usb_link == 2 && (st.port_a == 1 || st.port_a == 2) && st.sample_rate == 48000;
+    [k check:@"status: the model, running firmware, its version, a high-speed link, the USB port"
+      result:pass ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"model 0x%04x, firmware %u.%02u, link %u, port %u, %u Hz%@", st.model_pid, st.version_maj,
+              st.version_min, st.usb_link, st.port_a, st.sample_rate, st.boot_mode ? @", in its updater" : @""]];
+}
+
+/* The registry's view of the mixer (USB-01, USB-02, USB-04, USB-05's link speed). */
+static void step_usb_registry(KitRun *k) {
+    NSArray *devs = [k.be usbDevices];
+    NSDictionary *dev = devs.firstObject ?: @{};
+    NSMutableDictionary *props = [dev[@"props"] mutableCopy] ?: [NSMutableDictionary dictionary];
+    /* The serial only as "RH.01.00" or "other": never its value. */
+    NSString *serial = props[@"kUSBSerialNumberString"] ?: props[@"USB Serial Number"];
+    NSString *serialClass = !serial ? @"none" : [serial isEqual:@"RH.01.00"] ? @"RH.01.00" : @"other";
+    for (NSString *key in @[ @"kUSBSerialNumberString", @"USB Serial Number", @"iSerialNumber" ]) if (props[key]) props[key] = [key isEqual:@"iSerialNumber"] ? props[key] : serialClass;
+    NSMutableDictionary *clean = [dev mutableCopy] ?: [NSMutableDictionary dictionary];
+    clean[@"props"] = props;
+    NSString *ev = [k writeJSON:clean name:@"captures/usb-registry.json"];
+
+    NSArray *ifs = dev[@"interfaces"] ?: @[];
+    NSMutableArray *ifsum = [NSMutableArray array];
+    BOOL endpoints = NO;
+    for (NSDictionary *i in ifs) {
+        NSMutableDictionary *s = [NSMutableDictionary dictionary];
+        for (NSString *key in @[ @"bInterfaceNumber", @"bAlternateSetting", @"bInterfaceClass", @"bInterfaceSubClass",
+                                 @"bInterfaceProtocol", @"bNumEndpoints", @"kUSBString", @"endpoints" ])
+            if (i[key]) s[key] = i[key];
+        if ([i[@"endpoints"] count]) endpoints = YES;
+        [ifsum addObject:s];
+    }
+    [k part:@"USB-01" name:@"registry" status:ifs.count ? (endpoints ? ANS : PAR) : FLD
+      value:@{ @"interfaces": ifsum } evidence:@[ ev ]
+      notes:endpoints ? @"" : @"the registry lists each interface's class and endpoint count, not the endpoints' addresses, sizes or intervals; reading those needs the device opened, which the kit doesn't do"];
+
+    NSString *product = props[@"kUSBProductString"] ?: props[@"USB Product Name"] ?: @"";
+    int pid = [props[@"idProduct"] intValue], bcd = [props[@"bcdDevice"] intValue];
+    NSDictionary *v2 = @{ @"product": product, @"vendor": props[@"kUSBVendorString"] ?: props[@"USB Vendor Name"] ?: @"",
+                          @"serial": serialClass, @"bcdDevice": [NSString stringWithFormat:@"0x%04x", bcd],
+                          @"product_id": [NSString stringWithFormat:@"0x%04x", pid], @"model_named_by_tester": @(k.model->title),
+                          @"product_as_read": @([product isEqual:@(k.sm->product)]), @"bcd_running": @((BOOL)(bcd == 0x0100)) };
+    [k part:@"USB-02" name:@"strings" status:product.length ? ANS : FLD value:v2 evidence:@[ ev ] notes:nil];
+    if (k.model->bit == KM62Z)
+        [k part:@"USB-04" name:@"identity" status:product.length ? ANS : FLD
+          value:@{ @"product_id": v2[@"product_id"], @"product": product, @"bcdDevice": v2[@"bcdDevice"] } evidence:@[ ev ]
+          notes:@"the firmware version (0x01) is in config.firmware"];
+    id speed = props[@"Device Speed"] ?: props[@"UsbDeviceSpeed"] ?: props[@"kUSBDeviceSpeed"];
+    [k part:@"USB-05" name:@"registry_speed" status:speed ? ANS : PAR value:@{ @"registry_speed": speed ?: [NSNull null] }
+   evidence:@[ ev ] notes:speed ? @"0 low, 1 full, 2 high, 3 super speed" : @"the registry gave no link speed"];
+}
+
+/* IOServiceNameMatching with the product string, as Serato looks the mixer up (USB-03). */
+static void step_name_match(KitRun *k) {
+    NSDictionary *m = [k.be nameMatch:@(k.sm->product)];
+    BOOL found = [m[@"found"] boolValue];
+    BOOL ids = m[@"idVendor"] && m[@"idProduct"];
+    [k part:@"USB-03" name:@"name_matching" status:found ? ANS : FLD value:m evidence:nil
+      notes:found ? (ids ? @"" : @"the node found has no idVendor/idProduct") : @"no registry entry has the product string as its name"];
+    [k check:@"the mixer's registry name is its product string (Serato's lookup)" result:found && ids ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"%@", m[@"class"] ?: @"not found"]];
+}
+
+/* The read-only queries: what each answers, and how (HID-01, FW-01, FW-02, USB-05, PORT-01, PORT-02). */
+static void step_hid_queries(KitRun *k) {
+    struct { uint8_t op; const char *name; } q[] = { { 0x01, "version" }, { 0x0a, "usb_state" }, { 0x13, "boot_device" }, { 0x45, "port_status" } };
+    NSMutableDictionary *replies = [NSMutableDictionary dictionary];
+    BOOL all = YES;
+    uint8_t r[4][KIT_REPORT_LEN];
+    BOOL ok[4];
+    for (int i = 0; i < 4; i++) {
+        memset(r[i], 0, KIT_REPORT_LEN);
+        ok[i] = [k query:q[i].op reply:r[i]];
+        all &= ok[i];
+        replies[@(q[i].name)] = @{ @"opcode": [NSString stringWithFormat:@"0x%02x", q[i].op], @"answered": @(ok[i]),
+                                   @"reply_opcode": [NSString stringWithFormat:@"0x%02x", r[i][0]], @"reply": hexs(r[i], 16) };
+    }
+    [k part:@"HID-01" name:@"echo" status:all ? ANS : FLD value:replies evidence:nil
+      notes:@"the driver matches each reply to its request by the tag the mixer echoes, so an answered query echoed its opcode and tag"];
+    [k part:@"HID-01" name:@"0x4a" status:NAK value:nil evidence:nil notes:NOT_SENT(@"0x4A, the SL 4's rate query,")];
+    [k part:@"FW-01" name:@"version" status:ok[0] ? ANS : FLD
+      value:@{ @"major": @(r[0][5]), @"minor": @(r[0][6]), @"version": [NSString stringWithFormat:@"%u.%02u", r[0][5], r[0][6]],
+               @"build_stamp": [NSString stringWithFormat:@"%02x%02x%02x%02x", r[0][7], r[0][8], r[0][9], r[0][10]],
+               @"rane_last": [NSString stringWithFormat:@"%u.%02u", k.sm->fw_maj, k.sm->fw_min] } evidence:nil notes:nil];
+    [k part:@"FW-02" name:@"boot_device" status:ok[2] ? ANS : FLD value:@{ @"byte5": @(r[2][5]) } evidence:nil
+      notes:ok[2] && r[2][5] == 0 ? @"0 on a running mixer, as expected" : @""];
+    [k part:@"USB-05" name:@"0x0a" status:ok[1] ? ANS : FLD value:@{ @"usb_state": @(r[1][5]) } evidence:nil
+      notes:@"0 unconfigured, 1 full speed, 2 high speed (compare registry_speed)"];
+    NSDictionary *ports = @{ @"this_port_index": @(r[3][5]), @"other_port_byte": @(r[3][6]), @"this_port": r[3][5] ? @"B" : @"A" };
+    if (k.model->bit == KM61) [k part:@"PORT-02" name:@"0x45" status:ok[3] ? ANS : FLD value:ports evidence:nil notes:nil];
+    else [k part:@"PORT-01" name:@"start_port" status:ok[3] ? ANS : FLD value:ports evidence:nil
+           notes:@"the port this Mac is on at the start; the jacks A and B are tried in the replug section"];
+    [k check:@"the read-only queries answer (0x01, 0x0a, 0x13, 0x45)" result:all ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"firmware %u.%02u, USB state %u, boot flag %u, port %c", r[0][5], r[0][6], r[1][5], r[2][5], r[3][5] ? 'B' : 'A']];
+}
+
+/* Each query's round trip, a hundred times (HID-02). */
+static void step_hid_timing(KitRun *k) {
+    uint8_t ops[] = { 0x01, 0x0a, 0x13, 0x45 };
+    NSMutableDictionary *v = [NSMutableDictionary dictionary];
+    double worst = 0;
+    int fails = 0;
+    for (int i = 0; i < 4; i++) {
+        NSMutableArray *ms = [NSMutableArray array];
+        for (int n = 0; n < 100; n++) {
+            uint8_t r[KIT_REPORT_LEN];
+            double t0 = [k.be now];
+            if ([k query:ops[i] reply:r]) [ms addObject:@(([k.be now] - t0) * 1000.0)]; else fails++;
+        }
+        worst = fmax(worst, maxof(ms));
+        v[[NSString stringWithFormat:@"0x%02x", ops[i]]] = @{ @"median_ms": num(median(ms)), @"max_ms": num(maxof(ms)), @"answered": @(ms.count) };
+    }
+    [k part:@"HID-02" name:@"round_trip" status:fails < 400 ? ANS : FLD value:@{ @"queries": v, @"slowest_ms": num(worst), @"unanswered": @(fails) }
+   evidence:nil notes:@"through the driver's 'sixh' passthrough, which waits up to 150 ms for each reply"];
+}
+
+/* The driver's CoreAudio device (FMT-05's rates). */
+static void step_audio_device(KitRun *k) {
+    NSDictionary *d = [k.be audioDeviceInfo];
+    NSString *ev = [k writeJSON:d name:@"captures/audio-device.json"];
+    BOOL rate = [d[@"rate"] doubleValue] == 48000 && [d[@"rates"] isEqual:@[ @48000 ]];
+    BOOL chans = [d[@"channels_in"] intValue] == k.sm->nch_in && [d[@"channels_out"] intValue] == k.sm->nch_out;
+    [k check:@"the audio device: 48 kHz only" result:rate ? @"pass" : @"fail" detail:[NSString stringWithFormat:@"%@ Hz, lists %@", d[@"rate"], [d[@"rates"] componentsJoinedByString:@", "]]];
+    [k check:@"the audio device: the model's channels" result:chans ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"%@ in, %@ out", d[@"channels_in"], d[@"channels_out"]]];
+    [k part:@"FMT-05" name:@"device_rates" status:d.count ? ANS : FLD value:@{ @"rate": d[@"rate"] ?: [NSNull null], @"rates": d[@"rates"] ?: @[] }
+   evidence:@[ ev ] notes:nil];
+    [k part:@"FMT-05" name:@"0x4a" status:NAK value:nil evidence:nil notes:NOT_SENT(@"0x4A")];
+}
+
+/* ============================================================================
+ * 2. MIDI, still no audio cables
+ * ============================================================================ */
+
+static void step_midi_device(KitRun *k) {
+    NSDictionary *m = [k.be midiInfo];
+    NSMutableDictionary *kept = [m mutableCopy];
+    [kept removeObjectForKey:@"unique_id"];
+    NSString *ev = [k writeJSON:kept name:@"captures/midi-device.json"];
+    BOOL found = [m[@"found"] boolValue], online = found && ![m[@"offline"] boolValue];
+    BOOL named = [m[@"name"] isEqual:@(k.sm->midi_name)] && [m[@"manufacturer"] isEqual:@"Rane"];
+    [k check:@"the MIDI device: Rane's name, online" result:found && online && named ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"%@ by %@, %@", m[@"name"] ?: @"none", m[@"manufacturer"] ?: @"?", online ? @"online" : @"offline"]];
+    [k part:@"SYS-01" name:@"device_online" status:online ? ANS : FLD value:@{ @"online": @(online), @"name": m[@"name"] ?: @"" } evidence:@[ ev ] notes:nil];
+    [k part:@"SYS-02" name:@"before" status:found ? ANS : FLD value:@{ @"has_unique_id": @((BOOL)(m[@"unique_id"] != nil)), @"offline": m[@"offline"] ?: [NSNull null] }
+   evidence:@[ ev ] notes:@"the unique ID itself isn't kept: only whether it stays the same"];
+    k.scratch[@"midi_unique_id"] = m[@"unique_id"] ?: [NSNull null];
+}
+
+/* F0 17 04 F7 through 'sixh': the mixer's answer to the 0x41 report, and the state dump (HID-04, START-03,
+   MIDI-01's dump). */
+static void step_hidi_ack(KitRun *k) {
+    NSMutableArray *ms = [NSMutableArray array], *ops = [NSMutableArray array];
+    double first = [k.be now];
+    for (int i = 0; i < 5; i++) {
+        uint8_t r[KIT_REPORT_LEN] = { 0 };
+        double t0 = [k.be now];
+        BOOL ok = [k hidi:state_request() reply:r];
+        if (ok || r[0]) [ms addObject:@(([k.be now] - t0) * 1000.0)];
+        [ops addObject:[NSString stringWithFormat:@"0x%02x", r[0]]];
+        [k.be sleep:0.6];
+    }
+    NSArray *dump = [k reportsFrom:first to:first + 0.6];
+    NSArray *msgs = midi_messages(dump);
+    NSString *ev = [k writeText:report_lines(dump, first) name:@"captures/state-dump.txt"];
+    [k part:@"HID-04" name:@"answer" status:ms.count ? ANS : FLD
+      value:@{ @"reply_opcodes": ops, @"median_ms": num(median(ms)), @"max_ms": num(maxof(ms)) } evidence:nil
+      notes:@"0x41 accepted, 0xfe refused, 0x00 no answer within the driver's 150 ms"];
+    [k part:@"START-03" name:@"dump_after_0x36" status:dump.count ? ANS : FLD value:@{ @"reports": @(dump.count) } evidence:@[ ev ]
+      notes:@"the state dump came in answer to F0 17 04 F7, after the driver's 0x36 at connect"];
+    [k part:@"MIDI-01" name:@"state_dump" status:dump.count ? ANS : FLD
+      value:@{ @"reports": @(dump.count), @"seconds": num(dump.count ? [[dump.lastObject objectForKey:@"t"] doubleValue] - first : 0),
+               @"messages": control_summary(msgs) } evidence:@[ ev ] notes:nil];
+    [k check:@"the mixer answers the state request (F0 17 04 F7)" result:dump.count ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"%lu reports", (unsigned long)dump.count]];
+}
+
+/* Each message of the model's init_midi_string alone, and what follows in 2 s (MIDI-05, PORT-06, HS-05). */
+static void step_init_each(KitRun *k) {
+    NSMutableArray *v = [NSMutableArray array];
+    NSMutableString *lines = [NSMutableString string];
+    NSArray *dumpSysex = @[];
+    for (NSData *m in init_messages(k.sm)) {
+        uint8_t r[KIT_REPORT_LEN] = { 0 };
+        double t0 = [k.be now];
+        [k hidi:m reply:r];
+        [k.be sleep:2.0];
+        NSArray *reps = [k reportsFrom:t0 to:t0 + 2.0];
+        NSArray *msgs = midi_messages(reps);
+        [v addObject:@{ @"sent": hexd(m), @"reply_opcode": [NSString stringWithFormat:@"0x%02x", r[0]], @"reports": @(reps.count),
+                        @"seconds": num(reps.count ? [[reps.lastObject objectForKey:@"t"] doubleValue] - t0 : 0),
+                        @"messages": control_summary(msgs) }];
+        [lines appendFormat:@"== sent %@ (reply 0x%02x)\n%@\n", hexd(m), r[0], report_lines(reps, t0)];
+        if ([m isEqual:state_request()]) dumpSysex = sysexes(msgs);
+    }
+    NSString *ev = [k writeText:lines name:@"captures/init-midi-each.txt"];
+    [k part:@"MIDI-05" name:@"each_alone" status:ANS value:v evidence:@[ ev ] notes:@"each message sent alone through 'sixh', in Serato's order"];
+    NSMutableArray *sx = [NSMutableArray array];
+    for (NSDictionary *s in dumpSysex) {
+        NSData *d = s[@"bytes"];
+        [sx addObject:@{ @"bytes": hexd(d), @"byte3": d.length > 3 ? @(((const uint8_t *)d.bytes)[3]) : [NSNull null] }];
+    }
+    if (k.model->bit == KM68)
+        [k part:@"PORT-06" name:@"in_state_dump" status:sx.count ? ANS : PAR value:@{ @"sysex": sx, @"start_port": k.config[@"usb_port"] ?: @"" }
+       evidence:@[ ev ] notes:sx.count ? @"Serato reads usb_port_active from byte 3" : @"no sysex in the state dump"];
+    if (k.model->bit == KM64)
+        [k part:@"HS-05" name:@"in_state_dump" status:ANS value:@{ @"sysex_after_state_request": sx } evidence:@[ ev ] notes:nil];
+}
+
+/* F0 17 04 F7 cut across two Hidi messages: does the firmware join them (MIDI-07)? */
+static void step_split_sysex(KitRun *k) {
+    double t0 = [k.be now];
+    uint8_t r1[KIT_REPORT_LEN] = { 0 }, r2[KIT_REPORT_LEN] = { 0 };
+    [k hidi:bytes_of((const uint8_t[]){ 0xF0, 0x17 }, 2) reply:r1];
+    [k hidi:bytes_of((const uint8_t[]){ 0x04, 0xF7 }, 2) reply:r2];
+    [k.be sleep:2.0];
+    NSArray *reps = [k reportsFrom:t0 to:t0 + 2.0];
+    NSString *ev = [k writeText:report_lines(reps, t0) name:@"captures/split-sysex.txt"];
+    [k part:@"MIDI-07" name:@"split" status:ANS
+      value:@{ @"reports_after": @(reps.count), @"replies": @[ [NSString stringWithFormat:@"0x%02x", r1[0]], [NSString stringWithFormat:@"0x%02x", r2[0]] ],
+               @"joined": @((BOOL)(reps.count > 0)) }
+   evidence:@[ ev ] notes:@"a state dump in answer means the firmware joins a sysex cut across two Hidi messages"];
+}
+
+/* F0 17 04 F7 through CoreMIDI, against 'sixh' (LAT-03, SYS-01). */
+static void step_coremidi_latency(KitRun *k) {
+    NSMutableArray *viaMidi = [NSMutableArray array], *viaQ = [NSMutableArray array], *direct = [NSMutableArray array];
+    for (int i = 0; i < 10; i++) {
+        double t0 = [k.be now];
+        [k midiSend:state_request()];
+        NSDictionary *m = wait_midi(k, t0, 0.5, ^BOOL(NSData *d) { return YES; });
+        NSDictionary *q = wait_report(k, t0, 0.01, is_hidi);
+        if (m) [viaMidi addObject:@(([m[@"t"] doubleValue] - t0) * 1000.0)];
+        if (q) [viaQ addObject:@(([q[@"t"] doubleValue] - t0) * 1000.0)];
+        [k.be sleep:0.6];
+        uint8_t r[KIT_REPORT_LEN];
+        double t1 = [k.be now];
+        [k hidi:state_request() reply:r];
+        NSDictionary *q2 = wait_report(k, t1, 0.5, is_hidi);
+        if (q2) [direct addObject:@(([q2[@"t"] doubleValue] - t1) * 1000.0)];
+        [k.be sleep:0.6];
+    }
+    double a = median(viaMidi), b = median(direct);
+    [k part:@"LAT-03" name:@"round_trip" status:viaMidi.count && direct.count ? ANS : FLD
+      value:@{ @"coremidi_to_coremidi_median_ms": num(a), @"coremidi_to_coremidi_max_ms": num(maxof(viaMidi)),
+               @"coremidi_to_sixq_median_ms": num(median(viaQ)), @"sixh_to_sixq_median_ms": num(b),
+               @"midi_driver_path_ms": num(a - b), @"answered": @(viaMidi.count) }
+   evidence:@[ @"captures/sent.txt", @"captures/coremidi-in.txt" ] notes:@"from the request sent to the first message of the state dump"];
+    [k part:@"SYS-01" name:@"coremidi_round_trip" status:viaMidi.count ? ANS : FLD value:@{ @"answered_of_10": @(viaMidi.count) } evidence:nil
+      notes:@"MIDI sent through CoreMIDI, answered through CoreMIDI: the MIDI driver reads 'sixq' and writes 'sixh' inside MIDIServer"];
+    [k check:@"MIDI through CoreMIDI, both ways" result:viaMidi.count ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"%lu of 10 answered, median %.1f ms", (unsigned long)viaMidi.count, isfinite(a) ? a : 0]];
+}
+
+/* The model's Api framework, as Serato loads it, in both architectures (API-02, API-03). */
+static void step_api(KitRun *k) {
+    NSDictionary *mac = [k.be macInfo];
+    NSMutableArray *archs = [NSMutableArray arrayWithObject:mac[@"process_arch"] ?: @"arm64"];
+    if ([archs[0] isEqual:@"arm64"] && [mac[@"rosetta"] boolValue]) [archs addObject:@"x86_64"];
+    NSMutableDictionary *v = [NSMutableDictionary dictionary];
+    BOOL port = YES, hidi = YES;
+    for (NSString *a in archs) {
+        NSDictionary *p = [k.be apiProbe:k.model arch:a];
+        v[a] = p;
+        port &= [p[@"port_callback"] boolValue] && [p[@"port_status"] count] == 2;
+        hidi &= [p[@"hidimsg_reports"] intValue] > 0;
+        [k check:[NSString stringWithFormat:@"%s as Serato loads it (%@)", k.model->api, a]
+          result:[p[@"opened"] boolValue] && [p[@"port_callback"] boolValue] ? @"pass" : @"fail"
+          detail:p[@"error"] ?: [NSString stringWithFormat:@"port %@, %@ state reports", [p[@"port_status"] componentsJoinedByString:@","], p[@"hidimsg_reports"]]];
+    }
+    NSString *ev = [k writeJSON:v name:@"captures/api-probe.json"];
+    [k part:@"API-02" name:@"port_status_at_open" status:port ? ANS : FLD value:v evidence:@[ ev ]
+      notes:@"a new handle's port-status callback at open, and get_usb_port_status at once (x86_64 is the slice Serato loads)"];
+    [k part:@"API-02" name:@"driver_timer" status:NAK value:nil evidence:nil notes:NOT_SENT(@"driver_timer's 0x37 challenge")];
+    [k part:@"API-03" name:@"get_all_controls" status:hidi ? ANS : FLD value:v evidence:@[ ev ] notes:@"the state dump reaching the hidimsg callback"];
+    [k part:@"API-03" name:@"sends" status:NAK value:nil evidence:nil notes:NOT_SENT(@"send_hidimsg's, the note and CC sends' MIDI")];
+}
+
+/* The Sixty-Four's handshake: Serato's request format with random challenges; the answers and their times,
+   never checked against a key (HS-01, HS-02, HS-03, HS-05). */
+static NSDictionary *handshake_once(KitRun *k, NSData *req, double wait) {
+    double t0 = [k.be now];
+    [k midiSend:req];
+    NSDictionary *m = wait_midi(k, t0, wait, ^BOOL(NSData *d) { return d.length && ((const uint8_t *)d.bytes)[0] == 0xF0; });
+    NSArray *reps = [k reportsFrom:t0 to:t0 + wait];
+    NSMutableDictionary *r = [@{ @"challenge": hexd(req), @"sent_at": num(t0) } mutableCopy];
+    if (m) {
+        NSData *d = m[@"bytes"];
+        const uint8_t *b = d.bytes;
+        BOOL nib9 = d.length >= 25, nib10 = d.length >= 26;
+        for (size_t i = 9; i < 25 && i < d.length; i++) nib9 &= b[i] <= 0x0F;
+        for (size_t i = 10; i < 26 && i < d.length; i++) nib10 &= b[i] <= 0x0F;
+        NSUInteger inReports = 0;
+        for (NSDictionary *rep in reps) { NSData *h = hidi_of(rep[@"bytes"]); if (h && memchr(h.bytes, 0xF0, h.length)) inReports++; }
+        [r addEntriesFromDictionary:@{ @"answer": hexd(d), @"ms": num(([m[@"t"] doubleValue] - t0) * 1000.0), @"length": @(d.length),
+                                       @"header": hexs(b, MIN(d.length, (NSUInteger)8)),
+                                       @"same_header_as_request": @((BOOL)(d.length >= 8 && !memcmp(b, req.bytes, 8))),
+                                       @"nibbles_from_9": @(nib9), @"nibbles_from_10": @(nib10), @"reports_with_sysex": @(inReports) }];
+    }
+    return r;
+}
+
+static void step_handshake(KitRun *k) {
+    NSDictionary *a = handshake_once(k, handshake_request(), 5.0);
+    [k.be sleep:0.5];
+    NSDictionary *b = handshake_once(k, handshake_request(), 5.0);
+    BOOL got = a[@"answer"] && b[@"answer"];
+    NSString *ev = [k writeJSON:@[ a, b ] name:@"captures/handshake.json"];
+    [k part:@"HS-01" name:@"answers" status:a[@"answer"] ? ANS : FLD value:@{ @"answered": @((BOOL)(a[@"answer"] != nil)) } evidence:@[ ev ]
+      notes:@"the kit sends Serato's request format with its own random challenge"];
+    [k part:@"HS-02" name:@"shape" status:got ? ANS : (a[@"answer"] ? PAR : FLD)
+      value:@{ @"first": a, @"second": b, @"different_answers": @((BOOL)(got && ![a[@"answer"] isEqual:b[@"answer"]])) } evidence:@[ ev ]
+      notes:@"the kit holds no key and doesn't check the answers: a maintainer checks them offline against the challenges"];
+    /* Twenty more, for the time. */
+    NSMutableArray *ms = [NSMutableArray array], *runs = [NSMutableArray array];
+    for (int i = 0; i < 20; i++) {
+        NSDictionary *h = handshake_once(k, handshake_request(), 5.0);
+        [runs addObject:h];
+        if (h[@"ms"]) [ms addObject:h[@"ms"]];
+        [k.be sleep:0.2];
+    }
+    NSString *ev3 = [k writeJSON:runs name:@"captures/handshake-timing.json"];
+    [k part:@"HS-03" name:@"timing" status:ms.count ? ANS : FLD
+      value:@{ @"answered_of_20": @(ms.count), @"median_ms": num(median(ms)), @"max_ms": num(maxof(ms)), @"serato_waits_ms": @5000 }
+   evidence:@[ ev3 ] notes:@"from the write to the answer, both through CoreMIDI"];
+    /* A handshake straight after init_midi_string: is the first sysex back its answer? */
+    double t0 = [k.be now];
+    [k midiSend:bytes_of(k.sm->init_midi, k.sm->init_midi_len)];
+    NSData *req = handshake_request();
+    [k midiSend:req];
+    NSDictionary *first = wait_midi(k, t0, 5.0, ^BOOL(NSData *d) { return d.length && ((const uint8_t *)d.bytes)[0] == 0xF0; });
+    NSData *fb = first[@"bytes"];
+    BOOL isAnswer = fb.length >= 8 && !memcmp(fb.bytes, req.bytes, 8);
+    [k part:@"HS-05" name:@"after_init" status:first ? ANS : FLD
+      value:@{ @"first_sysex": fb ? hexd(fb) : [NSNull null], @"is_the_answer": @(isAnswer) } evidence:nil
+      notes:@"Serato takes the first sysex after its request as the answer"];
+    [k check:@"the Sixty-Four answers the handshake request (shape only)" result:got ? @"pass" : @"fail"
+      detail:got ? [NSString stringWithFormat:@"%@ ms", a[@"ms"]] : @"no answer within 5 s"];
+}
+
+/* The tester moves controls; the kit captures the raw reports and the MIDI the device delivers (MIDI-01,
+   MIDI-03, CH-02's input selectors). */
+typedef struct { const char *key, *en, *es; } KitControl;
+static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSString *es) {
+    double t0 = [k.be now];
+    NSString *a = [k ask:key en:en es:es kind:KitAskDo];
+    double t1 = [k.be now];
+    if (!a) return nil;
+    [k.be sleep:0.3];
+    NSArray *reps = [k reportsFrom:t0 to:t1 + 0.3];
+    NSArray *midi = [k midiFrom:t0 to:t1 + 0.3];
+    NSMutableArray *delivered = [NSMutableArray array];
+    for (NSDictionary *m in midi) if (delivered.count < 64) [delivered addObject:hexd(m[@"bytes"])];
+    return @{ @"raw": control_summary(midi_messages(reps)), @"raw_reports": @(reps.count), @"coremidi": delivered,
+              @"log": report_lines(reps, t0) };
+}
+
+static void step_controls(KitRun *k) {
+    KitControl c[] = {
+        { "midi.ctl.crossfader", "Move the crossfader from one end to the other and back, then press ENTER.",
+          "Mueve el crossfader de un extremo al otro y vuelve, y pulsa ENTER." },
+        { "midi.ctl.fader2", "Move the fader of %2$@ all the way up and down, then press ENTER.",
+          "Mueve el fader de %2$@ hasta arriba y hasta abajo, y pulsa ENTER." },
+        { "midi.ctl.eq1", "Turn the high EQ knob of %1$@ from one end to the other, then back to the middle; press ENTER.",
+          "Gira el EQ de agudos de %1$@ de un extremo al otro y dejalo en el centro; pulsa ENTER." },
+        { "midi.ctl.filter1", "Turn the filter knob of %1$@ from one end to the other, then back to the middle; press ENTER.",
+          "Gira el filtro de %1$@ de un extremo al otro y dejalo en el centro; pulsa ENTER." },
+        { "midi.ctl.cue1", "Press the cue button of %1$@ twice, then press ENTER.",
+          "Pulsa dos veces el boton de cue de %1$@, y pulsa ENTER." },
+        { "midi.ctl.fx", "Press FX on (the effects on button of %1$@), then press it again to turn it off; press ENTER.",
+          "Pulsa FX on (el boton de efectos de %1$@) y pulsalo otra vez para apagarlo; pulsa ENTER." },
+        { "midi.ctl.recsource", "Switch the record source selector to each setting in turn, then back; press ENTER.",
+          "Cambia el selector de fuente de grabacion por cada posicion y vuelve a la de antes; pulsa ENTER." },
+    };
+    NSMutableDictionary *v = [NSMutableDictionary dictionary];
+    NSMutableString *log = [NSMutableString string];
+    int done = 0, asked = 0;
+    for (size_t i = 0; i < sizeof c / sizeof c[0]; i++) {
+        asked++;
+        NSString *s1 = channel_name(k, 1), *s2 = channel_name(k, 2);
+        NSDictionary *r = capture_control(k, @(c[i].key), [NSString stringWithFormat:@(c[i].en), s1, s2], [NSString stringWithFormat:@(c[i].es), s1, s2]);
+        NSString *name = [@(c[i].key) substringFromIndex:9];
+        v[name] = r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"raw_reports", @"coremidi" ]] : @"skipped";
+        if (r) { done++; [log appendFormat:@"== %@\n%@\n", name, r[@"log"]]; }
+    }
+    /* Each channel's input selector, leftmost first (CH-02, MIDI-01). */
+    NSMutableDictionary *sel = [NSMutableDictionary dictionary];
+    int selDone = 0;
+    for (int ch = 1; ch <= channels(k); ch++) {
+        NSString *en = [NSString stringWithFormat:@"Switch the input selector of %@ through each position, then back to where it was; press ENTER.", channel_name(k, ch)];
+        NSString *es = [NSString stringWithFormat:@"Pasa el selector de entrada de %@ por cada posicion y vuelve a dejarlo como estaba; pulsa ENTER.", channel_name(k, ch)];
+        NSDictionary *r = capture_control(k, [NSString stringWithFormat:@"midi.ctl.selector%d", ch], en, es);
+        sel[channel_key(ch)] = r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"raw_reports", @"coremidi" ]] : @"skipped";
+        if (r) { selDone++; [log appendFormat:@"== input selector, channel %d from the left\n%@\n", ch, r[@"log"]]; }
+    }
+    NSString *ev = [k writeText:log name:@"captures/midi-controls.txt"];
+    [k part:@"MIDI-01" name:@"controls" status:done == asked ? ANS : done ? PAR : SKP value:v evidence:@[ ev ]
+      notes:done == asked ? @"" : @"some controls were skipped"];
+    [k part:@"MIDI-01" name:@"input_selectors" status:selDone == channels(k) ? ANS : selDone ? PAR : SKP value:sel evidence:@[ ev ] notes:nil];
+    [k part:@"CH-02" name:@"input_selectors" status:selDone == channels(k) ? ANS : selDone ? PAR : SKP value:sel evidence:@[ ev ]
+      notes:@"the CC each channel's selector sends, by its place from the left"];
+    /* The Sixty-Eight's FlexFX on buttons: the raw channel and note, and what CoreMIDI delivers (MIDI-03). */
+    if (k.model->bit == KM68) {
+        NSDictionary *r = capture_control(k, @"midi.ctl.flexfx", @"Press each FlexFX on button in turn, once each, then press ENTER.",
+                                          @"Pulsa cada boton FlexFX on, una vez cada uno, y pulsa ENTER.");
+        if (r) [log appendFormat:@"== FlexFX on buttons\n%@\n", r[@"log"]];
+        [k writeText:log name:@"captures/midi-controls.txt"];
+        [k part:@"MIDI-03" name:@"flexfx" status:r ? ANS : SKP value:r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"coremidi" ]] : nil
+       evidence:@[ ev ] notes:@"raw: as the mixer sent them ('sixq'); coremidi: as the MIDI device delivered them, after the channel setting"];
+    }
+}
+
+/* ============================================================================
+ * 3. Audio out
+ * ============================================================================ */
+
+static void step_out_pairs(KitRun *k) {
+    if (![k ask:@"out.setup" en:@"Set every channel's input selector to USB (the computer), and keep every fader down. Press ENTER."
+              es:@"Pon el selector de entrada de cada canal en USB (el ordenador) y deja todos los faders abajo. Pulsa ENTER." kind:KitAskDo]) {
+        [k part:@"CH-01" name:@"pairs" status:SKP value:nil evidence:nil notes:@"the tester couldn't set the inputs to USB"];
+        [k part:@"CH-02" name:@"deck_places" status:SKP value:nil evidence:nil notes:nil];
+        return;
+    }
+    NSMutableDictionary *v = [NSMutableDictionary dictionary], *places = [NSMutableDictionary dictionary];
+    NSMutableArray *evs = [NSMutableArray array];
+    int answered = 0, npairs = k.sm->nch_out / 2;
+    for (int p = 0; p < npairs; p++) {
+        NSString *pn = pair_name(k.sm->out_names, p);
+        KitAudioSpec *spec = [KitAudioSpec new];
+        spec.generator = tone(3u << (2 * p), 440.0, k.level);
+        spec.maxSeconds = 600;
+        NSString *err = [k.be audioStart:spec];
+        if (err) { v[pn] = @{ @"error": err }; continue; }
+        NSString *ans = [k ask:[NSString stringWithFormat:@"out.pair%d", p + 1]
+                            en:[NSString stringWithFormat:@"A quiet tone is playing on USB output pair %d (\"%@\"). Which of the mixer's channels shows it on its meter? "
+                                "Type its place from the left and its label as printed on the mixer (for example: 1 Deck 3), or \"none\".", p + 1, pn]
+                            es:[NSString stringWithFormat:@"Suena un tono suave en el par de salida USB %d (\"%@\"). Que medidor de canal se mueve? "
+                                "Escribe su posicion desde la izquierda y su etiqueta en el mezclador (por ejemplo: 1 Deck 3), o \"none\".", p + 1, pn]
+                          kind:KitAskText];
+        KitCapture *cap = [k.be audioStop];
+        note_capture(cap);
+        size_t a = cap.frames > 24000 ? cap.frames - 24000 : 0;
+        NSString *wav = [k writeWav:cap from:a frames:12000 name:[NSString stringWithFormat:@"out-pair%d.wav", p + 1]];
+        if (wav) [evs addObject:wav];
+        NSScanner *sc = ans ? [NSScanner scannerWithString:ans] : nil;
+        NSInteger place = 0;
+        BOOL hasPlace = sc && [sc scanInteger:&place];
+        v[pn] = @{ @"answer": ans ?: [NSNull null], @"place_from_left": hasPlace ? @(place) : [NSNull null],
+                   @"inputs_with_signal": cap ? pairs_with_signal(k, cap, a, cap.frames) : @[] };
+        if (ans) answered++;
+        if ([pn hasPrefix:@"Deck "] && ans) places[pn] = hasPlace ? @(place) : ans;
+    }
+    [k part:@"CH-01" name:@"pairs" status:answered == npairs ? ANS : answered ? PAR : SKP value:v evidence:evs
+      notes:@"the tester's answer for each output pair, and which inputs carried the tone meanwhile"];
+    [k part:@"CH-02" name:@"deck_places" status:places.count ? ANS : SKP value:places evidence:evs
+      notes:@"Deck n should be the nth channel from the left (PLAN.md, section 2)"];
+}
+
+static void step_aux_insert(KitRun *k) {
+    /* Aux Out, on the Sixty-One and Sixty-Two. */
+    int aux = find_channel(k.sm->out_names, k.sm->nch_out, "Aux Out L");
+    if (aux >= 0) {
+        KitAudioSpec *spec = [KitAudioSpec new];
+        spec.generator = tone(3u << aux, 440.0, k.level);
+        spec.maxSeconds = 600;
+        NSString *ans = nil;
+        if (![k.be audioStart:spec]) {
+            ans = [k ask:@"out.aux" en:@"A quiet tone is playing on USB \"Aux Out\". Where is it heard or seen: a meter, an output, the booth? Type it, or \"none\"."
+                      es:@"Suena un tono suave en la salida USB \"Aux Out\". Donde se oye o se ve: un medidor, una salida, la cabina? Escribelo, o \"none\"." kind:KitAskText];
+            note_capture([k.be audioStop]);
+        }
+        [k part:@"CH-05" name:@"aux" status:ans ? ANS : SKP value:@{ @"answer": ans ?: [NSNull null] } evidence:nil notes:nil];
+    }
+    /* USB Insert: on for the leftmost channel, the kit playing to Insert Out and recording Insert In. */
+    int io = find_channel(k.sm->out_names, k.sm->nch_out, "USB Insert Out L"), ii = find_channel(k.sm->in_names, k.sm->nch_in, "USB Insert In L");
+    if (![k ask:@"out.insert" en:[NSString stringWithFormat:@"Turn the USB insert on for %@, with its input on USB. Press ENTER.", channel_name(k, 1)]
+              es:[NSString stringWithFormat:@"Activa el USB insert de %@, con su entrada en USB. Pulsa ENTER.", channel_name(k, 1)] kind:KitAskDo]) {
+        [k part:@"CH-05" name:@"insert" status:SKP value:nil evidence:nil notes:nil];
+        return;
+    }
+    NSString *err = nil;
+    KitCapture *cap = play(k, tone(3u << io, 440.0, k.level), 2.0, 0, &err);
+    NSString *ans = [k ask:@"out.insert.heard" en:@"While the kit played a tone to \"USB Insert Out\", did anything change at the mixer? Type it, or \"no\"."
+                        es:@"Mientras el kit tocaba un tono en \"USB Insert Out\", cambio algo en el mezclador? Escribelo, o \"no\"." kind:KitAskText];
+    [k ask:@"out.insert.off" en:@"Turn the USB insert off again. Press ENTER." es:@"Desactiva otra vez el USB insert. Pulsa ENTER." kind:KitAskDo];
+    if (cap) note_capture(cap);
+    double pk = 0;
+    if (cap) level(cap, (UInt32)ii, cap.frames / 2, cap.frames, &pk, NULL);
+    NSString *wav = cap ? [k writeWav:cap from:cap.frames / 2 frames:12000 name:@"insert.wav"] : nil;
+    [k part:@"CH-05" name:@"insert" status:cap ? ANS : FLD
+      value:@{ @"insert_in_peak_dbfs": num(dbfs(pk)), @"played_dbfs": num(dbfs(k.level)), @"answer": ans ?: [NSNull null],
+               @"inputs_with_signal": cap ? pairs_with_signal(k, cap, cap.frames / 2, cap.frames) : @[] }
+   evidence:wav ? @[ wav ] : @[] notes:err ?: @""];
+}
+
+/* ============================================================================
+ * 4. Audio in
+ * ============================================================================ */
+
+static KitCapture *record_while(KitRun *k, NSString *key, NSString *en, NSString *es, NSString **answer) {
+    KitAudioSpec *spec = [KitAudioSpec new];
+    spec.maxSeconds = 600;
+    if ([k.be audioStart:spec]) return nil;
+    NSString *a = [k ask:key en:en es:es kind:KitAskDo];
+    [k.be sleep:1.0];
+    KitCapture *cap = [k.be audioStop];
+    note_capture(cap);
+    if (answer) *answer = a;
+    return a ? cap : nil;
+}
+
+static void step_in_channels(KitRun *k) {
+    NSMutableDictionary *v = [NSMutableDictionary dictionary];
+    NSMutableArray *evs = [NSMutableArray array];
+    int done = 0;
+    for (int s = 1; s <= channels(k); s++) {
+        KitCapture *cap = record_while(k, [NSString stringWithFormat:@"in.channel%d", s],
+            [NSString stringWithFormat:@"Play something (a turntable, a CD player, a phone) into %@, with its input selector on that source. "
+             "Press ENTER while it plays.", channel_name(k, s)],
+            [NSString stringWithFormat:@"Reproduce algo (un plato, un CD, un movil) en %@, con su selector de entrada en esa fuente. "
+             "Pulsa ENTER mientras suena.", channel_name(k, s)], NULL);
+        if (!cap) { v[channel_key(s)] = @"skipped"; continue; }
+        size_t a = cap.frames > 48000 ? cap.frames - 48000 : 0;
+        NSString *wav = [k writeWav:cap from:a frames:12000 name:[NSString stringWithFormat:@"in-channel%d.wav", s]];
+        if (wav) [evs addObject:wav];
+        v[channel_key(s)] = @{ @"inputs_with_signal": pairs_with_signal(k, cap, a, cap.frames),
+                                                             @"levels_dbfs": input_levels(k, cap, a, cap.frames) };
+        done++;
+    }
+    [k ask:@"in.stop" en:@"Stop the source. Press ENTER." es:@"Para la fuente. Pulsa ENTER." kind:KitAskDo];
+    [k part:@"CH-03" name:@"sources" status:done == channels(k) ? ANS : done ? PAR : SKP value:v evidence:evs
+      notes:@"which input pairs carried a source played into each channel, by its place from the left"];
+}
+
+static void step_in_settings(KitRun *k) {
+    KitControl moves[] = {
+        { "in.set.base", "Play a source into %@, its fader all the way up, EQ centred. Press ENTER while it plays.",
+          "Reproduce una fuente en %@, con su fader arriba del todo y el EQ centrado. Pulsa ENTER mientras suena." },
+        { "in.set.fader", "Pull the fader of %@ all the way down. Press ENTER.", "Baja del todo el fader de %@. Pulsa ENTER." },
+        { "in.set.eq", "Put the fader of %@ back up, then turn its low EQ all the way down. Press ENTER.",
+          "Vuelve a subir el fader de %@ y gira su EQ de graves al minimo. Pulsa ENTER." },
+        { "in.set.selector", "Centre the low EQ again, then switch the input selector of %@ to another position. Press ENTER.",
+          "Centra otra vez el EQ de graves y cambia el selector de entrada de %@ a otra posicion. Pulsa ENTER." },
+        { "in.set.record", "Switch the input selector back, then change the record source selector. Press ENTER.",
+          "Vuelve a poner el selector de entrada y cambia el selector de fuente de grabacion. Pulsa ENTER." },
+    };
+    NSMutableDictionary *v = [NSMutableDictionary dictionary];
+    int done = 0, n = sizeof moves / sizeof moves[0];
+    for (int i = 0; i < n; i++) {
+        NSString *s1 = channel_name(k, 1);
+        KitCapture *cap = record_while(k, @(moves[i].key), [NSString stringWithFormat:@(moves[i].en), s1], [NSString stringWithFormat:@(moves[i].es), s1], NULL);
+        NSString *name = [@(moves[i].key) substringFromIndex:7];
+        if (!cap) { v[name] = @"skipped"; continue; }
+        size_t a = cap.frames > 48000 ? cap.frames - 48000 : 0;
+        v[name] = input_levels(k, cap, a, cap.frames);
+        done++;
+    }
+    [k ask:@"in.set.done" en:@"Put the record source selector back, and stop the source. Press ENTER."
+        es:@"Vuelve a poner el selector de fuente de grabacion y para la fuente. Pulsa ENTER." kind:KitAskDo];
+    [k part:@"CH-04" name:@"moves" status:done == n ? ANS : done ? PAR : SKP value:v evidence:nil
+      notes:@"each input's peak (dBFS) after each move, in order: base, fader down, low EQ down, input selector moved, record source changed"];
+}
+
+static void step_clip(KitRun *k) {
+    double before = g_peak_all;
+    long over = g_over_one;
+    g_peak_all = 0; g_over_one = 0;
+    KitCapture *cap = record_while(k, @"in.clip",
+        [NSString stringWithFormat:@"Keep the monitors and master down. Play a source into %@ and turn its gain (trim) up until its clip light shows. Press ENTER while it clips.", channel_name(k, 1)],
+        [NSString stringWithFormat:@"Deja los monitores y el master abajo. Reproduce una fuente en %@ y sube su ganancia (trim) hasta que se encienda el piloto de clip. Pulsa ENTER mientras satura.", channel_name(k, 1)],
+        NULL);
+    [k ask:@"in.clip.done" en:@"Turn the gain back down and stop the source. Press ENTER." es:@"Baja otra vez la ganancia y para la fuente. Pulsa ENTER." kind:KitAskDo];
+    NSString *wav = cap ? [k writeWav:cap from:cap.frames > 24000 ? cap.frames - 24000 : 0 frames:12000 name:@"clip.wav"] : nil;
+    [k part:@"FMT-02" name:@"clip" status:cap ? ANS : SKP
+      value:cap ? @{ @"peak": num(g_peak_all), @"peak_dbfs": num(dbfs(g_peak_all)), @"samples_beyond_1": @(g_over_one) } : nil
+   evidence:wav ? @[ wav ] : @[] notes:@"the captured peak with the channel clipping: beyond 1.0 means the mixer sends samples past full scale"];
+    g_peak_all = fmax(before, g_peak_all);
+    g_over_one += over;
+}
+
+/* ============================================================================
+ * 5. The loopback through the mixer
+ * ============================================================================ */
+
+static void step_loop_setup(KitRun *k) {
+    int lo = loop_out(k), li = loop_in(k);
+    for (int attempt = 0; attempt < 2; attempt++) {
+        NSString *a = [k ask:attempt ? @"loop.setup.again" : @"loop.setup"
+                          en:attempt ? @"The tone didn't come back on \"Record In\". Check the set-up, then press ENTER to try again."
+                                     : [NSString stringWithFormat:@"Set up the loopback: %@ on its USB input, its fader up, EQ and filter centred, "
+                                       "no effects; every other fader down and the microphone off; master and monitors down. Press ENTER.", channel_name(k, 1)]
+                          es:attempt ? @"El tono no ha vuelto por \"Record In\". Revisa la configuracion y pulsa ENTER para probar otra vez."
+                                     : [NSString stringWithFormat:@"Prepara el bucle: %@ en su entrada USB, su fader arriba, EQ y filtro centrados, "
+                                       "sin efectos; el resto de faders abajo y el microfono apagado; master y monitores abajo. Pulsa ENTER.", channel_name(k, 1)]
+                        kind:KitAskDo];
+        if (!a) break;
+        NSString *err = nil;
+        KitCapture *cap = play(k, tone(3u << lo, 440.0, k.level), 0.8, 0, &err);
+        if (!cap) { [k part:@"CH-06" name:@"level" status:FLD value:nil evidence:nil notes:err]; return; }
+        note_capture(cap);
+        size_t a0 = cap.frames / 3;
+        double pk, rms;
+        level(cap, (UInt32)li, a0, cap.frames, &pk, &rms);
+        double gain = dbfs(pk) - dbfs(k.level);
+        BOOL found = gain > -22;
+        NSString *wav = [k writeWav:cap from:a0 frames:12000 name:@"loopback-setup.wav"];
+        [k part:@"CH-06" name:@"setup" status:ANS value:@{ @"attempts": @(attempt + 1) } evidence:nil notes:nil];
+        [k part:@"CH-06" name:@"level" status:found ? ANS : FLD
+          value:@{ @"record_in_peak_dbfs": num(dbfs(pk)), @"played_dbfs": num(dbfs(k.level)), @"gain_db": num(gain) } evidence:@[ wav ]
+          notes:@"usable: the tone comes back no more than 22 dB down"];
+        [k part:@"CH-03" name:@"loopback" status:found ? ANS : PAR
+          value:@{ @"inputs_with_deck1_tone": pairs_with_signal(k, cap, a0, cap.frames) } evidence:@[ wav ] notes:nil];
+        if (found) {
+            k.loopbackWorks = YES;
+            [k check:@"the loopback through the mixer carries the tone" result:@"pass" detail:[NSString stringWithFormat:@"%.1f dB", gain]];
+            return;
+        }
+    }
+    [k check:@"the loopback through the mixer carries the tone" result:@"fail" detail:@"not found on Record In"];
+    [k part:@"CH-06" name:@"setup" status:SKP value:nil evidence:nil notes:@"the loopback wasn't set up or didn't work"];
+}
+
+/* A stream starts, and the early read and dropouts after a few seconds (START-01, CAP-02). */
+static void step_loop_start(KitRun *k) {
+    SixtyStatusPacket s0, s;
+    [k statusNow:&s0];
+    KitAudioSpec *spec = [KitAudioSpec new];
+    spec.maxSeconds = 5;
+    NSString *err = [k.be audioStart:spec];
+    if (err) { [k part:@"START-01" name:@"start" status:FLD value:nil evidence:nil notes:err]; return; }
+    double t0 = [k.be now], rose = -1;
+    while ([k.be now] - t0 < 1.0) {
+        [k statusNow:&s];
+        if (s.cap_frames > s0.cap_frames && s.play_frames > s0.play_frames) { rose = [k.be now] - t0; break; }
+        [k.be sleep:0.02];
+    }
+    [k.be sleep:3.5];
+    [k statusNow:&s];
+    note_capture([k.be audioStop]);
+    [k part:@"START-01" name:@"start" status:rose >= 0 ? ANS : FLD value:@{ @"counters_rose_after_s": num(rose) } evidence:nil
+      notes:@"0x36 at connect and alternate setting 1 only: the captured and played frame counts rose within a second"];
+    [k check:@"a stream starts (the frame counts rise within a second)" result:rose >= 0 ? @"pass" : @"fail" detail:rose >= 0 ? [NSString stringWithFormat:@"%.2f s", rose] : @""];
+    BOOL early = s.early_read == 1;
+    [k part:@"CAP-02" name:@"early_read" status:s.early_read ? ANS : FLD
+      value:@{ @"early_read": s.early_read == 1 ? @"working" : s.early_read == 2 ? @"not working" : @"not judged",
+               @"input_dropouts_during": @(s.in_dropouts - s0.in_dropouts) } evidence:nil notes:nil];
+    [k check:@"the early capture read works, no input dropouts" result:early && s.in_dropouts == s0.in_dropouts ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"%llu dropouts, hub depth %u", s.in_dropouts - s0.in_dropouts, s.hub_depth]];
+}
+
+/* Two levels 6 dB apart, the captured level, and the low bits (FMT-01, FMT-02, FMT-04). */
+static void step_loop_levels(KitRun *k) {
+    if (!k.loopbackWorks) { no_loopback(k, @[ @"FMT-01", @"FMT-02", @"FMT-04" ]); return; }
+    int lo = loop_out(k), li = loop_in(k);
+    NSString *err = nil;
+    double hi = k.level, lo2 = k.level / 2;
+    KitCapture *cap = play(k, two_levels(3u << lo, 997.0, hi, lo2, 1.5), 3.2, 0, &err);
+    if (!cap) { [k part:@"FMT-01" name:@"levels" status:FLD value:nil evidence:nil notes:err]; return; }
+    note_capture(cap);
+    /* The first level from 0.5 s to 1.3 s of the capture, the second from 2.0 s to 2.9 s (the loop's latency
+       is a few ms). */
+    double p1, r1, p2, r2;
+    level(cap, (UInt32)li, 24000, 62400, &p1, &r1);
+    level(cap, (UInt32)li, 96000, 139200, &p2, &r2);
+    double diff = dbfs(r1) - dbfs(r2);
+    NSDictionary *sc = sine_check(cap, (UInt32)li, 997.0);
+    BOOL clean = [sc[@"glitches"] intValue] <= 1;   /* the level step itself may count as one */
+    NSString *wav = [k writeWav:cap from:48000 frames:12000 name:@"loopback-levels.wav"];
+    [k part:@"FMT-01" name:@"levels" status:fabs(diff - 6.02) < 1.0 && clean ? ANS : PAR
+      value:@{ @"played_dbfs": @[ num(dbfs(hi)), num(dbfs(lo2)) ], @"captured_rms_dbfs": @[ num(dbfs(r1)), num(dbfs(r2)) ],
+               @"difference_db": num(diff), @"sine_check": sc } evidence:@[ wav ]
+      notes:@"float32 to the mixer: two levels 6.02 dB apart should come back 6 dB apart and clean"];
+    [k part:@"FMT-02" name:@"loopback" status:ANS
+      value:@{ @"gain_db": num(dbfs(p1) - dbfs(hi)), @"peak_all_captures": num(g_peak_all), @"samples_beyond_1_all_captures": @(g_over_one) }
+   evidence:@[ wav ] notes:@"the captured level against the level played, and every input's peak over the run so far"];
+    [k part:@"FMT-04" name:@"low_bits" status:ANS value:lsb_pattern(k, cap, 24000, cap.frames) evidence:@[ wav ]
+      notes:@"through the mixer the samples are scaled, so they can't be compared bit for bit; the copy of bit 0 of channel 2k into 2k+1 on every other frame shows as one parity agreeing on (nearly) every frame"];
+}
+
+/* Stale audio at stream start (startcheck), and what comes first from cold (chrec) (START-05, START-06). */
+static void step_loop_stale(KitRun *k) {
+    if (!k.loopbackWorks) { no_loopback(k, @[ @"START-05", @"START-06" ]); return; }
+    int lo = loop_out(k), li = loop_in(k);
+    int bad = 0, runs = 5;
+    NSMutableArray *rv = [NSMutableArray array];
+    for (int r = 0; r < runs; r++) {
+        KitCapture *t = play(k, tone(3u << lo, 440.0, k.level), 0.5, 0, NULL);
+        KitCapture *s = play(k, nil, 0.3, 0, NULL);
+        if (!t || !s) continue;
+        double tp;
+        level(t, (UInt32)li, 0, t.frames, &tp, NULL);
+        int cnt = 0, first = -1;
+        for (size_t i = 0; i < s.frames; i++)
+            if (fabs(s.data[i * s.nch + li]) > k.level * 0.0025) { if (first < 0) first = (int)i; cnt++; }
+        if (cnt) bad++;
+        [rv addObject:@{ @"tone_peak_dbfs": num(dbfs(tp)), @"silent_frames": @(s.frames), @"frames_with_signal": @(cnt), @"first": @(first) }];
+    }
+    [k part:@"START-05" name:@"no_stale_audio" status:rv.count == (NSUInteger)runs ? ANS : PAR value:@{ @"runs": rv, @"with_stale_audio": @(bad) }
+   evidence:nil notes:@"a tone stream, then a silent one recorded: any signal in the silent one is the earlier stream's audio"];
+    [k part:@"START-05" name:@"packet_sizes" status:NAK value:nil evidence:nil notes:DEBUG_ONLY];
+    [k check:@"no stale audio at stream start" result:bad == 0 && rv.count ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"%d of %lu runs", bad, (unsigned long)rv.count]];
+    /* From cold, the tone playing from the first sample: what comes before it. */
+    KitCapture *c = play(k, tone(3u << lo, 440.0, k.level), 0.6, 0, NULL);
+    if (!c) { [k part:@"START-06" name:@"from_cold" status:FLD value:nil evidence:nil notes:@"IO didn't start"]; return; }
+    note_capture(c);
+    size_t first = c.frames;
+    for (size_t i = 0; i < c.frames; i++) if (fabs(c.data[i * c.nch + li]) > k.level * 0.01) { first = i; break; }
+    long zeros = 0, tiny = 0, other = 0;
+    for (size_t i = 0; i < first; i++) {
+        float v = c.data[i * c.nch + li];
+        uint32_t u;
+        memcpy(&u, &v, 4);
+        if ((u & 0x7FFFFFFF) == 0) zeros++; else if ((u & 0x7FFFFFFF) == 1) tiny++; else other++;
+    }
+    NSString *wav = [k writeWav:c from:0 frames:12000 name:@"from-cold.wav"];
+    [k part:@"START-06" name:@"from_cold" status:ANS
+      value:@{ @"first_signal_ms": num(1000.0 * first / KIT_RATE), @"before_it": @{ @"zero": @(zeros), @"smallest_denormal": @(tiny), @"other": @(other) },
+               @"input_gaps": @(c.inputGaps) } evidence:@[ wav ]
+      notes:@"Record In from the stream's first captured frame, with a tone played from the first output frame"];
+}
+
+/* 30 s of sine through the loop (START-02, PLAY-01, LAT-02, FMT-05's clock). */
+static void step_loop_glitch(KitRun *k) {
+    if (!k.loopbackWorks) { no_loopback(k, @[ @"START-02", @"PLAY-01", @"LAT-02", @"FMT-05" ]); return; }
+    int lo = loop_out(k), li = loop_in(k);
+    SixtyStatusPacket s0, s1;
+    [k statusNow:&s0];
+    NSString *err = nil;
+    KitCapture *cap = play(k, tone(3u << lo, 997.0, k.level), 30.0, 128, &err);
+    [k statusNow:&s1];
+    if (!cap) { [k part:@"START-02" name:@"sine" status:FLD value:nil evidence:nil notes:err]; return; }
+    note_capture(cap);
+    NSDictionary *sc = sine_check(cap, (UInt32)li, 997.0);
+    BOOL clean = [sc[@"glitches"] intValue] == 0 && [sc[@"level_drops"] intValue] == 0;
+    long long dplay = (long long)(s1.play_frames - s0.play_frames), dcap = (long long)(s1.cap_frames - s0.cap_frames);
+    [k part:@"START-02" name:@"sine" status:ANS value:sc evidence:nil notes:@"no 0x37 heartbeat is sent: any level drop would show"];
+    [k part:@"PLAY-01" name:@"idle" status:ANS value:@{ @"sine_check": sc, @"played_less_captured_frames": @(dplay - dcap) } evidence:nil notes:nil];
+    [k part:@"PLAY-01" name:@"under_load" status:NAK value:nil evidence:nil notes:DEBUG_ONLY];
+    [k part:@"LAT-02" name:@"dropouts" status:ANS value:@{ @"input_dropouts": @(s1.in_dropouts - s0.in_dropouts), @"input_safety_us": @(s1.in_safety_us) }
+   evidence:nil notes:nil];
+    [k part:@"LAT-02" name:@"margin" status:NAK value:nil evidence:nil notes:DEBUG_ONLY];
+    [k part:@"FMT-05" name:@"clock" status:ANS value:clock_rate(cap) evidence:nil notes:@"the mixer's clock against the Mac's, over the run"];
+    [k check:@"glitch test, 30 s, no heartbeat" result:clean ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"%@ glitches, %@ level drops", sc[@"glitches"], sc[@"level_drops"]]];
+}
+
+/* The round trip at each IO buffer size (LAT-01), and restarts. */
+static void step_loop_latency(KitRun *k) {
+    if (!k.loopbackWorks) { no_loopback(k, @[ @"LAT-01" ]); return; }
+    int lo = loop_out(k), li = loop_in(k);
+    NSMutableArray *v = [NSMutableArray array];
+    int ok = 0, n = 0;
+    for (UInt32 buf = 32; buf <= 512; buf = buf == 32 ? 48 : buf == 48 ? 64 : buf == 64 ? 96 : buf == 96 ? 128 : buf * 2) {
+        Clicks *cl = calloc(1, sizeof *cl);
+        cl->ch = lo; cl->max = 4; cl->next = -1; cl->amp = fmin(k.level * 4, 0.125);
+        KitCapture *cap = play(k, clicks_gen(cl), 0.75 + 4 * 0.5 + 1.0, buf, NULL);
+        n++;
+        if (cap) {
+            NSDictionary *r = click_latency(cap, (UInt32)li, cl, cl->amp);
+            [v addObject:r];
+            if ([r[@"found"] intValue] == cl->written && cl->written) ok++;
+        }
+        free(cl);
+    }
+    [k part:@"LAT-01" name:@"round_trip" status:ok == n ? ANS : ok ? PAR : FLD value:v evidence:nil
+      notes:@"rtlat's method: hidden = latency the HAL's timestamps don't account for; round trip = hidden + the cycle gap; it includes the mixer's own channel-to-record path"];
+    [k check:@"IO buffer sizes 32-512: every click found" result:ok == n ? @"pass" : @"fail" detail:[NSString stringWithFormat:@"%d of %d sizes", ok, n]];
+    [k check:@"restarts: each stream starts and finds its clicks" result:ok == n ? @"pass" : @"fail" detail:[NSString stringWithFormat:@"%d streams", n]];
+    [k ask:@"loop.done" en:[NSString stringWithFormat:@"The loopback tests are done: set %@ back to its usual input. Press ENTER.", channel_name(k, 1)]
+        es:[NSString stringWithFormat:@"Las pruebas de bucle han terminado: vuelve a poner %@ en su entrada habitual. Pulsa ENTER.", channel_name(k, 1)] kind:KitAskDo];
+}
+
+/* ============================================================================
+ * 6. Sleep, wake and replug
+ * ============================================================================ */
+
+static BOOL mixer_gone(KitRun *k) { return [k.be usbDevices].count == 0; }
+static BOOL mixer_back(KitRun *k) {
+    SixtyStatusPacket st;
+    return [k.be usbDevices].count == 1 && [k.be driverDevice:NULL] && [k statusNow:&st] && st.connected;
+}
+
+/* Unplug, then replug: YES with the time the mixer was back, or NO if the tester skipped. */
+static BOOL replug(KitRun *k, NSString *key, NSString *enUnplug, NSString *esUnplug, double *tBack, double *tGone) {
+    __weak KitRun *w = k;
+    if (![k waitFor:[key stringByAppendingString:@".unplug"] en:enUnplug es:esUnplug until:^BOOL { return mixer_gone(w); } timeout:180]) return NO;
+    if (tGone) *tGone = [k.be now];
+    if (![k waitFor:[key stringByAppendingString:@".replug"] en:@"Plug it back in, into the same jack on the mixer."
+                 es:@"Vuelve a conectarlo, en el mismo conector del mezclador." until:^BOOL { return mixer_back(w); } timeout:180]) return NO;
+    if (tBack) *tBack = [k.be now];
+    return YES;
+}
+
+static void step_replug(KitRun *k) {
+    NSDictionary *mBefore = [k.be midiInfo];
+    double t0 = [k.be now], tBack = 0, tGone = 0;
+    if (!replug(k, @"phys.idle", @"Unplug the mixer's USB cable (nothing is playing).", @"Desconecta el cable USB del mezclador (no suena nada).", &tBack, &tGone)) {
+        for (NSString *q in @[ @"SYS-05", @"START-03", @"START-04", @"SYS-02", @"MIDI-06" ])
+            [k part:q name:@"replug" status:SKP value:nil evidence:nil notes:@"the tester didn't unplug and replug"];
+        [k check:@"unplug and replug, idle" result:@"skip" detail:@""];
+        return;
+    }
+    /* From the connect: the state request every 200 ms for 5 s, and when answers come (START-03, START-04). */
+    NSMutableArray *tries = [NSMutableArray array];
+    for (int i = 0; i < 25; i++) {
+        double ts = [k.be now];
+        uint8_t r[KIT_REPORT_LEN] = { 0 };
+        [k hidi:state_request() reply:r];
+        NSDictionary *got = wait_report(k, ts, 0.18, is_hidi);
+        [tries addObject:@{ @"sent_s": num(ts - tBack), @"answered": @((BOOL)(got != nil)), @"reply_opcode": [NSString stringWithFormat:@"0x%02x", r[0]] }];
+        double next = ts + 0.2;
+        if ([k.be now] < next) [k.be sleep:next - [k.be now]];
+    }
+    NSArray *answered = [tries filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"answered == YES"]];
+    NSArray *missed = [tries filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"answered == NO"]];
+    [k part:@"START-04" name:@"after_connect" status:ANS
+      value:@{ @"tries": tries, @"first_answered_s": answered.count ? answered[0][@"sent_s"] : [NSNull null],
+               @"unanswered_s": [missed valueForKey:@"sent_s"], @"driver_settle_check_s": @2 } evidence:nil
+      notes:@"the state request every 200 ms from the connect: a gap before 2 s that ends at 2 s means the reports were off until the driver's settle check"];
+    [k part:@"START-03" name:@"replug" status:answered.count ? ANS : FLD value:@{ @"answered": @(answered.count), @"of": @(tries.count) } evidence:nil
+      notes:@"reports again after a replug: the driver's 0x36 at connect works"];
+    /* The driver's log: how many open attempts (SYS-05). */
+    NSString *log = [k.be driverLogSince:t0];
+    NSMutableArray *attempts = [NSMutableArray array];
+    for (NSString *l in [log componentsSeparatedByString:@"\n"]) if ([l containsString:@"opened on attempt"] || [l containsString:@"could not open the mixer"]) [attempts addObject:[k scrub:l]];
+    SixtyStatusPacket st;
+    [k statusNow:&st];
+    [k part:@"SYS-05" name:@"idle" status:ANS value:@{ @"back_after_s": num(tBack - tGone), @"open_attempt_lines": attempts, @"connected": @(st.connected) }
+   evidence:nil notes:@"\"opened on attempt n\" lines mean the first open was refused"];
+    [k check:@"unplug and replug, idle" result:st.connected ? @"pass" : @"fail" detail:[NSString stringWithFormat:@"back in %.1f s", tBack - tGone]];
+    /* The MIDI device: offline while unplugged, the same unique ID after (SYS-02). */
+    NSDictionary *mAfter = [k.be midiInfo];
+    BOOL same = mBefore[@"unique_id"] && [mBefore[@"unique_id"] isEqual:mAfter[@"unique_id"]];
+    [k part:@"SYS-02" name:@"replug" status:ANS
+      value:@{ @"same_unique_id": @(same), @"same_as_at_the_start": @([mAfter[@"unique_id"] isEqual:k.scratch[@"midi_unique_id"]]),
+               @"offline_after": mAfter[@"offline"] ?: [NSNull null] } evidence:nil notes:nil];
+    [k check:@"the MIDI device keeps its unique ID across a replug" result:same ? @"pass" : @"fail" detail:@""];
+    /* After the replug: each init_midi_string message other than the state request, alone, and what the
+       tester saw (MIDI-06). */
+    NSMutableDictionary *v = [NSMutableDictionary dictionary];
+    int asked = 0, got = 0;
+    for (NSData *m in init_messages(k.sm)) {
+        if ([m isEqual:state_request()]) continue;
+        asked++;
+        uint8_t r[KIT_REPORT_LEN] = { 0 };
+        double ts = [k.be now];
+        [k hidi:m reply:r];
+        NSString *a = [k ask:[NSString stringWithFormat:@"phys.midi06.%@", [hexd(m) stringByReplacingOccurrencesOfString:@" " withString:@""]]
+                          en:[NSString stringWithFormat:@"The kit just sent the mixer %@ (part of what Serato sends on connect). Did anything on the mixer change: a lamp, the display, a mode? Type it, or \"no\".", hexd(m)]
+                          es:[NSString stringWithFormat:@"El kit acaba de enviar al mezclador %@ (parte de lo que Serato envia al conectar). Cambio algo en el mezclador: un piloto, la pantalla, un modo? Escribelo, o \"no\".", hexd(m)]
+                        kind:KitAskText];
+        NSArray *reps = [k reportsFrom:ts to:[k.be now]];
+        v[hexd(m)] = @{ @"answer": a ?: [NSNull null], @"reply_opcode": [NSString stringWithFormat:@"0x%02x", r[0]],
+                        @"reports_after": control_summary(midi_messages(reps)) };
+        if (a) got++;
+    }
+    [k part:@"MIDI-06" name:@"after_replug" status:got == asked ? ANS : got ? PAR : SKP value:v evidence:nil notes:nil];
+}
+
+/* A replug while a silent stream runs (SYS-05). */
+static void step_replug_stream(KitRun *k) {
+    int pid0 = [k.be coreaudiodPid];
+    double t0 = [k.be now];
+    KitAudioSpec *spec = [KitAudioSpec new];
+    spec.maxSeconds = 400;
+    NSString *err = [k.be audioStart:spec];
+    if (err) { [k part:@"SYS-05" name:@"streaming" status:FLD value:nil evidence:nil notes:err]; return; }
+    [k.be sleep:1.0];
+    double tBack = 0;
+    BOOL did = replug(k, @"phys.stream", @"A silent stream is running: unplug the mixer's USB cable.", @"Hay un stream en silencio: desconecta el cable USB del mezclador.", &tBack, NULL);
+    [k.be audioStop];
+    if (!did) {
+        [k part:@"SYS-05" name:@"streaming" status:SKP value:nil evidence:nil notes:nil];
+        [k check:@"unplug and replug, mid-stream" result:@"skip" detail:@""];
+        return;
+    }
+    KitCapture *after = play(k, nil, 2.0, 0, NULL);
+    NSString *log = [k.be driverLogSince:t0];
+    BOOL ended = [log containsString:@"Streaming stopped (box disconnected)"];
+    NSUInteger starts = [log componentsSeparatedByString:@"Streaming started"].count - 1;
+    int pid1 = [k.be coreaudiodPid];
+    BOOL pass = after && pid0 == pid1 && ended && starts >= 2;
+    [k part:@"SYS-05" name:@"streaming" status:ANS
+      value:@{ @"coreaudiod_survived": @((BOOL)(pid0 == pid1)), @"stream_end_logged": @(ended), @"streams_started": @(starts),
+               @"new_stream_after_replug": @((BOOL)(after != nil)) } evidence:nil notes:nil];
+    [k check:@"unplug and replug, mid-stream" result:pass ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"coreaudiod %@, end logged %@, %lu starts", pid0 == pid1 ? @"survived" : @"restarted", ended ? @"yes" : @"no", (unsigned long)starts]];
+}
+
+/* The Sixty-Four's handshake before and after init_midi_string, from a fresh connect (HS-04). */
+static void step_replug_handshake(KitRun *k) {
+    double tBack = 0;
+    if (!replug(k, @"phys.hs", @"Unplug the mixer's USB cable once more (for the handshake from a fresh connect).",
+                @"Desconecta otra vez el cable USB del mezclador (para el handshake desde una conexion nueva).", &tBack, NULL)) {
+        [k part:@"HS-04" name:@"fresh_connect" status:SKP value:nil evidence:nil notes:nil];
+        return;
+    }
+    /* Wait for the MIDI device to be online again. */
+    double until = [k.be now] + 10;
+    while ([k.be now] < until && [[k.be midiInfo][@"offline"] boolValue]) [k.be sleep:0.1];
+    NSDictionary *before = handshake_once(k, handshake_request(), 5.0);
+    [k midiSend:bytes_of(k.sm->init_midi, k.sm->init_midi_len)];
+    [k.be sleep:1.0];
+    NSDictionary *after = handshake_once(k, handshake_request(), 5.0);
+    [k part:@"HS-04" name:@"fresh_connect" status:ANS
+      value:@{ @"before_init": before, @"after_init": after, @"answered_before_init": @((BOOL)(before[@"answer"] != nil)),
+               @"answered_after_init": @((BOOL)(after[@"answer"] != nil)), @"connect_to_first_request_s": num([before[@"sent_at"] doubleValue] - tBack) }
+   evidence:nil notes:nil];
+}
+
+static void step_sleep(KitRun *k) {
+    SixtyStatusPacket s0, s1;
+    [k statusNow:&s0];
+    double t0 = [k.be now];
+    __weak KitRun *w = k;
+    BOOL woke = [k waitFor:@"phys.sleep" en:@"Put the Mac to sleep (Apple menu > Sleep). Wait about 15 s, then wake it."
+                        es:@"Pon el Mac en reposo (menu Apple > Reposo). Espera unos 15 s y despiertalo."
+                     until:^BOOL {
+        NSArray *ev = [w.be powerEventsSince:t0];
+        return [ev containsObject:@"Sleep"] && [ev.lastObject isEqual:@"Wake"];
+    } timeout:300];
+    if (!woke) {
+        [k part:@"SYS-04" name:@"sleep" status:SKP value:nil evidence:nil notes:nil];
+        [k check:@"the mixer after the Mac sleeps" result:@"skip" detail:@""];
+        return;
+    }
+    /* The state request right after the wake, and after the driver's check 4 s later. */
+    double tw = [k.be now];
+    uint8_t r[KIT_REPORT_LEN];
+    [k hidi:state_request() reply:r];
+    BOOL early = wait_report(k, tw, 0.5, is_hidi) != nil;
+    [k.be sleep:fmax(0, tw + 6 - [k.be now])];
+    double tl = [k.be now];
+    [k hidi:state_request() reply:r];
+    BOOL late = wait_report(k, tl, 0.5, is_hidi) != nil;
+    [k statusNow:&s1];
+    NSString *log = [k scrub:[k.be driverLogSince:t0]];
+    NSString *ev = [k writeText:log name:@"captures/driver-log-sleep.txt"];
+    BOOL pass = s1.connected && s1.sample_rate == 48000 && s1.port_a == s0.port_a && late;
+    [k part:@"SYS-04" name:@"sleep" status:ANS
+      value:@{ @"connected": @(s1.connected), @"rate": @(s1.sample_rate), @"same_port": @((BOOL)(s1.port_a == s0.port_a)),
+               @"answered_right_after_wake": @(early), @"answered_after_driver_check": @(late) } evidence:@[ ev ] notes:nil];
+    [k check:@"the mixer after the Mac sleeps" result:pass ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"connected %d, %u Hz, port %u (was %u)", s1.connected, s1.sample_rate, s1.port_a, s0.port_a]];
+}
+
+/* The jacks labelled A and B (PORT-01), and the Sixty-Four's handshake on each (HS-06). */
+static void step_ports(KitRun *k) {
+    NSMutableDictionary *v = [NSMutableDictionary dictionary], *hs = [NSMutableDictionary dictionary];
+    int done = 0;
+    for (int j = 0; j < 2; j++) {
+        NSString *jack = j ? @"B" : @"A";
+        if (!replug(k, [NSString stringWithFormat:@"phys.port%@", jack],
+                    [NSString stringWithFormat:@"Unplug the USB cable from the mixer, to plug it into the jack labelled %@ next.", jack],
+                    [NSString stringWithFormat:@"Desconecta el cable USB del mezclador, para conectarlo despues en el conector %@.", jack], NULL, NULL)) {
+            v[jack] = @"skipped";
+            continue;
+        }
+        uint8_t r[KIT_REPORT_LEN] = { 0 };
+        BOOL ok = [k query:0x45 reply:r];
+        NSDictionary *dev = [k.be usbDevices].firstObject;
+        v[jack] = @{ @"0x45_this_port_index": ok ? @(r[5]) : [NSNull null], @"product_id": dev[@"props"][@"idProduct"] ?: [NSNull null],
+                     @"serial": [dev[@"props"][@"kUSBSerialNumberString"] isEqual:@"RH.01.00"] ? @"RH.01.00" : @"other",
+                     @"location_differs_from_A": j && v[@"A"] && [v[@"A"] isKindOfClass:[NSDictionary class]] ? @(YES) : [NSNull null] };
+        done++;
+        if (k.model->bit == KM64) {
+            double until = [k.be now] + 10;
+            while ([k.be now] < until && [[k.be midiInfo][@"offline"] boolValue]) [k.be sleep:0.1];
+            NSMutableArray *runs = [NSMutableArray array];
+            for (int i = 0; i < 3; i++) [runs addObject:handshake_once(k, handshake_request(), 5.0)];
+            hs[jack] = runs;
+        }
+    }
+    [k part:@"PORT-01" name:@"jacks" status:done == 2 ? ANS : done ? PAR : SKP value:v evidence:nil
+      notes:@"0x45 [5] on each jack: 0 is expected on A and 1 on B"];
+    if (k.model->bit == KM64) {
+        NSString *ev = [k writeJSON:hs name:@"captures/handshake-ports.json"];
+        BOOL both = [hs[@"A"] count] && [hs[@"B"] count];
+        [k part:@"HS-06" name:@"jacks" status:both ? ANS : hs.count ? PAR : SKP value:hs evidence:@[ ev ] notes:nil];
+    }
+}
+
+/* Optional: a USB 1.1 hub (USB-05). */
+static void step_usb11(KitRun *k) {
+    __weak KitRun *w = k;
+    if (![k waitFor:@"phys.usb11.unplug" en:@"Optional: if you have a USB 1.1 (full-speed) hub, unplug the mixer now to connect it through the hub. Otherwise type x."
+                 es:@"Opcional: si tienes un hub USB 1.1 (full speed), desconecta ahora el mezclador para conectarlo a traves del hub. Si no, escribe x."
+              until:^BOOL { return mixer_gone(w); } timeout:180] ||
+        ![k waitFor:@"phys.usb11.replug" en:@"Connect the mixer through the USB 1.1 hub." es:@"Conecta el mezclador a traves del hub USB 1.1."
+              until:^BOOL { return [w.be usbDevices].count == 1; } timeout:180]) {
+        [k part:@"USB-05" name:@"full_speed" status:SKP value:nil evidence:nil notes:@"no USB 1.1 hub"];
+        return;
+    }
+    [k.be sleep:3.0];
+    NSDictionary *dev = [k.be usbDevices].firstObject;
+    uint8_t r[KIT_REPORT_LEN] = { 0 };
+    BOOL ok = [k.be driverDevice:NULL] && [k query:0x0a reply:r];
+    NSMutableArray *ifs = [NSMutableArray array];
+    for (NSDictionary *i in dev[@"interfaces"]) [ifs addObject:@{ @"number": i[@"bInterfaceNumber"] ?: [NSNull null], @"class": i[@"bInterfaceClass"] ?: [NSNull null] }];
+    [k part:@"USB-05" name:@"full_speed" status:ANS
+      value:@{ @"registry_speed": dev[@"props"][@"Device Speed"] ?: [NSNull null], @"interfaces": ifs, @"0x0a": ok ? @(r[5]) : [NSNull null] } evidence:nil notes:nil];
+    replug(k, @"phys.usb11.back", @"Unplug the mixer from the hub.", @"Desconecta el mezclador del hub.", NULL, NULL);
+}
+
+/* Optional: a second computer on the other port (PORT-03, PORT-04, PORT-06). */
+static void step_other_computer(KitRun *k) {
+    double t0 = [k.be now];
+    __weak KitRun *w = k;
+    BOOL came = [k waitFor:@"phys.other.connect" en:@"Optional: connect a second computer (any kind, switched on) to the mixer's other USB port. Otherwise type x."
+                        es:@"Opcional: conecta un segundo ordenador (cualquiera, encendido) al otro puerto USB del mezclador. Si no, escribe x."
+                     until:^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && s.port_b; } timeout:180];
+    if (!came) {
+        for (NSString *q in @[ @"PORT-03", @"PORT-04" ]) [k part:q name:@"other_computer" status:SKP value:nil evidence:nil notes:@"no second computer"];
+        if (k.model->bit == KM68) [k part:@"PORT-06" name:@"port_change" status:SKP value:nil evidence:nil notes:@"no second computer"];
+        return;
+    }
+    uint8_t r1[KIT_REPORT_LEN] = { 0 }, r2[KIT_REPORT_LEN] = { 0 };
+    [k query:0x45 reply:r1];
+    [k waitFor:@"phys.other.disconnect" en:@"Now unplug the second computer." es:@"Ahora desconecta el segundo ordenador."
+         until:^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && !s.port_b; } timeout:180];
+    [k query:0x45 reply:r2];
+    NSArray *reps = [k reportsFrom:t0 to:[k.be now]];
+    NSArray *came49 = reports_op(reps, 0x49), *gone46 = reports_op(reps, 0x46), *bridge = reports_op(reps, 0x43);
+    NSString *ev = [k writeText:report_lines(reps, t0) name:@"captures/other-computer.txt"];
+    [k part:@"PORT-03" name:@"other_computer" status:ANS
+      value:@{ @"0x45_with_it": hexs(r1 + 5, 2), @"0x45_after": hexs(r2 + 5, 2), @"0x49_reports": @(came49.count), @"0x46_reports": @(gone46.count),
+               @"0x49_byte5": came49.count ? @(((const uint8_t *)[came49[0][@"bytes"] bytes])[5]) : [NSNull null] } evidence:@[ ev ] notes:nil];
+    [k part:@"PORT-04" name:@"bridge_seen" status:bridge.count ? PAR : SKP value:@{ @"0x43_reports": @(bridge.count) } evidence:@[ ev ]
+      notes:@"only packets the other computer sends show here"];
+    [k part:@"PORT-04" name:@"bridge_sent" status:NAK value:nil evidence:nil notes:NOT_SENT(@"0x42 (a bridge packet)")];
+    if (k.model->bit == KM68)
+        [k part:@"PORT-06" name:@"port_change" status:ANS value:@{ @"sysex": [[sysexes(midi_messages(reps)) valueForKey:@"bytes"] valueForKey:@"description"] }
+       evidence:@[ ev ] notes:nil];
+}
+
+/* Optional: two Macs, each with this driver (PORT-05, SERATO-06). */
+static void step_two_macs(KitRun *k) {
+    double t0 = [k.be now];
+    KitAudioSpec *spec = [KitAudioSpec new];
+    spec.generator = tone(3u << loop_out(k), 440.0, k.level);
+    spec.maxSeconds = 600;
+    NSString *ans = nil, *serato = nil;
+    if (![k.be audioStart:spec]) {
+        ans = [k ask:@"phys.twomacs" en:[NSString stringWithFormat:@"Optional: with a second Mac, with this driver, on the mixer's other port. This Mac plays a quiet tone to %@ now; start audio on the other Mac too. "
+               "Which do you hear: this, other, both or neither? (Type x if you have no second Mac.)", channel_name(k, 1)]
+                  es:[NSString stringWithFormat:@"Opcional: con un segundo Mac, con este driver, en el otro puerto del mezclador. Este Mac toca ahora un tono suave en %@; pon audio tambien en el otro Mac. "
+               "Cual oyes: this, other, both o neither? (Escribe x si no tienes un segundo Mac.)", channel_name(k, 1)] kind:KitAskText];
+        note_capture([k.be audioStop]);
+    }
+    if (ans) serato = [k ask:@"phys.twomacs.serato" en:@"Is Serato DJ Pro running on both Macs?" es:@"Esta Serato DJ Pro abierto en los dos Mac?" kind:KitAskYesNo];
+    NSArray *bridge = reports_op([k reportsFrom:t0 to:[k.be now]], 0x43);
+    [k part:@"PORT-05" name:@"two_macs" status:ans ? ANS : SKP value:@{ @"heard": ans ?: [NSNull null] } evidence:nil notes:nil];
+    if (k.model->bit & (KM62S | KM68))
+        [k part:@"SERATO-06" name:@"bridge_packets" status:ans && [serato isEqual:@"y"] ? ANS : SKP
+          value:@{ @"0x43_reports": @(bridge.count), @"examples": [[bridge valueForKey:@"bytes"] count] ? @[ hexd(bridge[0][@"bytes"]) ] : @[] }
+       evidence:nil notes:@"bridge packets the other Mac's Serato sent, as the kit read them"];
+}
+
+/* Optional: another model in place of this one, while a tone plays (SYS-06). */
+static void step_swap_models(KitRun *k) {
+    int pid0 = [k.be coreaudiodPid];
+    double t0 = [k.be now];
+    KitAudioSpec *spec = [KitAudioSpec new];
+    spec.generator = tone(3u << loop_out(k), 440.0, k.level);
+    spec.maxSeconds = 600;
+    if ([k.be audioStart:spec]) { [k part:@"SYS-06" name:@"swap" status:FLD value:nil evidence:nil notes:@"IO didn't start"]; return; }
+    __weak KitRun *w = k;
+    uint16_t mine = k.sm->pid;
+    BOOL swapped = [k waitFor:@"phys.swap" en:@"Optional: if you have a Sixty-series mixer of another model, unplug this one while the tone plays and plug the other in. Otherwise type x."
+                           es:@"Opcional: si tienes un mezclador Sixty de otro modelo, desconecta este mientras suena el tono y conecta el otro. Si no, escribe x."
+                        until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p != mine; } timeout:240];
+    [k.be audioStop];
+    if (!swapped) { [k part:@"SYS-06" name:@"swap" status:SKP value:nil evidence:nil notes:@"no second model"]; return; }
+    uint16_t other = 0;
+    [k.be driverDevice:&other];
+    [k waitFor:@"phys.swap.back" en:@"Now put the first mixer back." es:@"Ahora vuelve a conectar el primer mezclador."
+         until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p == mine && mixer_back(w); } timeout:240];
+    NSString *ev = [k writeText:[k scrub:[k.be driverLogSince:t0]] name:@"captures/driver-log-swap.txt"];
+    [k part:@"SYS-06" name:@"swap" status:ANS value:@{ @"other_model": [NSString stringWithFormat:@"0x%04x", other], @"coreaudiod_survived": @((BOOL)(pid0 == [k.be coreaudiodPid])) }
+   evidence:@[ ev ] notes:nil];
+}
+
+/* Optional: an SL box beside the mixer: separate clock domains (SYS-07). */
+static void step_sl_box(KitRun *k) {
+    __weak KitRun *w = k;
+    BOOL both = [k waitFor:@"phys.slbox" en:@"Optional: if you have a Rane SL 2, SL 3 or SL 4 with its driver, connect it too. Otherwise type x."
+                        es:@"Opcional: si tienes un Rane SL 2, SL 3 o SL 4 con su driver, conectalo tambien. Si no, escribe x."
+                     until:^BOOL { return [[w.be audioDeviceInfo][@"rane_clock_domains"] count] > 0; } timeout:180];
+    if (!both) { [k part:@"SYS-07" name:@"clock_domains" status:SKP value:nil evidence:nil notes:@"no SL box"]; return; }
+    NSDictionary *d = [k.be audioDeviceInfo];
+    BOOL differ = ![d[@"rane_clock_domains"] containsObject:d[@"clock_domain"] ?: @0];
+    [k part:@"SYS-07" name:@"clock_domains" status:ANS value:@{ @"mixer": d[@"clock_domain"] ?: [NSNull null], @"other_rane_devices": d[@"rane_clock_domains"], @"different": @(differ) }
+   evidence:nil notes:nil];
+}
+
+/* ============================================================================
+ * 7. Serato DJ Pro 2.5.5
+ * ============================================================================ */
+
+static void step_serato_open(KitRun *k) {
+    double t0 = [k.be now];
+    if (![k ask:@"serato.open" en:@"Open Serato DJ Pro 2.5.5 now, with the mixer connected. Press ENTER as soon as its window shows (or type x if you don't use Serato)."
+              es:@"Abre ahora Serato DJ Pro 2.5.5, con el mezclador conectado. Pulsa ENTER en cuanto aparezca su ventana (o escribe x si no usas Serato)." kind:KitAskDo]) {
+        for (NSString *q in @[ @"SERATO-01", @"HS-07", @"SERATO-03" ]) [k part:q name:@"serato" status:SKP value:nil evidence:nil notes:@"Serato not tried"];
+        k.scratch[@"serato_tried"] = @NO;
+        return;
+    }
+    k.scratch[@"serato_tried"] = @YES;
+    double opened = [k.be now];
+    /* Serato's deck numbering, with four decks: (a) 1-2 the leftmost pair of channels, 3-4 the rightmost; (b) 1-2 the
+       centre pair, 3-4 the outer pair. A tester's answers about Serato's decks are read through it. */
+    if (channels(k) == 4) {
+        NSString *n = [k ask:@"serato.numbering" en:@"Which deck numbering is Serato set to? Type a (decks 1-2 on the leftmost pair of channels, 3-4 on the rightmost), "
+                       "b (1-2 on the centre pair, 3-4 on the outer pair), or ? if you don't know."
+                          es:@"Que numeracion de decks usa Serato? Escribe a (decks 1-2 en el par de canales de la izquierda, 3-4 en el de la derecha), "
+                       "b (1-2 en el par central, 3-4 en el par exterior), o ? si no lo sabes." kind:KitAskText];
+        n = n.lowercaseString;
+        k.config[@"serato_deck_numbering"] = [n hasPrefix:@"a"] ? @"a: decks 1-2 leftmost pair, 3-4 rightmost pair"
+                                           : [n hasPrefix:@"b"] ? @"b: decks 1-2 centre pair, 3-4 outer pair" : @"don't know";
+    } else {
+        k.config[@"serato_deck_numbering"] = @"two channels";
+    }
+    NSString *offer = [k ask:@"serato.offer" en:@"Did Serato offer to install a driver for the mixer?" es:@"Ha ofrecido Serato instalar un driver para el mezclador?" kind:KitAskYesNo];
+    [k part:@"SERATO-01" name:@"no_install_offer" status:offer ? ANS : SKP value:@{ @"offered_install": offer ? @([offer isEqual:@"y"]) : [NSNull null] } evidence:nil notes:nil];
+    if (k.model->bit == KM64) {
+        __block double accepted = -1;
+        NSString *a = [k ask:@"serato.accept" en:@"Press ENTER when Serato shows the mixer as connected (its controls working), or type x if it hasn't after a minute."
+                          es:@"Pulsa ENTER cuando Serato muestre el mezclador conectado (sus controles funcionando), o escribe x si no lo ha hecho en un minuto." kind:KitAskDo];
+        if (a) accepted = [k.be now] - opened;
+        NSString *faders = a ? [k ask:@"serato.faders64" en:@"Do the mixer's faders move Serato's?" es:@"Mueven los faders del mezclador los de Serato?" kind:KitAskYesNo] : nil;
+        NSArray *answers = sysexes(midi_messages([k reportsFrom:t0 to:[k.be now]]));
+        NSMutableArray *hs = [NSMutableArray array];
+        for (NSDictionary *s in answers) if ([s[@"bytes"] length] >= 4 && ((const uint8_t *)[s[@"bytes"] bytes])[1] == 0x00) [hs addObject:@{ @"t_from_open_s": num([s[@"t"] doubleValue] - opened), @"length": @([s[@"bytes"] length]) }];
+        [k part:@"HS-07" name:@"serato" status:a ? ANS : FLD
+          value:@{ @"accepted_after_s": num(accepted), @"faders_follow": faders ? @([faders isEqual:@"y"]) : [NSNull null], @"mixer_sysex_seen": hs } evidence:nil
+          notes:@"the mixer's answers to Serato's requests, as the kit read them (their contents aren't kept)"];
+        NSString *decks = [k ask:@"serato.decks64" en:@"Does each Serato deck play through the mixer?" es:@"Suena cada deck de Serato a traves del mezclador?" kind:KitAskYesNo];
+        NSDictionary *d = [k.be audioDeviceInfo];
+        [k part:@"SERATO-03" name:@"audio_device" status:decks ? ANS : SKP
+          value:@{ @"decks_play": decks ? @([decks isEqual:@"y"]) : [NSNull null], @"mixer_device_name": d[@"name"] ?: [NSNull null], @"other_audio_devices": d[@"other_devices"] ?: @0 }
+       evidence:nil notes:@"the Mac's other audio devices are counted, never named"];
+    }
+}
+
+static BOOL serato_tried(KitRun *k) { return [k.scratch[@"serato_tried"] boolValue]; }
+
+static void step_serato_dvs(KitRun *k) {
+    if (!serato_tried(k)) { [k part:@"SERATO-02" name:@"decks" status:SKP value:nil evidence:nil notes:@"Serato not tried"];
+                            [k part:@"API-01" name:@"serato" status:SKP value:nil evidence:nil notes:@"Serato not tried"]; return; }
+    NSMutableDictionary *v = [NSMutableDictionary dictionary];
+    int yes = 0, asked = 0;
+    for (int d = 1; d <= channels(k); d++) {
+        NSString *a = [k ask:[NSString stringWithFormat:@"serato.dvs%d", d]
+                          en:[NSString stringWithFormat:@"Play timecode into the Serato deck fed by %@, its input selector on phono or line (keep the monitors down). Does the deck follow the record or CD?", channel_name(k, d)]
+                          es:[NSString stringWithFormat:@"Reproduce timecode en el deck de Serato que alimenta %@, con su selector en phono o linea (monitores abajo). Sigue el deck al disco o al CD?", channel_name(k, d)] kind:KitAskYesNo];
+        v[channel_key(d)] = a ? @([a isEqual:@"y"]) : @"skipped";
+        if (a) asked++;
+        if ([a isEqual:@"y"]) yes++;
+    }
+    [k part:@"SERATO-02" name:@"decks" status:asked == channels(k) ? ANS : asked ? PAR : SKP value:v evidence:nil notes:nil];
+    /* Serato passes the 0x37 challenge before it runs DVS: decks that follow answer API-01. */
+    [k part:@"API-01" name:@"serato" status:yes ? ANS : asked ? FLD : SKP value:@{ @"dvs_ran": @((BOOL)(yes > 0)) } evidence:nil
+      notes:@"Serato checks the mixer's answer to its challenge against its own XXTEA result, so DVS running means the answer is right"];
+    [k part:@"API-01" name:@"sixtyapitest" status:NAK value:nil evidence:nil notes:NOT_SENT(@"0x37 from the kit")];
+}
+
+static void step_serato_controls(KitRun *k) {
+    if (!serato_tried(k)) {
+        for (NSString *q in @[ @"SERATO-04", @"MIDI-08" ]) [k part:q name:@"serato" status:SKP value:nil evidence:nil notes:@"Serato not tried"];
+        if (k.model->bit & KM62S) [k part:@"SERATO-05" name:@"port_b" status:SKP value:nil evidence:nil notes:@"Serato not tried"];
+        return;
+    }
+    NSString *f = [k ask:@"serato.faders" en:@"Move a channel fader: does Serato's move with it?" es:@"Mueve un fader de canal: se mueve el de Serato?" kind:KitAskYesNo];
+    NSString *s = [k ask:@"serato.selector" en:[NSString stringWithFormat:@"Switch the input selector of %@ between USB and phono or line: does Serato follow?", channel_name(k, 1)]
+                      es:[NSString stringWithFormat:@"Cambia el selector de entrada de %@ entre USB y phono o linea: lo sigue Serato?", channel_name(k, 1)] kind:KitAskYesNo];
+    [k part:@"SERATO-04" name:@"controls" status:f && s ? ANS : f || s ? PAR : SKP
+      value:@{ @"faders_follow": f ? @([f isEqual:@"y"]) : [NSNull null], @"input_selector_follows": s ? @([s isEqual:@"y"]) : [NSNull null] } evidence:nil notes:nil];
+    NSString *l = [k ask:@"serato.lamps" en:@"Do the mixer's lamps follow Serato (an FX on, a cue)? Type which lamps light, or \"none\"."
+                      es:@"Siguen los pilotos del mezclador a Serato (un FX on, un cue)? Escribe que pilotos se encienden, o \"none\"." kind:KitAskText];
+    [k part:@"MIDI-08" name:@"serato_lamps" status:l ? PAR : SKP value:@{ @"answer": l ?: [NSNull null] } evidence:nil
+      notes:@"what Serato lights through this driver"];
+    [k part:@"MIDI-08" name:@"each_lamp" status:NAK value:nil evidence:nil notes:NOT_SENT(@"lamp notes from the kit")];
+    if (k.model->bit & KM62S) {
+        __weak KitRun *w = k;
+        BOOL onB = [k waitFor:@"serato.portb" en:@"Move the USB cable to the mixer's jack labelled B (if it isn't there), and wait for Serato to find the mixer. Or type x."
+                           es:@"Pasa el cable USB al conector B del mezclador (si no esta ya), y espera a que Serato encuentre el mezclador. O escribe x."
+                        until:^BOOL { SixtyStatusPacket st; return [w statusNow:&st] && st.connected && st.port_a == 2; } timeout:240];
+        NSString *b = onB ? [k ask:@"serato.portb.selector" en:[NSString stringWithFormat:@"Switch the input selector of %@: does Serato follow?", channel_name(k, 1)]
+                                         es:[NSString stringWithFormat:@"Cambia el selector de entrada de %@: lo sigue Serato?", channel_name(k, 1)] kind:KitAskYesNo] : nil;
+        [k part:@"SERATO-05" name:@"port_b" status:b ? ANS : SKP value:@{ @"follows_on_b": b ? @([b isEqual:@"y"]) : [NSNull null] } evidence:nil notes:nil];
+    }
+}
+
+static void step_serato_bpm(KitRun *k) {
+    if (!serato_tried(k)) { [k part:@"SERATO-07" name:@"bpm" status:SKP value:nil evidence:nil notes:@"Serato not tried"]; return; }
+    double t0 = [k.be now];
+    NSString *a = [k ask:@"serato.bpm" en:@"Play a track in Serato (monitors down): does the mixer's effects tempo (its BPM) follow the track?"
+                      es:@"Reproduce un tema en Serato (monitores abajo): sigue el tempo de efectos del mezclador (su BPM) al tema?" kind:KitAskYesNo];
+    NSArray *sx = sysexes(midi_messages([k reportsFrom:t0 to:[k.be now]]));
+    NSMutableArray *ex = [NSMutableArray array];
+    for (NSDictionary *s in sx) if (ex.count < 8) [ex addObject:hexd(s[@"bytes"])];
+    [k part:@"SERATO-07" name:@"bpm" status:a ? PAR : SKP value:@{ @"mixer_follows": a ? @([a isEqual:@"y"]) : [NSNull null], @"sysex_from_mixer": ex }
+   evidence:nil notes:@"the sysex from the mixer as the kit read it; Serato's to the mixer goes through the MIDI driver, which the kit can't see"];
+    [k ask:@"serato.quit" en:@"Quit Serato DJ Pro now. Press ENTER." es:@"Cierra ahora Serato DJ Pro. Pulsa ENTER." kind:KitAskDo];
+}
+
+/* ============================================================================
+ * 8. After: a reinstall, the diagnostic, the whole run's reports, uninstall
+ * ============================================================================ */
+
+static void step_reinstall(KitRun *k) {
+    double t0 = [k.be now];
+    if (![k ask:@"sys.reinstall" en:@"Optional: run Instalar-Rane-Sixty.command (install) again now; it restarts the Mac's audio and MIDI. Press ENTER when it has finished, or type x."
+              es:@"Opcional: ejecuta otra vez Instalar-Rane-Sixty.command; reinicia el audio y el MIDI del Mac. Pulsa ENTER cuando termine, o escribe x." kind:KitAskDo]) {
+        [k part:@"SYS-03" name:@"after_restart" status:SKP value:nil evidence:nil notes:nil];
+        return;
+    }
+    /* coreaudiod and MIDIServer have restarted: wait for the device, and listen to CoreMIDI afresh. */
+    double until = [k.be now] + 60;
+    while ([k.be now] < until && ![k.be driverDevice:NULL]) [k.be sleep:0.5];
+    [k.be midiClose];
+    [k reopenMidi];
+    until = [k.be now] + 20;
+    while ([k.be now] < until && [[k.be midiInfo][@"offline"] boolValue]) [k.be sleep:0.5];
+    double ts = [k.be now];
+    [k midiSend:state_request()];
+    NSDictionary *m = wait_midi(k, ts, 1.0, ^BOOL(NSData *d) { return YES; });
+    NSString *log = [k.be driverLogSince:t0];
+    BOOL net = [log containsString:@"safety-net read"];
+    [k part:@"SYS-03" name:@"after_restart" status:ANS
+      value:@{ @"coremidi_answered": @((BOOL)(m != nil)), @"safety_net_log_line": @(net) } evidence:nil
+      notes:@"a safety-net line means the MIDI driver's 'sixq' listener didn't survive the coreaudiod restart"];
+}
+
+/* SYS-08 from a diagnostic taken before installing, with Rane's driver still there, on Apple silicon. */
+static void step_pre_install(KitRun *k) {
+    for (NSString *d in [k.be diagnostics]) {
+        NSRange r = [d rangeOfString:@"== Rane's MIDI plug-ins (SYS-08)"];
+        if (r.location == NSNotFound) continue;
+        NSString *block = [d substringFromIndex:r.location];
+        NSRange end = [block rangeOfString:@"\n==" options:0 range:NSMakeRange(3, block.length - 3)];
+        if (end.location != NSNotFound) block = [block substringToIndex:end.location];
+        BOOL before = [d containsString:@"driver_installed: no"], present = [block containsString:@"MidiDriver.plugin: "];
+        if (!before || !present) continue;
+        NSString *ev = [k writeText:block name:@"captures/pre-install-diagnostic-sys08.txt"];
+        [k part:@"SYS-08" name:@"pre_install" status:[block containsString:@"coremidi_lists_rane_device:"] ? ANS : PAR
+          value:@{ @"apple_silicon": @([d containsString:@"arch: Apple silicon"]) } evidence:@[ ev ]
+          notes:@"from the diagnostic run before installing, with Rane's driver installed"];
+        return;
+    }
+    [k part:@"SYS-08" name:@"pre_install" status:SKP value:nil evidence:nil
+      notes:@"no diagnostic taken before installing, with Rane's driver still installed, was on the Desktop"];
+}
+
+/* The whole run's reports: what they say about the mixer's MIDI (HID-03, MIDI-02, MIDI-04, MIDI-07,
+   MIDI-09, HS-05, SYS-01), and the driver's log. */
+static NSArray *reports_from_file(KitRun *k) {
+    NSString *text = [NSString stringWithContentsOfFile:[k.outDir stringByAppendingPathComponent:@"captures/hid-reports.txt"] encoding:NSUTF8StringEncoding error:nil];
+    NSMutableArray *out = [NSMutableArray array];
+    int session = 0;
+    for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
+        if ([line hasPrefix:@"# session"]) { session++; continue; }
+        if (![line hasPrefix:@"t="]) continue;
+        NSArray *f = [line componentsSeparatedByString:@" "];
+        NSMutableData *d = [NSMutableData data];
+        for (NSUInteger i = 1; i < f.count; i++) { uint8_t b = (uint8_t)strtoul([f[i] UTF8String], NULL, 16); [d appendBytes:&b length:1]; }
+        if (d.length == KIT_REPORT_LEN) [out addObject:@{ @"t": @([[f[0] substringFromIndex:2] doubleValue] + session * 1e6), @"bytes": d }];
+    }
+    return out;
+}
+
+static void step_end_analysis(KitRun *k) {
+    NSArray *reps = reports_from_file(k);
+    /* HID-03: bytes 1-4 of every report. */
+    NSCountedSet *tags = [NSCountedSet set];
+    for (NSDictionary *r in reps) [tags addObject:hexs((const uint8_t *)[r[@"bytes"] bytes] + 1, 4)];
+    NSMutableDictionary *tv = [NSMutableDictionary dictionary];
+    for (NSString *t in tags) tv[t] = @([tags countForObject:t]);
+    NSString *expect = [NSString stringWithFormat:@"1c c5 00 %02x", k.sm->pid & 0xFF];
+    [k part:@"HID-03" name:@"report_bytes_1_4" status:reps.count ? ANS : FLD value:@{ @"counts": tv, @"expected": expect, @"all_expected": @((BOOL)(tags.count == 1 && [tags containsObject:expect])) }
+   evidence:@[ @"captures/hid-reports.txt" ] notes:nil];
+    NSArray *msgs = midi_messages(reps);
+    /* MIDI-02: the channels of channel messages as the mixer sends them. */
+    if (k.model->bit & (KM61 | KM68)) {
+        NSCountedSet *ch = [NSCountedSet set];
+        for (NSDictionary *m in msgs) { const uint8_t *b = [m[@"bytes"] bytes]; if (b[0] >= 0x80 && b[0] < 0xF0) [ch addObject:@((b[0] & 0x0F) + 1)]; }
+        NSMutableDictionary *cv = [NSMutableDictionary dictionary];
+        for (NSNumber *c in ch) cv[c.stringValue] = @([ch countForObject:c]);
+        [k part:@"MIDI-02" name:@"raw_channels" status:ch.count ? ANS : FLD value:cv evidence:@[ @"captures/hid-reports.txt" ] notes:@"messages per channel, before the MIDI driver's channel setting"];
+    }
+    /* MIDI-04: running status. */
+    NSUInteger run = [[msgs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"running == YES"]] count];
+    NSUInteger orphan = [[msgs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"orphan == YES"]] count];
+    [k part:@"MIDI-04" name:@"running_status" status:msgs.count ? ANS : FLD value:@{ @"messages": @(msgs.count), @"running_status": @(run), @"data_with_no_status": @(orphan) }
+   evidence:@[ @"captures/hid-reports.txt" ] notes:nil];
+    /* MIDI-07: sysex across reports; MIDI-09: real-time bytes. */
+    NSArray *sx = sysexes(msgs);
+    NSArray *span = [sx filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"spans == YES"]];
+    NSUInteger longest = 0;
+    for (NSDictionary *s in sx) longest = MAX(longest, [s[@"bytes"] length]);
+    [k part:@"MIDI-07" name:@"from_mixer" status:ANS value:@{ @"sysex": @(sx.count), @"spanning_reports": @(span.count), @"longest": @(longest) }
+   evidence:@[ @"captures/hid-reports.txt" ] notes:nil];
+    NSArray *rt = [msgs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"realtime == YES"]];
+    NSUInteger f8 = 0;
+    double t0 = INFINITY, t1 = -INFINITY;
+    for (NSDictionary *m in rt) if (((const uint8_t *)[m[@"bytes"] bytes])[0] == 0xF8) { f8++; t0 = fmin(t0, [m[@"t"] doubleValue]); t1 = fmax(t1, [m[@"t"] doubleValue]); }
+    [k part:@"MIDI-09" name:@"to_host" status:ANS value:@{ @"f8_bytes": @(f8), @"f8_per_second": num(f8 > 1 && t1 > t0 ? (f8 - 1) / (t1 - t0) : 0), @"realtime_bytes": @(rt.count) }
+   evidence:@[ @"captures/hid-reports.txt" ] notes:@"the raw reports, before the MIDI driver's beat-clock setting"];
+    [k part:@"MIDI-09" name:@"from_host" status:NAK value:nil evidence:nil notes:NOT_SENT(@"beat clock to the mixer")];
+    if (k.model->bit == KM64) {
+        NSMutableArray *other = [NSMutableArray array];
+        for (NSDictionary *s in sx) { const uint8_t *b = [s[@"bytes"] bytes]; if ([s[@"bytes"] length] > 2 && !(b[1] == 0x00 && b[2] == 0x20)) [other addObject:hexs(b, MIN([s[@"bytes"] length], (NSUInteger)8))]; }
+        [k part:@"HS-05" name:@"whole_run" status:ANS value:@{ @"other_sysex": other } evidence:@[ @"captures/hid-reports.txt" ] notes:@"sysex from the mixer that isn't a handshake answer, over the whole run"];
+    }
+    /* The driver's log: this subsystem only, scrubbed; SYS-01's safety-net line. */
+    NSString *log = [k.be driverLogSince:-1800];
+    NSString *ev = [k writeText:log name:@"driver-log.txt"];
+    BOOL net = [log containsString:@"safety-net read"];
+    [k part:@"SYS-01" name:@"no_safety_net" status:ANS value:@{ @"safety_net_line": @(net) } evidence:@[ ev ]
+      notes:@"no line from the 250 ms safety-net read means the 'sixq' notifications reach MIDIServer"];
+}
+
+static void step_uninstall(KitRun *k) {
+    if (![k ask:@"end.uninstall" en:@"Last, if you want to: run Desinstalar-Rane-Sixty.command (uninstall) now, and press ENTER when it has finished. Or type x to keep the driver."
+              es:@"Por ultimo, si quieres: ejecuta ahora Desinstalar-Rane-Sixty.command y pulsa ENTER cuando termine. O escribe x para conservar el driver." kind:KitAskDo]) {
+        [k check:@"uninstall: nothing of the driver left" result:@"skip" detail:@"kept installed"];
+        return;
+    }
+    NSDictionary *paths = [k.be installed][@"kit_paths"];
+    NSMutableArray *left = [NSMutableArray array];
+    for (NSString *p in paths) if ([paths[p] boolValue]) [left addObject:p];
+    [k check:@"uninstall: nothing of the driver left" result:left.count ? @"fail" : @"pass"
+      detail:left.count ? [left componentsJoinedByString:@", "] : [NSString stringWithFormat:@"%lu paths checked", (unsigned long)paths.count]];
+}
+
+/* ============================================================================
+ * The tables
+ * ============================================================================ */
+
+/* Every question in docs/OPEN-QUESTIONS.md, in its order, as it classes them; kittest checks this against the
+   document. The reasons are why the unsafe and none rows stay open. */
+const KitQuestion kKitQuestions[] = {
+    { "USB-01", 'a', KMALL, NULL }, { "USB-02", 'a', KMALL, NULL }, { "USB-03", 'a', KMALL, NULL }, { "USB-04", 'a', KM62Z, NULL },
+    { "USB-05", 'a', KMALL, NULL },
+    { "HID-01", 'a', KMALL, NULL }, { "HID-02", 'a', KMALL, NULL }, { "HID-03", 'a', KMALL, NULL }, { "HID-04", 'a', KMALL, NULL },
+    { "HID-05", 'u', KM68, "HID 0x44 is an opcode of unknown effect, with no sender to copy" },
+    { "FMT-01", 'a', KMALL, NULL }, { "FMT-02", 'a', KMALL, NULL }, { "FMT-03", 'a', KMALL, NULL }, { "FMT-04", 'a', KMALL, NULL },
+    { "FMT-05", 'a', KMALL, NULL },
+    { "CH-01", 'g', KMALL, NULL }, { "CH-02", 'g', KMALL, NULL }, { "CH-03", 'g', KMALL, NULL }, { "CH-04", 'g', KMALL, NULL },
+    { "CH-05", 'g', KMALL, NULL }, { "CH-06", 'g', KMALL, NULL },
+    { "START-01", 'a', KMALL, NULL }, { "START-02", 'a', KMALL, NULL }, { "START-03", 'a', KMALL, NULL }, { "START-04", 'g', KMALL, NULL },
+    { "START-05", 'a', KMALL, NULL }, { "START-06", 'a', KMALL, NULL },
+    { "CAP-01", 'u', KMALL, "only a debug build logs the capture packet sizes; the kit never asks for one" },
+    { "CAP-02", 'a', KMALL, NULL },
+    { "PLAY-01", 'a', KMALL, NULL },
+    { "LAT-01", 'a', KMALL, NULL }, { "LAT-02", 'a', KMALL, NULL }, { "LAT-03", 'a', KMALL, NULL },
+    { "MIDI-01", 'g', KMALL, NULL }, { "MIDI-02", 'a', KM61 | KM68, NULL }, { "MIDI-03", 'g', KM68, NULL }, { "MIDI-04", 'a', KMALL, NULL },
+    { "MIDI-05", 'a', KMALL, NULL }, { "MIDI-06", 'g', KMALL, NULL }, { "MIDI-07", 'a', KMALL, NULL }, { "MIDI-08", 'g', KMALL, NULL },
+    { "MIDI-09", 'a', KMALL, NULL },
+    { "MIDI-10", 'n', KM61 | KM68, "settled by static analysis of Rane's MIDI plug-ins; the mixer plays no part" },
+    { "HS-01", 'a', KM64, NULL }, { "HS-02", 'a', KM64, NULL }, { "HS-03", 'a', KM64, NULL }, { "HS-04", 'g', KM64, NULL },
+    { "HS-05", 'a', KM64, NULL }, { "HS-06", 'g', KM64, NULL }, { "HS-07", 'g', KM64, NULL },
+    { "PORT-01", 'g', KM62S | KM64 | KM68, NULL }, { "PORT-02", 'a', KM61, NULL }, { "PORT-03", 'g', KM62S | KM64 | KM68, NULL },
+    { "PORT-04", 'a', KM62S | KM64 | KM68, NULL }, { "PORT-05", 'g', KM62S | KM64 | KM68, NULL }, { "PORT-06", 'a', KM68, NULL },
+    { "PORT-07", 'u', KM68, "F0 17 52 <port> F7 is a message of unknown effect, with no sender to copy" },
+    { "FW-01", 'a', KMALL, NULL }, { "FW-02", 'a', KMALL, NULL },
+    { "FW-03", 'u', KMALL, "needs 0x17, which puts the mixer in its firmware updater" },
+    { "FW-04", 'u', KMALL, "needs a mixer in its updater, which only 0x17 or a failed update gives" },
+    { "FW-05", 'u', KMALL, "needs a firmware write (0x14)" },
+    { "FW-06", 'u', KMALL, "needs a firmware write, and its interruption" },
+    { "FW-07", 'u', KMALL, "needs 0x17 and a flash write" },
+    { "FW-08", 'u', KMALL, "only a flash write near the end of the flash would show it" },
+    { "FW-09", 'u', KMALL, "needs 0x1a, which changes the mixer's USB identity" },
+    { "FW-10", 'n', KMALL, "static analysis of the firmware images answers it; no run can" },
+    { "API-01", 'a', KMALL, NULL }, { "API-02", 'a', KM61 | KM62S | KM68, NULL }, { "API-03", 'a', KM61 | KM62S | KM68, NULL },
+    { "SERATO-01", 'g', KMALL, NULL }, { "SERATO-02", 'g', KM61 | KM62S | KM68, NULL }, { "SERATO-03", 'g', KM64, NULL },
+    { "SERATO-04", 'g', KMALL, NULL }, { "SERATO-05", 'g', KM62S, NULL }, { "SERATO-06", 'g', KM62S | KM68, NULL },
+    { "SERATO-07", 'g', KM62S | KM64 | KM68, NULL },
+    { "SYS-01", 'a', KMALL, NULL }, { "SYS-02", 'a', KMALL, NULL }, { "SYS-03", 'g', KMALL, NULL }, { "SYS-04", 'g', KMALL, NULL },
+    { "SYS-05", 'g', KMALL, NULL }, { "SYS-06", 'g', KMALL, NULL }, { "SYS-07", 'g', KMALL, NULL }, { "SYS-08", 'a', KMALL, NULL },
+};
+const size_t kKitNQuestions = sizeof kKitQuestions / sizeof kKitQuestions[0];
+
+/* FMT-03: the driver's status keeps no count of the non-finite samples it made silent. */
+static void step_nonfinite(KitRun *k) {
+    [k part:@"FMT-03" name:@"client_side" status:ANS value:@{ @"note": @"cap_sample makes any non-finite sample silence before a client sees it" } evidence:nil notes:nil];
+    [k part:@"FMT-03" name:@"driver_count" status:NAK value:nil evidence:nil
+      notes:@"the release driver's status keeps no count of the samples cap_sample replaced: one has to be added before the kit can answer this"];
+}
+
+#define S1 "1. Plugged in, nothing else cabled"
+#define S2 "2. MIDI, still no audio cables"
+#define S3 "3. Audio out"
+#define S4 "4. Audio in"
+#define S5 "5. The loopback through the mixer"
+#define S6 "6. Sleep, wake and replug"
+#define S7 "7. Serato DJ Pro 2.5.5"
+#define S8 "8. To finish"
+#define TWO_PORTS (KM62S | KM64 | KM68)
+
+const KitStep kKitSteps[] = {
+    { "start", "0. Start", "", KMALL, step_start, "Start: the mixer and the Mac", "Inicio: el mezclador y el Mac" },
+    { "nocable.status", S1, "", KMALL, step_status, "The driver's status", "El estado del driver" },
+    { "nocable.usb_registry", S1, "USB-01,USB-02,USB-04,USB-05", KMALL, step_usb_registry, "The USB registry", "El registro USB" },
+    { "nocable.name_match", S1, "USB-03", KMALL, step_name_match, "The mixer by its product name", "El mezclador por su nombre de producto" },
+    { "nocable.hid_queries", S1, "HID-01,FW-01,FW-02,USB-05,PORT-01,PORT-02", KMALL, step_hid_queries, "The read-only queries", "Las consultas de solo lectura" },
+    { "nocable.hid_timing", S1, "HID-02", KMALL, step_hid_timing, "How fast the mixer answers", "Lo rapido que responde el mezclador" },
+    { "nocable.audio_device", S1, "FMT-05", KMALL, step_audio_device, "The audio device", "El dispositivo de audio" },
+    { "nocable.nonfinite", S1, "FMT-03", KMALL, step_nonfinite, "Non-finite samples", "Muestras no finitas" },
+    { "midi.device", S2, "SYS-01,SYS-02", KMALL, step_midi_device, "The MIDI device", "El dispositivo MIDI" },
+    { "midi.hidi_ack", S2, "HID-04,START-03,MIDI-01", KMALL, step_hidi_ack, "The state request", "La peticion de estado" },
+    { "midi.init_each", S2, "MIDI-05,PORT-06,HS-05", KMALL, step_init_each, "Serato's connect MIDI, message by message", "El MIDI de conexion de Serato, mensaje a mensaje" },
+    { "midi.split_sysex", S2, "MIDI-07", KMALL, step_split_sysex, "A sysex cut in two", "Un sysex partido en dos" },
+    { "midi.coremidi", S2, "LAT-03,SYS-01", KMALL, step_coremidi_latency, "MIDI through CoreMIDI", "MIDI a traves de CoreMIDI" },
+    { "midi.api", S2, "API-02,API-03", KM61 | KM62S | KM68, step_api, "The Api framework Serato loads", "El framework Api que carga Serato" },
+    { "midi.handshake", S2, "HS-01,HS-02,HS-03,HS-05", KM64, step_handshake, "The Sixty-Four's handshake", "El handshake del Sixty-Four" },
+    { "midi.controls", S2, "MIDI-01,MIDI-03,CH-02", KMALL, step_controls, "The mixer's controls", "Los controles del mezclador" },
+    { "out.pairs", S3, "CH-01,CH-02", KMALL, step_out_pairs, "Which channel each output pair reaches", "A que canal llega cada par de salida" },
+    { "out.aux_insert", S3, "CH-05", KMALL, step_aux_insert, "Aux Out and the USB insert", "Aux Out y el USB insert" },
+    { "in.channels", S4, "CH-03", KMALL, step_in_channels, "Which input pair each channel feeds", "Que par de entrada alimenta cada canal" },
+    { "in.settings", S4, "CH-04", KMALL, step_in_settings, "What the mixer's settings change", "Que cambian los ajustes del mezclador" },
+    { "in.clip", S4, "FMT-02", KMALL, step_clip, "A clipping input", "Una entrada saturada" },
+    { "loop.setup", S5, "CH-06,CH-03", KMALL, step_loop_setup, "Setting up the loopback", "Preparar el bucle" },
+    { "loop.start", S5, "START-01,CAP-02", KMALL, step_loop_start, "A stream starts", "Arranca un stream" },
+    { "loop.levels", S5, "FMT-01,FMT-02,FMT-04", KMALL, step_loop_levels, "Levels and the sample format", "Niveles y formato de muestra" },
+    { "loop.stale", S5, "START-05,START-06", KMALL, step_loop_stale, "Stream starts: stale audio, and from cold", "Inicio de stream: audio viejo, y en frio" },
+    { "loop.glitch", S5, "START-02,PLAY-01,LAT-02,FMT-05", KMALL, step_loop_glitch, "A 30 s glitch test", "Prueba de cortes de 30 s" },
+    { "loop.latency", S5, "LAT-01", KMALL, step_loop_latency, "Latency at each buffer size", "Latencia con cada tamano de buffer" },
+    { "phys.replug", S6, "SYS-05,START-03,START-04,SYS-02,MIDI-06", KMALL, step_replug, "Unplug and replug, idle", "Desconectar y reconectar, en reposo" },
+    { "phys.replug_stream", S6, "SYS-05", KMALL, step_replug_stream, "Unplug and replug while streaming", "Desconectar y reconectar con audio" },
+    { "phys.replug_handshake", S6, "HS-04", KM64, step_replug_handshake, "The handshake from a fresh connect", "El handshake desde una conexion nueva" },
+    { "phys.sleep", S6, "SYS-04", KMALL, step_sleep, "Sleep and wake", "Reposo y reactivacion" },
+    { "phys.ports", S6, "PORT-01,HS-06", TWO_PORTS, step_ports, "The USB jacks A and B", "Los conectores USB A y B" },
+    { "phys.usb11", S6, "USB-05", KMALL, step_usb11, "Optional: a USB 1.1 hub", "Opcional: un hub USB 1.1" },
+    { "phys.other_computer", S6, "PORT-03,PORT-04,PORT-06", TWO_PORTS, step_other_computer, "Optional: a computer on the other port", "Opcional: un ordenador en el otro puerto" },
+    { "phys.two_macs", S6, "PORT-05,SERATO-06", TWO_PORTS, step_two_macs, "Optional: two Macs", "Opcional: dos Mac" },
+    { "phys.swap_models", S6, "SYS-06", KMALL, step_swap_models, "Optional: another model in its place", "Opcional: otro modelo en su lugar" },
+    { "phys.sl_box", S6, "SYS-07", KMALL, step_sl_box, "Optional: an SL box beside it", "Opcional: un SL al lado" },
+    { "serato.open", S7, "SERATO-01,HS-07,SERATO-03", KMALL, step_serato_open, "Serato finds the mixer", "Serato encuentra el mezclador" },
+    { "serato.dvs", S7, "SERATO-02,API-01", KM61 | KM62S | KM68, step_serato_dvs, "Timecode on each deck", "Timecode en cada deck" },
+    { "serato.controls", S7, "SERATO-04,SERATO-05,MIDI-08", KMALL, step_serato_controls, "The mixer's controls in Serato", "Los controles del mezclador en Serato" },
+    { "serato.bpm", S7, "SERATO-07", KM62S | KM64 | KM68, step_serato_bpm, "The BPM both ways", "El BPM en los dos sentidos" },
+    { "end.reinstall", S8, "SYS-03", KMALL, step_reinstall, "Optional: install again", "Opcional: instalar otra vez" },
+    { "end.pre_install", S8, "SYS-08", KMALL, step_pre_install, "The diagnostic from before installing", "El diagnostico de antes de instalar" },
+    { "end.analysis", S8, "HID-03,MIDI-02,MIDI-04,MIDI-07,MIDI-09,HS-05,SYS-01", KMALL, step_end_analysis, "What the whole run's MIDI says", "Lo que dice el MIDI de toda la prueba" },
+    { "end.uninstall", S8, "", KMALL, step_uninstall, "Uninstall", "Desinstalar" },
+};
+const size_t kKitNSteps = sizeof kKitSteps / sizeof kKitSteps[0];
