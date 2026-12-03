@@ -45,6 +45,13 @@ midi:
 	@for a in arm64 x86_64; do nm -arch $$a -gU SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver | grep -q ' _SixtyMidiDriver_Create$$' || { echo "midi: the $$a slice doesn't export SixtyMidiDriver_Create"; exit 1; }; done
 	@echo "midi: SixtyMidiDriver.plugin built ($$(lipo -archs SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver | tr ' ' ','))"
 
+# midipushtest: the mixer's MIDI from the engine's push to CoreMIDI, and its latency, with the engine, the
+# transport and the driver's input path in one process and the HAL stubbed (tools/tests/midipushtest.m);
+# both slices are built, and the one for this Mac runs
+midipushtest:
+	$(CC) $(ARCH) $(CFLAGS) -Iplugin -Imidi -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -framework CoreMIDI tools/tests/midipushtest.m -o tools/tests/midipushtest
+	tools/tests/midipushtest
+
 # the Api frameworks Serato DJ Pro 2.5.5 loads (PLAN.md, section 5): tools/SixtyApi.m built once per
 # mixer, each with Rane's install name, into the repository root as SixtyOneApi, SixtyTwoApi and
 # SIXTY-EIGHTApi; each slice's exports are then checked against Rane's (tools/api-exports/)
@@ -74,7 +81,7 @@ apisettest:
 	tools/tests/apisettest
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
 	rm -rf SixtyMidiDriver.plugin
 
-.PHONY: all plugin check-txlists captest miditest sixctest apisettest midi api apitest clean
+.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest clean
