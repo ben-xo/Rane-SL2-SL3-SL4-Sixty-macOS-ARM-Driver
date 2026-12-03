@@ -27,6 +27,8 @@
 #      verbatim and gives every msg both languages (its report, which stays English, it writes with printf).
 #   9. The instructions: the zip holds LEEME-INSTRUCCIONES.txt and README-INSTRUCTIONS.txt, each naming the
 #      other and every command.
+#  10. The simulated mixer (plugin/SixtySim.m, docs/SIMULATOR.md): no Mach-O file in the package holds any of it
+#      (tools/check-sim.sh absent: no sim_ symbol and no 'sixS' marker, on any slice), and sixtysim isn't in it.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -285,5 +287,17 @@ check_instructions() {
     if [ "$FAILS" = "$mark" ]; then pass "the zip holds the instructions in Spanish and English, each naming the other and every command"; fi
 }
 check_instructions
+
+# 10. The simulated mixer: none of it in anything the package ships.
+check_sim() {
+    local mark=$FAILS f machos=()
+    while IFS= read -r -d '' f; do
+        file -b "$f" | grep -q 'Mach-O' && machos+=("$f")
+    done < <(find "$P" -type f -print0)
+    "$ROOT/tools/check-sim.sh" absent "${machos[@]}" > "$WORK/sim.txt" || fail "the simulated mixer is in the package: $(grep '^FAIL' "$WORK/sim.txt" | sed "s#$P/##" | tr '\n' ' ')"
+    [ -e "$P/usr/local/bin/sixtysim" ] && fail "sixtysim is in the package"
+    if [ "$FAILS" = "$mark" ]; then pass "none of the simulated mixer in the package's ${#machos[@]} Mach-O files (no sim_ symbol, no 'sixS' marker, either slice), and no sixtysim"; fi
+}
+check_sim
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi

@@ -11,8 +11,9 @@
 #      there is one, keep their transaction lists inside a memory page (check-txlists: one that crosses
 #      a page can panic the Mac); the Api frameworks built here export Rane's names. Then, with no
 #      Sixty-series mixer attached (or one in its firmware updater, or no driver loaded), it says so and
-#      stops: nothing below runs. Up to here nothing opens a device: the checks read files, CoreAudio's
-#      device list and the USB registry;
+#      stops: nothing below runs. With a debug driver's simulated mixer on instead (sixtysim,
+#      docs/SIMULATOR.md), it fails and stops: these tests are for a mixer. Up to here nothing opens a device:
+#      the checks read files, CoreAudio's device list and the USB registry;
 #   1. with the mixer attached, nothing else: driver status (the model, running firmware, a high-speed
 #      link, this Mac's USB port), the model's Api framework as Serato calls it (sixtyapitest, both
 #      slices; the Sixty-Four has none), the device at 48 kHz with another rate refused, the device's
@@ -156,6 +157,14 @@ fi
 if ! connected; then
     "$PANEL" status
     stop_early "No Sixty-series mixer connected (or the driver isn't loaded): connect one and run again."
+fi
+# A debug driver's simulated mixer (sixtysim) is no mixer: nothing below would measure anything.
+if status | grep -q 'SIMULATED MIXER'; then
+    "$PANEL" status
+    record FAIL "a real mixer" "the driver's simulator stands in for one: sixtysim off, connect the mixer, run again"
+    echo
+    echo "The driver's simulated mixer is on (sixtysim): these tests are for a mixer. Log: $LOG"
+    exit 1
 fi
 # A debug build accepts the driver's debug commands; errpkts 0 changes nothing.
 if "$B/sixtydbg" errpkts 0 >/dev/null 2>&1; then BUILD=debug; else BUILD=release; fi
