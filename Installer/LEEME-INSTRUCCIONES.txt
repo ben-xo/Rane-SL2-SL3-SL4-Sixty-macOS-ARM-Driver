@@ -1,66 +1,76 @@
 ========================================================================
-       DRIVER RANE SL4 PARA MAC (APPLE SILICON M1 / M2 / M3 / M4)
-              Idea original y proyecto por: pepelee (PPLEE)
-            Instagram: @pepeleedj (instagram.com/pepeleedj/)
+       DRIVER RANE SERIE SIXTY PARA MAC (APPLE SILICON M1 / M2 / M3 / M4)
+          Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four, Sixty-Eight
+       Basado en los drivers Rane SL de pepelee (PPLEE), @pepeleedj
 ========================================================================
+
+AVISO: TODAVIA NO SE HA PROBADO CON HARDWARE
+--------------------------------------------
+No ha habido ningun mezclador de la serie Sixty con el que probar este
+driver, asi que puede que aun no funcione. Lo que sabe de los
+mezcladores sale de los drivers y el firmware de la propia Rane, no de
+un mezclador. Si no funciona, "Desinstalar-Rane-Sixty.command" lo
+elimina; despues puedes volver a instalar el driver original de Rane
+si tu Mac lo admite.
+
 
 1. COMPATIBILIDAD
 -----------------
+- Mezcladores: Rane Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four y
+  Sixty-Eight. Un solo instalador para los cuatro.
 - Procesadores: Cualquier Mac con procesador Apple Silicon de la serie M
   (M1, M2, M3, M4 y sus variantes Pro, Max, Ultra), asi como Macs Intel.
   Todos los binarios estan compilados como Universal (arm64 + x86_64).
-- Sistema Operativo: macOS 12 Monterey, macOS 13 Ventura, macOS 14 Sonoma,
-  macOS 15 Sequoia y posteriores.
+- Sistema Operativo: macOS Monterey (12), Ventura (13), Sonoma (14),
+  Sequoia (15), Tahoe (26) & Golden Gate (27).
 - Compatibilidad con Serato DJ Pro y DAWs:
-  * Funciona nativamente con Serato DJ Pro 2.5.5 (ultima version de Serato
-    compatible con Rane SL4; versiones posteriores eliminaron el soporte de
-    la SL4).
-  * Incluye la app "SL 4 Control Panel" (en Aplicaciones, macOS 13 o
-    posterior), que sustituye al panel "SL 4" de Ajustes del Sistema.
-  * Funciona como tarjeta de sonido de 10 entradas y 10 salidas (24-bit,
-    48 / 96 kHz) en Ableton Live, Traktor, Mixxx, Logic Pro, Rekordbox y
-    el audio del sistema de macOS.
+  * Pensado para Serato DJ Pro 2.5.5. Las versiones de Serato DJ Pro
+    posteriores a la 2.5.5 no admiten estos mezcladores para DVS.
+  * Cada mezclador aparece como tarjeta de sonido a 48 kHz en Ableton
+    Live, Traktor, Mixxx, Logic Pro y el audio del sistema de macOS,
+    y como dispositivo MIDI.
 - Arquitectura: Driver CoreAudio en espacio de usuario (HAL Plug-In sobre
-  IOUSBHost) + puente nativo SixtyApi.framework. NO utiliza extensiones de
-  kernel (.kext) activas, por lo que NO requiere desactivar la seguridad
-  del Mac (SIP / Reduced Security) ni reiniciar el ordenador.
-- Si estaba instalado el driver original de Rane para la SL4 (su kext, el
-  panel "SL 4 Audio Control Panel" y el servicio SL4SettingsService), el
-  instalador lo elimina: este driver lo sustituye.
+  IOUSBHost), driver MIDI (SixtyMidiDriver.plugin) y las librerias
+  SixtyOneApi, SixtyTwoApi y SIXTY-EIGHTApi.framework para Serato. NO
+  utiliza extensiones de kernel (.kext) activas, por lo que NO requiere
+  desactivar la seguridad del Mac (SIP / Reduced Security). En
+  /Library/Extensions instala una extension vacia por mezclador, sin
+  codigo, porque Serato DJ Pro 2.5.5 la busca ahi.
+- Si estaba instalado el driver original de Rane para alguno de los
+  cuatro mezcladores (su kext, su panel "Audio Control Panel", su
+  servicio de ajustes, su libreria Api y su driver MIDI), el instalador
+  lo elimina: este driver lo sustituye.
 
 
 2. CONTENIDO DE ESTA CARPETA
 ----------------------------
-- RaneSixty-macOS-Universal.pkg  -> Instalador grafico de macOS con el logo
-                                  y creditos de pepelee (@pepeleedj). Instala
-                                  automaticamente el driver CoreAudio, la
-                                  libreria SixtyApi.framework para Serato DJ
-                                  Pro 2.5.5, la app SL 4 Control Panel y las
-                                  utilidades sixtypanel, sixtydump y sixtyflash.
-- Instalar-Rane-Sixty.command    -> Instalador automatico en 1 clic (elimina
-                                  la cuarentena de Gatekeeper e instala todo).
-- Panel-Control-SL4.command    -> Abre la app SL 4 Control Panel (o muestra
-                                  el estado de la Rane SL4 en Terminal).
-- Desinstalar-Rane-Sixty.command -> Elimina el driver y sus componentes si
-                                  deseas desinstalarlo.
+- RaneSixty-macOS-Universal.pkg  -> Instalador grafico de macOS. Instala
+                                    el driver CoreAudio, el driver MIDI y
+                                    las librerias SixtyOneApi,
+                                    SixtyTwoApi y SIXTY-EIGHTApi para
+                                    Serato DJ Pro 2.5.5.
+- Instalar-Rane-Sixty.command    -> Instalador automatico en 1 clic
+                                    (elimina la cuarentena de Gatekeeper
+                                    e instala todo).
+- Desinstalar-Rane-Sixty.command -> Elimina el driver y sus componentes
+                                    si deseas desinstalarlo.
 
 
 3. COMO INSTALARLO EN CUALQUIER MAC
 -----------------------------------
 Tienes dos formas de instalarlo (ambas instalan exactamente lo mismo y NO
-requieren reiniciar el ordenador):
+requieren reiniciar el ordenador, salvo en un Mac Intel que tuviera
+cargado el driver original de Rane):
 
 OPCION A (Recomendada y mas rapida):
 1. Haz doble clic en "Instalar-Rane-Sixty.command".
    (Si macOS pregunta si deseas abrirlo, haz clic derecho -> Abrir).
 2. Escribe la contrasena de tu Mac cuando la pida en la ventana y pulsa ENTER.
-3. ¡Listo! El motor de audio se recargara solo y la Rane SL4 funcionara al
-   instante en Serato DJ Pro 2.5.5, en la app SL 4 Control Panel, y en
-   cualquier software de audio (Ableton Live, Traktor, Logic Pro, etc.).
+3. El motor de audio y el servidor MIDI se recargaran solos.
 
 OPCION B (Con el asistente grafico RaneSixty-macOS-Universal.pkg):
-1. Haz clic derecho sobre "RaneSixty-macOS-Universal.pkg" y selecciona "Abrir"
-   para ver el asistente con el logo de PPLEE (@pepeleedj).
+1. Haz clic derecho sobre "RaneSixty-macOS-Universal.pkg" y selecciona
+   "Abrir" para ver el asistente.
 2. Si macOS muestra un aviso de que el paquete no esta firmado por Apple:
    - Ve a "Ajustes del Sistema" -> "Privacidad y seguridad".
    - Baja hasta abajo y pulsa en "Abrir igualmente" junto al aviso de
@@ -70,49 +80,51 @@ OPCION B (Con el asistente grafico RaneSixty-macOS-Universal.pkg):
 * NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:
   Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de Apple,
   abre la app Terminal, escribe:
-    xattr -cr 
+    xattr -cr
   (con un espacio al final), arrastra esta carpeta dentro de la Terminal y
   pulsa ENTER. Luego abre "Instalar-Rane-Sixty.command" o el ".pkg".
+
+* El instalador y el desinstalador reinician el servidor MIDI de macOS
+  (MIDIServer) de todos los usuarios con sesion abierta: cierra antes
+  las apps que usen MIDI.
 
 
 4. USO CON SERATO DJ PRO 2.5.5
 ------------------------------
-- Descarga e instala Serato DJ Pro 2.5.5 (ultima version con soporte oficial
-  para Rane SL4).
+- Las versiones de Serato DJ Pro posteriores a la 2.5.5 no admiten estos
+  mezcladores para DVS. Descarga e instala Serato DJ Pro 2.5.5.
 - En Macs con procesador M1/M2/M3/M4, si es la primera vez que abres una app
   Intel como Serato DJ Pro 2.5.5, macOS te instalara Rosetta 2 en un clic si
   aun no lo tenias instalado.
-- Conecta tu Rane SL4 por USB y abre Serato DJ Pro 2.5.5: detectara la
-  tarjeta al instante y activara los modos ABS / REL / INT y THRU.
+- Serato se comunica con el Sixty-One, el Sixty-Two y el Sixty-Eight a
+  traves de su libreria Api (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi),
+  y con el Sixty-Four por MIDI.
+- Conecta tu mezclador por USB y abre Serato DJ Pro 2.5.5. Como el driver
+  no se ha probado con hardware, no se sabe todavia si Serato lo
+  detectara: si lo pruebas, cuenta lo que veas en la pagina del
+  proyecto en GitHub.
 
 
 5. COMO FUNCIONA EL DRIVER EN EL DIA A DIA
 ------------------------------------------
-- Conexion en caliente: Puedes enchufar y desenchufar la Rane SL4 por USB en
-  cualquier momento.
-- Canales de Audio (10 Entradas / 10 Salidas a 24-bit / 48 o 96 kHz):
-    * Canales 1 y 2: Deck 1
-    * Canales 3 y 4: Deck 2
-    * Canales 5 y 6: Deck 3
-    * Canales 7 y 8: Deck 4
-    * Canales 9 y 10: Aux (Entrada / Salida Auxiliar)
-- Frecuencia de muestreo: la elige la propia SL4 (48 kHz o 96 kHz, con su
-  interruptor SAMPLE RATE, en la parte trasera), no el ordenador. El driver
-  la sigue sola: para cambiarla, cambia el interruptor en la SL4. No se puede cambiar desde
-  Configuracion de Audio MIDI ni desde la app.
-- App SL 4 Control Panel (en Aplicaciones):
-    * Activa o desactiva Thru en cada plato (Decks 1-4; Aux no tiene
-      Thru), muestra la frecuencia de muestreo de la SL4, el puerto USB de
-      la SL4 al que esta conectado este Mac, el volumen de salida y
-      medidores de nivel.
-    * La SL4 no informa de la posicion de sus selectores Phono / Line, asi
-      que no se muestran: revisalos en la propia SL4.
-- Volumen de salida: la SL4 no tiene control de volumen propio, asi que lo
-  aporta el driver (barra de menus, teclas de volumen y Configuracion de
-  Audio MIDI). Afecta a todo lo que suena por la SL4, incluidos los platos
-  de Serato: si suenan bajos, revisa el volumen de la SL4.
+- Conexion en caliente: Puedes enchufar y desenchufar el mezclador por USB
+  en cualquier momento.
+- Canales de Audio, a 48 kHz:
+    * Sixty-One y Sixty-Two: 8 salidas y 12 entradas.
+    * Sixty-Four y Sixty-Eight: 10 salidas y 12 entradas.
+  Que senal lleva cada entrada (phono/linea, PGM, Aux) se elige en el
+  propio mezclador.
+- Frecuencia de muestreo: siempre 48 kHz.
+- MIDI: los controles del mezclador aparecen como dispositivo MIDI, con
+  el nombre de Rane, en "Configuracion de Audio MIDI" y en tus apps.
+- Volumen: el driver no anade control de volumen; usa los faders y el
+  nivel master del propio mezclador.
+- Con dos puertos USB (Sixty-Two, Sixty-Four, Sixty-Eight), cada Mac ve
+  el mezclador por el puerto al que esta conectado. Un solo mezclador
+  por Mac.
 
 ========================================================================
-  Creditos: Idea original y proyecto por pepelee (PPLEE)
-  Instagram: https://www.instagram.com/pepeleedj/ (@pepeleedj)
+  Basado en los drivers Rane SL: idea original y proyecto por
+  pepelee (PPLEE), Instagram https://www.instagram.com/pepeleedj/
+  (@pepeleedj); motor de audio y arquitectura CoreAudio por Ben XO.
 ========================================================================
