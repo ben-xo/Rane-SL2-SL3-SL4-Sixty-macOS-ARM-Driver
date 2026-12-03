@@ -102,6 +102,11 @@ package:
 controlpanel:
 	tools/controlpanel/build-app.sh
 
+# sixtysim: drives the debug driver's simulated mixer (tools/sim/sixtysim.m, docs/SIMULATOR.md), both slices.
+# Only the debug run-through package (make package-sim) carries it; make package never builds it.
+sixtysim: $(SIMDATA_H)
+	$(CC) $(ARCH) $(CFLAGS) -Wall -Wextra -Iplugin $(SIMDATA_INC) -framework Foundation -framework CoreAudio tools/sim/sixtysim.m -o sixtysim
+
 # sixtykit: the community test kit (docs/COMMUNITY-TESTING.md, tools/kit/), both slices. It reuses the
 # passthrough client, the latency tools' device helpers and the MIDI driver's Hidi and UMP conversion.
 KIT_SRC = tools/kit/sixtykit.m tools/kit/kit.m tools/kit/steps.m tools/kit/backend_real.m tools/kit/backend_sim.m \
@@ -159,7 +164,7 @@ hwtest: plugin api panel apitest latency
 	tools/hwtest.sh $(ARGS)
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest $(SIXSTEST_RELEASE)
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package kit kittest clean
+.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package kit kittest sixtysim clean
