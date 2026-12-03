@@ -507,6 +507,50 @@ nothing claims to be. In each phase, "without a mixer" lists what the phase can 
 
 ### Phase 8: community testing (built, never run on a mixer)
 
+**0.1.0 pre-release readiness checklist.** Before Ben's first test build goes to Sixty-series owners, each of
+these must be true. Status as of 2026-12-03, each with its evidence; nothing here has been run on a mixer.
+
+1. **Ben's run-through: open.** Ben runs the driver, the control panel and the test kit himself, with the
+   simulated mixer, before anything goes to testers (Ben's decision, 2026-12-03). The debug run-through package
+   is built from `b238488` (`make package-sim`, `check-package: PASS`) and staged, with the uninstaller, for him;
+   `docs/SIMULATOR.md`, "Run-through walkthrough", is the script. It needs an install (`sudo`, coreaudiod and
+   MIDIServer restarts), so it waits for his time and the orchestrator's clearance. Done when he has run the
+   walkthrough and what he found is fixed or listed under item 3.
+2. **The kit, the diagnostic and the issue forms: done, as far as they can be without a mixer.** Built and in
+   the package and the zip: `sixtykit` with `Pruebas-Rane-Sixty.command`, `sixtydiag` with
+   `Diagnostico-Rane-Sixty.command` (`check-package.sh` checks both commands are in the zip), `ingest.py`, and an
+   issue form per model plus a catch-all (`.github/ISSUE_TEMPLATE/`: `sixty-one.yml`, `sixty-two.yml`,
+   `sixty-four.yml`, `sixty-eight.yml`, `other.yml`). `make kittest` passes on `b238488` [measured]: every model's
+   simulated run, every record against `docs/OPEN-QUESTIONS.md` and the schema, the privacy rules, every send,
+   the SIMULATED and SIMULATED REPLAY stamping, and lens 40 (no flasher run in any form). Still to see: the
+   kit through a real install (item 1), and the model swap's driver-host check (SYS-06), which no simulation
+   runs.
+3. **The known gaps, listed for testers: open.** Every unknown is in `docs/OPEN-QUESTIONS.md` (89 questions,
+   each with the kit step that answers it), and the README, the installer's pages and both instruction files say
+   it is untested on hardware. What isn't written yet is the short list a tester reads first, in the 0.1.0
+   CHANGELOG section and so in the release notes: what has never been tried (any mixer at all; the firmware
+   tools; the Sixty-Four's handshake, one link of which is [inferred]; a second computer on the other USB port;
+   Intel Macs), what is known not to be there (no volume, thru or rate control; 48 kHz only; Serato DJ Pro
+   versions after 2.5.5 don't support these mixers for DVS), and what to send back (the kit's zip, through the
+   model's issue form).
+4. **The release notes say it is untested: done, in the procedure.** `docs/RELEASING.md` section 5 writes
+   "**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on." into every
+   release's notes until one is tested, and publishes it with `--prerelease` [read]. The README's banner, the
+   installer's Welcome pages and `README-INSTRUCTIONS.txt`/`LEEME-INSTRUCCIONES.txt` say the same [read]. For
+   0.1.0 itself: `VERSION` is still `0.0.0`, and the CHANGELOG's section is still `[Unreleased]`; the notes take
+   the `## [0.1.0]` section, so both change in the release PR (`docs/RELEASING.md` section 2).
+5. **Install and uninstall verified: open.** Done once, on 2026-12-03, from the phase 6 package, on a Mac with no
+   mixer [measured: macOS 27.0.1, Apple silicon]: the receipt listed exactly the payload, and the uninstaller left
+   the Mac as it was (phase 5, above). Since then the package has gained the control panel, `sixtypanel`, the kit
+   and the diagnostic, which haven't been through an install. To do: install and uninstall the 0.1.0 release
+   package from a clean checkout, by `docs/RELEASING.md` section 6 (the receipt, the binaries, the log's
+   `SixtyDevice 0.1.0 (release)` line, the MIDI plug-in starting), and the uninstaller leaving nothing behind;
+   the run-through (item 1) covers the debug package, not this one.
+6. **From then on, every change is a PR: decided, not yet in force.** Ben's decision (2026-12-03; the "First
+   release" row above): until 0.1.0, commits go straight to `main`; from it on, every change is a PR and users get
+   released versions, by `docs/RELEASING.md`. `main` has no branch protection today [measured: GitHub's
+   branch-protection API answers 404 "Branch not protected"]: whether to turn it on with the switch is Ben's call.
+
 Ben will ask Sixty-series owners to test and report back. He approved the design in
 `docs/COMMUNITY-TESTING.md` on 2026-12-03 (its section 7: one issue form per model, a packaged double-click test
 kit, English and Spanish for what testers read, debug builds only when a maintainer asks, the first
