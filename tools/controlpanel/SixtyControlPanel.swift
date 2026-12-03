@@ -273,6 +273,7 @@ struct MixerState: Equatable {
     var inputLatencyMs: Double
     var input: InputHealth?  // nil from a driver too old to report it
     var midi: MidiSettings?  // nil if the driver has none for the model
+    var simulated: Bool      // a debug driver's simulator stands in for the mixer (docs/SIMULATOR.md)
     struct InputHealth: Equatable {
         let safetyUs: Int        // the input safety offset (the setting, as CoreAudio is using it)
         let earlyRead: UInt32    // 0 not judged yet, 1 working, 2 not working
@@ -398,7 +399,8 @@ final class PanelModel: ObservableObject {
             input: s.in_safety_us == 0 ? nil : MixerState.InputHealth(
                 safetyUs: Int(s.in_safety_us), earlyRead: s.early_read,
                 hubs: Int(s.hub_depth), dropouts: s.in_dropouts),
-            midi: SixtyDriver.midiSettings(dev, pid: model.pid)))
+            midi: SixtyDriver.midiSettings(dev, pid: model.pid),
+            simulated: s.simulated != 0))
     }
 
     /// Change one MIDI setting (a SIXTY_MIDI_FIELD_*), then show the settings as the driver has them.
@@ -563,6 +565,21 @@ extension LabeledRow where Content == Text {
     }
 }
 
+/// Says that no mixer is attached: a debug driver's simulator stands in for one (sixtysim, docs/SIMULATOR.md).
+struct SimulatedBanner: View {
+    var body: some View {
+        VStack(spacing: 2) {
+            Text("SIMULATED MIXER").font(.title2.bold())
+            Text("No mixer is attached: a debug driver's simulator stands in for one (sixtysim). Nothing here was measured.")
+                .font(.callout)
+        }
+        .foregroundColor(.white)
+        .frame(maxWidth: .infinity)
+        .padding(8)
+        .background(Color.red)
+    }
+}
+
 /// Says that the driver hasn't been tried on a mixer, and where to report what happens.
 struct UntestedNote: View {
     static let issues = URL(string: "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues")
@@ -634,9 +651,12 @@ struct PanelView: View {
 
     @ViewBuilder
     private func connected(_ mixer: MixerState) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            column { mixerSections(mixer) }
-            column { levelSections(mixer) }
+        VStack(spacing: 0) {
+            if mixer.simulated { SimulatedBanner() }
+            HStack(alignment: .top, spacing: 0) {
+                column { mixerSections(mixer) }
+                column { levelSections(mixer) }
+            }
         }
     }
 

@@ -13,7 +13,9 @@
  *   - one entity of that name, not embedded, with one source and one destination, which take the
  *     entity's name.
  * Serato finds the ports by that name and pairs the source with the destination by the device that owns
- * them [read: Serato DJ Pro 2.5.5, RtMidi's EndpointName 0x100b9c00b and the group key 0x100b9ac57].
+ * them [read: Serato DJ Pro 2.5.5, RtMidi's EndpointName 0x100b9c00b and the group key 0x100b9ac57]. While a
+ * debug driver's simulator stands in for the mixer (docs/SIMULATOR.md), the device and entity are named with
+ * " (SIMULATED)" after Rane's name, which no app takes for the mixer.
  *
  * The device is made the first time its mixer appears, saved in the MIDI setup (MIDISetupAddDevice),
  * and kept: when the mixer goes it is marked offline, and when it comes back the same device (and so
@@ -139,10 +141,17 @@ static void port_adopt(int i, MIDIDeviceRef dev) {
     if (name) CFRelease(name);
 }
 
+/* The name model i's device and entity show (the endpoints take the entity's): Rane's, with " (SIMULATED)"
+   while a debug driver's simulator stands in for the mixer (docs/SIMULATOR.md), so no app takes it for a
+   mixer. The caller releases it. */
+static CFStringRef port_name(int i, bool simulated) {
+    return CFStringCreateWithFormat(NULL, NULL, CFSTR("%s%s"), kSixtyModels[i].midi_name, simulated ? " (SIMULATED)" : "");
+}
+
 /* Make model i's device, as Rane's plug-in makes it, and save it in the MIDI setup. */
-static void port_create(int i) {
+static void port_create(int i, bool simulated) {
     const SixtyModel *m = &kSixtyModels[i];
-    CFStringRef name = CFStringCreateWithCString(NULL, m->midi_name, kCFStringEncodingUTF8);
+    CFStringRef name = port_name(i, simulated);
     MIDIDeviceRef dev = 0;
     MIDIEntityRef ent = 0;
     OSStatus e = MIDIDeviceCreate(g_self, name, CFSTR("Rane"), name, &dev);
@@ -154,11 +163,18 @@ static void port_create(int i) {
     port_adopt(i, dev);
 }
 
-/* Model i's mixer came or went: its device online (made first if it has none) or offline. */
-static void port_set_online(int i, bool online) {
+/* Model i's mixer came or went: its device online (made first if it has none), named for a mixer or the
+   simulator, or offline. */
+static void port_set_online(int i, bool online, bool simulated) {
     Port *p = &g_ports[i];
-    if (online && !p->dev) port_create(i);
+    if (online && !p->dev) port_create(i, simulated);
     if (!p->dev) return;
+    if (online) {
+        CFStringRef name = port_name(i, simulated);
+        MIDIObjectSetStringProperty(p->dev, kMIDIPropertyName, name);
+        if (MIDIDeviceGetNumberOfEntities(p->dev) > 0) MIDIObjectSetStringProperty(MIDIDeviceGetEntity(p->dev, 0), kMIDIPropertyName, name);
+        if (name) CFRelease(name);
+    }
     MIDIObjectSetIntegerProperty(p->dev, kMIDIPropertyOffline, online ? 0 : 1);
     atomic_store(&p->live_src, online ? p->src : 0);
 }
@@ -167,7 +183,7 @@ static void port_set_online(int i, bool online) {
  * The transport's callbacks (its queue)
  * ============================================================================ */
 
-static void on_present(int pid, bool present) {
+static void on_present(int pid, bool present, bool simulated) {
     int i = port_index(pid);
     if (i < 0) return;
     /* Coming: start the parser afresh and drop MIDI left for the mixer from before. Going: stop
@@ -181,7 +197,7 @@ static void on_present(int pid, bool present) {
         atomic_store(&g_ports[i].live_src, 0);
     }
     /* The device itself changes on the main thread. */
-    CFRunLoopPerformBlock(g_main_rl, kCFRunLoopCommonModes, ^{ port_set_online(i, present); });
+    CFRunLoopPerformBlock(g_main_rl, kCFRunLoopCommonModes, ^{ port_set_online(i, present, simulated); });
     CFRunLoopWakeUp(g_main_rl);
 }
 

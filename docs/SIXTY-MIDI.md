@@ -155,6 +155,10 @@ where the installer (phase 5) puts it.
   Start runs on). The mixer's MIDI goes to `MIDIReceivedEventList` from the transport's queue. `Send` only
   queues bytes. A queue of the driver's own sends them, because a write to the HAL plug-in waits for the
   mixer's answer.
+- **The simulator.** While a debug driver's simulated mixer stands in for the mixer (`docs/SIMULATOR.md`; the
+  HAL plug-in's status says `simulated`), the device and its entity are named with " (SIMULATED)" after Rane's
+  name, each time it goes online, so no app takes it for a mixer. A real mixer's next appearance gives the same
+  device Rane's name back.
 
 ### The bytes (`midi/hidi.c`, `midi/ump.c`)
 

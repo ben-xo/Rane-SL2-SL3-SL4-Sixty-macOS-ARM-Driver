@@ -165,7 +165,15 @@ static void print_status(AudioObjectID dev, const SixtyModel *m) {
         return;
     }
 
-    /* Print it; a mixer in its firmware updater has no other status to show. */
+    /* Print it; a mixer in its firmware updater has no other status to show. The debug driver's simulator,
+       standing in for a mixer (docs/SIMULATOR.md), gets a banner first. */
+    if (s.simulated) {
+        printf("%s==================================================\n", warn_on());
+        printf("  SIMULATED MIXER: no mixer is attached. A debug\n");
+        printf("  driver's simulator stands in for one (sixtysim):\n");
+        printf("  nothing below was measured.\n");
+        printf("==================================================%s\n", warn_off());
+    }
     printf("==================================================\n");
     printf("  Rane %s — Hardware & CoreAudio Status\n", model_title(m));
     printf("  (this driver is not yet tested on hardware)\n");

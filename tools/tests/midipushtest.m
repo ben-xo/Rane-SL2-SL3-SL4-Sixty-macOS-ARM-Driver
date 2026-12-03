@@ -172,7 +172,8 @@ static void run(const char *what, int first, int last, int group, int gap_us) {
 
 /* The mixer present or not: here its source is live at once (the driver makes its device on MIDIServer's
    main thread, which this test has no use for). */
-static void present_now(int pid, bool present) {
+static void present_now(int pid, bool present, bool simulated) {
+    (void)simulated;
     int i = port_index(pid);
     if (i < 0) return;
     if (present) hidi_in_reset(&g_ports[i].in);
