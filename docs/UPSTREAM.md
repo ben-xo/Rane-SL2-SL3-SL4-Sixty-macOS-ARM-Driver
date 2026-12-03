@@ -29,6 +29,7 @@ the difference here. A fix made here goes back to the SL 4 through the same tabl
 | log prefix `[SL4]` | `[SIXTY]` |
 | `docs/SL4-…` | `docs/SIXTY-…` |
 | tools `sl4flash`, `sl4panel`, `sl4dump`, `sl4dbg`, `sl4apitest`, `install-sl4.sh` | `sixtyflash`, `sixtypanel`, `sixtydump`, `sixtydbg`, `sixtyapitest`, `install-sixty.sh` |
+| hwtest's log and recording, `sl4-hwtest-…` | `sixty-hwtest-…` |
 | `SL4FLASH_NO_MAIN` | `SIXTYFLASH_NO_MAIN` |
 | the firmware tools `extract-sl4-firmware.py`, `sl4-firmware-install.sh`, the extractor's folder `sl4-fw-out/`, and the table backups `sl4flash` writes, `sl4-table-backup-…` | `extract-sixty-firmware.py`, `sixty-firmware-install.sh`, `sixty-fw-out/`, `sixty-table-backup-…` |
 | log subsystem and queue labels `com.rane.sl4…` | `com.rane.sixty…`, as the SL repos name theirs today |
@@ -64,6 +65,7 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `tools/SixtyPassthrough.h`, `tools/SixtyPassthrough.m` | `tools/SL4Passthrough.h`, `tools/SL4Passthrough.m` | `35ad7ae` | — |
 | `tools/sixtydump.m` | `tools/sl4dump.m` | `35ad7ae` | — |
 | `tools/sixtypanel.m` | `tools/sl4panel.m` | `35ad7ae` | — |
+| `tools/hwtest.sh` | `tools/hwtest.sh` | `35ad7ae` | — |
 | `tools/latency/sixtydbg.c` | `tools/latency/sl4dbg.c` | `35ad7ae` | — |
 | `tools/latency/`: `README.md`, `common.h`, `chrec.c`, `chtone.c`, `devprobe.c`, `meters.c`, `rtlat.c`, `setrate.c`, `sinetest.c`, `startcheck.c`, `dptest.sh`, `logq.sh`, `restartcheck.sh`, `envelope.py` | same | `35ad7ae` | — |
 | `tools/firmware/sixtyflash.m` | `tools/firmware/sl4flash.m` | `35ad7ae` | — |
