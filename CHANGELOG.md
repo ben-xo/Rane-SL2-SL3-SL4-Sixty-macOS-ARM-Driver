@@ -40,7 +40,9 @@ arm64 and x86_64 and checked without a mixer (the host-side tests, `make package
 - **`sixtypanel`**: the same status, the model's channels, and the MIDI settings, in Terminal.
 - **Firmware tools** (`tools/firmware/`), never used on a mixer: the extractor (each model's image from a
   user's copy of Rane's 2.0.0b3 drivers), `sixtyflash` (Rane's update sequence and every safety check of the
-  SL flashers) and `sixtydump` (read-only).
+  SL flashers; it acts only when told to by name, with exactly one action, `--update`, `--check`,
+  `--backup-only` or `--leave-updater`, and with none prints its usage and touches nothing) and `sixtydump`
+  (read-only).
 - **Tests:** `make hwtest` (the hardware tests in one run; with no mixer it runs the checks that need none
   and stops; the steps at the mixer come last, behind one gate, with their whole list and waits printed up
   front, every prompt in the shared format of `AGENTS.md`, and none waiting less than 300 s), `tools/latency/` (round-trip latency and glitch tests, with the loopback through the mixer,

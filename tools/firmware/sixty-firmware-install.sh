@@ -6,7 +6,7 @@
 # The images go to /Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware, next to the HAL driver: a plain
 # folder that coreaudiod ignores and that survives reinstalling the driver (Desinstalar-Rane-Sixty.command
 # removes it). The driver itself never reads it — it only reports a mixer in its firmware updater;
-# writing firmware is done by sixtyflash (`sixtyflash --firmware PATH` reads from elsewhere), which has
+# writing firmware is done by sixtyflash (`sixtyflash --update --firmware PATH` reads from elsewhere), which has
 # never been used on a mixer.
 #
 # The images are taken from your own copy of Rane's official drivers (see

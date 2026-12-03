@@ -99,18 +99,32 @@ make flash dump
 ./sixtydump                          # model, version, updater flag, ports, USB state (in the updater:
                                      # its table); change nothing
 ./sixtyflash --check sixty-fw-out/sixty-two_firmware_2.53.bin   # the image alone; no mixer
-./sixtyflash --check                 # check the image and the mixer, say what would be done; change nothing
-./sixtyflash                         # update the mixer if the image is newer than what it runs (asks first)
-./sixtyflash --leave-updater --check # (mixer in its updater) would the untested shortcut apply?
+./sixtyflash --check                 # check the image and the mixer, say what --update would do; change nothing
+./sixtyflash --update                # update the mixer if the image is newer than what it runs (asks first)
+./sixtyflash --backup-only           # (mixer in its updater) save its table; change nothing
+./sixtyflash --leave-updater         # UNTESTED: (mixer in its updater) undo 0x17's mark and restart it
 ./sixtyflash --help
 ```
+
+**`sixtyflash` acts only when told to by name: exactly one action.**
+- `--update` writes the mixer's flash, and `--leave-updater` (untested) rewrites its table and restarts it.
+  These are the two actions that change the mixer. `--force` goes with `--update` only, and `--yes` with
+  either.
+- `--check` (or `--dry-run`) and `--backup-only` change nothing, and take neither option. `--backup-only`
+  opens the updater of a mixer already in it and reads the table (`0x15`); it never writes the flash. This
+  platform has no bootstrap stage to load first (c.f. the SL 2 and SL 3). A running mixer's table can be
+  read only in its updater, which only `0x17` starts, so `--backup-only` refuses a running mixer.
+- With no action, two actions, an option that doesn't go with the action, or an unknown argument,
+  `sixtyflash` prints its usage and exits 2, before it reads an image or looks for a mixer.
+  `tools/firmware/test-sixtyflash-args.sh` (`make flashargstest`) checks these rules on a build that stops
+  after parsing them, so it touches no device.
 
 The package installs `sixtyflash` and `sixtydump` in `/usr/local/bin`. `sixtyflash` reads the image from
 `/Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware` (where `sixty-firmware-install.sh` puts it), or from
 `--firmware PATH` (the image, or a folder holding it). It needs no root. A running mixer is reached through
 this project's HAL driver, so the driver must be installed; stop any audio on the mixer and quit Serato
-and anything else using the mixer first, since they talk to the mixer through the same driver channel. Exit status: 0 done or nothing to do (with an IMAGE, the image would be written); 1 failed or
-refused; 2 bad arguments; 3 (`--check`) the mixer would be written.
+and anything else using the mixer first, since they talk to the mixer through the same driver channel. Exit status: 0 done or nothing to do (with an IMAGE, `--update` would write the image); 1 failed
+or refused; 2 bad arguments, no action included; 3 (`--check`) the mixer would be written.
 
 `--check` sends only safe commands: `0x01`, `0x13`, `0x45` and `0x0a` to a running mixer; `0x13`, `0x01`
 and `0x15` (table read) to a mixer already in its updater. `--check IMAGE` sends nothing: it checks that

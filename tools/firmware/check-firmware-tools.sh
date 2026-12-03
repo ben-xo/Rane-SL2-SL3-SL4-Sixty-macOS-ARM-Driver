@@ -56,6 +56,14 @@ expect() {
     fi
 }
 
+# Never with a Rane USB device attached (review lens 40: no flasher binary runs while a box is attached,
+# outside an approved run plan): every run below returns before looking for a mixer, but the rule doesn't
+# depend on that. Rane's vendor ID is 0x1CC5 (7365).
+if ioreg -p IOUSB -l -w0 2>/dev/null | grep -qE '"idVendor" = 7365$'; then
+    echo "check-firmware-tools: a Rane USB device (an SL box or a Sixty-series mixer) is attached: not running sixtyflash. Unplug it first."
+    exit 1
+fi
+
 # Build sixtyflash.
 make -C "$ROOT" -s flash >/dev/null
 
@@ -116,7 +124,7 @@ EOF
     expect 1 "body bytes, the file has" "a truncated file" -- --model sixty-two "$WORK/truncated.bin"
     expect 1 "too short for a firmware image" "a file too short for a header" -- --model sixty-two "$WORK/short.bin"
     expect 1 "it isn't Rane's known build for the Sixty-Two" "an image that isn't Rane's build" -- --model sixty-two "$WORK/unknown.bin"
-    expect 0 "with --force: it isn't Rane's known build" "the same image with --force" -- --model sixty-two --force "$WORK/unknown.bin"
+    expect 2 "--force goes with --update only" "the same image with --force (a usage error: --force is for --update)" -- --model sixty-two --force "$WORK/unknown.bin"
 else
     fail "no Sixty-Two image to alter"
 fi
@@ -126,7 +134,9 @@ rc=0; out=$("$FLASH" --help 2>&1) || rc=$?
 if [ "$rc" = 0 ] && grep -qF "IT HAS NEVER BEEN USED ON A MIXER" <<< "$out"; then pass "--help (exit 0): IT HAS NEVER BEEN USED ON A MIXER"; else fail "--help: exit $rc"; fi
 if [ -n "$SRC" ]; then
     rc=0; "$FLASH" "$SRC" >/dev/null 2>&1 || rc=$?
-    [ "$rc" = 2 ] && pass "an IMAGE without --check is a usage error (exit 2)" || fail "an IMAGE without --check: exit $rc, not 2"
+    [ "$rc" = 2 ] && pass "an IMAGE with no action is a usage error (exit 2)" || fail "an IMAGE with no action: exit $rc, not 2"
+    rc=0; "$FLASH" --update "$SRC" >/dev/null 2>&1 || rc=$?
+    [ "$rc" = 2 ] && pass "an IMAGE with --update is a usage error (exit 2)" || fail "an IMAGE with --update: exit $rc, not 2"
 fi
 rc=0; "$FLASH" --no-such-option >/dev/null 2>&1 || rc=$?
 [ "$rc" = 2 ] && pass "an unknown option is a usage error (exit 2)" || fail "an unknown option: exit $rc, not 2"
