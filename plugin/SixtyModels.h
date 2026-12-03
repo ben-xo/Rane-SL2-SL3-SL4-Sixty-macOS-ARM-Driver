@@ -38,6 +38,12 @@ typedef struct {
                                        at 0x100b96d4d] */
     uint8_t midi_settings;          /* which of the MIDI settings ('sixc') Rane's MIDI plug-in applies to
                                        the model's MIDI (docs/SIXTY-MIDI.md) */
+    uint8_t offers;                 /* which of the MIDI settings Rane's software for the model lets a user
+                                       set (SIXTY_OFFERS_*): what sixtypanel and the control panel show */
+    uint8_t usb_ports;              /* the mixer's USB ports: 1 (A only) or 2 (A and B, one FX2 each)
+                                       [read: PLAN.md, section 2] */
+    uint8_t fw_maj, fw_min;         /* the firmware in Rane's last driver for the model, 2.0.0b3: the newest
+                                       Rane released [read: tools/firmware/README.md] */
 } SixtyModel;
 
 /* SixtyModel.midi_settings [read: Rane's <model>MidiDriver PrepareOutput and HandleHidiMessageCallback,
@@ -45,6 +51,15 @@ typedef struct {
    SIXTY_MIDI_CHANNELS: the MIDI channels (0 = MIDI off); real-time bytes are always dropped.
    SIXTY_MIDI_BEAT_CLOCK: the beat-clock switches gate real-time bytes; channels are left as they are. */
 enum { SIXTY_MIDI_CHANNELS = 1, SIXTY_MIDI_BEAT_CLOCK = 2 };
+
+/* SixtyModel.offers [read]:
+   SIXTY_OFFERS_MIDI_CHANNELS: Rane's Api framework for the model gets and sets the MIDI channels
+   (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi: PLAN.md, section 5). On the Sixty-Two the setting is kept
+   for its Api's clients, but Rane's MIDI plug-in leaves its channels as the mixer sends them.
+   SIXTY_OFFERS_BEAT_CLOCK: the model's beat clock is switched each way: SixtyTwoApi's
+   get/set_midi_beat_clock, and Rane's MIDI plug-ins for the Sixty-Two and Sixty-Four gate real-time
+   bytes by it (midi_settings above). */
+enum { SIXTY_OFFERS_MIDI_CHANNELS = 1, SIXTY_OFFERS_BEAT_CLOCK = 2 };
 
 /* The channels [inferred]: pair n of Serato DJ Pro's endpoint list for the model is taken as USB
    channels 2n-1 and 2n, as Serato's lists for the SL 3 and SL 4 match their measured channel orders
@@ -72,19 +87,23 @@ static const SixtyModel kSixtyModels[] = {
     { .pid = 0x0011, .alt_pid = 0x0012, .nch_out = 8, .nch_in = 12, .frame_out = 32, .frame_in = 48,
       .pkt_out = 224, .pkt_in = 336, .name = "Sixty-One", .product = "Rane SIXTY-ONE", .uid = "sixty-one",
       .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn,
-      .midi_name = "SixtyOne", .midi_settings = SIXTY_MIDI_CHANNELS },
+      .midi_name = "SixtyOne", .midi_settings = SIXTY_MIDI_CHANNELS,
+      .offers = SIXTY_OFFERS_MIDI_CHANNELS, .usb_ports = 1, .fw_maj = 1, .fw_min = 20 },
     { .pid = 0x0009, .alt_pid = 0x000A, .nch_out = 8, .nch_in = 12, .frame_out = 32, .frame_in = 48,
       .pkt_out = 224, .pkt_in = 336, .name = "Sixty-Two", .product = "Rane SIXTY-TWO", .uid = "sixty-two",
       .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn,
-      .midi_name = "SixtyTwo", .midi_settings = SIXTY_MIDI_BEAT_CLOCK },
+      .midi_name = "SixtyTwo", .midi_settings = SIXTY_MIDI_BEAT_CLOCK,
+      .offers = SIXTY_OFFERS_MIDI_CHANNELS | SIXTY_OFFERS_BEAT_CLOCK, .usb_ports = 2, .fw_maj = 2, .fw_min = 53 },
     { .pid = 0x0017, .alt_pid = 0, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
       .pkt_out = 280, .pkt_in = 336, .name = "Rane Sixty-Four", .product = "Rane Sixty-Four", .uid = "sixty-four",
       .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn,
-      .midi_name = "Rane Sixty-Four", .midi_settings = SIXTY_MIDI_BEAT_CLOCK },
+      .midi_name = "Rane Sixty-Four", .midi_settings = SIXTY_MIDI_BEAT_CLOCK,
+      .offers = SIXTY_OFFERS_BEAT_CLOCK, .usb_ports = 2, .fw_maj = 1, .fw_min = 11 },
     { .pid = 0x0004, .alt_pid = 0x0005, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
       .pkt_out = 280, .pkt_in = 336, .name = "SIXTY-EIGHT", .product = "Rane SIXTY-EIGHT", .uid = "sixty-eight",
       .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn,
-      .midi_name = "SIXTY-EIGHT", .midi_settings = SIXTY_MIDI_CHANNELS },
+      .midi_name = "SIXTY-EIGHT", .midi_settings = SIXTY_MIDI_CHANNELS,
+      .offers = SIXTY_OFFERS_MIDI_CHANNELS, .usb_ports = 2, .fw_maj = 1, .fw_min = 40 },
 };
 #define SIXTY_NMODELS (sizeof kSixtyModels / sizeof kSixtyModels[0])
 

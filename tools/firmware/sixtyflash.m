@@ -142,7 +142,7 @@ static const char *kDefaultFirmware = "/Library/Audio/Plug-Ins/HAL/SixtyDevice.f
 
 /* One entry per model [read: each model's image in Rane's 2.0.0b3 driver, its header and summary
    table; the FX2 firmware's HID dispatch and descriptors]. The product IDs are plugin/SixtyModels.h's,
-   which models_consistent() checks at start. */
+   which models_consistent() checks at start, with the versions of Rane's builds. */
 typedef struct {
     uint16_t pid;               /* USB product ID, of the running firmware and the updater alike */
     uint16_t alt_pid;           /* the product ID 0x1a switches the mixer to until a power cycle or 0x1b;
@@ -176,14 +176,16 @@ static const flash_model_t kModels[] = {
 /* ---- end of the models' values ---- */
 
 /* The table above against plugin/SixtyModels.h and itself: the same models, product IDs and
-   alternate product IDs, and test bytes made of the VID and the PID. A mismatch is a bug here. */
+   alternate product IDs, Rane's build versions, and test bytes made of the VID and the PID. A
+   mismatch is a bug here. */
 static bool models_consistent(void) {
     if (NMODELS != SIXTY_NMODELS) return false;
     for (size_t i = 0; i < NMODELS; i++) {
         const flash_model_t *f = &kModels[i];
         const SixtyModel *m = sixty_model_for_pid(f->pid);
         uint8_t t[7] = { 0x02, SIXTY_VID >> 8, SIXTY_VID & 0xFF, f->pid >> 8, f->pid & 0xFF, 0x01, 0x00 };
-        if (!m || m->alt_pid != f->alt_pid || strcmp(m->uid, f->arg) != 0 || memcmp(t, f->test, 7) != 0) return false;
+        if (!m || m->alt_pid != f->alt_pid || strcmp(m->uid, f->arg) != 0 || memcmp(t, f->test, 7) != 0 ||
+            m->fw_maj != f->maj || m->fw_min != f->min) return false;
     }
     return true;
 }
