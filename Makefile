@@ -52,6 +52,13 @@ midipushtest:
 	$(CC) $(ARCH) $(CFLAGS) -Iplugin -Imidi -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -framework CoreMIDI tools/tests/midipushtest.m -o tools/tests/midipushtest
 	tools/tests/midipushtest
 
+# build the driver and install it into the installed driver bundle, then restart coreaudiod, which stops
+# every audio device for a moment (tools/install-sixty.sh, which also takes --api and --midi; asks for
+# your password). The release package must be installed first. make install DEBUG=1 installs a debug
+# build; make install puts a release build back.
+install: plugin
+	sudo tools/install-sixty.sh
+
 # the Api frameworks Serato DJ Pro 2.5.5 loads (PLAN.md, section 5): tools/SixtyApi.m built once per
 # mixer, each with Rane's install name, into the repository root as SixtyOneApi, SixtyTwoApi and
 # SIXTY-EIGHTApi; each slice's exports are then checked against Rane's (tools/api-exports/)
@@ -122,4 +129,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest panel dump flash controlpanel latency hwtest package clean
+.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest midi api apitest panel dump flash controlpanel latency hwtest package clean

@@ -1,22 +1,27 @@
 #!/bin/bash
 # Install a freshly built driver (SixtyDevice) into the installed HAL plug-in bundle and restart
-# CoreAudio; with --api, also install a freshly built SixtyApi into the installed SixtyApi.framework
-# (what Serato and Rane's control panel load); --restore-api puts back the framework binary that
-# was there before the first --api install.
+# CoreAudio; with --api, also install the freshly built Api frameworks (SixtyOneApi, SixtyTwoApi,
+# SIXTY-EIGHTApi: what Serato loads) into the installed ones; --restore-api puts back the framework
+# binaries that were there before the first --api install. With --midi, also install the freshly built
+# MIDI driver (SixtyMidiDriver.plugin) into the installed one and restart MIDIServer.
 #
-# Prerequisite: the driver and framework bundles must already be installed, by the release package
-# (Installer/RaneSixty-macOS-Universal.pkg). This script only replaces the binaries inside them, and the
+# Prerequisite: the driver, framework and MIDI driver bundles must already be installed, by the release
+# package (RaneSixty-macOS-Universal.pkg). This script only replaces the binaries inside them, and the
 # driver's Info.plist (plugin/Device-Info.plist, as the package has it), so the bundle's version, which
 # the control panel shows, is the installed binary's.
 #
-# usage: sudo tools/install-sixty.sh [--api] [driver-binary]
+# Restarting coreaudiod stops every audio device on the Mac for a moment, and restarting MIDIServer stops
+# MIDI in every open app.
+#
+# usage: sudo tools/install-sixty.sh [--api] [--midi] [driver-binary]
 #        sudo tools/install-sixty.sh --restore-api
-#   default driver: SixtyDevice built by `make plugin` in this checkout; --api: SixtyApi built by `make api`
+#   default driver: SixtyDevice built by `make plugin` in this checkout; --api: the three frameworks built
+#   by `make api`; --midi: SixtyMidiDriver.plugin built by `make midi`
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DRV=/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver
-FW=/Library/Frameworks/SixtyApi.framework
-BACKUP=/Library/Frameworks/SixtyApi.before-install   # beside the framework, not inside it (that would break its signature)
+MIDI="/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
+FRAMEWORKS="SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi"
 
 # Write beside the old binary and rename over it: a process that has it loaded keeps its mapped
 # (old) file, instead of having its code pages rewritten under it (which gets it killed: Code
@@ -29,35 +34,69 @@ install_binary() {   # <source> <bundle> <path of the binary inside the bundle>
 
 need_bundle() {   # <bundle>
     if [ ! -d "$1" ]; then
-        echo "$1 is not installed. Install the release package first (Installer/RaneSixty-macOS-Universal.pkg);" >&2
+        echo "$1 is not installed. Install the release package first (RaneSixty-macOS-Universal.pkg);" >&2
         echo "this script only replaces the binaries inside the installed bundles." >&2
         exit 1
     fi
 }
 
-# --restore-api: the framework binary saved by the first --api install goes back.
+# Each framework's bundle, and where its previous binary is kept: beside the framework, not inside it
+# (that would break its signature).
+fw_bundle() { echo "/Library/Frameworks/$1.framework"; }
+fw_backup() { echo "/Library/Frameworks/$1.before-install"; }
+
+# --restore-api: the framework binaries saved by the first --api install go back.
 if [ "${1:-}" = "--restore-api" ]; then
-    need_bundle "$FW"
-    [ -f "$BACKUP" ] || { echo "no saved framework binary at $BACKUP" >&2; exit 1; }
-    install_binary "$BACKUP" "$FW" Versions/A/SixtyApi
-    echo "restored SixtyApi from $BACKUP: restart Serato to load it"
+    restored=0
+    for NAME in $FRAMEWORKS; do
+        FW=$(fw_bundle "$NAME"); BACKUP=$(fw_backup "$NAME")
+        [ -f "$BACKUP" ] || continue
+        need_bundle "$FW"
+        install_binary "$BACKUP" "$FW" "Versions/A/$NAME"
+        echo "restored $NAME from $BACKUP"
+        restored=1
+    done
+    [ $restored = 1 ] || { echo "no saved framework binaries in /Library/Frameworks (*.before-install)" >&2; exit 1; }
+    echo "restart Serato to load them"
     exit 0
 fi
 
-API=0
-if [ "${1:-}" = "--api" ]; then API=1; shift; fi
+API=0; MIDIDRV=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --api) API=1; shift ;;
+        --midi) MIDIDRV=1; shift ;;
+        *) break ;;
+    esac
+done
 SRC=${1:-$ROOT/SixtyDevice}
 
-# --api: save the framework binary the first time, then install the built one.
+# --api: save each framework binary the first time, then install the built one.
 if [ "$API" = 1 ]; then
-    need_bundle "$FW"
-    if [ ! -e "$BACKUP" ]; then
-        cp "$FW/Versions/A/SixtyApi" "$BACKUP"
-        echo "saved the previous SixtyApi as $BACKUP (put it back with --restore-api)"
-    fi
-    echo "installing $ROOT/SixtyApi"
-    install_binary "$ROOT/SixtyApi" "$FW" Versions/A/SixtyApi
-    echo "installed SixtyApi $(shasum -a 256 "$FW/Versions/A/SixtyApi" | cut -c1-16): restart Serato to load it"
+    for NAME in $FRAMEWORKS; do
+        FW=$(fw_bundle "$NAME"); BACKUP=$(fw_backup "$NAME")
+        need_bundle "$FW"
+        [ -f "$ROOT/$NAME" ] || { echo "$ROOT/$NAME is not built: run make api" >&2; exit 1; }
+        if [ ! -e "$BACKUP" ]; then
+            cp "$FW/Versions/A/$NAME" "$BACKUP"
+            echo "saved the previous $NAME as $BACKUP (put it back with --restore-api)"
+        fi
+        echo "installing $ROOT/$NAME"
+        install_binary "$ROOT/$NAME" "$FW" "Versions/A/$NAME"
+        echo "installed $NAME $(shasum -a 256 "$FW/Versions/A/$NAME" | cut -c1-16)"
+    done
+    echo "restart Serato to load the frameworks"
+fi
+
+# --midi: the MIDI driver's binary and Info.plist, as make midi built them.
+if [ "$MIDIDRV" = 1 ]; then
+    need_bundle "$MIDI"
+    BUILT="$ROOT/SixtyMidiDriver.plugin/Contents"
+    [ -f "$BUILT/MacOS/SixtyMidiDriver" ] || { echo "$BUILT/MacOS/SixtyMidiDriver is not built: run make midi" >&2; exit 1; }
+    echo "installing $ROOT/SixtyMidiDriver.plugin"
+    cp "$BUILT/Info.plist" "$MIDI/Contents/Info.plist.new"
+    mv -f "$MIDI/Contents/Info.plist.new" "$MIDI/Contents/Info.plist"
+    install_binary "$BUILT/MacOS/SixtyMidiDriver" "$MIDI" Contents/MacOS/SixtyMidiDriver
 fi
 
 # The driver, then restart CoreAudio and the processes that go stale when it restarts.
@@ -68,8 +107,14 @@ mv -f "$DRV/Contents/Info.plist.new" "$DRV/Contents/Info.plist"
 install_binary "$SRC" "$DRV" Contents/MacOS/SixtyDevice
 killall coreaudiod || true
 killall -9 AirPlayXPCHelper 2>/dev/null || true   # can loop re-registering with the new coreaudiod; ignores SIGTERM
-# Apps holding the old coreaudiod's device list drop the SL 4 and don't re-add it: refresh them.
+# Apps holding the old coreaudiod's device list drop the mixer and don't re-add it: refresh them.
 sleep 2
 killall ControlCenter 2>/dev/null || true
 killall -9 QuickLookUIService 2>/dev/null || true   # ignores SIGTERM
 echo "installed $(shasum -a 256 "$DRV/Contents/MacOS/SixtyDevice" | cut -c1-16) and restarted coreaudiod"
+# MIDIServer, once for each logged-in user, keeps the old MIDI driver loaded until it restarts; launchd
+# starts it again when an app next uses MIDI.
+if [ "$MIDIDRV" = 1 ]; then
+    killall MIDIServer 2>/dev/null || true
+    echo "restarted MIDIServer (reopen apps that use MIDI)"
+fi
