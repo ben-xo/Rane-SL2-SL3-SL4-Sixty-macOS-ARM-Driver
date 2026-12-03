@@ -32,9 +32,10 @@
 #      other and every command.
 #  10. The simulated mixer (plugin/SixtySim.m, docs/SIMULATOR.md): no Mach-O file in the package holds any of it
 #      (tools/check-sim.sh absent: no sim_ symbol and no 'sixS' marker, on any slice), sixtysim isn't in it,
-#      and neither the title nor a Welcome page says "DEBUG / SIMULATOR BUILD: not for testers". With --sim:
-#      the driver holds it (check-sim.sh present) and nothing else does, sixtysim is in /usr/local/bin, and the
-#      installer's title and both Welcome pages, English and Spanish, say so.
+#      the zip has no tools/sim, and neither the title nor a Welcome page says "DEBUG / SIMULATOR BUILD: not for
+#      testers". With --sim: the driver holds it (check-sim.sh present) and nothing else does, sixtysim is in
+#      /usr/local/bin, the zip's tools/sim/scripts is the committed scripts, and the installer's title and both
+#      Welcome pages, English and Spanish, say so.
 #  11. hwtest's prompts (tools/hwtest.sh, not in the package; checked here because make package is where the
 #      tree's scripts are checked): its act() helper, run with a stub, prints the shared prompt format, two
 #      newline-terminated lines, `>>> [PROMPT <id> wait=<n>s|none] <text>` and its hint, indented; nothing else
@@ -325,16 +326,19 @@ check_sim() {
     if [ $SIM = 1 ]; then
         "$ROOT/tools/check-sim.sh" present "$DRV_BIN" > "$WORK/sim.txt" || fail "the run-through package's driver has no simulated mixer: $(grep '^FAIL' "$WORK/sim.txt" | sed "s#$P/##")"
         [ -f "$P/usr/local/bin/sixtysim" ] || fail "sixtysim isn't in /usr/local/bin"
+        [ "$(cd "$ROOT" && git ls-files tools/sim/scripts | LC_ALL=C sort)" = "$(cd "$WORK/zip" 2>/dev/null && find tools/sim/scripts -type f 2>/dev/null | LC_ALL=C sort)" ] \
+            || fail "the zip's tools/sim/scripts isn't the committed scripts"
         for lp in en es; do
             grep -qF "\"DISTRIBUTION_TITLE\" = \"$SIM_MARK" "$R/$lp.lproj/Localizable.strings" 2>/dev/null || fail "$lp.lproj's title doesn't start '$SIM_MARK'"
             grep -qF "<strong>$SIM_MARK.</strong>" "$R/$lp.lproj/Welcome.html" 2>/dev/null || fail "$lp.lproj's Welcome page doesn't say '$SIM_MARK'"
         done
         case "$t" in "$SIM_MARK"*) ;; *) fail "installer -pkginfo shows the title as '$t', not starting '$SIM_MARK'" ;; esac
-        if [ "$FAILS" = "$mark" ]; then pass "the simulated mixer in the driver alone (${#machos[@]} other Mach-O files without it), sixtysim in /usr/local/bin, and '$SIM_MARK' in the title and both Welcome pages"; fi
+        if [ "$FAILS" = "$mark" ]; then pass "the simulated mixer in the driver alone (${#machos[@]} other Mach-O files without it), sixtysim in /usr/local/bin, its scripts in the zip, and '$SIM_MARK' in the title and both Welcome pages"; fi
     else
         [ -e "$P/usr/local/bin/sixtysim" ] && fail "sixtysim is in the package"
+        [ -e "$WORK/zip/tools/sim" ] && fail "the release zip holds tools/sim"
         grep -rlF "$SIM_MARK" "$R" >/dev/null 2>&1 && fail "the release package's pages say '$SIM_MARK'"
-        if [ "$FAILS" = "$mark" ]; then pass "none of the simulated mixer in the package's ${#machos[@]} Mach-O files (no sim_ symbol, no 'sixS' marker, either slice), no sixtysim, no run-through marking"; fi
+        if [ "$FAILS" = "$mark" ]; then pass "none of the simulated mixer in the package's ${#machos[@]} Mach-O files (no sim_ symbol, no 'sixS' marker, either slice), no sixtysim or its scripts, no run-through marking"; fi
     fi
 }
 check_sim

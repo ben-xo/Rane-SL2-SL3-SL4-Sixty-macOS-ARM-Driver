@@ -149,12 +149,14 @@ productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resource
 # diagnostic and test-kit commands, and the instructions in Spanish and English, LEEME and README) with the
 # new package; tools/firmware as committed (the extractor, its README and the install script; never an
 # image, which git ignores); and the diagnostic, which Diagnostico-Rane-Sixty.command runs from the download,
-# so it works before the driver is installed.
+# so it works before the driver is installed. For --sim, the simulator's scripts too (tools/sim/scripts).
 Z="$WORK/zip"
 mkdir -p "$Z/Installer" "$Z/tools"
 cp Installer/*.command Installer/LEEME-INSTRUCCIONES.txt Installer/README-INSTRUCTIONS.txt \
     "$OUT/RaneSixty-macOS-Universal.pkg" "$Z/Installer/"
 git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$Z" && tar xf -)
+# The run-through zip only: the simulator's scripts, as committed, for sixtysim script (docs/SIMULATOR.md, "Scripts").
+[ $SIM = 1 ] && git ls-files -z tools/sim/scripts | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$Z" && tar xf -)
 sed "s/@VERSION@/$VERSION/" tools/sixtydiag.sh > "$Z/tools/sixtydiag.sh"
 chmod 755 "$Z/tools/sixtydiag.sh"
 rm -f "$OUT/$ZIPNAME"
