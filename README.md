@@ -1,4 +1,4 @@
-# Rane Sixty-series macOS ARM Driver
+# Rane Sixty-One, Sixty-Two, Sixty-Four, Sixty-Eight macOS ARM Driver (Apple Silicon M1 / M2 / M3 / M4)
 
 A user-space CoreAudio and CoreMIDI driver for Rane's Sixty-series mixers on current Macs, Apple silicon
 and Intel. Rane's own drivers are Intel-only kernel extensions, last supported on macOS 10.14 Mojave or
