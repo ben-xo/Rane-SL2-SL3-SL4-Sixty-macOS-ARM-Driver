@@ -142,13 +142,20 @@ typedef struct {
                                    the protected boot program) to the end of the ARM's flash at 0x7D000,
                                    where its ROM bootloader starts [inferred: the SL 4's ARM; every
                                    model's sections lie inside] */
+    uint8_t maj, min;           /* Rane's known build of its firmware: the image in Rane's 2.0.0b3 driver */
+    const char *sha256;         /* ... the SHA-256 of that image as extract-sixty-firmware.py writes it,
+                                   which checks the same hashes. Writing any other image needs --force */
 } flash_model_t;
 
 static const flash_model_t kModels[] = {
-    { 0x0011, 0x0012, "Sixty-One",   "sixty-one",   { 0x02, 0x1C, 0xC5, 0x00, 0x11, 0x01, 0x00 }, 7, 0x4000, 0x7D000 },
-    { 0x0009, 0x000A, "Sixty-Two",   "sixty-two",   { 0x02, 0x1C, 0xC5, 0x00, 0x09, 0x01, 0x00 }, 7, 0x4000, 0x7D000 },
-    { 0x0017, 0,      "Sixty-Four",  "sixty-four",  { 0x02, 0x1C, 0xC5, 0x00, 0x17, 0x01, 0x00 }, 7, 0x4000, 0x7D000 },
-    { 0x0004, 0x0005, "Sixty-Eight", "sixty-eight", { 0x02, 0x1C, 0xC5, 0x00, 0x04, 0x01, 0x00 }, 7, 0x4000, 0x7D000 },
+    { 0x0011, 0x0012, "Sixty-One",   "sixty-one",   { 0x02, 0x1C, 0xC5, 0x00, 0x11, 0x01, 0x00 }, 7, 0x4000, 0x7D000,
+      1, 20, "1120d01897cbb28facd4e2429f35a2c86f247ffa1de39c107988b147eedd0511" },
+    { 0x0009, 0x000A, "Sixty-Two",   "sixty-two",   { 0x02, 0x1C, 0xC5, 0x00, 0x09, 0x01, 0x00 }, 7, 0x4000, 0x7D000,
+      2, 53, "79ed3bf655985be7a69a13ba61c573fc2a277f6180cc31f82921415bc96ba6fb" },
+    { 0x0017, 0,      "Sixty-Four",  "sixty-four",  { 0x02, 0x1C, 0xC5, 0x00, 0x17, 0x01, 0x00 }, 7, 0x4000, 0x7D000,
+      1, 11, "48193a1bcdab747c48b38ef0c21609027a782b54b71192df97e74349b330c6c8" },
+    { 0x0004, 0x0005, "Sixty-Eight", "sixty-eight", { 0x02, 0x1C, 0xC5, 0x00, 0x04, 0x01, 0x00 }, 7, 0x4000, 0x7D000,
+      1, 40, "f2df36649d58d330d22c319d0b65c5f3e198eb66edcb499ce3448bd9fc8d1b59" },
 };
 #define NMODELS (sizeof kModels / sizeof kModels[0])
 
@@ -199,6 +206,13 @@ static uint32_t crc_raw(const uint8_t *p, size_t n) {
 static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[3] << 24 | (uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0]; }
 static void put_be32(uint8_t *p, uint32_t v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = (uint8_t)v; }
+
+/* The SHA-256 of n bytes, as lower-case hex. */
+static void sha256_hex(const void *p, size_t n, char out[2 * CC_SHA256_DIGEST_LENGTH + 1]) {
+    uint8_t d[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(p, (CC_LONG)n, d);
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) snprintf(out + 2 * i, 3, "%02x", d[i]);
+}
 
 /* ---- the firmware image ---- */
 
@@ -289,10 +303,12 @@ static bool validate_image(image_t *im) {
     }
     if (off != size) { printf("%s: the sections don't fill the image\n", name); return false; }
 
-    /* The version. Whether it is Rane's build comes with the known-image list. */
+    /* The version, and whether this is Rane's known build for the model (and so its version). */
     im->maj = img[0x27];
     im->min = img[0x28];
-    im->known = false;
+    char hex[2 * CC_SHA256_DIGEST_LENGTH + 1];
+    sha256_hex(img, size, hex);
+    im->known = strcmp(hex, m->sha256) == 0 && im->maj == m->maj && im->min == m->min;
     return true;
 }
 
@@ -323,7 +339,7 @@ static bool load_image(const char *path, const flash_model_t *m, image_t *im) {
     }
     if (!validate_image(im)) return false;
     printf("image %s: %s firmware %u.%02u, %d sections, %s\n", im->path.UTF8String, m->name, im->maj, im->min, im->nsec,
-           im->known ? "Rane's known build" : "NOT Rane's known build (it passes Rane's checks)");
+           im->known ? "Rane's known build (its 2.0.0b3 driver's)" : "NOT Rane's known build (it passes Rane's checks)");
     return true;
 }
 
