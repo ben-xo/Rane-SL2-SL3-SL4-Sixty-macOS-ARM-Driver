@@ -80,17 +80,35 @@ SL 4 changes made or planned after `35ad7ae`, to port here when they land:
 - **The SL alignment's phase 1 ports to the SL 4:**
   - `chrec` and `meters` without a fixed channel count;
   - hwtest's early stops;
-  - the uninstaller removing `SL4Device.firmware`;
+  - the uninstaller removing `SL4Device.firmware` (this repo's already removes `SixtyDevice.firmware`);
   - the rest of that phase.
 - **Buffer safety, after 1.4.0 (SL 4 issue #7):**
   - every IO buffer from `ioDataWithCapacity:`, the flashers' included;
   - a `check-kernel-buffers` build check.
 - **A `TxList` comment about KernelUserShared lists.**
 
+## Made here, to carry back to the SL 4
+
+Changes to the ported firmware tools that aren't about the Sixty-series hardware, so the SL 4's tools could
+take them through the rename table, read right to left:
+
+- **`sixtyflash`:**
+  - `--check IMAGE` checks an image file alone, and never looks for a box;
+  - `--help`, saying the flasher hasn't been used on the hardware;
+  - a failed table backup is removed, with `strerror` (as SL 2 PR #38 did in `sl2flash`);
+  - the model table checked against the driver's (`models_consistent()`), and `--model`.
+- **`sixtydump`:** the flasher's update code (`0x14`–`0x17`, and the `0x15` table read) isn't built into
+  it (`SIXTYFLASH_NO_MAIN`), so it sends none of them; `--save-table` goes with it, and `sixtyflash --check`
+  reads the table instead. The SL 4's `sl4dump` reads the table with `0x15`; review lens 25 keeps that
+  command to the flasher.
+- **`check-firmware-tools.sh`:** the extractor and `--check IMAGE` checked on Rane's frameworks, without a
+  box.
+- **`check-package.sh`:** no firmware image in the package or the zip.
+
 ## Until the Sixty-series docs are written
 
 `docs/SIXTY-AUDIO-ENGINE.md` gives what this engine does differently from the SL 4's, and points to the SL 4's
-engine doc for the shared design. Ported comments also refer to `docs/SIXTY-COMMANDS.md`, which is still to
-come; until then, the SL 4's `docs/SL4-COMMANDS.md` at the commit above is what they mean, for what the mixers
-share with the SL 4. Facts about the mixers carry their evidence in the comment
+engine doc for the shared design. Ported comments also refer to `docs/SIXTY-COMMANDS.md`, which so far
+covers the firmware and updater commands and the firmware images; for the rest, the SL 4's
+`docs/SL4-COMMANDS.md` at the commit above is what they mean, for what the mixers share with the SL 4. Facts about the mixers carry their evidence in the comment
 ([read] or [inferred]), with the details in `PLAN.md`. Comments that name the SL 4 compare the code with it.
