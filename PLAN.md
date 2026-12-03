@@ -410,8 +410,9 @@ repo is laid out for that:
 
 ## 8. Phases
 
-Each phase is a stack of draft PRs, one topic each. Nothing in them is tested on a mixer, and each PR says so. In
-each phase, "without a mixer" lists what the phase can still prove.
+Until the first release, the work is committed straight to `main`, one topic per commit (Ben, 2026-12-03). Each
+push leaves `main` finished and coherent: a port lands with its adaptation. Nothing is tested on a mixer, and
+nothing claims to be. In each phase, "without a mixer" lists what the phase can still prove.
 
 | Phase | Work | What it can prove without a mixer |
 |---|---|---|
@@ -423,6 +424,7 @@ each phase, "without a mixer" lists what the phase can still prove.
 | **5. Installer** | The package, with `sixtyflash`; preinstall removing Rane's Sixty components (kexts, frameworks, MIDI plug-ins, control panels, settings daemons, preferences, per Rane's own preinstalls); the four stub kexts; the uninstaller | The package builds; its payload matches a listing; installing and uninstalling on a Mac with no mixer leaves nothing behind (this restarts `coreaudiod` and MIDIServer, so it is done only when Ben says) |
 | **6. Firmware tools** | `sixtydump` (read-only); the extractor; `sixtyflash` with the per-model table and every flasher safety check from the SL 4 and SL 2 #38: a typed yes, known-image hashes, the header ID check, `--check`, verifying the whole image before finishing, distinct failure messages. It ships in the package, and its docs say plainly that it hasn't been used on a mixer | The extractor finds and checks the images in a user's copy of Rane's frameworks (headers, CRCs, versions 1.20/2.53/1.11/1.40); `sixtyflash --check` on those images. Nothing is written to a mixer |
 | **7. Control panel and tests** | The Sixty Control Panel; `hwtest.sh` and the latency tools for a loopback through the mixer | The app builds and shows "no mixer"; `hwtest.sh` runs its no-hardware checks |
+| **First release** | `docs/RELEASING.md`, modelled on the SL 4's; the first version, released as a test build for phase 8. **From here on, every change is a PR, and users get released versions** (Ben, 2026-12-03) | The release builds from a clean checkout, and installs and uninstalls on a Mac with no mixer |
 | **8. Community testing** | Placeholder: see below | — |
 
 ### Phase 8: community testing (placeholder)
