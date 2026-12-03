@@ -35,7 +35,7 @@ sed -i '' 's/OLD/X.Y.Z/g' plugin/Device-Info.plist midi/Info.plist
 git grep -n 'OLD' -- ':!CHANGELOG.md' ':!docs'     # nothing should be left
 ```
 
-In `CHANGELOG.md` (the first release creates it, in the SL repos' format), turn `## [Unreleased]` into
+In `CHANGELOG.md`, turn `## [Unreleased]` into
 `## [X.Y.Z] — YYYY-MM-DD`, and put a new, empty `## [Unreleased]` above it. Commit this on its own
 ("Version X.Y.Z").
 
@@ -50,18 +50,21 @@ the installer's pages. `make package` then runs `tools/check-package.sh`, which 
 PASS`. It checks, without installing anything:
 - the payload against `Installer/package/payload.txt` (change that list in the same commit as anything that
   changes what the package installs);
-- the receipt ID and the version of the package, the driver, the MIDI plug-in and the pages;
-- that every binary has both architectures, is built for macOS 12.0 and is signed, and that the driver is a
-  release build;
+- the receipt ID and the version of the package, the driver, the MIDI plug-in, the control panel app and
+  the pages, and that the installer's background is there;
+- that every binary has both architectures, is built for macOS 12.0 (the control panel app for 13.0) and is
+  signed, and that the driver is a release build;
 - that each stub kext's version passes Serato's check;
-- every script's syntax.
+- every script's syntax;
+- that `sixtypanel`, `sixtydump` and `sixtyflash` are in `/usr/local/bin`, that the zip holds the three
+  commands and `tools/firmware`, and that there is no firmware image anywhere.
 
 Then look at what it doesn't check:
 
 ```
 D=$(mktemp -d); pkgutil --expand-full build/RaneSixty-macOS-Universal.pkg "$D/x"
 grep -h 'class="sub"' "$D"/x/Resources/*/Welcome.html                  # X.Y.Z in English and Spanish
-unzip -l build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip                # the Installer folder only
+unzip -l build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip                # the Installer folder and tools/firmware
 ```
 
 Then copy the results over the committed installers and commit them on their own:
@@ -88,8 +91,9 @@ grep -i sixty Installer/package/payload.txt | sed 's#^\./#/#' | while IFS= read 
 
 Installing and uninstalling restart `coreaudiod` and every logged-in user's `MIDIServer`.
 
-With a mixer, where one is available: the mixer in Audio MIDI Setup (audio and MIDI), playback and
-capture, and Serato DJ Pro 2.5.5. The PR description says what was tested on hardware, on what, and what
+With a mixer, where one is available: `make hwtest` (`tools/latency/README.md`), the mixer in Audio MIDI
+Setup (audio and MIDI), the Sixty Control Panel and `sixtypanel`, playback and capture, and Serato DJ Pro
+2.5.5. The PR description says what was tested on hardware, on what, and what
 was not. Merge it when it is ready.
 
 ## 5. Tag the merge commit and publish the release
