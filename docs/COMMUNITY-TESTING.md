@@ -131,7 +131,9 @@ steps that need the tester, grouped by where the tester is.
 - Serato DJ Pro 2.5.5.
 
 **Never asked, in any test page, issue reply or script:**
-- `sixtyflash` without `--check`, or any firmware update;
+- `sixtyflash` in any form, not even `--check` or to read its version, or any firmware update: no flasher runs
+  while a mixer is attached unless it is a step in an approved run plan, which only a maintainer makes (review
+  lens 40);
 - any command marked ⚠ (`0x14`, `0x16`, `0x17`, `0x1a`, `0x1b`), sent by any tool;
 - MIDI to the mixer other than what Serato DJ Pro 2.5.5 sends it on every connect (the model's
   `init_midi_string`, and on the Sixty-Four the handshake request): no sysex, note or controller of unknown
@@ -240,7 +242,9 @@ reads `summary.txt` before attaching the zip to the model's issue form.
   `init_midi_string` (whole, a message at a time, or the state request cut in two) and, on the Sixty-Four,
   the handshake request's format with a random challenge. It never sends a ⚠ command, a firmware write,
   `0x37`, `0x42`, `0x4A`, a lamp note, beat clock or any message of unknown effect, and never runs
-  `sixtyflash`;
+  `sixtyflash` (review lens 40): every program it starts goes through one function, which records it first
+  (`captures/programs.txt`), and `make kittest` checks the kit's sources and that record (section 8, "For
+  maintainers");
 - the handshake's answers are kept for a maintainer to check offline: the kit holds no key and checks
   nothing of them;
 - test tones at -30 dBFS (`--level`, -60 to -20); never full scale;
@@ -269,6 +273,10 @@ and the endpoints' own descriptors (USB-01).
   control ("gain", "clip", "input selector", "FX on", "monitors") appears.
 - `sixtykit --list-ids` gives each question and the steps that answer it; `--self-test` checks the safety
   gate.
+- `make kittest` also holds the kit and `sixtydiag` to review lens 40, no flasher runs: in their sources,
+  `sixtyflash` is named only on the installed-payload presence lists' lines, programs start only through the kit's
+  one recording function, and `sixtydump` takes only read-only arguments; in each simulated run's
+  `captures/programs.txt`, no program is or names a flasher. Each check is first seen to fail on broken copies.
 - Against a debug driver's simulated mixer (`sixtysim`, `docs/SIMULATOR.md`) the kit runs as with a mixer, and
   stamps everything it writes SIMULATED (`docs/KIT-RESULTS.md`); `ingest.py` refuses such a zip, and `make kittest`
   checks the stamping with `sixtykit --simulate sixty-eight --driver-simulator`.

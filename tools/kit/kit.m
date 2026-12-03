@@ -164,6 +164,38 @@ static NSString *hex(const uint8_t *b, size_t n) {
 }
 
 /* ============================================================================
+ * The programs the kit runs (kit_run_program)
+ * ============================================================================ */
+
+static NSFileHandle *g_programs_log;   /* captures/programs.txt, once a run has opened its logs */
+static __weak KitRun *g_programs_run;  /* that run: its clock and its scrub: */
+
+NSString *kit_run_program(NSString *path, NSArray<NSString *> *args, NSString *cwd) {
+    /* The record first, so that a program which never returns is in it too. */
+    @synchronized ([KitRun class]) {
+        KitRun *k = g_programs_run;
+        if (g_programs_log && k) {
+            NSData *j = [NSJSONSerialization dataWithJSONObject:args ?: @[] options:NSJSONWritingWithoutEscapingSlashes error:nil];
+            NSString *line = [NSString stringWithFormat:@"t=%.6f %@ %@\n", [k.be now], path, [[NSString alloc] initWithData:j encoding:NSUTF8StringEncoding]];
+            [g_programs_log writeData:[[k scrub:line] dataUsingEncoding:NSUTF8StringEncoding]];
+        }
+    }
+    /* Then the program, its output taken. */
+    NSTask *t = [NSTask new];
+    t.executableURL = [NSURL fileURLWithPath:path];
+    t.arguments = args ?: @[];
+    if (cwd) t.currentDirectoryURL = [NSURL fileURLWithPath:cwd];
+    NSPipe *p = [NSPipe pipe];
+    t.standardOutput = p;
+    t.standardError = [NSFileHandle fileHandleWithNullDevice];
+    if (![t launchAndReturnError:nil]) return nil;
+    NSData *d = [p.fileHandleForReading readDataToEndOfFile];
+    [t waitUntilExit];
+    if (t.terminationStatus != 0) return nil;
+    return [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] ?: @"";
+}
+
+/* ============================================================================
  * The run
  * ============================================================================ */
 
@@ -275,6 +307,9 @@ static NSString *hex(const uint8_t *b, size_t n) {
                     "started this session, then the bytes in hex.\n");
     _sentLog = open(@"sent.txt", @"# Everything the kit sent the mixer: t= seconds, the path (sixh: a report through the "
                     "driver's passthrough, opcode first; coremidi: MIDI to the mixer's CoreMIDI destination), the bytes.\n");
+    NSFileHandle *programs = open(@"programs.txt", @"# Every program the kit started, recorded before it started (kit_run_program): t= seconds, "
+                                  "the program's path, its arguments as a JSON array.\n");
+    @synchronized ([KitRun class]) { g_programs_log = programs; g_programs_run = self; }
 }
 
 - (void)startListening {
@@ -784,15 +819,9 @@ NSString *kit_run_all(KitRun *k) {
     [k save];
     NSString *zip = [k.outDir stringByAppendingPathExtension:@"zip"];
     [[NSFileManager defaultManager] removeItemAtPath:zip error:nil];
-    NSTask *t = [NSTask new];
-    t.executableURL = [NSURL fileURLWithPath:@"/usr/bin/zip"];
-    t.currentDirectoryURL = [NSURL fileURLWithPath:k.outDir.stringByDeletingLastPathComponent];
     NSString *folder = k.outDir.lastPathComponent;
-    t.arguments = @[ @"-qrX", zip, folder, @"-x", [folder stringByAppendingPathComponent:@".*"] ];
-    NSError *err = nil;
-    if (![t launchAndReturnError:&err]) return nil;
-    [t waitUntilExit];
-    return t.terminationStatus == 0 ? zip : nil;
+    return kit_run_program(@"/usr/bin/zip", @[ @"-qrX", zip, folder, @"-x", [folder stringByAppendingPathComponent:@".*"] ],
+                           k.outDir.stringByDeletingLastPathComponent) ? zip : nil;
 }
 
 @end

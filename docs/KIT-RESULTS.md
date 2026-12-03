@@ -19,6 +19,7 @@ the same day takes `-2`, `-3`… Everything in it is English, whatever language 
 | `captures/hid-reports.txt` | Every report the kit read from the driver's `'sixq'`, with its time: the mixer's `0x40` (Hidi), `0x43`, `0x46` and `0x49` reports, 64 bytes in hex |
 | `captures/coremidi-in.txt` | Every MIDI message from the mixer's CoreMIDI source, with its time |
 | `captures/sent.txt` | Everything the kit sent the mixer, with its time and path (`sixh`, the report; `coremidi`, the MIDI) |
+| `captures/programs.txt` | Every program the kit started (`log`, `pgrep`, `arch`, `open`, `zip`…), recorded before it started: its time, path and arguments. Never a flasher (review lens 40) |
 | `captures/*.json` | The USB registry's view of the mixer, the audio and MIDI devices, the Api framework probe, the handshake's challenges and answers |
 | `captures/driver-log-capture.txt` | The driver's log from the run's start, for FMT-03: each stream's start and stop, and each `capture: assumption broken` line (the driver logs one at a stream's stop only if a capture sample wasn't finite), or a note that there was none |
 | `captures/*.txt` | The reports around a step: the state dump, each `init_midi_string` message, the controls moved |

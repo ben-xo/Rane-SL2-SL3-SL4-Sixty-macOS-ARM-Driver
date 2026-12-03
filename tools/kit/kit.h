@@ -281,6 +281,12 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
 - (void)reopenMidi;
 @end
 
+/* Every program the kit starts, in either backend or in kit.m, goes through here (review lens 40: no flasher runs,
+   in any form): it is recorded first, before it starts, in the results' captures/programs.txt (its path, its
+   arguments as a JSON array, scrubbed), which make kittest reads; then run, in cwd (nil: the kit's). Returns
+   what it printed, or nil if it couldn't start or exited non-zero. */
+NSString *kit_run_program(NSString *path, NSArray<NSString *> *args, NSString *cwd);
+
 /* The user's home folder, user names and host names: what kit.m scrubs, whatever the backend. */
 NSArray<NSString *> *kit_user_strings(void);
 

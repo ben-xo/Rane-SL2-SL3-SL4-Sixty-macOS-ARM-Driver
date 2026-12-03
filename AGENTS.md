@@ -73,6 +73,11 @@ target in the `Makefile` says what it builds.
   flashers have; keep them in any change to it.
 - **There is no way to read the firmware back**: `0x15` reads only the summary table, and only in the
   updater. Don't write tools that pretend to verify more than that.
+- **No flasher runs while a mixer is attached** (review lens 40, Ben, 2026-12-03): not `sixtyflash` in any form,
+  not even `--check` or to read its version, and no dump tool's write mode, unless it is a step in an approved run
+  plan. Identify a build with `strings` or `otool`, or the build log. The test kit and `sixtydiag` never run
+  `sixtyflash` and run `sixtydump` only read-only; `make kittest` checks their sources, and every program each
+  simulated run of the kit started (`captures/programs.txt`).
 - **Don't add gates the official software doesn't have.** The passthrough forwards these commands as Rane's
   driver does; protection belongs in documentation and in the tools, not in a driver-side filter.
 - **Never commit Rane's firmware or binaries**: extracted images, disassembly, Rane's frameworks. They stay in

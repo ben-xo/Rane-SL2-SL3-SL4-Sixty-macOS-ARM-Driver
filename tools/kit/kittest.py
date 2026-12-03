@@ -6,7 +6,11 @@
    and no step. So a question added to the document and not to the kit fails here. Every label of the panel
    data (tools/sim/simdata.json) that no drawing shows ("?") names a PANEL question of the document, which a
    step asks; and each model's run asks the tester to read each of its own (panel.<id>).
-2. sixtykit --self-test: its safety gate.
+2. sixtykit --self-test: its safety gate. And review lens 40, no flasher runs: in the kit's sources (tools/kit/*.m,
+   *.h) and sixtydiag, sixtyflash is named only on the installed-payload presence lists' lines, in those lists;
+   programs start only in kit_run_program, which records each; sixtydump runs only with read-only arguments
+   (--save-table only to a temp dir). The check is first run on broken copies of the sources, and on crafted
+   records, and must fail on each.
 3. sixtykit --simulate, for each model, non-interactively, with scripted answers (one guided step skipped):
    - it finishes and writes rane-sixty-results-<model>-<date>.zip;
    - results.json matches tools/kit/results.schema.json, and its file list is the zip's;
@@ -17,6 +21,8 @@
      model swap) watch its pid and coreaudiod's;
    - nothing private: no home path, user name, host name, the Mac's serial, the simulated mixer's own
      serial or the MIDI device's unique ID;
+   - every program it started (captures/programs.txt, recorded before each started) is there, the zip last, and
+     none is or names a flasher (review lens 40);
    - everything the kit sent (captures/sent.txt) is, by this file's own reading, what the kit may send:
      the queries 0x01, 0x0a, 0x13, 0x45 alone, and the model's init_midi_string, its messages, the halves
      of F0 17 04 F7, and on the Sixty-Four the handshake request's format.
@@ -423,7 +429,150 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
             continue
         wrong.append(line)
     check(n > 0 and not wrong, f"{tag} the kit sent only what it may ({n} sends)" + (f"; not: {wrong[:3]}" if wrong else ""))
+    check_programs(tag, z, top)
     return res
+
+
+# Review lens 40: no flasher runs while a mixer is attached, in any form, not even to read its version. The kit and
+# the diagnostic never run sixtyflash, and run sixtydump only on its read-only paths.
+# The only lines of theirs that may name sixtyflash: the installed-payload presence lists, which test that each
+# file exists, each with the line that shows it is one (the function it is in, or the loop body after it).
+FLASH_PRESENCE = {
+    "tools/kit/backend_real.m": ('@"/usr/local/bin/sixtypanel", @"/usr/local/bin/sixtydump", @"/usr/local/bin/sixtyflash",',
+                                 "static NSArray *kit_payload_paths(void) {", "before"),
+    "tools/sixtydiag.sh": ('"$TOOLS/sixtypanel" "$TOOLS/sixtydump" "$TOOLS/sixtyflash" "$TOOLS/sixtydiag" "$TOOLS/sixtykit"; do',
+                           "[ -e \"$p\" ] && printf '  present: %s\\n' \"$p\"", "after"),
+}
+# How the payload paths are used: only to test that each exists.
+PAYLOAD_USE = "for (NSString *p in kit_payload_paths()) paths[p] = @([fm fileExistsAtPath:p]);"
+# The kit starts programs in one place only, kit_run_program, which records each.
+LAUNCH_RE = re.compile(r"\bNSTask\b|posix_spawn|\bsystem\(|\bpopen\(|\bexec[lv]p?e?\(|\bfork\(")
+LAUNCH_OK = ("tools/kit/kit.m", "NSTask *t = [NSTask new];")
+# sixtydump's options: those that only read, and --save-table, which writes the table to a file (only to a temp dir).
+DUMP_READ = {"--help", "-h", "--image"}
+TEMP_RE = re.compile(r"""^["']?(\$\{?TMPDIR|/tmp/|/private/tmp/|\$\(mktemp|\$tmp\b|\$TMP\b)""")
+
+
+def flasher_sources():
+    """The kit's sources and the diagnostic, as {path: text}."""
+    files = sorted((ROOT / "tools" / "kit").glob("*.[mh]")) + [ROOT / "tools" / "sixtydiag.sh"]
+    return {str(f.relative_to(ROOT)): f.read_text() for f in files}
+
+
+def dump_args_problems(where, args):
+    """sixtydump's arguments, as tokens: only read-only options, and --save-table only to a temp dir."""
+    bad, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a == "--save-table":
+            if i + 1 >= len(args) or not TEMP_RE.match(args[i + 1]):
+                bad.append(f"{where}: sixtydump --save-table to a path outside a temp dir")
+            i += 2
+            continue
+        if a == "--image":
+            i += 2
+            continue
+        if a.startswith("-") and a not in DUMP_READ:
+            bad.append(f"{where}: sixtydump {a}, not a read-only option")
+        i += 1
+    return bad
+
+
+def flasher_static(sources):
+    """Problems with what the sources run, by lens 40 (the docstring above FLASH_PRESENCE)."""
+    bad = []
+    for path, text in sources.items():
+        lines = text.splitlines()
+        sh = path.endswith(".sh")
+        for n, line in enumerate(lines):
+            where, code = f"{path}:{n + 1}", line.strip()
+            # sixtyflash: only on its presence-list line, in its presence list.
+            if re.search(r"sixtyflash", line, re.I):
+                allowed = FLASH_PRESENCE.get(path)
+                if not allowed or code != allowed[0]:
+                    bad.append(f"{where}: names sixtyflash outside the installed-payload presence list")
+                elif allowed[2] == "after" and (n + 1 >= len(lines) or lines[n + 1].strip() != allowed[1]):
+                    bad.append(f"{where}: the presence list isn't followed by its existence test")
+                elif allowed[2] == "before" and next((x.strip() for x in reversed(lines[:n]) if x.startswith("static ")), None) != allowed[1]:
+                    bad.append(f"{where}: the presence list isn't in {allowed[1]}")
+            # Programs start only in kit_run_program.
+            if not sh and LAUNCH_RE.search(line) and (path, code) != LAUNCH_OK:
+                bad.append(f"{where}: starts a program outside kit_run_program")
+            if not sh and "kit_payload_paths()" in line and code != PAYLOAD_USE:
+                bad.append(f"{where}: uses the payload paths for something other than testing they exist")
+            # sixtydump: run with read-only arguments only.
+            if "sixtydump" not in line or (FLASH_PRESENCE.get(path) or ("",))[0] == code:
+                continue
+            if sh:
+                if code.startswith("#"):
+                    continue
+                for m in re.finditer(r"""["']?[$\w{}./-]*/sixtydump["']?(?!["']? \])""", line):
+                    rest = re.split(r"\s*(?:[;|&)]|\bthen\b|\bfi\b|\belse\b)", line[m.end():], maxsplit=1)[0]
+                    args = [a for a in rest.split() if not re.match(r"^\d*[<>]", a)]
+                    bad += dump_args_problems(where, args)
+            elif re.search(r"kit_run_program\(|\brun\(|NSTask|arguments", line):
+                bad += dump_args_problems(where, re.findall(r'@"([^"]*)"', line.split("sixtydump", 1)[1]))
+    return bad
+
+
+def flasher_record(lines):
+    """Problems in a run's record of the programs it started (captures/programs.txt), by lens 40: none is a flasher, or
+    names one; sixtydump only with read-only arguments."""
+    bad = []
+    for line in lines:
+        if line.startswith("#") or not line.strip():
+            continue
+        m = re.match(r"^t=\S+ (.+?) (\[.*\])$", line)
+        if not m:
+            bad.append(f"not a record: {line}")
+            continue
+        path, args = m.group(1), json.loads(m.group(2))
+        if any(re.search(r"(^|/)sixtyflash$", x, re.I) for x in [path] + args):
+            bad.append(f"ran a flasher: {line}")
+        if path.endswith("/sixtydump"):
+            bad += dump_args_problems("run", args)
+    return bad
+
+
+def check_no_flasher():
+    """Lens 40, statically, each check first seen to fail on a broken copy of the sources."""
+    src = flasher_sources()
+    problems = flasher_static(src)
+    check(not problems, "lens 40: the kit and sixtydiag name sixtyflash only in their presence lists, start programs only through "
+          "kit_run_program, and run sixtydump read-only" + (f" (not: {problems[:3]})" if problems else ""))
+    real, diag = "tools/kit/backend_real.m", "tools/sixtydiag.sh"
+    flash_line = FLASH_PRESENCE[diag][0]
+    broken = {
+        "a run() of sixtyflash --check": (real, src[real] + '\n    run(@"/usr/local/bin/sixtyflash", @[ @"--check" ]);\n'),
+        "an NSTask outside kit_run_program": ("tools/kit/steps.m", src["tools/kit/steps.m"] + "\n    NSTask *t = [NSTask new];\n"),
+        "a posix_spawn": ("tools/kit/steps.m", src["tools/kit/steps.m"] + "\n    posix_spawn(&pid, path, NULL, NULL, argv, environ);\n"),
+        "sixtydiag running sixtyflash --check": (diag, src[diag] + '\n    "$TOOLS/sixtyflash" --check 2>&1\n'),
+        "the presence list run, not tested": (diag, src[diag].replace(FLASH_PRESENCE[diag][1], '"$p" --version')),
+        "the payload paths run": (real, src[real].replace(PAYLOAD_USE, "for (NSString *p in kit_payload_paths()) run(p, @[]);")),
+        "sixtydump --save-table to the home folder": (diag, src[diag].replace('"$TOOLS/sixtydump" 2>&1', '"$TOOLS/sixtydump" --save-table ~/table.bin 2>&1')),
+        "sixtydump with an option that isn't read-only": (diag, src[diag].replace('"$TOOLS/sixtydump" 2>&1', '"$TOOLS/sixtydump" --write 2>&1')),
+        "the kit running sixtydump --save-table": (real, src[real] + '\n    run(@"/usr/local/bin/sixtydump", @[ @"--save-table", @"/Users/x/t.bin" ]);\n'),
+    }
+    missed = [what for what, (path, text) in broken.items() if text == src[path] or not flasher_static({**src, path: text})]
+    fine = {**src, diag: src[diag].replace('"$TOOLS/sixtydump" 2>&1', '"$TOOLS/sixtydump" --save-table "$TMPDIR/t.bin" 2>&1')}
+    check(not missed and not flasher_static(fine) and flash_line in src[diag],
+          f"lens 40: the static check fails on each of {len(broken)} broken copies, and passes sixtydump --save-table to a temp dir"
+          + (f" (missed: {missed})" if missed else ""))
+    crafted = ["t=1.0 /usr/local/bin/sixtyflash []", 't=1.0 /usr/bin/arch ["-x86_64","/usr/local/bin/sixtyflash","--check"]',
+               't=1.0 /usr/local/bin/sixtydump ["--save-table","/Users/x/t.bin"]']
+    caught = [c for c in crafted if flasher_record([c])]
+    check(len(caught) == len(crafted) and not flasher_record(['t=1.0 /usr/bin/zip ["-qrX","a.zip","a"]']),
+          f"lens 40: the run-time check fails on each of {len(crafted)} crafted records of a flasher or a sixtydump write, and passes zip")
+
+
+def check_programs(tag, z, top):
+    """Lens 40 at run time: the run's record of the programs it started, which ends with the zip."""
+    lines = z.read(f"{top}/captures/programs.txt").decode().splitlines()
+    ran = [line for line in lines if line.startswith("t=")]
+    problems = flasher_record(lines)
+    check(ran and ran[-1].split()[1] == "/usr/bin/zip" and not problems,
+          f"{tag} lens 40: the programs it started are recorded ({', '.join(sorted({line.split()[1] for line in ran}))}), "
+          "and none is or names a flasher" + (f" (not: {problems[:3]})" if problems else ""))
 
 
 def main():
@@ -453,6 +602,7 @@ def main():
     # 2. The safety gate.
     st = subprocess.run([str(KIT), "--self-test"], capture_output=True, text=True)
     check(st.returncode == 0 and "PASS" in st.stdout, "sixtykit --self-test")
+    check_no_flasher()
     # 3. A simulated run per model.
     schema = json.loads((ROOT / "tools" / "kit" / "results.schema.json").read_text())
     inits = init_strings()

@@ -134,20 +134,8 @@ static int sysctl_int(const char *name) {
     return sysctlbyname(name, &v, &n, NULL, 0) == 0 ? v : 0;
 }
 
-/* Run a program and take its output (nil if it couldn't start or failed). */
-static NSString *run(NSString *path, NSArray *args) {
-    NSTask *t = [NSTask new];
-    t.executableURL = [NSURL fileURLWithPath:path];
-    t.arguments = args;
-    NSPipe *p = [NSPipe pipe];
-    t.standardOutput = p;
-    t.standardError = [NSFileHandle fileHandleWithNullDevice];
-    if (![t launchAndReturnError:nil]) return nil;
-    NSData *d = [p.fileHandleForReading readDataToEndOfFile];
-    [t waitUntilExit];
-    if (t.terminationStatus != 0) return nil;
-    return [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding];
-}
+/* Run a program and take its output (nil if it couldn't start or failed), recorded (kit_run_program). */
+static NSString *run(NSString *path, NSArray *args) { return kit_run_program(path, args, nil); }
 
 static UInt32 u32prop(AudioObjectID d, AudioObjectPropertySelector sel, AudioObjectPropertyScope sc) {
     AudioObjectPropertyAddress a = { sel, sc, kAudioObjectPropertyElementMain };
