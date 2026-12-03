@@ -7,7 +7,8 @@
  * No external daemon, no kernel extension, no root helper required.
  *
  * Capabilities:
- *   - 10-channel 24-bit (32-bit container) Isochronous USB Audio at the box's rate, 48 or 96 kHz:
+ *   - The model's channels (8 or 10 out, 12 in: plugin/SixtyModels.h), 24-bit (32-bit container)
+ *     Isochronous USB Audio at the box's rate, 48 or 96 kHz:
  *     the SL 4 chooses its rate itself and the device follows it (docs/SIXTY-COMMANDS.md)
  *   - Low-latency playback: transfers queued 128 ms ahead, audio written into them shortly
  *     before they play; packet sizes predicted from the box's clock and steered to match capture
@@ -56,9 +57,9 @@
 #define EP_HID_OUT   0x01
 #define EP_HID_IN    0x81
 
-#define NCH          10
-#define FRAME_BYTES  40      /* 10 ch * 4 bytes (24-bit left-justified in 32-bit int) */
-#define PKT_MAX      520     /* wMaxPacketSize of EP 0x06/0x82: 13 frames * 40 bytes per microframe (96 kHz) */
+/* The channels, frame bytes and packet sizes are the attached model's (SixtyModels.h: 8 or 10 channels
+   out, 12 in; 4 bytes per channel, 24-bit left-justified in 32-bit int; packets of up to 7 frames).
+   Storage for them is sized for the largest model (SIXTY_NCH_OUT_MAX and friends). */
 #define CAP_PKTS     8       /* 1 ms per transfer */
 #define CAP_NXF      64
 #define PLAY_PKTS    8       /* 1 ms per transfer */
@@ -69,7 +70,8 @@
 #define kSixtyPropHIDCommand  'sixh'   /* CFDataRef (64B cmd in -> 64B reply out) */
 #define kSixtyPropStatus      'sixs'   /* CFDataRef (SixtyStatusPacket out) */
 #define kSixtyPropUnsolQueue  'sixq'   /* CFDataRef (this client's queued 64B reports, oldest first) */
-#define kSixtyPropMeters      'sixm'   /* CFDataRef (20 Float32: peak level of inputs 1-10, then outputs 1-10) */
+#define kSixtyPropMeters      'sixm'   /* CFDataRef (Float32 peak levels: the model's inputs, then its outputs:
+                                          12 + 8 or 12 + 10) */
 #define kSixtyPropInSafety    'sixi'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
 
 /* The box's HID protocol (docs/SIXTY-COMMANDS.md). Every command and reply is one 64-byte report:
@@ -120,7 +122,7 @@ enum {
     kObjStreamOut = 4,
     kObjVolume    = 5,   /* output master volume */
     kObjMute      = 6,   /* output master mute */
-    kObjVolCh1    = 7,   /* output volume, channels 1-10 */
+    kObjVolCh1    = 7,   /* output volume, channels 1-10 (those the model has) */
     kObjVolCh2    = 8,
     kObjVolCh3    = 9,
     kObjVolCh4    = 10,
@@ -157,7 +159,7 @@ static uint32_t dbg_capdelay_hist[24];   /* capture handler time - bus start of 
 static double   dbg_capdelay_min, dbg_capdelay_max, dbg_capstamp_min, dbg_capstamp_max;
 static uint32_t dbg_cap_pkt_err;         /* capture packets dropped: error status or impossible length */
 static uint32_t dbg_cap_pkt_odd;         /* of those, ones with a success status that aren't live audio (cap_bytes_live) */
-static uint32_t dbg_cap_pkt_frames[PKT_MAX / FRAME_BYTES + 1];   /* good capture packets by frames carried */
+static uint32_t dbg_cap_pkt_frames[SIXTY_PKT_FRAMES_MAX + 1];   /* good capture packets by frames carried */
 static uint64_t dbg_cap_fc0;             /* USB frame of the stream's first completed capture transfer */
 static uint32_t dbg_cap_odd_logged;      /* odd capture packets logged this stream (dbg_cap_odd_log) */
 static _Atomic uint32_t dbg_dp_written, dbg_dp_late, dbg_dp_unscheduled;   /* WriteMix samples, IO thread */
@@ -234,8 +236,8 @@ static const SixtyModel *_Atomic g_model = &kSixtyModels[0];
 static const SixtyModel *sixty_model(void) { return atomic_load_explicit(&g_model, memory_order_relaxed); }
 static uint32_t g_ref_count = 0;
 
-/* Capture ring buffer (Float32 interleaved, NCH channels), indexed by timeline position */
-static float g_in_ring[RING_FRAMES * NCH];
+/* Capture ring buffer (Float32 interleaved, the model's input channels), indexed by timeline position */
+static float g_in_ring[RING_FRAMES * SIXTY_NCH_IN_MAX];
 
 /* The HAL's timeline (GetZeroTimeStamp), as a line: sample g_clk_sample at host time g_clk_host,
    advancing one sample every g_clk_tpf host ticks. It starts at sample 0 when streaming starts and
@@ -979,8 +981,9 @@ static int dp_packet_frames(void) {
     g_dp_acc += rate;
     int n = (int)g_dp_acc;
     g_dp_acc -= n;
+    const SixtyModel *m = sixty_model();
     if (n < 4) n = 4;
-    if (n > PKT_MAX / FRAME_BYTES) n = PKT_MAX / FRAME_BYTES;
+    if (n > m->pkt_out / m->frame_out) n = m->pkt_out / m->frame_out;
     return n;
 }
 
@@ -1023,19 +1026,20 @@ static void dp_submit(int slot, uint32_t gen) {
         atomic_thread_fence(memory_order_release);
 
         /* Size each packet from the predicted rate, recording where each packet's samples start. */
+        const SixtyModel *m = sixty_model();
         uint16_t off = 0;
         for (int k = 0; k < PLAY_PKTS; k++) {
             int n = dp_packet_frames();
             e->off[k] = off;
             g_dp_tx[slot].t[k] = (IOUSBHostIsochronousTransaction){
-                .requestCount = (uint32_t)(n * FRAME_BYTES), .offset = (uint32_t)(k * PKT_MAX) };
+                .requestCount = (uint32_t)(n * m->frame_out), .offset = (uint32_t)(k * m->pkt_out) };
             off += n;
         }
         /* The frame's first timeline position and its buffer, zeroed: silence until WriteMix writes. */
         e->off[PLAY_PKTS] = off;
         e->first = g_dp_next_pos;
         e->buf = g_dp_ptr[slot];
-        memset(g_dp_ptr[slot], 0, PLAY_PKTS * PKT_MAX);
+        memset(g_dp_ptr[slot], 0, PLAY_PKTS * m->pkt_out);
 
         /* Queue it for frame f; its completion queues this slot again at the far end. */
         NSError *err = nil;
@@ -1064,11 +1068,12 @@ static void dp_submit(int slot, uint32_t gen) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_MSEC), g_q, ^{ dp_submit(slot, gen); });
 }
 
-/* Allocate the transfer buffers (from the playback interface; dp_release frees them). */
+/* Allocate the transfer buffers, a packet slot of the model's wMaxPacketSize per microframe (from the
+   playback interface; dp_release frees them). */
 static bool dp_alloc(void) {
     NSError *e = nil;
     for (int i = 0; i < DP_SLOTS; i++) {
-        g_dp_data[i] = [g_play ioDataWithCapacity:PLAY_PKTS * PKT_MAX error:&e];
+        g_dp_data[i] = [g_play ioDataWithCapacity:PLAY_PKTS * sixty_model()->pkt_out error:&e];
         if (!g_dp_data[i]) { LOG("Deep-schedule playback: buffer allocation failed: %{public}@", e); return false; }
         g_dp_ptr[i] = g_dp_data[i].mutableBytes;
     }
@@ -1147,6 +1152,9 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
     }
     double now_f = dp_frame_at(mach_absolute_time());
     double per_frame = g_sr / 1000.0;
+    /* The model's channels, and where they go in a packet. */
+    const SixtyModel *m = sixty_model();
+    const int nch = m->nch_out, frame_bytes = m->frame_out, pkt_bytes = m->pkt_out;
     UInt32 i = 0;
     while (i < frames) {
         /* Find the queued frame carrying position p: estimate from the hint, then step to it. */
@@ -1192,10 +1200,10 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
             int k = 0;
             for (uint32_t s = 0; s < n; s++, j++) {
                 while (k < PLAY_PKTS - 1 && j >= off[k + 1]) k++;
-                uint8_t *q = fbuf + k * PKT_MAX + (j - off[k]) * FRAME_BYTES;
-                const float *src = buf + (size_t)(i + s) * NCH;
+                uint8_t *q = fbuf + k * pkt_bytes + (j - off[k]) * frame_bytes;
+                const float *src = buf + (size_t)(i + s) * nch;
                 /* Clip to [-1, 1] and convert to the box's 32-bit integer samples. */
-                for (int c = 0; c < NCH; c++) {
+                for (int c = 0; c < nch; c++) {
                     float v = src[c];
                     if (v > 1.0f) v = 1.0f;
                     else if (v < -1.0f) v = -1.0f;
@@ -1221,10 +1229,11 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
  * ============================================================================ */
 #define METER_IDLE_MS 1000
 #define METER_READERS 4
+#define METER_MAX (SIXTY_NCH_IN_MAX + SIXTY_NCH_OUT_MAX)
 typedef struct {
     pid_t            pid;               /* the reader; set under g_meter_mtx */
     _Atomic uint64_t last_read;         /* host time of its last read; 0 = slot free */
-    _Atomic float    peak[2 * NCH];     /* [0..NCH) inputs, [NCH..2*NCH) outputs */
+    _Atomic float    peak[METER_MAX];   /* the model's inputs from 0, then its outputs (from nch_in) */
 } MeterReader;
 static MeterReader g_meters[METER_READERS];
 static pthread_mutex_t g_meter_mtx = PTHREAD_MUTEX_INITIALIZER;   /* reads (property threads only) */
@@ -1246,20 +1255,22 @@ static void meter_raise(_Atomic float *peak, float v) {
     while (v > cur && !atomic_compare_exchange_weak_explicit(peak, &cur, v, memory_order_relaxed, memory_order_relaxed)) {}
 }
 
-/* The peaks of `frames` interleaved frames, into every live reader's meters base..base+NCH-1. */
-static void meter_frames(int base, const float *buf, UInt32 frames) {
-    float pk[NCH] = { 0 };
+/* The peaks of `frames` interleaved frames of nch channels, into every live reader's meters
+   base..base+nch-1. */
+static void meter_frames(int base, const float *buf, UInt32 frames, int nch) {
+    float pk[METER_MAX] = { 0 };
     for (UInt32 f = 0; f < frames; f++)
-        for (int c = 0; c < NCH; c++) pk[c] = fmaxf(pk[c], fabsf(buf[f * NCH + c]));
+        for (int c = 0; c < nch; c++) pk[c] = fmaxf(pk[c], fabsf(buf[f * nch + c]));
     uint64_t now = mach_absolute_time();
     for (int r = 0; r < METER_READERS; r++)
         if (meter_slot_live(&g_meters[r], now))
-            for (int c = 0; c < NCH; c++) meter_raise(&g_meters[r].peak[base + c], pk[c]);
+            for (int c = 0; c < nch; c++) meter_raise(&g_meters[r].peak[base + c], pk[c]);
 }
 
-/* A reader's peaks since its last read, reset as they are taken. A new reader takes a free slot, or
-   the one read longest ago, and starts from silence. */
-static void meter_take(pid_t pid, Float32 out[2 * NCH]) {
+/* A reader's peaks since its last read, reset as they are taken: the model's inputs, then its
+   outputs; returns how many. A new reader takes a free slot, or the one read longest ago, and starts
+   from silence. */
+static UInt32 meter_take(pid_t pid, Float32 out[METER_MAX]) {
     pthread_mutex_lock(&g_meter_mtx);
     MeterReader *m = NULL;
     for (int r = 0; r < METER_READERS && !m; r++)
@@ -1269,11 +1280,13 @@ static void meter_take(pid_t pid, Float32 out[2 * NCH]) {
         for (int r = 1; r < METER_READERS; r++)
             if (atomic_load(&g_meters[r].last_read) < atomic_load(&m->last_read)) m = &g_meters[r];
         m->pid = pid;
-        for (int i = 0; i < 2 * NCH; i++) atomic_store(&m->peak[i], 0.0f);
+        for (int i = 0; i < METER_MAX; i++) atomic_store(&m->peak[i], 0.0f);
     }
-    for (int i = 0; i < 2 * NCH; i++) out[i] = atomic_exchange_explicit(&m->peak[i], 0.0f, memory_order_relaxed);
+    UInt32 n = sixty_model()->nch_in + sixty_model()->nch_out;
+    for (UInt32 i = 0; i < n; i++) out[i] = atomic_exchange_explicit(&m->peak[i], 0.0f, memory_order_relaxed);
     atomic_store_explicit(&m->last_read, mach_absolute_time(), memory_order_relaxed);
     pthread_mutex_unlock(&g_meter_mtx);
+    return n;
 }
 
 /* ============================================================================
@@ -1340,7 +1353,7 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
 static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread */
 static _Atomic uint64_t g_cap_tag[CAP_NXF];       /* USB frame the buffer holds, 0 while refilled */
 static _Atomic int      g_cap_idx_of[CAP_MAP_N];  /* the transfer queued for USB frame f, at [f % CAP_MAP_N] */
-static uint8_t  g_cap_fill[CAP_PKTS * PKT_MAX];   /* fills a capture buffer before it is queued: see above */
+static uint8_t  g_cap_fill[CAP_PKTS * SIXTY_PKT_IN_MAX];   /* fills a capture buffer before it is queued: see above */
 /* The completions' progress (g_q writes, the IO thread reads; seqlock): the next USB frame to
    complete and the timeline position of its first frame. fc 0 = no completion yet. */
 static _Atomic uint32_t g_cap_prog_seq;
@@ -1395,17 +1408,18 @@ static void dbg_er_log(const char *what) {
 }
 #endif
 
-/* One captured frame: each 32-bit sample holds 24-bit audio in its top bytes; scale to float. */
-static inline void cap_frame_to_float(const uint8_t *q, float *fr) {
-    for (int c = 0; c < NCH; c++) {
+/* One captured frame of nch channels: each 32-bit sample holds 24-bit audio in its top bytes; scale to
+   float. */
+static inline void cap_frame_to_float(const uint8_t *q, float *fr, int nch) {
+    for (int c = 0; c < nch; c++) {
         int32_t raw32;
         memcpy(&raw32, q + c * 4, 4);
         fr[c] = (float)(raw32 >> 8) * (1.0f / 8388608.0f);
     }
 }
 /* The same, from a buffer the controller may still be writing (the early reader). */
-static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr) {
-    for (int c = 0; c < NCH; c++) {
+static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr, int nch) {
+    for (int c = 0; c < nch; c++) {
         uint32_t u = (uint32_t)q[c * 4] | (uint32_t)q[c * 4 + 1] << 8 | (uint32_t)q[c * 4 + 2] << 16 |
                      (uint32_t)q[c * 4 + 3] << 24;
         fr[c] = (float)((int32_t)u >> 8) * (1.0f / 8388608.0f);
@@ -1416,8 +1430,9 @@ static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr)
    byte 0xA5, then the slot's position in the buffer plus one, then 0x7E or 0x81, alternating by
    channel and by frame. */
 static void cap_fill_init(void) {
-    for (int s = 0; s < CAP_PKTS * PKT_MAX / 4; s++) {
-        int frame = s / NCH, ch = s % NCH;
+    const SixtyModel *m = sixty_model();
+    for (int s = 0; s < CAP_PKTS * m->pkt_in / 4; s++) {
+        int frame = s / m->nch_in, ch = s % m->nch_in;
         uint16_t pos = (uint16_t)(s + 1);
         g_cap_fill[s * 4]     = 0xA5;
         g_cap_fill[s * 4 + 1] = (uint8_t)pos;
@@ -1426,10 +1441,10 @@ static void cap_fill_init(void) {
     }
 }
 
-/* How many bytes of a queued capture packet the controller has written: the slot's length less the
-   bytes at its end that still match the fill template (see "Early read"). */
-static inline int cap_written_bytes(const volatile uint8_t *p, const uint8_t *fill) {
-    int end = PKT_MAX;
+/* How many bytes of a queued capture packet the controller has written: the slot's length (bytes) less
+   the bytes at its end that still match the fill template (see "Early read"). */
+static inline int cap_written_bytes(const volatile uint8_t *p, const uint8_t *fill, int bytes) {
+    int end = bytes;
     while (end > 0 && p[end - 1] == fill[end - 1]) end--;
     return end;
 }
@@ -1491,11 +1506,13 @@ static void cap_read_early(void) {
         g_er_at_fc[at] = pfc; g_er_at_pos[at] = ppos;
     }
 
-    /* The USB frame clock, to tell which packets' microframes are over. */
+    /* The USB frame clock, to tell which packets' microframes are over; and the model's frames. */
     uint64_t now = mach_absolute_time(), uf, ut;
     dp_ref_get(&uf, &ut);
     double tpu = ticks_per_ms() / 8.0;   /* host ticks per microframe */
-    float tmp[(PKT_MAX / FRAME_BYTES) * NCH];
+    const SixtyModel *m = sixty_model();
+    const int nch = m->nch_in, frame_bytes = m->frame_in, pkt_bytes = m->pkt_in;
+    float tmp[SIXTY_PKT_FRAMES_MAX * SIXTY_NCH_IN_MAX];
     for (int budget = CAP_NXF * CAP_PKTS; budget > 0; budget--) {
         uint64_t f = g_er_fc;
         int k = g_er_k;
@@ -1508,7 +1525,7 @@ static void cap_read_early(void) {
         /* Already reported errored by the kernel: leave it to the completion. */
         const volatile IOUSBHostIsochronousTransaction *t = &g_cap_xf[idx].tx[k];
         uint32_t cc = t->completeCount;
-        if (cc && (t->status != kIOReturnSuccess || cc > PKT_MAX)) {
+        if (cc && (t->status != kIOReturnSuccess || cc > (uint32_t)pkt_bytes)) {
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_errored, 1, memory_order_relaxed));
             break;
         }
@@ -1516,25 +1533,25 @@ static void cap_read_early(void) {
            boundary, take the kernel's count if it has one that covers the written bytes, or leave
            the packet to the completion. None means missing or errored. The settle time
            (CAP_SETTLE_UF) is what keeps the early reader clear of a packet still being written. */
-        const volatile uint8_t *p = g_cap_bytes[idx] + k * PKT_MAX;
-        int end = cap_written_bytes(p, g_cap_fill + k * PKT_MAX);
-        int n = end / FRAME_BYTES;
-        if (end % FRAME_BYTES) {
-            if (!cc || cc % FRAME_BYTES || (int)cc < end) {
+        const volatile uint8_t *p = g_cap_bytes[idx] + k * pkt_bytes;
+        int end = cap_written_bytes(p, g_cap_fill + k * pkt_bytes, pkt_bytes);
+        int n = end / frame_bytes;
+        if (end % frame_bytes) {
+            if (!cc || cc % frame_bytes || (int)cc < end) {
                 DBG_DO(atomic_fetch_add_explicit(&dbg_er_left, 1, memory_order_relaxed));
                 break;
             }
-            n = (int)(cc / FRAME_BYTES);
+            n = (int)(cc / frame_bytes);
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_by_kernel_count, 1, memory_order_relaxed));
         }
         if (n == 0) break;
         /* Not live audio at this rate: the completion fills it with silence (cap_bytes_live). */
-        if (!cap_bytes_live((uint32_t)n * FRAME_BYTES)) break;
-        if (cc && (int)(cc / FRAME_BYTES) != n) {   /* the kernel's count disagrees: let the completion decide */
+        if (!cap_bytes_live((uint32_t)(n * frame_bytes))) break;
+        if (cc && (int)(cc / frame_bytes) != n) {   /* the kernel's count disagrees: let the completion decide */
             DBG_DO(atomic_fetch_add_explicit(&dbg_er_cc_differs, 1, memory_order_relaxed));
             break;
         }
-        for (int i = 0; i < n; i++) cap_frame_to_float_live(p + i * FRAME_BYTES, &tmp[i * NCH]);
+        for (int i = 0; i < n; i++) cap_frame_to_float_live(p + i * frame_bytes, &tmp[i * nch], nch);
         /* Still frame f's buffer, not refilled while we read it? */
         atomic_thread_fence(memory_order_acquire);
         if (atomic_load_explicit(&g_cap_tag[idx], memory_order_relaxed) != f) {
@@ -1543,7 +1560,7 @@ static void cap_read_early(void) {
         }
         /* Into the ring, where the completion will put them too. */
         for (int i = 0; i < n; i++)
-            memcpy(&g_in_ring[((g_er_pos + i) & RING_MASK) * NCH], &tmp[i * NCH], NCH * sizeof(float));
+            memcpy(&g_in_ring[((g_er_pos + i) & RING_MASK) * nch], &tmp[i * nch], nch * sizeof(float));
         g_er_pos += n;
         atomic_fetch_add_explicit(&g_er_placed, n, memory_order_relaxed);
         if (++g_er_k == CAP_PKTS) {
@@ -1565,16 +1582,18 @@ out:
    discard in cap_complete keeps them out.) Rane's kext takes the same frame counts as audio
    (docs/SIXTY-COMMANDS.md, "Sample rates and how they are set"). */
 static bool cap_bytes_live(uint32_t bytes) {
-    if (bytes % FRAME_BYTES) return false;
-    int n = (int)(bytes / FRAME_BYTES), nom = (int)(g_sr / 8000.0 + 0.5);
+    uint32_t frame_bytes = sixty_model()->frame_in;
+    if (bytes % frame_bytes) return false;
+    int n = (int)(bytes / frame_bytes), nom = (int)(g_sr / 8000.0 + 0.5);
     return n >= nom - 1 && n <= nom + 1;
 }
 
 /* Write n frames of silence into the ring from timeline position pos (at most the ring's size). */
 static void cap_fill_silence(uint64_t pos, uint64_t n) {
     if (n > RING_FRAMES) { pos += n - RING_FRAMES; n = RING_FRAMES; }
+    int nch = sixty_model()->nch_in;
     for (uint64_t i = 0; i < n; i++)
-        memset(&g_in_ring[((pos + i) & RING_MASK) * NCH], 0, NCH * sizeof(float));
+        memset(&g_in_ring[((pos + i) & RING_MASK) * nch], 0, nch * sizeof(float));
 }
 
 /* Audio frames the box clocks in `uframes` microframes (125 us each), at its measured rate. The
@@ -1612,8 +1631,8 @@ static void dbg_cap_odd_log(const IOUSBHostIsochronousTransaction *done, int k, 
                             const char *what) {
     if (dbg_cap_odd_logged >= 8) return;
     dbg_cap_odd_logged++;
-    int prev = k > 0 ? (int)(done[k - 1].completeCount / FRAME_BYTES) : -1;
-    int next = k + 1 < CAP_PKTS ? (int)(done[k + 1].completeCount / FRAME_BYTES) : -1;
+    int prev = k > 0 ? (int)(done[k - 1].completeCount / sixty_model()->frame_in) : -1;
+    int next = k + 1 < CAP_PKTS ? (int)(done[k + 1].completeCount / sixty_model()->frame_in) : -1;
     double ms = dbg_cap_fc0 ? (double)(fc - dbg_cap_fc0) + k / 8.0 : -1;
     DBG_LOG("DBG odd capture packet (%{public}s): %u bytes, status 0x%x, at %.3f ms into the stream (USB frame %llu "
             "microframe %d of %d), neighbours %d / %d frames, %llu frames captured before it",
@@ -1696,11 +1715,13 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
 
     /* Each packet: convert its frames into the ring, or fill an errored one with silence. */
     const uint8_t *b = g_cap_xf[idx].buf.bytes;
+    const SixtyModel *m = sixty_model();
+    const int nch = m->nch_in;
     for (int k = 0; k < CAP_PKTS; k++) {
         /* An errored packet, or one that isn't live audio at this rate (cap_bytes_live; this also
            keeps out an impossible completeCount such as 0xFFFFFE00, so the frame loop never runs past
-           the 520-byte packet): the box clocked a packet's worth of frames regardless. */
-        bool bad = done[k].status != kIOReturnSuccess || done[k].completeCount > PKT_MAX ||
+           the packet's slot): the box clocked a packet's worth of frames regardless. */
+        bool bad = done[k].status != kIOReturnSuccess || done[k].completeCount > m->pkt_in ||
                    !cap_bytes_live(done[k].completeCount);
 #if SIXTY_DEBUG
         if (!bad && dbg_take_err_pkt()) bad = true;   /* test hook 0xF4 */
@@ -1716,20 +1737,20 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
             continue;
         }
         /* A good packet: into the ring. */
-        int n = done[k].completeCount / FRAME_BYTES;
+        int n = done[k].completeCount / m->frame_in;
         DBG_DO(dbg_cap_pkt_frames[n]++);
-        const uint8_t *p = b + k * PKT_MAX;
+        const uint8_t *p = b + k * m->pkt_in;
         for (int s = 0; s < n; s++) {
-            float *fr = &g_in_ring[((ring_pos + got) & RING_MASK) * NCH];
+            float *fr = &g_in_ring[((ring_pos + got) & RING_MASK) * nch];
             /* A frame the early reader placed must be the same frame (early_read_judge counts those
                that aren't). */
-            float was[NCH];
+            float was[SIXTY_NCH_IN_MAX];
             bool early = check_early && ring_pos + got < early_head;
-            if (early) memcpy(was, fr, sizeof was);
-            cap_frame_to_float(p + s * FRAME_BYTES, fr);
+            if (early) memcpy(was, fr, nch * sizeof(float));
+            cap_frame_to_float(p + s * m->frame_in, fr, nch);
             if (early) {
                 xfer_early = true;
-                if (memcmp(was, fr, sizeof was)) { g_er_differ++; xfer_differs = true; }
+                if (memcmp(was, fr, nch * sizeof(float))) { g_er_differ++; xfer_differs = true; }
             }
             got++;
         }
@@ -1742,7 +1763,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         uint64_t span = got < RING_FRAMES ? got : RING_FRAMES;
         for (uint64_t left = span, at = (ring_pos + got - span) & RING_MASK; left > 0; ) {
             uint64_t run = RING_FRAMES - at < left ? RING_FRAMES - at : left;
-            meter_frames(0, &g_in_ring[at * NCH], (UInt32)run);
+            meter_frames(0, &g_in_ring[at * nch], (UInt32)run, nch);
             left -= run; at = 0;
         }
     }
@@ -1779,12 +1800,13 @@ static void cap_submit(int idx, uint32_t gen) {
 
         /* Untag the buffer while it is refilled for frame f (see "Early read"), mark every frame
            as not arrived, and ask for one full-size packet per microframe. */
+        uint32_t pkt_bytes = sixty_model()->pkt_in;
         atomic_store_explicit(&g_cap_tag[idx], 0, memory_order_relaxed);
         atomic_thread_fence(memory_order_release);
-        memcpy(g_cap_bytes[idx], g_cap_fill, CAP_PKTS * PKT_MAX);
+        memcpy(g_cap_bytes[idx], g_cap_fill, CAP_PKTS * pkt_bytes);
         IOUSBHostIsochronousTransaction *tx = g_cap_xf[idx].tx;
         for (int k = 0; k < CAP_PKTS; k++)
-            tx[k] = (IOUSBHostIsochronousTransaction){ .requestCount = PKT_MAX, .offset = (uint32_t)(k * PKT_MAX) };
+            tx[k] = (IOUSBHostIsochronousTransaction){ .requestCount = pkt_bytes, .offset = k * pkt_bytes };
 
         /* Queue it for frame f; its completion hands the packets to cap_complete. */
         NSError *e = nil;
@@ -2087,7 +2109,7 @@ static bool usb_open_all(void) {
         return false;
     }
     for (int i = 0; i < CAP_NXF; i++) {
-        if (!g_cap_xf[i].buf) g_cap_xf[i].buf = [NSMutableData dataWithLength:CAP_PKTS * PKT_MAX];
+        if (!g_cap_xf[i].buf) g_cap_xf[i].buf = [NSMutableData dataWithLength:CAP_PKTS * SIXTY_PKT_IN_MAX];
         g_cap_xf[i].tx = g_cap_tx[i].t;
         g_cap_bytes[i] = g_cap_xf[i].buf.mutableBytes;
         atomic_store(&g_cap_tag[i], 0);
@@ -2157,7 +2179,7 @@ static void usb_stop_streaming(bool box_attached) {
     dbg_er_log("result");
     {
         char pb[200] = ""; int o = 0;
-        for (int i = 0; i <= PKT_MAX / FRAME_BYTES; i++)
+        for (int i = 0; i <= SIXTY_PKT_FRAMES_MAX; i++)
             if (dbg_cap_pkt_frames[i]) o += snprintf(pb + o, sizeof pb - o, " %d:%u", i, dbg_cap_pkt_frames[i]);
         DBG_LOG("DBG capture packet sizes at %.0f Hz (frames:packets):%{public}s | not live: %u", g_sr, pb,
                 dbg_cap_pkt_odd);
@@ -2642,7 +2664,8 @@ static OSStatus SIXTY_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef 
  * Output volume and mute. The SL 4 has no volume control of its own: no HID command sets a level,
  * and the box's FPGA, which carries the audio, takes no level from the host. So the driver scales
  * the samples itself: a master volume and mute (element 0, what the menu bar and the volume keys
- * use) and a volume for each output channel (elements 1-10, shown per channel in Audio MIDI Setup).
+ * use) and a volume for each output channel (elements 1-8 or 1-10, the model's, shown per channel in
+ * Audio MIDI Setup).
  * A channel's gain is the master's times its own. Without the master, the HAL's virtual main volume
  * (the volume keys) would move only the preferred stereo pair, channels 1-2: the channels are
  * discrete, not a speaker layout it could follow.
@@ -2657,19 +2680,21 @@ static OSStatus SIXTY_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef 
 #define VOL_MAX_DB      0.0f
 #define VOL_RAMP_MS     5.0f       /* a full-scale change of gain (0 to 1) takes this long */
 
-/* The volume controls' levels: [0] the master, [1..NCH] each channel. */
-static _Atomic float g_vol_db[1 + NCH] = { VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB,
-                                            VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB };
+/* The volume controls' levels: [0] the master, [1..] each channel (sized for the largest model). */
+static _Atomic float g_vol_db[1 + SIXTY_NCH_OUT_MAX] = { VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB,
+                                                          VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB,
+                                                          VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB };
 static _Atomic bool  g_vol_mute = false;
 /* Each channel's linear gain from the levels and mute, and the gain the last ProcessMix ended at.
    The HAL can call ProcessMix from more than one IO thread, but never two at once, so relaxed loads
    and stores are enough. */
-static _Atomic float g_vol_gain[NCH]    = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
-static _Atomic float g_vol_applied[NCH] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+static _Atomic float g_vol_gain[SIXTY_NCH_OUT_MAX]    = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+static _Atomic float g_vol_applied[SIXTY_NCH_OUT_MAX] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
 
-/* Every control the device owns, in its ControlList order: the volumes (master, then each channel),
-   then the mute. kVolObjs is the volumes: the first 1 + NCH entries. */
-#define VOL_NCONTROLS   (2 + NCH)
+/* Every control the device can own, in its ControlList order: the volumes (master, then each channel),
+   then the mute. kVolObjs is the volumes: the first 1 + SIXTY_NCH_OUT_MAX entries. The device owns the
+   master, the volumes of its model's channels, and the mute (vol_is_control). */
+#define VOL_NCONTROLS   (2 + SIXTY_NCH_OUT_MAX)
 static const AudioObjectID kControlObjs[VOL_NCONTROLS] = {
     kObjVolume, kObjVolCh1, kObjVolCh2, kObjVolCh3, kObjVolCh4, kObjVolCh5, kObjVolCh6, kObjVolCh7, kObjVolCh8,
     kObjVolCh9, kObjVolCh10, kObjMute
@@ -2679,9 +2704,10 @@ static const AudioObjectID kControlObjs[VOL_NCONTROLS] = {
    two changes at once can't leave the gains computed from a half-updated state. */
 static pthread_mutex_t g_vol_mtx = PTHREAD_MUTEX_INITIALIZER;
 
-/* Which level a volume control sets (0 = master, 1..NCH = channel), or -1 if oid is not one. */
+/* Which level a volume control sets (0 = master, 1..nch_out = channel), or -1 if oid is not one of
+   the model's. */
 static int vol_index(AudioObjectID oid) {
-    for (int i = 0; i <= NCH; i++) if (kVolObjs[i] == oid) return i;
+    for (int i = 0; i <= sixty_model()->nch_out; i++) if (kVolObjs[i] == oid) return i;
     return -1;
 }
 static bool vol_is_control(AudioObjectID oid) { return oid == kObjMute || vol_index(oid) >= 0; }
@@ -2706,7 +2732,7 @@ static float vol_db_to_gain(float db) { return db <= VOL_MIN_DB ? 0.0f : powf(10
 /* Recompute each channel's gain after a change of level or mute. */
 static void vol_update_gain(void) {
     float master = atomic_load(&g_vol_mute) ? 0.0f : vol_db_to_gain(atomic_load(&g_vol_db[0]));
-    for (int ch = 0; ch < NCH; ch++)
+    for (int ch = 0; ch < SIXTY_NCH_OUT_MAX; ch++)
         atomic_store(&g_vol_gain[ch], master * vol_db_to_gain(atomic_load(&g_vol_db[1 + ch])));
 }
 
@@ -2730,10 +2756,12 @@ static void vol_notify(AudioObjectID oid) {
    is not touched. A change of gain ramps at a fixed rate (VOL_RAMP_MS for the full range), carrying
    on into the next cycles if need be, so a step doesn't click whatever the IO buffer size. */
 static void vol_process_mix(float *buf, UInt32 frames) {
-    /* Each channel's target and current gain; nothing to do if every channel is steady at unity. */
-    float target[NCH], g[NCH];
+    /* Each of the model's channels' target and current gain; nothing to do if every channel is steady
+       at unity. */
+    const int nch = sixty_model()->nch_out;
+    float target[SIXTY_NCH_OUT_MAX], g[SIXTY_NCH_OUT_MAX];
     bool unity = true, ramping = false;
-    for (int ch = 0; ch < NCH; ch++) {
+    for (int ch = 0; ch < nch; ch++) {
         target[ch] = atomic_load_explicit(&g_vol_gain[ch], memory_order_relaxed);
         g[ch] = atomic_load_explicit(&g_vol_applied[ch], memory_order_relaxed);
         if (g[ch] != target[ch]) ramping = true;
@@ -2744,22 +2772,22 @@ static void vol_process_mix(float *buf, UInt32 frames) {
     /* Steady: one gain per channel, in a single pass. */
     if (!ramping) {
         for (UInt32 f = 0; f < frames; f++)
-            for (int ch = 0; ch < NCH; ch++) buf[f * NCH + ch] *= target[ch];
+            for (int ch = 0; ch < nch; ch++) buf[f * nch + ch] *= target[ch];
         return;
     }
     /* Ramping: each channel moves towards its target by at most one step per frame. */
     float step = 1000.0f / (VOL_RAMP_MS * (float)g_sr);
     for (UInt32 f = 0; f < frames; f++)
-        for (int ch = 0; ch < NCH; ch++) {
+        for (int ch = 0; ch < nch; ch++) {
             g[ch] = g[ch] < target[ch] ? fminf(g[ch] + step, target[ch]) : fmaxf(g[ch] - step, target[ch]);
-            buf[f * NCH + ch] *= g[ch];
+            buf[f * nch + ch] *= g[ch];
         }
-    for (int ch = 0; ch < NCH; ch++) atomic_store_explicit(&g_vol_applied[ch], g[ch], memory_order_relaxed);
+    for (int ch = 0; ch < nch; ch++) atomic_store_explicit(&g_vol_applied[ch], g[ch], memory_order_relaxed);
 }
 
 /* A new stream starts at the current gains rather than ramping from where the last one ended. */
 static void vol_snap(void) {
-    for (int ch = 0; ch < NCH; ch++) atomic_store(&g_vol_applied[ch], atomic_load(&g_vol_gain[ch]));
+    for (int ch = 0; ch < SIXTY_NCH_OUT_MAX; ch++) atomic_store(&g_vol_applied[ch], atomic_load(&g_vol_gain[ch]));
 }
 
 /* The volume and mute controls' properties. */
@@ -2794,12 +2822,6 @@ static bool vol_property_settable(AudioObjectID oid, AudioObjectPropertySelector
 }
 
 static OSStatus vol_get_property(AudioObjectID oid, AudioObjectPropertySelector s, UInt32 inSize, UInt32 *outSize, void *outData) {
-    /* The channel order: decks 1-4, then Aux (docs/SIXTY-COMMANDS.md, "Channel order"). */
-    static CFStringRef const names[1 + NCH] = {
-        CFSTR("Output Volume"), CFSTR("Deck 1 Out L"), CFSTR("Deck 1 Out R"), CFSTR("Deck 2 Out L"),
-        CFSTR("Deck 2 Out R"), CFSTR("Deck 3 Out L"), CFSTR("Deck 3 Out R"), CFSTR("Deck 4 Out L"),
-        CFSTR("Deck 4 Out R"), CFSTR("Aux Out L"), CFSTR("Aux Out R")
-    };
     UInt32 need = vol_property_size(oid, s);
     if (need == UINT32_MAX) return kAudioHardwareUnknownPropertyError;
     if (inSize < need) return kAudioHardwareBadPropertySizeError;
@@ -2812,7 +2834,11 @@ static OSStatus vol_get_property(AudioObjectID oid, AudioObjectPropertySelector 
             *(AudioClassID*)outData = v >= 0 ? kAudioVolumeControlClassID : kAudioMuteControlClassID; return 0;
         case kAudioObjectPropertyOwner: *(AudioObjectID*)outData = kObjDevice; return 0;
         case kAudioObjectPropertyOwnedObjects: return 0;
-        case kAudioObjectPropertyName: *(CFStringRef*)outData = v >= 0 ? names[v] : CFSTR("Output Mute"); return 0;
+        case kAudioObjectPropertyName:
+            /* The master and mute, or the channel's name: the model's (SixtyModels.h). */
+            *(CFStringRef*)outData = v == 0 ? CFSTR("Output Volume") : v < 0 ? CFSTR("Output Mute")
+                                   : CFStringCreateWithCString(NULL, sixty_model()->out_names[v - 1], kCFStringEncodingUTF8);
+            return 0;
         case kAudioControlPropertyScope: *(AudioObjectPropertyScope*)outData = kAudioObjectPropertyScopeOutput; return 0;
         case kAudioControlPropertyElement: *(AudioObjectPropertyElement*)outData = v > 0 ? (UInt32)v : kAudioObjectPropertyElementMain; return 0;
         case kAudioLevelControlPropertyScalarValue: *(Float32*)outData = vol_db_to_scalar(atomic_load(&g_vol_db[v])); return 0;
@@ -2975,6 +3001,15 @@ static bool control_wanted(UInt32 qsz, const void *qd, AudioClassID cls, AudioCl
            owned_class_wanted(qsz, qd, kAudioControlClassID);
 }
 
+/* The controls the device owns, in ControlList order: kControlObjs, less the volumes of channels its
+   model doesn't have. */
+static UInt32 control_list(AudioObjectID ids[VOL_NCONTROLS]) {
+    UInt32 n = 0;
+    for (int i = 0; i < VOL_NCONTROLS; i++)
+        if (vol_is_control(kControlObjs[i])) ids[n++] = kControlObjs[i];
+    return n;
+}
+
 /* The device's owned objects in a scope, filtered by the class qualifier: the streams, and the
    output volume and mute controls. */
 #define DEVICE_NOWNED   (2 + VOL_NCONTROLS)   /* the two streams and the controls */
@@ -2985,8 +3020,10 @@ static UInt32 device_owned_objects(AudioObjectPropertyScope sc, UInt32 qsz, cons
     if (out && owned_class_wanted(qsz, qd, kAudioStreamClassID)) ids[n++] = kObjStreamOut;
     bool vol  = out && control_wanted(qsz, qd, kAudioVolumeControlClassID, kAudioLevelControlClassID);
     bool mute = out && control_wanted(qsz, qd, kAudioMuteControlClassID, kAudioBooleanControlClassID);
-    for (int i = 0; i < VOL_NCONTROLS; i++)
-        if (kControlObjs[i] == kObjMute ? mute : vol) ids[n++] = kControlObjs[i];
+    AudioObjectID ctl[VOL_NCONTROLS];
+    UInt32 nctl = control_list(ctl);
+    for (UInt32 i = 0; i < nctl; i++)
+        if (ctl[i] == kObjMute ? mute : vol) ids[n++] = ctl[i];
     return n;
 }
 
@@ -2997,15 +3034,24 @@ static CFStringRef device_uid_copy(void) {
     return CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), sixty_model()->uid);
 }
 
-static void fill_asbd(AudioStreamBasicDescription *a, Float64 sr) {
+/* The model's channels in a direction: a stream's, or a scope's (the output's for the global scope). */
+static UInt32 stream_nch(AudioObjectID oid) {
+    return oid == kObjStreamIn ? sixty_model()->nch_in : sixty_model()->nch_out;
+}
+static UInt32 scope_nch(AudioObjectPropertyScope sc) {
+    return sc == kAudioObjectPropertyScopeInput ? sixty_model()->nch_in : sixty_model()->nch_out;
+}
+
+/* The format of a stream of nch channels (the model's, for its direction). */
+static void fill_asbd(AudioStreamBasicDescription *a, Float64 sr, UInt32 nch) {
     memset(a, 0, sizeof(*a));
     a->mSampleRate       = sr;
     a->mFormatID         = kAudioFormatLinearPCM;
     a->mFormatFlags      = kAudioFormatFlagIsFloat | kAudioFormatFlagsNativeEndian | kAudioFormatFlagIsPacked;
-    a->mBytesPerPacket   = NCH * sizeof(Float32);
+    a->mBytesPerPacket   = nch * sizeof(Float32);
     a->mFramesPerPacket  = 1;
-    a->mBytesPerFrame    = NCH * sizeof(Float32);
-    a->mChannelsPerFrame = NCH;
+    a->mBytesPerFrame    = nch * sizeof(Float32);
+    a->mChannelsPerFrame = nch;
     a->mBitsPerChannel   = 32;
 }
 
@@ -3060,12 +3106,16 @@ static OSStatus SIXTY_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObj
                 if (sc == kAudioObjectPropertyScopeInput || sc == kAudioObjectPropertyScopeOutput) *outSize = sizeof(AudioObjectID);
                 else *outSize = 2 * sizeof(AudioObjectID);
                 return 0;
-            case kAudioObjectPropertyControlList: *outSize = sizeof kControlObjs; return 0;
+            case kAudioObjectPropertyControlList: {
+                AudioObjectID ctl[VOL_NCONTROLS];
+                *outSize = control_list(ctl) * sizeof(AudioObjectID);
+                return 0;
+            }
             case kAudioDevicePropertyNominalSampleRate: *outSize = sizeof(Float64); return 0;
             case kAudioDevicePropertyAvailableNominalSampleRates: *outSize = sizeof(AudioValueRange); return 0;
             case kAudioDevicePropertyPreferredChannelsForStereo: *outSize = 2 * sizeof(UInt32); return 0;
             case kAudioDevicePropertyPreferredChannelLayout:
-                *outSize = offsetof(AudioChannelLayout, mChannelDescriptions) + NCH * sizeof(AudioChannelDescription);
+                *outSize = offsetof(AudioChannelLayout, mChannelDescriptions) + scope_nch(sc) * sizeof(AudioChannelDescription);
                 return 0;
             case kSixtyPropHIDCommand:
             case kSixtyPropStatus:
@@ -3187,10 +3237,13 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 else { ids[0] = kObjStreamIn; ids[1] = kObjStreamOut; *outSize = 2 * sizeof(AudioObjectID); }
                 return 0;
             }
-            case kAudioObjectPropertyControlList:
-                memcpy(outData, kControlObjs, sizeof kControlObjs);
-                *outSize = sizeof kControlObjs;
+            case kAudioObjectPropertyControlList: {
+                AudioObjectID ctl[VOL_NCONTROLS];
+                UInt32 n = control_list(ctl);
+                memcpy(outData, ctl, n * sizeof(AudioObjectID));
+                *outSize = n * sizeof(AudioObjectID);
                 return 0;
+            }
             case kAudioDevicePropertyNominalSampleRate: *(Float64*)outData = g_sr; *outSize = sizeof(Float64); return 0;
             case kAudioDevicePropertyAvailableNominalSampleRates: {
                 /* Only the box's rate: the SL 4 chooses it (48 or 96 kHz) and the host can't change it. */
@@ -3206,32 +3259,23 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 AudioChannelLayout *l = (AudioChannelLayout*)outData;
                 l->mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelDescriptions;
                 l->mChannelBitmap = 0;
-                l->mNumberChannelDescriptions = NCH;
-                for (UInt32 i = 0; i < NCH; i++) {
+                UInt32 nch = scope_nch(sc);
+                l->mNumberChannelDescriptions = nch;
+                for (UInt32 i = 0; i < nch; i++) {
                     l->mChannelDescriptions[i].mChannelLabel = kAudioChannelLabel_Discrete_0 + i;
                     l->mChannelDescriptions[i].mChannelFlags = 0;
                 }
-                *outSize = offsetof(AudioChannelLayout, mChannelDescriptions) + NCH * sizeof(AudioChannelDescription);
+                *outSize = offsetof(AudioChannelLayout, mChannelDescriptions) + nch * sizeof(AudioChannelDescription);
                 return 0;
             }
             case kAudioObjectPropertyElementName: {
-                /* Decks 1-4, then Aux, as measured through a loopback cable on each jack (its descriptors
-                   name the channels only "CH1".."CH10"; docs/SIXTY-COMMANDS.md, "Channel order"). */
-                static CFStringRef const inNames[NCH] = {
-                    CFSTR("Deck 1 In L"), CFSTR("Deck 1 In R"), CFSTR("Deck 2 In L"), CFSTR("Deck 2 In R"),
-                    CFSTR("Deck 3 In L"), CFSTR("Deck 3 In R"), CFSTR("Deck 4 In L"), CFSTR("Deck 4 In R"),
-                    CFSTR("Aux In L"), CFSTR("Aux In R")
-                };
-                static CFStringRef const outNames[NCH] = {
-                    CFSTR("Deck 1 Out L"), CFSTR("Deck 1 Out R"), CFSTR("Deck 2 Out L"), CFSTR("Deck 2 Out R"),
-                    CFSTR("Deck 3 Out L"), CFSTR("Deck 3 Out R"), CFSTR("Deck 4 Out L"), CFSTR("Deck 4 Out R"),
-                    CFSTR("Aux Out L"), CFSTR("Aux Out R")
-                };
+                /* The model's channel names (SixtyModels.h) [inferred]; the descriptors name the channels
+                   only "CH1 Out".."CH10 Out" and "CH1 In".."CH12 In" [read]. */
+                const SixtyModel *m = sixty_model();
                 UInt32 el = addr->mElement;
-                if (el >= 1 && el <= NCH) {
-                    CFStringRef nm = (sc == kAudioObjectPropertyScopeInput) ? inNames[el-1] : outNames[el-1];
-                    CFRetain(nm);
-                    *(CFStringRef*)outData = nm;
+                if (el >= 1 && el <= scope_nch(sc)) {
+                    const char *nm = (sc == kAudioObjectPropertyScopeInput) ? m->in_names[el-1] : m->out_names[el-1];
+                    *(CFStringRef*)outData = CFStringCreateWithCString(NULL, nm, kCFStringEncodingUTF8);
                 } else {
                     *(CFStringRef*)outData = CFSTR("");
                 }
@@ -3303,9 +3347,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kSixtyPropMeters: {
                 /* The peaks since the last read, each reset as it is taken; reading also keeps the
                    meters running for another METER_IDLE_MS. */
-                Float32 v[2 * NCH];
-                meter_take(pid, v);
-                *(CFDataRef*)outData = CFDataCreate(kCFAllocatorDefault, (const UInt8*)v, sizeof v);
+                Float32 v[METER_MAX];
+                UInt32 n = meter_take(pid, v);
+                *(CFDataRef*)outData = CFDataCreate(kCFAllocatorDefault, (const UInt8*)v, n * sizeof(Float32));
                 *outSize = sizeof(CFDataRef);
                 return 0;
             }
@@ -3349,14 +3393,14 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *outSize = sizeof(UInt32); return 0;
             case kAudioStreamPropertyVirtualFormat:
             case kAudioStreamPropertyPhysicalFormat:
-                fill_asbd((AudioStreamBasicDescription*)outData, g_sr);
+                fill_asbd((AudioStreamBasicDescription*)outData, g_sr, stream_nch(oid));
                 *outSize = sizeof(AudioStreamBasicDescription);
                 return 0;
             case kAudioStreamPropertyAvailableVirtualFormats:
             case kAudioStreamPropertyAvailablePhysicalFormats: {
                 /* One format, at the box's rate (see kAudioDevicePropertyAvailableNominalSampleRates). */
                 AudioStreamRangedDescription *rd = (AudioStreamRangedDescription*)outData;
-                fill_asbd(&rd[0].mFormat, g_sr);
+                fill_asbd(&rd[0].mFormat, g_sr, stream_nch(oid));
                 rd[0].mSampleRateRange.mMinimum = g_sr; rd[0].mSampleRateRange.mMaximum = g_sr;
                 *outSize = sizeof(AudioStreamRangedDescription);
                 return 0;
@@ -3615,20 +3659,21 @@ static OSStatus SIXTY_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID 
                 atomic_store_explicit(&dbg_rd_margin_min, margin, memory_order_relaxed);
         }
 #endif
+        const int nch = sixty_model()->nch_in;
         for (UInt32 f = 0; f < frames; f++) {
             uint64_t p = pos + f;
             if (p >= head || head - p > CAP_VALID_SPAN) {
-                memset(buf + f * NCH, 0, NCH * sizeof(float));
+                memset(buf + f * nch, 0, nch * sizeof(float));
                 continue;
             }
-            memcpy(buf + f * NCH, &g_in_ring[(p & RING_MASK) * NCH], NCH * sizeof(float));
+            memcpy(buf + f * nch, &g_in_ring[(p & RING_MASK) * nch], nch * sizeof(float));
         }
 
         /* ProcessMix: the mix of all clients, before WriteMix: apply the output volume. */
     } else if (op == kAudioServerPlugInIOOperationProcessMix) {
         if (sid == kObjStreamOut && buf) {
             vol_process_mix(buf, frames);
-            if (meter_active()) meter_frames(NCH, buf, frames);
+            if (meter_active()) meter_frames(sixty_model()->nch_in, buf, frames, sixty_model()->nch_out);
         }
 
         /* WriteMix: into the deep schedule's queued transfers, at the HAL's output sample time. */

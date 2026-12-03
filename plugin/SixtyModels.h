@@ -15,6 +15,7 @@
 #define SIXTY_NCH_IN_MAX   12
 #define SIXTY_PKT_OUT_MAX  280
 #define SIXTY_PKT_IN_MAX   336
+#define SIXTY_PKT_FRAMES_MAX 7   /* frames a packet holds: wMaxPacketSize / frame bytes, every model, both ways */
 
 typedef struct {
     uint16_t pid;                   /* USB product ID, the same in running firmware (bcdDevice 0x0100) and
