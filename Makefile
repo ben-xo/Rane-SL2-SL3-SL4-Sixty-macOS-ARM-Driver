@@ -42,7 +42,12 @@ api:
 apitest:
 	$(CC) $(ARCH) -O2 tools/sixtyapitest.c -o sixtyapitest
 
-clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest tools/tests/captest
+# sixctest: host-side checks of the driver's MIDI settings property, 'sixc' (tools/tests/sixctest.m)
+sixctest:
+	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/sixctest.m -o tools/tests/sixctest
+	tools/tests/sixctest
 
-.PHONY: all plugin check-txlists captest api apitest clean
+clean:
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest tools/tests/captest tools/tests/sixctest
+
+.PHONY: all plugin check-txlists captest sixctest api apitest clean
