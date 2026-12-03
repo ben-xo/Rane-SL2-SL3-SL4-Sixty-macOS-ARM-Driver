@@ -280,5 +280,10 @@ and the endpoints' own descriptors (USB-01).
 - Against a debug driver's simulated mixer (`sixtysim`, `docs/SIMULATOR.md`) the kit runs as with a mixer, and
   stamps everything it writes SIMULATED (`docs/KIT-RESULTS.md`); `ingest.py` refuses such a zip, and `make kittest`
   checks the stamping with `sixtykit --simulate sixty-eight --driver-simulator`.
+- Against that simulator replaying another run's results (`sixtysim replay`, which a maintainer uses to look at a
+  tester's reported problem without the mixer), it stamps everything SIMULATED REPLAY; `ingest.py` refuses such a
+  zip even with `--allow-simulated`, and `make kittest` checks it with `--driver-replay`. The replay reads a
+  tester's zip only into a cache in the maintainer's own Library, refuses one holding an identifier, and scrubs
+  the rest (`docs/SIMULATOR.md`, "Replay").
 - `python3 -I tools/kit/ingest.py <zip> --issue N` shows a tester's results by question, where each goes
   ("Used in"), and a draft of its [measured] tag (section 5). It changes nothing.

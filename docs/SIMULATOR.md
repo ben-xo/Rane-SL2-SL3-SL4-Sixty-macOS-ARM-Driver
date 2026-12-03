@@ -198,9 +198,13 @@ that:
   name found anywhere in the zip is noted, by file, as not kept. Of the rest it keeps only numbers from known
   records, the reports' bytes and times, the state dump's bytes and the clips' samples.
 
-**Marked.** A replay is still the simulator: the audio device is named "*model* (SIMULATED REPLAY)", the status's
-`simulated` is `SIXTY_SIMULATED_REPLAY` (2, where the plain simulator's is 1), so every client that shows the
-simulator's banner shows it, and `tools/hwtest.sh` refuses it. `sixtysim status` says it is a replay.
+**Marked.** A replay is still the simulator, and marked REPLAY as well: the audio device is named "*model*
+(SIMULATED REPLAY)", and so is the MIDI device ("*Rane's name* (SIMULATED REPLAY)"); the status's `simulated` is
+`SIXTY_SIMULATED_REPLAY` (2, where the plain simulator's is 1), so every client that shows the simulator's banner
+shows it (`sixtypanel status`'s says it is a replay, the control panel's reads "SIMULATED MIXER: REPLAY"), and
+`tools/hwtest.sh` refuses it; `sixtysim status` says it is a replay. The test kit stamps a run against it SIMULATED
+REPLAY in every file name, file and record (`docs/KIT-RESULTS.md`), and `ingest.py` refuses its zip even with
+`--allow-simulated`: a replay's results are never a tester's.
 
 ## What it can't show
 
@@ -229,8 +233,9 @@ The simulator stands in at the USB pipe, so it shows the driver's own code and i
 - `make sixstest` builds the same source as a release and checks it has none of it.
 - `tools/hwtest.sh` fails and stops if the status says simulated: its tests are for a mixer.
 - `sixtysim` is built only for the run-through package; `make package` never builds it.
-- The test kit stamps a run against the simulator SIMULATED in every file and record, `ingest.py` refuses its
-  zip, and the issue forms ask the tester to tick "These results are from a real mixer, not the simulator."
+- The test kit stamps a run against the simulator SIMULATED in every file and record (SIMULATED REPLAY against a
+  replay), `ingest.py` refuses its zip (a replay's always), and the issue forms ask the tester to tick "These
+  results are from a real mixer, not the simulator."
 
 ## The run-through package
 
@@ -257,10 +262,12 @@ The same uninstaller removes it, `sixtysim` included, and installing the release
   facts in the status and the answers, the summary's account of which facts are the results', the SIMULATED
   REPLAY marking, every report reaching `'sixq'` in order within 25 ms of its relative time (at 40x), the capture
   frame for frame from the clips, a zip with a planted home path and names scrubbed, zips with a planted serial
-  number, MIDI unique ID or link, or a schema break refused, and replay off bringing back the facts file's facts
-  and removing the cache. Then a release build of the same source must have no `sim_` symbol and no marker.
+  number, MIDI unique ID or link, a schema break, or a run against a replay refused, the kit's own config kept
+  whole, and replay off bringing back the facts file's facts and removing the cache. Then a release build of the same source must have no `sim_` symbol and no marker.
 - `make kittest` runs `sixtykit --simulate sixty-eight --driver-simulator`, the kit's simulation standing in for
-  the driver's simulator, and checks the SIMULATED stamping and that `ingest.py` refuses the zip.
+  the driver's simulator, and checks the SIMULATED stamping and that `ingest.py` refuses the zip; then
+  `--driver-replay`, standing in for a replay, and checks the SIMULATED REPLAY stamping and that `ingest.py`
+  refuses that zip even with `--allow-simulated`.
 - `make package-sim` and `make package` check both packages, each against its own rules.
 
 ## Run-through walkthrough

@@ -35,6 +35,12 @@ before its name and the stamp at its head (a text file's first line, a JSON file
 the capture under `"capture"`, a WAV file's comment); `summary.txt`'s first line says so; and in `results.json`,
 below, `simulated` is `true`, `config.simulator` gives the stamp, and every record's notes start with it.
 
+**A run against a replay** of another run's results in that simulator (`sixtysim replay`, `docs/SIMULATOR.md`: the
+status's `simulated` is `SIXTY_SIMULATED_REPLAY`) is stamped both ways: the folder and zip are
+`rane-sixty-results-SIMULATED-REPLAY-<model>-<date>`, every other file's name starts `SIMULATED-REPLAY-`, and the
+stamp everywhere above starts `SIMULATED REPLAY:`. Its config holds the replayed run's facts (its firmware, its
+port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` refuses to replay it.
+
 ## `results.json`
 
 ```json
@@ -51,7 +57,8 @@ below, `simulated` is `true`, `config.simulator` gives the stamp, and every reco
 ```
 
 - **`simulated`**: `true` for `sixtykit --simulate`, whose results are canned, and for a run against a debug
-  driver's simulated mixer (then `config.simulator` says so). Never ingest one: `ingest.py` refuses both.
+  driver's simulated mixer, or a replay in it (then `config.simulator` says so). Never ingest one: `ingest.py`
+  refuses them all, and a replay even with `--allow-simulated`.
 - **`config`**: the test configuration a [measured] fact names (`docs/OPEN-QUESTIONS.md`):
   - `model` (as the tester named it: only the tester can say a Sixty-Two is a Z), `model_key`, `product_id`;
   - `firmware` (`0x01`'s major.minor) and `firmware_build_stamp`;
