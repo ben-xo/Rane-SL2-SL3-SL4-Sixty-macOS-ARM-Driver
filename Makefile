@@ -181,6 +181,14 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h plugin/SixtyModels
 hwtest: plugin api panel apitest latency
 	tools/hwtest.sh $(ARGS)
 
+# simtest: the simulator's scripts (tools/sim/scripts/*.sim) end to end with no mixer and no install: each through
+# sixtysim's own command code to the debug driver's source in one process, with a stand-in host
+# (tools/tests/simtest.m, docs/SIMULATOR.md, "Scripts"). The same scripts run against an installed debug driver
+# with sixtysim script.
+simtest: $(SIMDATA_H) $(SCHEMA_H)
+	$(CC) $(ARCH) $(CFLAGS) -Wall -DSIXTY_DEBUG=1 -DSIXTYSIM_EMBED $(SIMDATA_INC) -Iplugin -Itools/sim -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/simtest.m tools/sim/sixtysim.m tools/sim/replay.m -o tools/tests/simtest
+	tools/tests/simtest tools/sim/scripts
+
 # flashargstest: sixtyflash's argument rules (exactly one action, and the options that go with it), on a
 # build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sixtyflash-args.sh);
 # and the lens-40 guard against an attached Rane device, against a stand-in ioreg (tools/firmware/test-rane-attached.sh)
@@ -189,7 +197,7 @@ flashargstest:
 	tools/firmware/test-rane-attached.sh
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest $(SIXSTEST_RELEASE)
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim clean flashargstest
+.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest clean flashargstest

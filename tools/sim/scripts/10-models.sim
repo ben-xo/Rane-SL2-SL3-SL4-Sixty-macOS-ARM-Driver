@@ -1,0 +1,27 @@
+# Each model comes on as itself, on the port asked for, and goes. sixtysim script runs it against the installed
+# debug driver too; make simtest runs it against the driver's source with no install (docs/SIMULATOR.md, "Scripts").
+off
+expect on false
+on 61
+expect on true
+expect pid 17
+expect port 0
+# The Sixty-One has one USB port.
+! port B
+on 62
+expect pid 9
+expect z false
+on 62z
+expect pid 9
+expect z true
+on 64
+expect pid 23
+on 68 B
+expect pid 4
+expect port 1
+port A
+expect port 0
+off
+expect on false
+# The mixer's events need it on.
+! fader 1 64

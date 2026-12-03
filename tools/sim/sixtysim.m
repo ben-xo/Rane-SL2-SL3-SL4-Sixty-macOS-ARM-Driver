@@ -21,12 +21,14 @@
 #include "SixtyModels.h"
 #include "simdata.h"
 #include "replay.h"
+#include "sixtysim.h"
 
 #ifndef SIXTY_VERSION
 #error "SIXTY_VERSION is set by the Makefile, from VERSION"
 #endif
 
 #define kPropSim         'sixS'                            /* the plug-in object's (SixtySim.m, "'sixS'") */
+#define kPropUnsolQueue  'sixq'                            /* the device's: the mixer's own reports (SixtyDevice.m) */
 #define DRIVER_BUNDLE_ID CFSTR("io.github.ben-xo.sixtydevice")
 #define WAIT_MS          3000                              /* for the device to come or go after on and off */
 
@@ -61,6 +63,10 @@ static void help(FILE *f) {
         "                                           times (x times as fast), and their clips as the capture\n"
         "       sixtysim replay status              its source, which facts are theirs, and how far it has played\n"
         "       sixtysim replay off                 back to the plain simulator; the replay's cache is removed\n"
+        "       sixtysim script <file>              run a script of these commands, one per line, with wait, expect,\n"
+        "                                           expect-change, expect-sixq, forget-sixq and ! (expected to\n"
+        "                                           fail) lines\n"
+        "                                           (docs/SIMULATOR.md, \"Scripts\"; tools/sim/scripts/)\n"
         "       sixtysim --version | --help\n"
         "\n"
         "Switched off by sixtysim off, and by a restart of coreaudiod. Never beside a real mixer: with one\n"
@@ -70,6 +76,10 @@ static void help(FILE *f) {
 }
 
 /* ---- The driver ---- */
+
+/* How sixtysim reaches the driver's simulator (sixtysim.h): CoreAudio's plug-in object, the default; or, in make
+   simtest, the driver's own source in the same process with a stand-in host (tools/tests/simtest.m). */
+static const SixtysimTransport *g_tp;
 
 /* The driver's plug-in object, or kAudioObjectUnknown if the driver isn't loaded. */
 static AudioObjectID plugin_object(void) {
@@ -82,34 +92,61 @@ static AudioObjectID plugin_object(void) {
 }
 
 static const AudioObjectPropertyAddress kSimAddr = { kPropSim, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+static const AudioObjectPropertyAddress kListAddr = { kAudioPlugInPropertyDeviceList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+static const AudioObjectPropertyAddress kQueueAddr = { kPropUnsolQueue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
 
-/* The plug-in object with the simulator, or kAudioObjectUnknown, having said why there is none. */
-static AudioObjectID simulator(void) {
+static SixtysimFound ca_find(void) {
     AudioObjectID pl = plugin_object();
-    if (pl == kAudioObjectUnknown) {
-        printf("The Sixty-series driver isn't loaded in coreaudiod: install the debug run-through package.\n");
-        return kAudioObjectUnknown;
-    }
-    if (!AudioObjectHasProperty(pl, &kSimAddr)) {
-        printf("The installed driver has no simulator: it is a release build. The simulator comes only with the\n"
-               "debug run-through package (make package-sim).\n");
-        return kAudioObjectUnknown;
-    }
-    return pl;
+    if (pl == kAudioObjectUnknown) return SIXTYSIM_NO_DRIVER;
+    return AudioObjectHasProperty(pl, &kSimAddr) ? SIXTYSIM_FOUND : SIXTYSIM_RELEASE_DRIVER;
 }
-
-static NSDictionary *simulator_state(AudioObjectID pl) {
+static NSDictionary *ca_get(void) {
+    AudioObjectID pl = plugin_object();
     CFPropertyListRef p = NULL;
     UInt32 sz = sizeof p;
-    if (AudioObjectGetPropertyData(pl, &kSimAddr, 0, NULL, &sz, &p) != noErr || !p) return nil;
+    if (pl == kAudioObjectUnknown || AudioObjectGetPropertyData(pl, &kSimAddr, 0, NULL, &sz, &p) != noErr || !p) return nil;
     id d = (__bridge_transfer id)p;
     return [d isKindOfClass:[NSDictionary class]] ? d : nil;
 }
-
-static OSStatus simulator_write(AudioObjectID pl, NSDictionary *d) {
+static OSStatus ca_set(NSDictionary *d) {
+    AudioObjectID pl = plugin_object();
+    if (pl == kAudioObjectUnknown) return kAudioHardwareBadObjectError;
     CFPropertyListRef p = (__bridge CFPropertyListRef)d;
     return AudioObjectSetPropertyData(pl, &kSimAddr, 0, NULL, sizeof p, &p);
 }
+/* The device's 'sixq': the reports queued for this process since its last read (its first read gives it its
+   place, and returns nothing before it). */
+static NSData *ca_sixq(void) {
+    AudioObjectID pl = plugin_object(), dev = kAudioObjectUnknown;
+    UInt32 sz = sizeof dev;
+    if (pl == kAudioObjectUnknown || AudioObjectGetPropertyData(pl, &kListAddr, 0, NULL, &sz, &dev) != noErr || sz != sizeof dev) return nil;
+    CFDataRef q = NULL;
+    sz = sizeof q;
+    if (AudioObjectGetPropertyData(dev, &kQueueAddr, 0, NULL, &sz, &q) != noErr || !q) return nil;
+    return (__bridge_transfer NSData *)q;
+}
+static const SixtysimTransport kCoreAudio = { ca_find, ca_get, ca_set, ca_sixq };
+
+static const SixtysimTransport *tp(void) { return g_tp ? g_tp : &kCoreAudio; }
+
+void sixtysim_set_transport(const SixtysimTransport *t) { g_tp = t; }
+
+/* Whether the driver's simulator is there, having said why not if it isn't. */
+static bool simulator(void) {
+    switch (tp()->find()) {
+        case SIXTYSIM_FOUND: return true;
+        case SIXTYSIM_NO_DRIVER:
+            printf("The Sixty-series driver isn't loaded in coreaudiod: install the debug run-through package.\n");
+            return false;
+        default:
+            printf("The installed driver has no simulator: it is a release build. The simulator comes only with the\n"
+                   "debug run-through package (make package-sim).\n");
+            return false;
+    }
+}
+
+static NSDictionary *simulator_state(void) { return tp()->get(); }
+static OSStatus simulator_write(NSDictionary *d) { return tp()->set(d); }
 
 /* ---- Models and controls ---- */
 
@@ -161,9 +198,9 @@ static void print_controls(const SixtyModel *m, uint8_t only) {
 
 /* ---- Commands ---- */
 
-static int wait_state(AudioObjectID pl, bool (^done)(NSDictionary *)) {
+static int wait_state(bool (^done)(NSDictionary *)) {
     for (int ms = 0; ms <= WAIT_MS; ms += 50) {
-        NSDictionary *s = simulator_state(pl);
+        NSDictionary *s = simulator_state();
         if (s && done(s)) return 0;
         usleep(50000);
     }
@@ -227,11 +264,11 @@ static int value_arg(const char *a) {
 }
 
 /* Send MIDI as the mixer: one Hidi report. Says so if it was dropped (the reports were off). */
-static int send_midi(AudioObjectID pl, const uint8_t *b, size_t n, const char *what) {
-    NSDictionary *before = simulator_state(pl);
-    OSStatus e = simulator_write(pl, @{ @"cmd": @"hidi", @"bytes": [NSData dataWithBytes:b length:n] });
+static int send_midi(const uint8_t *b, size_t n, const char *what) {
+    NSDictionary *before = simulator_state();
+    OSStatus e = simulator_write(@{ @"cmd": @"hidi", @"bytes": [NSData dataWithBytes:b length:n] });
     if (e) { printf("Refused (%d): is the simulator on (sixtysim status)?\n", (int)e); return 1; }
-    NSDictionary *after = simulator_state(pl);
+    NSDictionary *after = simulator_state();
     if ([after[@"dropped"] unsignedIntValue] > [before[@"dropped"] unsignedIntValue]) {
         printf("%s: dropped, as the mixer drops it: its reports are off (the driver turns them on at connect and 2 s later).\n", what);
         return 1;
@@ -251,7 +288,7 @@ static bool find_control(const SixtyModel *m, const char *name, uint8_t cls, Sim
 }
 
 /* sixtysim replay: load the zip, hand it to the driver, and wait for the mixer to come on as the replay. */
-static int replay(AudioObjectID pl, int argc, const char *argv[]) {
+static int replay(int argc, const char *argv[]) {
     /* The arguments. */
     const char *zip = NULL, *audio = "all";
     double speed = 1;
@@ -275,35 +312,38 @@ static int replay(AudioObjectID pl, int argc, const char *argv[]) {
         return 1;
     }
     /* Handed over, and on. */
-    OSStatus e = replay_hand_over(r, speed, loop, ^OSStatus(NSDictionary *cmd) { return simulator_write(pl, cmd); });
+    OSStatus e = replay_hand_over(r, speed, loop, ^OSStatus(NSDictionary *cmd) { return simulator_write(cmd); });
     if (e) {
         printf("The driver refused the replay (%d): a real Sixty-series mixer attached, or a driver without replay.\n", (int)e);
         replay_clean(cache);
         return 1;
     }
-    if (wait_state(pl, ^bool(NSDictionary *d) { return [d[@"on"] boolValue] && [d[@"replay"] boolValue] && [d[@"pid"] intValue] == [r[@"pid"] intValue]; })) {
+    if (wait_state(^bool(NSDictionary *d) { return [d[@"on"] boolValue] && [d[@"replay"] boolValue] && [d[@"pid"] intValue] == [r[@"pid"] intValue]; })) {
         printf("The replay didn't come on within %d s: see the driver's log (subsystem com.rane.sixty).\n", WAIT_MS / 1000);
         return 1;
     }
-    replay_print(replay_summary(cache), simulator_state(pl));
+    replay_print(replay_summary(cache), simulator_state());
     return 0;
 }
 
-static int command(int argc, const char *argv[]) {
+static int run_script(const char *path);
+
+int sixtysim_command(int argc, const char *argv[]) {
     const char *cmd = argc > 0 ? argv[0] : "status";
+    if (!strcmp(cmd, "script") && argc == 2) return run_script(argv[1]);
     /* A replay's off cleans its cache, with or without the driver. */
     if (!strcmp(cmd, "replay") && argc == 2 && !strcmp(argv[1], "off")) {
-        AudioObjectID pl = plugin_object();
+        SixtysimFound found = tp()->find();
         int rc = 0;
-        if (pl != kAudioObjectUnknown && AudioObjectHasProperty(pl, &kSimAddr) && [simulator_state(pl)[@"replay"] boolValue]) {
-            simulator_write(pl, @{ @"cmd": @"replay-off" });
-            if (wait_state(pl, ^bool(NSDictionary *d) { return [d[@"on"] boolValue] && ![d[@"replay"] boolValue]; })) {
+        if (found == SIXTYSIM_FOUND && [simulator_state()[@"replay"] boolValue]) {
+            simulator_write(@{ @"cmd": @"replay-off" });
+            if (wait_state(^bool(NSDictionary *d) { return [d[@"on"] boolValue] && ![d[@"replay"] boolValue]; })) {
                 printf("The replay didn't go.\n");
                 rc = 1;
             }
         }
         if (!replay_clean(replay_cache_dir())) { printf("The replay's cache (%s) couldn't be removed.\n", replay_cache_dir().UTF8String); return 1; }
-        if (!rc) printf("Replay: off; its cache is removed. The plain simulator%s.\n", pl != kAudioObjectUnknown ? " stands in, as before" : " isn't loaded");
+        if (!rc) printf("Replay: off; its cache is removed. The plain simulator%s.\n", found != SIXTYSIM_NO_DRIVER ? " stands in, as before" : " isn't loaded");
         return rc;
     }
     /* What needs no driver. */
@@ -314,16 +354,15 @@ static int command(int argc, const char *argv[]) {
         print_controls(m, 0);
         return 0;
     }
-    AudioObjectID pl = simulator();
-    if (pl == kAudioObjectUnknown) return 1;
-    NSDictionary *s = simulator_state(pl);
+    if (!simulator()) return 1;
+    NSDictionary *s = simulator_state();
     if (!s) { printf("The driver's simulator didn't answer.\n"); return 1; }
     const SixtyModel *on = [s[@"on"] boolValue] ? sixty_model_for_pid([s[@"pid"] intValue]) : NULL;
 
     /* On, off, status, and a replay. */
     if (!strcmp(cmd, "status") && argc == 1) { print_status(s); return 0; }
     if (!strcmp(cmd, "replay") && argc == 2 && !strcmp(argv[1], "status")) { replay_print(replay_summary(replay_cache_dir()), s); return 0; }
-    if (!strcmp(cmd, "replay") && argc >= 2) return replay(pl, argc, argv);
+    if (!strcmp(cmd, "replay") && argc >= 2) return replay(argc, argv);
     if (!strcmp(cmd, "controls") && argc == 1) {
         if (!on) { printf("The simulator is off: sixtysim controls 61|62|64|68 lists a model's.\n"); return 1; }
         print_controls(on, 0);
@@ -335,24 +374,24 @@ static int command(int argc, const char *argv[]) {
         int port = argc == 3 ? (!strcasecmp(argv[2], "B") ? 1 : !strcasecmp(argv[2], "A") ? 0 : -1) : 0;
         if (!m || port < 0) { help(stderr); return 2; }
         if (port == 1 && m->usb_ports == 1) { printf("The %s has one USB port, A.\n", m->name); return 1; }
-        if (simulator_write(pl, @{ @"cmd": @"on", @"pid": @(m->pid), @"z": @(z), @"port": @(port) })) {
+        if (simulator_write(@{ @"cmd": @"on", @"pid": @(m->pid), @"z": @(z), @"port": @(port) })) {
             printf("Refused: a real Sixty-series mixer is attached. Unplug it first: the simulator never stands in beside one.\n");
             return 1;
         }
         /* A replay on goes, and its cache with it. */
         replay_clean(replay_cache_dir());
-        if (wait_state(pl, ^bool(NSDictionary *d) { return [d[@"on"] boolValue] && ![d[@"replay"] boolValue] && [d[@"pid"] intValue] == m->pid &&
+        if (wait_state(^bool(NSDictionary *d) { return [d[@"on"] boolValue] && ![d[@"replay"] boolValue] && [d[@"pid"] intValue] == m->pid &&
                                                            [d[@"z"] boolValue] == z && [d[@"port"] intValue] == port; })) {
             printf("The simulator didn't come on within %d s: see the driver's log (subsystem com.rane.sixty).\n", WAIT_MS / 1000);
             return 1;
         }
-        print_status(simulator_state(pl));
+        print_status(simulator_state());
         return 0;
     }
     if (!strcmp(cmd, "off") && argc == 1) {
-        simulator_write(pl, @{ @"cmd": @"off" });
+        simulator_write(@{ @"cmd": @"off" });
         replay_clean(replay_cache_dir());
-        if (wait_state(pl, ^bool(NSDictionary *d) { return ![d[@"on"] boolValue]; })) { printf("The simulator didn't go off.\n"); return 1; }
+        if (wait_state(^bool(NSDictionary *d) { return ![d[@"on"] boolValue]; })) { printf("The simulator didn't go off.\n"); return 1; }
         printf("Simulator: off.\n");
         return 0;
     }
@@ -366,27 +405,27 @@ static int command(int argc, const char *argv[]) {
         snprintf(label, sizeof label, "fader%s", argv[1]);
         if (v < 0) { help(stderr); return 2; }
         if (!find_control(on, label, SIMDATA_FADER, &c)) return 1;
-        return send_midi(pl, (const uint8_t[]){ c.status, c.number, (uint8_t)v }, 3, label);
+        return send_midi((const uint8_t[]){ c.status, c.number, (uint8_t)v }, 3, label);
     }
     if (!strcmp(cmd, "xfader") && argc == 2) {
         int v = value_arg(argv[1]);
         if (v < 0) { help(stderr); return 2; }
         if (!find_control(on, "xfader", SIMDATA_XFADER, &c)) return 1;
-        return send_midi(pl, (const uint8_t[]){ c.status, c.number, (uint8_t)v }, 3, "xfader");
+        return send_midi((const uint8_t[]){ c.status, c.number, (uint8_t)v }, 3, "xfader");
     }
     if ((!strcmp(cmd, "knob") || !strcmp(cmd, "switch")) && argc == 3) {
         int v = value_arg(argv[2]);
         if (v < 0) { help(stderr); return 2; }
         if (!find_control(on, argv[1], cmd[0] == 'k' ? SIMDATA_KNOB : SIMDATA_SWITCH, &c)) return 1;
-        return send_midi(pl, (const uint8_t[]){ c.status, c.number, (uint8_t)v }, 3, argv[1]);
+        return send_midi((const uint8_t[]){ c.status, c.number, (uint8_t)v }, 3, argv[1]);
     }
     if (!strcmp(cmd, "button") && argc == 2) {
         if (!find_control(on, argv[1], SIMDATA_BUTTON, &c)) return 1;
         snprintf(label, sizeof label, "%s pressed", argv[1]);
-        if (send_midi(pl, (const uint8_t[]){ c.status, c.number, kSimdataButtonPress[0] }, 3, label)) return 1;
+        if (send_midi((const uint8_t[]){ c.status, c.number, kSimdataButtonPress[0] }, 3, label)) return 1;
         usleep(SIMDATA_BUTTON_MS * 1000);
         snprintf(label, sizeof label, "%s released", argv[1]);
-        return send_midi(pl, (const uint8_t[]){ c.status, c.number, kSimdataButtonPress[1] }, 3, label);
+        return send_midi((const uint8_t[]){ c.status, c.number, kSimdataButtonPress[1] }, 3, label);
     }
     if (!strcmp(cmd, "midi") && argc >= 2) {
         uint8_t b[58];
@@ -397,7 +436,7 @@ static int command(int argc, const char *argv[]) {
             if (end == argv[i] || *end || v < 0 || v > 255 || n == sizeof b) { help(stderr); return 2; }
             b[n++] = (uint8_t)v;
         }
-        return send_midi(pl, b, n, "midi");
+        return send_midi(b, n, "midi");
     }
     if (!strcmp(cmd, "port") && argc == 2) {
         int port = !strcasecmp(argv[1], "B") ? 1 : !strcasecmp(argv[1], "A") ? 0 : -1;
@@ -405,19 +444,19 @@ static int command(int argc, const char *argv[]) {
         if (port == 1 && on->usb_ports == 1) { printf("The %s has one USB port, A.\n", on->name); return 1; }
         if ([s[@"replay"] boolValue]) { printf("A replay's port is the tester's: sixtysim replay off first.\n"); return 1; }
         bool z = [s[@"z"] boolValue];
-        simulator_write(pl, @{ @"cmd": @"on", @"pid": @(on->pid), @"z": @(z), @"port": @(port) });
-        if (wait_state(pl, ^bool(NSDictionary *d) { return [d[@"on"] boolValue] && [d[@"port"] intValue] == port; })) {
+        simulator_write(@{ @"cmd": @"on", @"pid": @(on->pid), @"z": @(z), @"port": @(port) });
+        if (wait_state(^bool(NSDictionary *d) { return [d[@"on"] boolValue] && [d[@"port"] intValue] == port; })) {
             printf("The simulated mixer didn't come back on port %s.\n", port ? "B" : "A");
             return 1;
         }
-        print_status(simulator_state(pl));
+        print_status(simulator_state());
         return 0;
     }
     if (!strcmp(cmd, "other-port") && argc == 2 && (!strcmp(argv[1], "on") || !strcmp(argv[1], "off"))) {
         if (on->usb_ports == 1) { printf("The %s has one USB port.\n", on->name); return 1; }
-        NSDictionary *before = simulator_state(pl);
-        if (simulator_write(pl, @{ @"cmd": @"other", @"on": @(argv[1][1] == 'n') })) { printf("Refused.\n"); return 1; }
-        if ([simulator_state(pl)[@"dropped"] unsignedIntValue] > [before[@"dropped"] unsignedIntValue])
+        NSDictionary *before = simulator_state();
+        if (simulator_write(@{ @"cmd": @"other", @"on": @(argv[1][1] == 'n') })) { printf("Refused.\n"); return 1; }
+        if ([simulator_state()[@"dropped"] unsignedIntValue] > [before[@"dropped"] unsignedIntValue])
             printf("The other port changed, but its report was dropped: the mixer's reports are off.\n");
         else printf("A computer %s the other USB port.\n", argv[1][1] == 'n' ? "connected to" : "left");
         return 0;
@@ -426,10 +465,131 @@ static int command(int argc, const char *argv[]) {
     return 2;
 }
 
+/* ---- Scripts ---- */
+
+/* A value of the simulator's state as a script writes it: true or false, a number, or the text. */
+static NSString *state_text(id v) {
+    if (!v) return @"(none)";
+    if ([v isKindOfClass:[NSNumber class]] && CFGetTypeID((__bridge CFTypeRef)v) == CFBooleanGetTypeID()) return [v boolValue] ? @"true" : @"false";
+    if ([v isKindOfClass:[NSNumber class]]) return [v stringValue];
+    return [v description];
+}
+
+/* The reports 'sixq' has received since the last read, with opcode op (or any, op < 0), waiting up to ms for want
+   of them and then SCRIPT_SETTLE_MS more for any extra; with want NSUIntegerMax, until none has come for
+   SCRIPT_SETTLE_MS (or ms). */
+#define SCRIPT_EXPECT_MS 5000
+#define SCRIPT_SETTLE_MS 200
+static NSUInteger sixq_count(int op, NSUInteger want, int ms) {
+    NSUInteger n = 0;
+    for (int t = 0, extra = 0; t <= ms && extra <= SCRIPT_SETTLE_MS; t += 20) {
+        NSData *q = tp()->sixq();
+        for (NSUInteger off = 0; q && off + 64 <= q.length; off += 64)
+            if (op < 0 || ((const uint8_t *)q.bytes)[off] == op) n++;
+        if (want == NSUIntegerMax) extra = q.length ? 0 : extra + 20;
+        else if (n >= want) extra += 20;
+        usleep(20000);
+    }
+    return n;
+}
+
+/* sixtysim script FILE: one command per line, as its arguments (split on spaces and tabs), run in order; the
+   first that fails stops the script. Blank lines and lines starting with # are skipped. Besides sixtysim's
+   commands, a script has:
+     wait <ms>                             pause (up to 60000 ms)
+     expect <key> <value>                  within 5 s, the simulator's state ('sixS', as sixtysim status reads it)
+                                           holds key = value: true or false, a number, or the text
+     expect-change <key> <n> <command...>  run the command: the state's counter key goes up by exactly n
+     expect-sixq <n> [<opcode, hex>]       the device's 'sixq' has queued exactly n of the mixer's reports (of that
+                                           opcode) for this process since the script's last expect-sixq or
+                                           forget-sixq, or its start
+     forget-sixq                           take what 'sixq' has queued, until nothing more comes for 200 ms (the
+                                           state dump the driver asks for at connect, for one)
+     ! <command...>                        the command fails (exits 1): a refusal the script expects
+   It prints each line as it runs it, then PASS, or FAIL with the line. Exit status 0, 1 a line failed, 2 the
+   script can't be read or a line is malformed. */
+static int run_script(const char *path) {
+    NSString *text = [NSString stringWithContentsOfFile:@(path) encoding:NSUTF8StringEncoding error:nil];
+    if (!text) { printf("script %s: can't be read\n", path); return 2; }
+    NSArray *lines = [text componentsSeparatedByString:@"\n"];
+    NSCharacterSet *ws = [NSCharacterSet whitespaceCharacterSet];
+    tp()->sixq();   /* this process's place in the queue, and nothing from before */
+    int ran = 0;
+    for (NSUInteger ln = 0; ln < lines.count; ln++) {
+        NSString *line = [lines[ln] stringByTrimmingCharactersInSet:ws];
+        if (!line.length || [line hasPrefix:@"#"]) continue;
+        NSMutableArray *words = [NSMutableArray array];
+        for (NSString *w in [line componentsSeparatedByCharactersInSet:ws]) if (w.length) [words addObject:w];
+        printf("> %s\n", line.UTF8String);
+        fflush(stdout);
+        const char *argv[64];
+        int argc = 0;
+        for (NSString *w in words) { if (argc == 64) break; argv[argc++] = w.UTF8String; }
+        const char *verb = argv[0];
+        int rc = 0;
+        NSString *fail = nil;
+        if (!strcmp(verb, "script")) {
+            printf("script %s:%lu: a script can't run another\n", path, (unsigned long)ln + 1);
+            return 2;
+        } else if (!strcmp(verb, "wait") && argc == 2 && atoi(argv[1]) >= 0 && atoi(argv[1]) <= 60000) {
+            usleep((useconds_t)atoi(argv[1]) * 1000);
+        } else if (!strcmp(verb, "expect") && argc == 3) {
+            NSString *key = @(argv[1]), *want = @(argv[2]), *got = nil;
+            bool truth = [want isEqual:@"true"] || [want isEqual:@"false"];
+            for (int t = 0; t <= SCRIPT_EXPECT_MS; t += 50) {
+                id v = simulator_state()[key];
+                /* true and false match a number's truth, whichever type the driver boxed it as */
+                got = truth && [v isKindOfClass:[NSNumber class]] ? ([v boolValue] ? @"true" : @"false") : state_text(v);
+                if ([got isEqual:want]) break;
+                usleep(50000);
+            }
+            if (![got isEqual:want]) fail = [NSString stringWithFormat:@"%@ is %@, not %@", key, got, want];
+        } else if (!strcmp(verb, "expect-change") && argc >= 4) {
+            NSString *key = @(argv[1]);
+            long want = strtol(argv[2], NULL, 10);
+            long before = [simulator_state()[key] longValue];
+            rc = sixtysim_command(argc - 3, argv + 3);
+            long by = 0;
+            for (int t = 0; t <= SCRIPT_EXPECT_MS && !rc; t += 50) {
+                by = [simulator_state()[key] longValue] - before;
+                if (by >= want) break;
+                usleep(50000);
+            }
+            if (!rc && by != want) fail = [NSString stringWithFormat:@"%@ went up by %ld, not %ld", key, by, want];
+        } else if (!strcmp(verb, "expect-sixq") && (argc == 2 || argc == 3)) {
+            long want = strtol(argv[1], NULL, 10);
+            int op = argc == 3 ? (int)strtol(argv[2], NULL, 16) : -1;
+            NSUInteger got = sixq_count(op, (NSUInteger)want, SCRIPT_EXPECT_MS);
+            if ((long)got != want)
+                fail = [NSString stringWithFormat:@"'sixq' queued %lu reports%s, not %ld", (unsigned long)got, op < 0 ? "" : " of that opcode", want];
+        } else if (!strcmp(verb, "forget-sixq") && argc == 1) {
+            sixq_count(-1, NSUIntegerMax, SCRIPT_EXPECT_MS);
+        } else if (!strcmp(verb, "!") && argc >= 2) {
+            int r = sixtysim_command(argc - 1, argv + 1);
+            if (r != 1) fail = [NSString stringWithFormat:@"it was expected to fail (exit 1), and exited %d", r];
+        } else if (!strcmp(verb, "wait") || !strncmp(verb, "expect", 6)) {
+            printf("script %s:%lu: malformed: %s\n", path, (unsigned long)ln + 1, line.UTF8String);
+            return 2;
+        } else {
+            rc = sixtysim_command(argc, argv);
+        }
+        if (rc) fail = [NSString stringWithFormat:@"the command exited %d", rc];
+        if (fail) {
+            printf("script %s:%lu: FAIL: %s\n", path, (unsigned long)ln + 1, fail.UTF8String);
+            return rc == 2 ? 2 : 1;
+        }
+        ran++;
+    }
+    printf("script %s: PASS (%d lines)\n", path, ran);
+    return 0;
+}
+
+#ifndef SIXTYSIM_EMBED
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc >= 2 && (!strcmp(argv[1], "--version") || !strcmp(argv[1], "-v"))) { printf("sixtysim %s\n", SIXTY_VERSION); return 0; }
         if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) { help(stdout); return 0; }
-        return command(argc - 1, argv + 1);
+        return sixtysim_command(argc - 1, argv + 1);
     }
 }
+#endif

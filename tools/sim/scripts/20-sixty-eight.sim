@@ -1,0 +1,43 @@
+# The Sixty-Eight's controls, each reaching 'sixq' as the mixer's report (0x40); its other USB port (0x49, 0x46);
+# its cable moved to port B. Wait past the driver's settle check, 2 s after the connect, which turns the mixer's
+# reports on again; before it, the mixer drops them.
+on 68
+wait 2500
+expect reports true
+forget-sixq
+expect-change injected 1 fader 1 64
+expect-sixq 1 40
+expect-change injected 1 fader 4 0
+expect-change injected 1 xfader 127
+expect-change injected 1 knob eq-hi3 100
+expect-change injected 1 knob filter2 64
+expect-change injected 1 switch input2 1
+expect-change injected 1 switch xfassign1 0
+expect-change injected 2 button cue4
+expect-change injected 2 button fx1
+expect-change injected 2 button insert
+expect-change injected 1 midi b0 53 7f
+expect-sixq 13 40
+# Controls it hasn't, refused before anything is sent.
+! fader 5 10
+! knob eq-hi5 10
+! switch xfassign5 0
+expect-sixq 0
+# A computer on the other USB port comes and goes.
+expect other false
+other-port on
+expect other true
+expect-sixq 1 49
+other-port off
+expect other false
+expect-sixq 1 46
+# The cable moved to port B: the device goes and comes back there, and its reports come on again.
+port B
+expect port 1
+wait 2500
+expect reports true
+forget-sixq
+expect-change injected 1 fader 2 90
+expect-sixq 1 40
+off
+expect on false

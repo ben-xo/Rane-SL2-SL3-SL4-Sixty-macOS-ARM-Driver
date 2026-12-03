@@ -1,0 +1,16 @@
+# The Sixty-One: two channels, one USB port, so no other port and no port B.
+on 61
+wait 2500
+expect reports true
+forget-sixq
+expect-change injected 1 fader 2 100
+expect-change injected 1 knob eq-low1 10
+expect-change injected 1 switch input1 1
+expect-change injected 2 button cue2
+expect-sixq 5 40
+! fader 3 10
+! other-port on
+! port B
+expect port 0
+off
+expect on false
