@@ -264,7 +264,9 @@ silent.
   checks every question's record against `docs/OPEN-QUESTIONS.md` (it fails when the document gains a
   question the kit doesn't handle), the schema, the privacy rules and every send, and that what the tester
   reads (every prompt, hint and plan line) names no channel or control by a Serato endpoint name or deck
-  number.
+  number, and every control by the panel data: each quoted label is one the model prints, no word in
+  capitals is left unquoted, a label no drawing shows comes asked, and none of this project's own names for a
+  control ("gain", "clip", "input selector", "FX on", "monitors") appears.
 - `sixtykit --list-ids` gives each question and the steps that answer it; `--self-test` checks the safety
   gate.
 - Against a debug driver's simulated mixer (`sixtysim`, `docs/SIMULATOR.md`) the kit runs as with a mixer, and

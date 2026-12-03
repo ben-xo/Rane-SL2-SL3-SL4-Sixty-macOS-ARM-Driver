@@ -24,6 +24,12 @@
      Serato's endpoint names ("Deck 1 Out", "PGM 1 In", "Record In", "USB Insert", "Aux Out"), nor by a Serato
      deck number ("Deck 3"): those name the Mac's channels, not the mixer's (docs/SIXTY-AUDIO-ENGINE.md,
      "Channel names are Serato's"), and a channel is named by its place and its printed labels.
+   - every control it names comes from the panel data (tools/sim/simdata.json, review lens 36): each quoted
+     label ('DECK 1', 'SOURCE', the '1' after the USB symbol) is one the model's panel data prints; a word in
+     capitals outside quotes is one of the few that aren't labels (ENTER, USB, MIDI...); a label no drawing shows
+     comes asked, "(labelled 'FLEXFX MIX LEVEL'?)"; no placeholder is left unfilled; and none of this project's
+     own names for controls is used ("gain", "clip", "input selector", "record source selector", "FX on",
+     "monitors", "master", in English or Spanish).
    - the phases (review lens 36): the plan is printed before the first prompt; the phases run in order
      (start, auto, mac, mixer, phys, finish); no automatic step runs after the first guided one except
      those the plan names (the loopback's measurements after its set-up, the whole run's analysis), and
@@ -191,8 +197,9 @@ def tester_texts(out):
         if line.startswith("== [plan]"):
             in_plan = not line.startswith("== [plan] end")
             continue
-        if in_plan and PLAN_RE.match(line):
-            texts.append((line.split()[1], line))
+        m = PLAN_RE.match(line) if in_plan else None
+        if m:
+            texts.append((line.split()[1], line[m.end() - 1:]))
         if line.startswith(">>>"):
             texts.append((line.split()[2], line.split("] ", 1)[-1]))
             if i + 1 < len(lines):
@@ -205,6 +212,61 @@ def check_names(tag, out):
     bad = [f"{w}: {m.group(0)}" for w, t in tester_texts(out) for m in [ENDPOINT_RE.search(t)] if m]
     check(not bad, f"{tag} no prompt or plan line names a channel by an endpoint name or a Serato deck number"
           + (f" (not: {bad[:3]})" if bad else ""))
+
+
+# A quoted label: an opening quote not after a letter (so not an apostrophe: "Mac's"), to the next quote not before one.
+QUOTED_RE = re.compile(r"(?<![A-Za-z])'([^']+?)'(?![A-Za-z])")
+# Words in capitals a prompt may use outside quotes: none of them a label.
+CAPS_OK = {"ENTER", "USB", "MIDI", "BPM", "DJ", "CD", "SL", "DVS"}
+# This project's own names for controls, which no Sixty prints (English and Spanish).
+OWN_NAMES_RE = re.compile(r"\b(gain|trim|clip|input selector|record source selector|FX on|monitors?|master|ganancia|piloto de clip|"
+                          r"selector de entrada|selector de fuente de grabacion|monitores)\b", re.I)
+
+
+def panel_texts(model):
+    """What the model's panel data prints: every label, position, heading and neighbour, as quoted in a prompt (the USB
+    symbol's text alone: '1' of "<USB> 1"); and the names the manuals give labels no drawing shows."""
+    panel = json.loads((ROOT / "tools" / "sim" / "simdata.json").read_text())["panel"]["models"]
+    md = panel["sixty-two" if model == "sixty-two-z" else model]
+    printed, guesses = set(), set()
+
+    def add(v):
+        for x in v if isinstance(v, list) else [v]:
+            if isinstance(x, list):
+                add(x)
+            elif isinstance(x, str) and x not in ("", "?"):
+                printed.add(x[len("<USB> "):] if x.startswith("<USB> ") else x)
+    for e in md["labels"].values():
+        for k in ("label", "positions", "analogue", "by", "under", "section"):
+            add(e.get(k, []))
+        if e.get("guess"):
+            guesses.add(e["guess"])
+        for u in e.get("usb", []):
+            add([x[0] for x in u] if u and isinstance(u[0], list) else u[0])
+    return printed, guesses - printed
+
+
+def check_labels(tag, model, out):
+    """Every control the tester reads of comes from the panel data, as the docstring says."""
+    printed, unconfirmed = panel_texts(model)
+    unknown, caps, asked, own, left = [], [], [], [], []
+    for where, text in tester_texts(out):
+        for m in QUOTED_RE.finditer(text):
+            q = m.group(1)
+            if q in unconfirmed and not text[m.end():].startswith("?"):
+                asked.append(f"{where}: '{q}'")
+            elif q not in printed and q not in unconfirmed:
+                unknown.append(f"{where}: '{q}'")
+        bare = QUOTED_RE.sub(" ", re.sub(r'"[^"]*"', " ", text))
+        caps += [f"{where}: {w}" for w in re.findall(r"\b[A-Z]{2,}\b", bare.replace(">>> [PROMPT", "")) if w not in CAPS_OK]
+        own += [f"{where}: {m.group(0)}" for m in [OWN_NAMES_RE.search(bare)] if m]
+        if "{" in text or "}" in text:
+            left.append(where)
+    check(not unknown, f"{tag} every label a prompt or plan line quotes is in the model's panel data" + (f" (not: {unknown[:3]})" if unknown else ""))
+    check(not caps, f"{tag} no label outside quotes (every word in capitals is quoted, or one of {sorted(CAPS_OK)})" + (f" (not: {caps[:3]})" if caps else ""))
+    check(not asked, f"{tag} a label no drawing shows always comes asked, (labelled '...'?)" + (f" (not: {asked[:3]})" if asked else ""))
+    check(not own, f"{tag} none of this project's own names for a control (gain, clip, input selector, FX on, monitors...)" + (f" (not: {own[:3]})" if own else ""))
+    check(not left, f"{tag} every placeholder filled" + (f" (not: {left[:3]})" if left else ""))
 
 
 PHASES = ["start", "auto", "mac", "mixer", "phys", "finish"]
@@ -390,6 +452,7 @@ def main():
             res = check_zip(model, zpath, schema, inits[model], private, skipped)
             check_prompts(f"{model}:", r.stdout)
             check_names(f"{model}:", r.stdout)
+            check_labels(f"{model}:", model, r.stdout)
             want = {f"panel.{lid}" for lid in panel_unconfirmed().get("sixty-two" if model == "sixty-two-z" else model, {})}
             asked = {line.split()[2] for line in r.stdout.splitlines() if line.startswith(">>> [PROMPT panel.")}
             check(want and want == asked, f"{model}: the tester is asked to read each label no drawing shows ({', '.join(sorted(want))})"
@@ -418,6 +481,7 @@ def main():
         if check(r.returncode == 0 and zpath.exists(), f"{tag} a run with the mixer group skipped and nobody at the physical steps finishes, its zip written"):
             check_prompts(tag, r.stdout)
             check_names(tag, r.stdout)
+            check_labels(tag, "sixty-eight", r.stdout)
             plan, steps = check_phases(tag, r.stdout)
             top = zpath.stem
             res = json.loads(zipfile.ZipFile(zpath).read(f"{top}/results.json"))
