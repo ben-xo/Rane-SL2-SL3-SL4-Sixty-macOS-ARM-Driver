@@ -1225,13 +1225,19 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  *   filled from a template (g_cap_fill) before it is queued, and the early reader counts how many
  *   bytes at the end of a packet's slot still match it. In the template, each 32-bit sample slot
  *   (little-endian) holds 0xA5 in its low byte, the sample's position in the buffer plus one in the
- *   next two, and 0x7E or 0x81 in its top byte, alternating from one channel to the next and from one
- *   frame to the next. A whole frame matching it would need every channel at the exact values for
- *   that position.
+ *   next 15 bits, then eight 1 bits, and a sign bit that alternates from one channel to the next and
+ *   from one frame to the next: so its top byte is 0x7F or 0xFF, and as a float the slot is a NaN
+ *   (exponent all ones, a mantissa that isn't 0). The mixer's samples are finite audio at a full scale
+ *   of +-1.0 [inferred: its DSP mixes audio from converters, and Rane's driver copies them into the
+ *   HAL's float buffers as audio]. A float's top byte is 0x7F or 0xFF only at a size of 2^127 or more,
+ *   infinity or NaN, so no sample from the mixer matches even a slot's top byte, the first byte
+ *   compared: the written part of a packet is found to the byte. (c.f. the SL 4's template, whose top
+ *   bytes 0x7E and 0x81 suit its 24-bit samples: as a float, 0x81 there is a negative value of 2.4e-38
+ *   to 9.4e-38 in size, which a DSP's decaying filter tail can produce.)
  * - The written part of a packet ends where the template stops matching. If that is on a frame
- *   boundary, that is the frame count. If not (a frame caught part-written, or the last frame's last
- *   bytes happen to match the template), the packet is counted from the kernel's completeCount if
- *   the kernel has already filled it in, and is otherwise left to the completion.
+ *   boundary, that is the frame count. If not (a frame caught part-written), the packet is counted
+ *   from the kernel's completeCount if the kernel has already filled it in, and is otherwise left to
+ *   the completion.
  * - A packet is read only once its microframe has been over for CAP_SETTLE_UF microframes (one can
  *   be caught part-written during its microframe), and not if the kernel has already marked it
  *   errored in the transaction list.
@@ -1324,8 +1330,9 @@ static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr,
 }
 
 /* Build the capture fill template (see "Early read"): per 32-bit sample slot, little-endian, the low
-   byte 0xA5, then the slot's position in the buffer plus one, then 0x7E or 0x81, alternating by
-   channel and by frame. */
+   byte 0xA5, then the slot's position in the buffer plus one (15 bits), then the float's exponent all
+   ones (a NaN), under a sign bit alternating by channel and by frame. */
+_Static_assert(CAP_PKTS * SIXTY_PKT_IN_MAX / 4 < 0x8000, "a slot's position fits the template's 15 bits");
 static void cap_fill_init(void) {
     const SixtyModel *m = sixty_model();
     for (int s = 0; s < CAP_PKTS * m->pkt_in / 4; s++) {
@@ -1333,8 +1340,8 @@ static void cap_fill_init(void) {
         uint16_t pos = (uint16_t)(s + 1);
         g_cap_fill[s * 4]     = 0xA5;
         g_cap_fill[s * 4 + 1] = (uint8_t)pos;
-        g_cap_fill[s * 4 + 2] = (uint8_t)(pos >> 8);
-        g_cap_fill[s * 4 + 3] = ((ch + frame) & 1) ? 0x81 : 0x7E;
+        g_cap_fill[s * 4 + 2] = (uint8_t)(0x80 | (pos >> 8));   /* the exponent's low bit, and the position */
+        g_cap_fill[s * 4 + 3] = ((ch + frame) & 1) ? 0xFF : 0x7F;   /* the sign, and the exponent's top 7 bits */
     }
 }
 
