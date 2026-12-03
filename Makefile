@@ -109,8 +109,17 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h plugin/SixtyModels
 	@mkdir -p tools/latency/bin
 	$(CC) $(ARCH) -O2 -Wall -mmacosx-version-min=12.0 -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
 
+# the hardware tests in one run (tools/hwtest.sh), on the installed driver with a mixer attached (install a
+# debug build first, make install DEBUG=1, to also run the debug-only tests). With no mixer it runs only
+# the checks that need none, then stops (exit 2). Never run on a mixer yet:
+#   make hwtest ARGS="--loopback"   with the loopback set up through the mixer (tools/latency/README.md);
+#                                   add --no-physical to skip the steps that need someone at the mixer
+#                                   (sleep, unplug and replug)
+hwtest: plugin api panel apitest latency
+	tools/hwtest.sh $(ARGS)
+
 clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest panel dump flash controlpanel latency package clean
+.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest panel dump flash controlpanel latency hwtest package clean
