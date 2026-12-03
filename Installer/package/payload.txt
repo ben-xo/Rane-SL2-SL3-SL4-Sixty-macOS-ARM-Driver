@@ -1,0 +1,67 @@
+.
+./Library
+./Library/Audio
+./Library/Audio/MIDI Drivers
+./Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin
+./Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin/Contents
+./Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin/Contents/Info.plist
+./Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin/Contents/MacOS
+./Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver
+./Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin/Contents/_CodeSignature
+./Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin/Contents/_CodeSignature/CodeResources
+./Library/Audio/Plug-Ins
+./Library/Audio/Plug-Ins/HAL
+./Library/Audio/Plug-Ins/HAL/SixtyDevice.driver
+./Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents
+./Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/Info.plist
+./Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/MacOS
+./Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/MacOS/SixtyDevice
+./Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/_CodeSignature
+./Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/_CodeSignature/CodeResources
+./Library/Extensions
+./Library/Extensions/SIXTY-EIGHT.10.9.kext
+./Library/Extensions/SIXTY-EIGHT.10.9.kext/Contents
+./Library/Extensions/SIXTY-EIGHT.10.9.kext/Contents/Info.plist
+./Library/Extensions/SixtyFour.10.9.kext
+./Library/Extensions/SixtyFour.10.9.kext/Contents
+./Library/Extensions/SixtyFour.10.9.kext/Contents/Info.plist
+./Library/Extensions/SixtyOne.10.9.kext
+./Library/Extensions/SixtyOne.10.9.kext/Contents
+./Library/Extensions/SixtyOne.10.9.kext/Contents/Info.plist
+./Library/Extensions/SixtyTwo.10.9.kext
+./Library/Extensions/SixtyTwo.10.9.kext/Contents
+./Library/Extensions/SixtyTwo.10.9.kext/Contents/Info.plist
+./Library/Frameworks
+./Library/Frameworks/SIXTY-EIGHTApi.framework
+./Library/Frameworks/SIXTY-EIGHTApi.framework/Resources
+./Library/Frameworks/SIXTY-EIGHTApi.framework/SIXTY-EIGHTApi
+./Library/Frameworks/SIXTY-EIGHTApi.framework/Versions
+./Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/A
+./Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/A/Resources
+./Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/A/Resources/Info.plist
+./Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/A/SIXTY-EIGHTApi
+./Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/A/_CodeSignature
+./Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/A/_CodeSignature/CodeResources
+./Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/Current
+./Library/Frameworks/SixtyOneApi.framework
+./Library/Frameworks/SixtyOneApi.framework/Resources
+./Library/Frameworks/SixtyOneApi.framework/SixtyOneApi
+./Library/Frameworks/SixtyOneApi.framework/Versions
+./Library/Frameworks/SixtyOneApi.framework/Versions/A
+./Library/Frameworks/SixtyOneApi.framework/Versions/A/Resources
+./Library/Frameworks/SixtyOneApi.framework/Versions/A/Resources/Info.plist
+./Library/Frameworks/SixtyOneApi.framework/Versions/A/SixtyOneApi
+./Library/Frameworks/SixtyOneApi.framework/Versions/A/_CodeSignature
+./Library/Frameworks/SixtyOneApi.framework/Versions/A/_CodeSignature/CodeResources
+./Library/Frameworks/SixtyOneApi.framework/Versions/Current
+./Library/Frameworks/SixtyTwoApi.framework
+./Library/Frameworks/SixtyTwoApi.framework/Resources
+./Library/Frameworks/SixtyTwoApi.framework/SixtyTwoApi
+./Library/Frameworks/SixtyTwoApi.framework/Versions
+./Library/Frameworks/SixtyTwoApi.framework/Versions/A
+./Library/Frameworks/SixtyTwoApi.framework/Versions/A/Resources
+./Library/Frameworks/SixtyTwoApi.framework/Versions/A/Resources/Info.plist
+./Library/Frameworks/SixtyTwoApi.framework/Versions/A/SixtyTwoApi
+./Library/Frameworks/SixtyTwoApi.framework/Versions/A/_CodeSignature
+./Library/Frameworks/SixtyTwoApi.framework/Versions/A/_CodeSignature/CodeResources
+./Library/Frameworks/SixtyTwoApi.framework/Versions/Current

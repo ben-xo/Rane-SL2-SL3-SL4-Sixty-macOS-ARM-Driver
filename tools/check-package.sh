@@ -1,0 +1,134 @@
+#!/bin/bash
+# check-package.sh <package> [version] — static checks of a built installer package, run by `make package`.
+# Nothing is installed: the package is only listed and expanded into a temporary folder.
+#   1. Its payload, as pkgutil --payload-files lists it, is exactly Installer/package/payload.txt.
+#   2. Its receipt ID is io.github.ben-xo.ranesixty.driver, and the package, the driver and the MIDI
+#      plug-in carry the version (default: VERSION); no page is left with @VERSION@.
+#   3. Every Mach-O file has an arm64 and an x86_64 slice, each built for macOS 12.0 (the Makefile's
+#      -mmacosx-version-min), and a valid signature; the driver is a release build (no debug log lines).
+#   4. Each stub kext's CFBundleVersion passes Serato DJ Pro 2.5.5's check: at least 2.0.0b3, with each
+#      dotted part read as hex (PLAN.md, section 5).
+#   5. bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones).
+# Prints PASS or FAIL for each check, and exits 1 if any failed.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+PKG=${1:?usage: check-package.sh <package> [version]}
+VERSION=${2:-$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)}
+[ -n "$VERSION" ] || { echo "check-package.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
+EXPECTED="$ROOT/Installer/package/payload.txt"
+PKG_ID=io.github.ben-xo.ranesixty.driver
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+FAILS=0
+pass() { echo "PASS: $*"; }
+fail() { echo "FAIL: $*"; FAILS=$((FAILS + 1)); }
+
+# Expand the package; the component package is the one inside it.
+pkgutil --expand-full "$PKG" "$WORK/x"
+COMP=$(find "$WORK/x" -maxdepth 1 -name '*.pkg' -type d)
+[ "$(printf '%s\n' "$COMP" | wc -l | tr -d ' ')" = 1 ] && [ -n "$COMP" ] || { fail "the package holds one component package (found: ${COMP:-none})"; exit 1; }
+P="$COMP/Payload"
+
+# 1. The payload listing against the expected one.
+pkgutil --payload-files "$PKG" | LC_ALL=C sort > "$WORK/payload.txt"
+if diff -u "$EXPECTED" "$WORK/payload.txt" > "$WORK/payload.diff"; then
+    pass "payload matches Installer/package/payload.txt ($(wc -l < "$WORK/payload.txt" | tr -d ' ') entries)"
+else
+    fail "payload differs from Installer/package/payload.txt (- expected, + built):"
+    tail -n +3 "$WORK/payload.diff" | grep '^[-+]' | sed 's/^/    /'
+fi
+
+# 2. The receipt ID and the versions.
+mark=$FAILS
+info_attr() { xmllint --xpath "string(/pkg-info/@$1)" "$COMP/PackageInfo" 2>/dev/null || true; }
+[ "$(info_attr identifier)" = "$PKG_ID" ] && pass "receipt ID $PKG_ID" || fail "receipt ID is '$(info_attr identifier)', not $PKG_ID"
+[ "$(info_attr version)" = "$VERSION" ] && pass "package version $VERSION" || fail "package version is '$(info_attr version)', not $VERSION"
+for plist in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/Info.plist" \
+             "Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin/Contents/Info.plist"; do
+    for key in CFBundleVersion CFBundleShortVersionString; do
+        v=$(plutil -extract "$key" raw -o - "$P/$plist" 2>/dev/null || true)
+        [ "$v" = "$VERSION" ] || fail "$plist: $key is '$v', not $VERSION"
+    done
+done
+grep -q "version=\"$VERSION\"" "$WORK/x/Distribution" || fail "Distribution doesn't carry version $VERSION"
+if grep -rl '@VERSION@' "$WORK/x/Distribution" "$WORK/x/Resources" >/dev/null 2>&1; then
+    fail "@VERSION@ left in: $(grep -rl '@VERSION@' "$WORK/x/Distribution" "$WORK/x/Resources" | sed "s#^$WORK/x/##" | tr '\n' ' ')"
+fi
+[ "$FAILS" = "$mark" ] && pass "version $VERSION in the package, the driver, the MIDI plug-in and the pages"
+
+# 3. Every Mach-O file: both architectures, macOS 12.0, a valid signature.
+mark=$FAILS
+n=0
+while IFS= read -r -d '' f; do
+    file -b "$f" | grep -q 'Mach-O' || continue
+    n=$((n + 1))
+    rel=${f#"$P"/}
+    archs=$(lipo -archs "$f" 2>/dev/null || true)
+    for a in arm64 x86_64; do
+        case " $archs " in *" $a "*) ;; *) fail "$rel: no $a slice (has: ${archs:-none})" ;; esac
+    done
+    minos=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2}' | sort -u | tr '\n' ' ')
+    [ "$minos" = "12.0 " ] || fail "$rel: built for macOS ${minos:-unknown}, not 12.0"
+    codesign --verify --strict "$f" 2>/dev/null || fail "$rel: no valid signature"
+done < <(find "$P" -type f -print0)
+DRV_BIN="$P/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/MacOS/SixtyDevice"
+[ -f "$DRV_BIN" ] && [ "$(strings "$DRV_BIN" | grep -c 'DBG ' || true)" = 0 ] || fail "the driver isn't a release build (debug log lines in it)"
+for b in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" "Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin" \
+         "Library/Frameworks/SixtyOneApi.framework" "Library/Frameworks/SixtyTwoApi.framework" \
+         "Library/Frameworks/SIXTY-EIGHTApi.framework"; do
+    codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
+done
+[ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
+[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, signed; the driver is a release build"
+
+# 4. The stub kexts' CFBundleVersion, by Serato's rule: split on '.', each part read as hex (its leading hex
+# digits; none reads as 0), up to four parts, compared in order with 2.0.0b3 = (2, 0, 0xb3, 0). Serato also
+# strips text after a space; a version with a space fails here rather than being guessed at.
+serato_parts() {
+    local IFS=. parts=() out="" i h
+    read -ra parts <<< "$1"
+    for i in 0 1 2 3; do
+        h=$(printf '%s' "${parts[$i]:-}" | sed -E 's/^([0-9A-Fa-f]*).*/\1/')
+        out+="$((16#${h:-0})) "
+    done
+    echo "$out"
+}
+at_least_2_0_0b3() {
+    local -a have want
+    read -ra have <<< "$(serato_parts "$1")"
+    read -ra want <<< "$(serato_parts 2.0.0b3)"
+    local i
+    for i in 0 1 2 3; do
+        [ "${have[$i]}" -gt "${want[$i]}" ] && return 0
+        [ "${have[$i]}" -lt "${want[$i]}" ] && return 1
+    done
+    return 0
+}
+for k in SixtyOne SixtyTwo SixtyFour SIXTY-EIGHT; do
+    plist="$P/Library/Extensions/$k.10.9.kext/Contents/Info.plist"
+    v=$(plutil -extract CFBundleVersion raw -o - "$plist" 2>/dev/null || true)
+    if [ -z "$v" ]; then
+        fail "$k.10.9.kext: no CFBundleVersion"
+    elif [[ "$v" == *" "* ]]; then
+        fail "$k.10.9.kext: CFBundleVersion '$v' has a space"
+    elif at_least_2_0_0b3 "$v"; then
+        pass "$k.10.9.kext: CFBundleVersion $v reads as ($(serato_parts "$v" | sed 's/ $//; s/ /, /g')), at least 2.0.0b3"
+    else
+        fail "$k.10.9.kext: CFBundleVersion $v reads as ($(serato_parts "$v" | sed 's/ $//; s/ /, /g')), older than 2.0.0b3"
+    fi
+done
+
+# 5. Every script parses.
+mark=$FAILS
+nscripts=0
+while IFS= read -r -d '' s; do
+    head -n 1 "$s" | grep -q '^#!.*sh' || continue
+    nscripts=$((nscripts + 1))
+    bash -n "$s" 2>"$WORK/err" || fail "bash -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
+    if head -n 1 "$s" | grep -q '^#! */bin/sh'; then
+        sh -n "$s" 2>"$WORK/err" || fail "sh -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
+    fi
+done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
+[ "$FAILS" = "$mark" ] && pass "$nscripts scripts parse (bash -n, and sh -n for /bin/sh ones)"
+
+if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi

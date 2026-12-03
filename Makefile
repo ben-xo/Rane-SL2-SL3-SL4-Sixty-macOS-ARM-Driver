@@ -65,9 +65,12 @@ api:
 	tools/check-api-exports.sh SixtyTwoApi tools/api-exports/SixtyTwoApi.txt
 	tools/check-api-exports.sh SIXTY-EIGHTApi tools/api-exports/SIXTY-EIGHTApi.txt
 
-# the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION)
+# the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION); then
+# the package's static checks (tools/check-package.sh: the payload against Installer/package/payload.txt,
+# architectures, signatures, versions, Serato's kext version check, every script's syntax). Installs nothing.
 package:
 	Installer/build-pkg.sh $(VERSION)
+	tools/check-package.sh build/RaneSixty-macOS-Universal.pkg $(VERSION)
 
 # sixtyapitest: checks an Api framework as Serato DJ Pro 2.5.5 uses it, with or without its mixer:
 #   ./sixtyapitest 61|62|68 [path], and arch -x86_64 ./sixtyapitest ... for the slice Serato loads
