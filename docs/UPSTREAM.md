@@ -29,7 +29,7 @@ the difference here. A fix made here goes back to the SL 4 through the same tabl
 | `docs/SL4-…` | `docs/SIXTY-…` |
 | tools `sl4flash`, `sl4panel`, `sl4dump`, `sl4dbg`, `sl4apitest`, `install-sl4.sh` | `sixtyflash`, `sixtypanel`, `sixtydump`, `sixtydbg`, `sixtyapitest`, `install-sixty.sh` |
 | `SL4FLASH_NO_MAIN` | `SIXTYFLASH_NO_MAIN` |
-| the table backups `sl4flash` writes, `sl4-table-backup-…` | `sixty-table-backup-…` |
+| the firmware tools `extract-sl4-firmware.py`, `sl4-firmware-install.sh`, the extractor's folder `sl4-fw-out/`, and the table backups `sl4flash` writes, `sl4-table-backup-…` | `extract-sixty-firmware.py`, `sixty-firmware-install.sh`, `sixty-fw-out/`, `sixty-table-backup-…` |
 | log subsystem and queue labels `com.rane.sl4…` | `com.rane.sixty…`, as the SL repos name theirs today |
 | bundle IDs `io.github.pepeleedj.sl4…` | `io.github.ben-xo.sixty…`, on the GitHub account this repo lives on |
 | installer organization `io.github.pepeleedj` | `io.github.ben-xo` |
@@ -63,6 +63,9 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `tools/SixtyPassthrough.h`, `tools/SixtyPassthrough.m` | `tools/SL4Passthrough.h`, `tools/SL4Passthrough.m` | `35ad7ae` | — |
 | `tools/sixtydump.m` | `tools/sl4dump.m` | `35ad7ae` | — |
 | `tools/firmware/sixtyflash.m` | `tools/firmware/sl4flash.m` | `35ad7ae` | — |
+| `tools/firmware/extract-sixty-firmware.py` | `tools/firmware/extract-sl4-firmware.py` | `35ad7ae` | — |
+| `tools/firmware/sixty-firmware-install.sh` | `tools/firmware/sl4-firmware-install.sh` | `35ad7ae` | — |
+| `tools/firmware/README.md`, `tools/firmware/.gitignore` | same | `35ad7ae` | — |
 | `Makefile` | `Makefile` | `35ad7ae` | only the `plugin`, `check-txlists`, `api`, `apitest`, `dump`, `flash`, `package` and `clean` targets so far |
 
 `35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is
