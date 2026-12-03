@@ -30,9 +30,10 @@ Where the samples the Mac receives come from, and whether one can be a NaN or in
 fill template. From static analysis of the firmware images; the Sixty-Eight in detail, the other three
 checked.
 
-- **A floating-point DSP makes them.** The section that starts `TIPASX` (flash `0x38000`; the Sixty-Four's at
-  `0x50000`) is a TI AIS boot script for a TMS320C672x. Its main code is float arithmetic throughout
-  (508 `ADDSP`, 454 `MPYSP` on the Sixty-Eight) [read].
+- **A floating-point DSP makes them.** The section that starts `TIPASX` (section 3 at flash `0x38000`; the
+  Sixty-Four's section 4 at `0x50000`: `docs/SIXTY-COMMANDS.md`, "Firmware images") is a TI AIS boot script
+  for a TMS320C672x. Its main code is float arithmetic throughout (508 `ADDSP`, 454 `MPYSP` on the
+  Sixty-Eight) [read].
   - **ADC to float:** a 24-bit mask, `INTSP`, then a multiply by 2^-31 (Sixty-Eight `0x1002AB64`) [read].
   - **Capture frames:** a routing copy (`0x1002ED54`, then `0x1002CC1C`) fills a double buffer at
     `0x10029538` [read].

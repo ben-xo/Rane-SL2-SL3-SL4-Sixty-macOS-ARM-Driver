@@ -103,16 +103,17 @@ The images in Rane's 2.0.0b3 drivers [read: the extractor's output]:
 | Sixty-Four | `02 1C C5 00 17 01 00` | 1.11 | 0x4F740 | `48193a1b…b330c6c8` |
 | Sixty-Eight | `02 1C C5 00 04 01 00` | 1.40 | 0x3D240 | `f2df3664…fc8d1b59` |
 
-The full hashes are in `tools/firmware/sixtyflash.m` and the extractor. Every image has seven sections, at
-the same addresses in all four [read]:
+The full hashes are in `tools/firmware/sixtyflash.m` and the extractor. Every image has seven sections
+[read: each image's summary table]. The Sixty-One's, Sixty-Two's and Sixty-Eight's are at the same addresses;
+the Sixty-Four's sections 3 and 4 are at other addresses, and its DSP image is section 4, not 3:
 
 | # | Flash | Contents |
 |---|---|---|
 | 0 | `0x04000`, `0x100` bytes | the summary table |
 | 1 | `0x05000`, `0x3000` bytes | a copy of the boot program [inferred: the SL 4's section at this address, the same length] |
 | 2 | `0x08000` | the ARM application (`0xB000` to `0x1DA00` bytes by model) |
-| 3 | `0x38000` (`0x30000` on the Sixty-Four) | not identified |
-| 4 | `0x60000` (`0x50000` on the Sixty-Four) | not identified |
+| 3 | `0x38000` (`0x30000` on the Sixty-Four) | the DSP's image, a TI AIS boot script for its TMS320C672x: it starts with the AIS magic word, `0xB200` to `0x11900` bytes by model (`docs/SIXTY-AUDIO-ENGINE.md`, "Capture samples") [read]; on the Sixty-Four, `0x9B00` bytes, not identified |
+| 4 | `0x60000` (`0x50000` on the Sixty-Four) | `0x3A00` to `0x5900` bytes, not identified; on the Sixty-Four, the DSP's image, `0x12300` bytes [read] |
 | 5 | `0x68000` | the FPGA bitstream: `0x11C00` bytes with the Xilinx sync word on the Sixty-Two, Sixty-Four and Sixty-Eight [read]; the Sixty-One's (`0xD600` bytes) has no sync word and isn't identified |
 | 6 | `0x7A000`, `0x1C00` bytes | the FX2 firmware, ending at `0x7BC00` |
 
