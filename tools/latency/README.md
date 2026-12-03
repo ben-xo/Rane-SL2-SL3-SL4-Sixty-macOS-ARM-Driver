@@ -1,74 +1,106 @@
 # Latency and glitch test tools
 
-These tools measure what a DJ feels: the round trip from a deck input, through the computer, back out to
-the deck output, and whether that audio ever breaks up. They come from the SL 2 driver, where they took
-the estimated DVS round trip from ~105 ms to 12.2 ms measured at a 128-frame IO buffer and 9.3 ms at a
-64-frame one, with no glitches under load. The SL 4 driver shares that engine; on an SL 4 it measures 8.9 ms
-at a 64-frame buffer at 48 kHz and 7.2 ms at 96 kHz (see "Expected results"). See `docs/SIXTY-AUDIO-ENGINE.md`.
+These tools measure what a DJ feels: the round trip from the mixer, through the computer, back to the mixer,
+and whether that audio ever breaks up. They come from the Rane SL 2 and SL 4 drivers, whose engine this
+driver shares (`docs/SIXTY-AUDIO-ENGINE.md`), adapted to the Sixty-series mixers.
 
-The measurement tools work with any CoreAudio device. `dptest.sh`, `restartcheck.sh` and `logq.sh` take
-the device name, the driver's log subsystem and the looped-back channel from environment variables (the
-other tools take the device name and channels as arguments):
+**None of this has been run on a Sixty-series mixer yet.** No mixer has been available, so the loopback
+route below is [inferred], no latency has been measured, and the pass criteria are the SL drivers'. Please
+report what the tools give (an issue with the output of `make hwtest` helps most).
+
+The measurement tools work with any CoreAudio device: give them `mixer` for the attached Sixty-series mixer
+(whichever model: they find the driver's device by its UID, from `plugin/SixtyModels.h`), or a device name.
+Channels can be given by number, from 1, or by their name on the device, which is the model's name for
+them (`sixtypanel channels` lists them). `dptest.sh`, `restartcheck.sh` and `logq.sh` take the device, the
+driver's log subsystem and the loopback's channels from environment variables:
 
 ```
-SL_DEVICE="SL 4" SL_LOG_SUBSYSTEM=com.rane.sixty SL_LOOP_CH=1 tools/latency/restartcheck.sh
+SL_DEVICE=mixer SL_LOG_SUBSYSTEM=com.rane.sixty SL_LOOP_OUT="Deck 1 Out L" SL_LOOP_IN="Record In L" tools/latency/restartcheck.sh
 ```
 
-The log lines the scripts look for are the SL 4 driver's (the same as the SL 2 driver's), so they need
-adapting for another driver.
+## The mixers' rate and channels
 
-## The SL 4's sample rate and channels
+- **The rate is 48 kHz, always.** The mixers' clock is fixed, they have no rate command, and the driver
+  lists 48 kHz alone ([read]: `PLAN.md`, section 1). `setrate` only shows the rate, and checks that the
+  driver refuses another.
+- **The channels**, per model ([inferred] from Serato DJ Pro 2.5.5's endpoint order: `PLAN.md`, section 2):
 
-- **The rate is chosen on the box**, 48 or 96 kHz, with the SAMPLE RATE switch on its back; the driver publishes whatever
-  rate the box is at and refuses any other. So the tools can't switch rates: `setrate` only shows the
-  rate, and the tests run at the rate the box is at. To test the other rate, flip the box's 48/96 kHz
-  control and run them again (`ratetest.sh <device> <seconds>` and `make hwtest` can watch for the
-  change while someone flips it).
-- **The channels**: 1-2, 3-4, 5-6 and 7-8 are decks 1-4 (left, right) and 9-10 Aux, in and out
-  (checked on a box with a loopback cable on each jack). The tests default to channel 1 (Deck 1 Out L →
-  Deck 1 In L); for another, set `SL_LOOP_CH` for the scripts and `make hwtest`. Aux (`SL_LOOP_CH=9`)
-  has no thru, so a cable left on it makes no feedback loop.
+  | | Out (to the mixer) | In (from the mixer) |
+  |---|---|---|
+  | Sixty-One, Sixty-Two | 1–2 Deck 1, 3–4 Deck 2, 5–6 Aux, 7–8 USB Insert | 1–2 PGM 1, 3–4 PGM 2, 5–6 Deck 1, 7–8 Deck 2, 9–10 USB Insert, 11–12 Record |
+  | Sixty-Four, Sixty-Eight | 1–8 Decks 1–4, 9–10 USB Insert | 1–8 Decks 1–4, 9–10 USB Insert, 11–12 Record |
+
+## The loopback, through the mixer [inferred]
+
+The tools need the audio they play to come back to them. On the SL boxes a cable from a deck's output jack
+to its input jack does that. On a Sixty-series mixer the loopback goes **through the mixer** instead, with
+no cable:
+
+```
+USB out "Deck 1 Out L" (channel 1) → mixer channel 1, its input set to USB
+    → the program mix → the record bus → USB in "Record In L" (channel 11)
+```
+
+This is inferred from the channel names (Rane's control panels label the last input pair "Record"), not
+seen on a mixer. To confirm on a mixer, and to report:
+
+1. Set mixer channel 1's input to its USB source (the deck's audio from the computer), with its channel
+   fader up, its EQ and filter centred and no effects on it. Leave the crossfader where it lets channel 1
+   through (or channel 1 unassigned from it).
+2. Bring every other channel down and the microphone off, so the record bus carries channel 1 alone.
+3. Run `sixtypanel channels` to see the model's channel numbers. The defaults, `Deck 1 Out L` and
+   `Record In L`, are on every model; set `SL_LOOP_OUT` and `SL_LOOP_IN` (names or numbers) for another
+   route.
+
+What the route means for the results:
+
+- **The round trip includes the mixer's own path** from a channel to the record bus, through its DSP, so
+  it isn't the same figure as the SL boxes' jack-to-jack one.
+- **The level comes back as the mixer sets it** (channel gain, fader, record level). The tools find clicks
+  and glitches relative to the signal, and `hwtest` only asks the record input to be above -30 dB.
+- **Capture isn't bit-exact.** On every other frame the mixer's DSP copies bit 0 of channel 2k into channel
+  2k+1 (`docs/SIXTY-AUDIO-ENGINE.md`, "Capture samples", [read]). So a captured sample can differ from the
+  one played in its lowest mantissa bit, and a silent channel can arrive as the smallest denormal instead
+  of 0. Any comparison of captured samples must allow that (`same_but_lsb` and `is_silence` in
+  `common.h`); the tools that use thresholds are far above it.
+- **No feedback loop:** the mixers have no thru, so nothing has to be unplugged afterwards. Set the mixer
+  channel back to its usual input when the tests are done.
 
 ## Setup
 
-1. Build the tools: `make latency` (into `tools/latency/bin/`).
-2. Connect a **loopback cable** from Deck 1 Out L to Deck 1 In L: channel 1. Use nothing else on that
-   output: the tools send clicks and a loud tone into it.
-3. Set Deck 1's LINE/PHONO switch to **LINE**. A line-level signal into the phono preamp clips, and the
-   glitch test then reports a glitch at its first analysed sample. The SL 4 does not report its
-   LINE/PHONO switches, so no tool can check this: look at the switch.
-
-   Unplug the cable when the tests are done. With nothing streaming the decks are on analogue thru, which
-   connects each deck's input to its output inside the box: with the cable in, that is a feedback loop.
-4. Install the driver build under test: `make install` (add `DEBUG=1` for the driver's counters and
-   `sixtydbg`), which builds it and runs `sudo tools/install-sixty.sh`. The script replaces the binary inside
-   the installed driver, so the release package (`Installer/RaneSixty-macOS-Universal.pkg`) must be
-   installed first. Run the script directly for its other options: `--api` also installs a built SixtyApi
-   (`make api`), saving the previous one; `--restore-api` puts that back.
+1. Build the tools: `make latency` (into `tools/latency/bin/`, both slices).
+2. Set up the loopback through the mixer, as above.
+3. Install the driver build under test: `make install` (add `DEBUG=1` for the driver's counters and
+   `sixtydbg`), which builds it and runs `sudo tools/install-sixty.sh`. The script replaces the binary
+   inside the installed driver, so the release package (`RaneSixty-macOS-Universal.pkg`) must be installed
+   first. It restarts coreaudiod, which stops every audio device on the Mac for a moment. Its other
+   options: `--api` also installs the built Api frameworks (`make api`), saving the previous ones;
+   `--restore-api` puts those back; `--midi` also installs the built MIDI driver (`make midi`) and restarts
+   MIDIServer.
 
 ## Running everything
 
-`make hwtest` runs the SL 4's hardware tests in one go (`tools/hwtest.sh`) and ends with a PASS / FAIL /
-SKIP summary; the full output goes to a log file it names. It runs them in the order that needs the
-fewest physical steps:
+`make hwtest` runs the hardware tests in one go (`tools/hwtest.sh`) and ends with a PASS / FAIL / SKIP
+summary; the full output goes to a log file it names. `tools/hwtest.sh --help` describes every step. It
+runs them in the order that needs the fewest physical steps:
 
-1. with only the box attached: the driver's status (including the box's USB port and that it is not in
-   its firmware updater), SixtyApi as Serato DJ Pro 2.5.5 calls it (`sixtyapitest`, both slices), the
-   device's rate being the box's and a host rate change being refused, the input safety offset setting,
-   and the early capture read working;
-2. with `ARGS="--loopback"`, which says the loopback cable is in (the tests play clicks and a loud tone
-   into Deck 1 Out L): `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch
-   test (with no 0x37 heartbeat sent), IO buffer sizes, the output volume and mute (it puts your volume
-   and mute back afterwards), the level meters, and with a debug build `dptest.sh`, the capture packet
-   sizes and the `sixtydbg` fault hooks (a USB stall, errored capture packets), all at the box's rate;
-3. steps for someone at the box: flipping the box's 48/96 kHz control (the device must follow it, both
-   ways), sleeping and waking the Mac, and unplugging and replugging while idle and while a (silent)
-   stream runs. The script prints each step and waits until it sees the change, so nothing needs
-   typing. `ARGS="--no-physical"` skips them.
+0. with no mixer needed: the transaction-list check on the driver built here and the installed one, and
+   the Api frameworks' exports. With no mixer attached it stops there, says so, and exits 2;
+1. with only the mixer attached: the driver's status (the model, its USB port, and that it is not in its
+   firmware updater), the model's Api framework as Serato DJ Pro 2.5.5 calls it (`sixtyapitest`, both
+   slices; the Sixty-Four has none), 48 kHz with another rate refused, the device's channels the model's,
+   each MIDI setting the model has, the input safety offset setting, and the early capture read working;
+2. with `ARGS="--loopback"`, which says the loopback is set up (the tests play clicks and a loud tone into
+   it): `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch test (with no 0x37
+   heartbeat sent), IO buffer sizes, the level meters, and with a debug build `dptest.sh`, the capture
+   packet sizes and the `sixtydbg` fault hooks (a USB stall, errored capture packets);
+3. steps for someone at the mixer: sleeping and waking the Mac, and unplugging and replugging while idle
+   (a MIDI setting must survive it) and while a (silent) stream runs. The script prints each step and
+   waits until it sees the change, so nothing needs typing. `ARGS="--no-physical"` skips them.
 
-Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that
-need the debug build's counters and hooks; run it again with a debug build to cover those. To cover both
-rates, run the loopback tests once at each: flip the box's rate control between the runs.
+Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that need
+the debug build's counters and hooks; run it again with a debug build to cover those. `dptest.sh` (and so
+`--loopback` with a debug build) loads every CPU core for about a minute.
 
 ## Tools
 
@@ -78,16 +110,14 @@ rates, run the loopback tests once at each: flip the box's rate control between 
 | `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second | "0 glitches, 0 level drops" |
 | `dptest.sh <seconds>` | `sinetest` idle, then with every core busy, plus the driver's counters from its log (debug build) | prints PASS |
 | `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks | prints PASS |
-| `bin/startcheck <device> <ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if the channel isn't an input, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback on that channel) | "0 of N" |
-| `bin/sixtydbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF5` through the driver's `sixh` property, never sent to the box) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sixtypanel safety <ms>`.) | — |
+| `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
+| `bin/sixtydbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF5` through the driver's `sixh` property, never sent to the mixer) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sixtypanel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
-| `bin/chrec <device> <seconds> <out.wav>` | Starts IO from cold and records the input, reporting when signal first appears and any dropouts | no dropouts |
-| `envelope.py <wav>` | Peak level of a `chrec` recording in 100 ms windows | — |
-| `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check | — |
-| `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate, says whether the device is at it, and otherwise refuses (the SL 4's rate is set on the box); `try` asks the driver anyway and passes if the driver refuses | — |
-| `bin/volctl <device> [get \| <dB> [channel] \| main <0..1> \| mute \| unmute]` | Prints or sets a device's output volume and mute through the properties Audio MIDI Setup uses: `<dB>` sets the main volume, or with a channel number that channel's; `main` sets the virtual main volume the way the volume keys do. Note that `rtlat` reads quieter clicks one to three frames later (its fixed threshold catches the converters' pre-ringing sooner on a loud click), so compare latency at the same click level | — |
-| `bin/meters <device> [seconds]` | Reads the SL 4 driver's level meters (`sixm`, what the control panel shows: inputs 1-10, then outputs 1-10) for a while and prints each channel's highest peak in dB. They move only while an app is streaming | — |
-| `ratetest.sh <device> [seconds]` | Speaks a sentence on the device at the box's rate and times it; with a time, then waits that long for someone to flip the box's 48/96 kHz control and speaks again at the new rate | speech at the right pitch both times; the device follows the box |
+| `bin/chrec <device> <seconds> <out.wav>` | Starts IO from cold and records every input channel, reporting when signal first appears and any dropouts (silence allowing the lowest mantissa bit) | no dropouts |
+| `envelope.py <wav>` | Peak level of a `chrec` recording's first channel in 100 ms windows | — |
+| `bin/devprobe [device]` | Dumps the HAL properties that output-device pickers check, and the device's channel counts | — |
+| `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate, says whether the device is at it, and otherwise refuses (the mixers run at 48 kHz only); `try` asks the driver anyway and passes if the driver refuses | — |
+| `bin/meters <device> [seconds]` | Reads the driver's level meters (`sixm`, what the control panel shows: the model's inputs, then its outputs, as many as the device has) for a while and prints each channel's highest peak in dB. They move only while an app is streaming | — |
 | `logq.sh [minutes] [lines]` | The driver's log, with coreaudiod's and Audio MIDI Setup's relevant lines | — |
 
 Also in `tools/`: `install-sixty.sh` installs a driver build and restarts coreaudiod and the processes that
@@ -95,35 +125,7 @@ go stale when it restarts; `restart-audio.sh` does the restart alone.
 
 ## Expected results
 
-Measured on an SL 4 (firmware 1.02, connected directly to an Apple Silicon Mac, loopback on Deck 1 or
-Aux), with the debug build:
-
-- `restartcheck.sh`: three streams, each with "(4/4 clicks)", then PASS. `startcheck`: "0 of 10".
-- `dptest.sh 30`: "0 glitches" idle and loaded, then PASS.
-- `DBG capture packet sizes`: 6 frames per microframe at 48 kHz and 12 at 96 kHz, with about one packet
-  in 1200 samples one frame either side (0.4–0.5% of packets at 48 kHz, 0.9–1.1% at 96 kHz), and
-  `not live: 0`.
-- `rtlat`: hidden latency 130 frames at 48 kHz, 225 at 96 kHz, at every IO buffer size. DVS round trip
-  (ms) by IO buffer size:
-
-  | Frames | 32 | 48 | 64 | 96 | 128 | 256 | 512 |
-  |---|---|---|---|---|---|---|---|
-  | 48 kHz | 7.5 | 8.2 | 8.9 | 10.2 | 11.5 | 16.9 | 27.5 |
-  | 96 kHz | 6.5 | 6.8 | 7.2 | 7.8 | 8.5 | 11.2 | 16.5 |
-
-- The `DBG dp` and `DBG early read` counters as for the SL 2 below, with sent − captured within 1–2 frames.
-
-The SL 2 driver (the same engine) at 44.1 kHz, for comparison:
-
-- `restartcheck.sh`: three streams, each "DVS round trip est. 12.2 ms (4/4 clicks)" at a 128-frame
-  buffer, then PASS.
-- `rtlat "SL 2" 1 1 20 64` (a 64-frame buffer): "DVS round trip est. 9.3 ms".
-- `dptest.sh 60` (debug build): "0 glitches" idle and loaded, then PASS.
-- The debug build's `DBG dp` counters (`logq.sh`): late 0, unscheduled flat after start-up, enqueue refused
-  0, resyncs 0, sent − captured within ±2, rewritten samples 0. Its `DBG early read` lines: completion
-  found 0 different, SILENCE (not captured yet) 0, least margin above 0.5 ms.
-- `sl2dbg stall 100` during a `sinetest`: one gap, shorter than the stall (the 64 one-millisecond capture
-  transfers already queued keep receiving audio, so only the rest is lost: about 40 ms for a 100 ms stall),
-  the driver logs "Capture: N ms not captured", and the stream carries on. `sl2dbg stall 20`: no gap (the
-  early capture read covers it). `sl2dbg errpkts 20`: a gap of about 3 ms, sent − captured within ±2.
-  `sixtydbg` gives the same hooks on the SL 4.
+None yet: no Sixty-series mixer has been measured. Each result, when there is one, goes here with its test
+configuration: the model, its firmware, the USB port, the Mac and the driver build. For what the same
+engine gives on the SL boxes, jack to jack, see the SL 4 driver's `tools/latency/README.md`
+([pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)).
