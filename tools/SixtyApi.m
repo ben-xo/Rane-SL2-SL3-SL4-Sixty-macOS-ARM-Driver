@@ -55,19 +55,27 @@
 #endif
 
 /* Which framework this build is (the Makefile sets SIXTY_API_MODEL): its mixer's product ID, the
-   prefix of its own functions (the Sixty-Eight's are the bare RH_* ones), and its log subsystem,
-   which also names its queue. */
+   prefix of its own functions (the Sixty-Eight's are the bare RH_* ones), its log subsystem, which
+   also names its queue, and the firmware version Rane's framework embeds, the one in Rane's 2.0.0b3
+   package [read: the immediates in each framework's _RH_get_firmware_embedded_version, SixtyOneApi
+   0x2193, SixtyTwoApi 0x27d3, SIXTY-EIGHTApi 0x208b]. */
 #if SIXTY_API_MODEL == 61
 #define PID              0x0011
 #define API_PREFIX       RH61_
 #define API_LOG          "com.rane.sixtyoneapi"
+#define FW_EMBEDDED_MAJOR 1
+#define FW_EMBEDDED_MINOR 20
 #elif SIXTY_API_MODEL == 62
 #define PID              0x0009
 #define API_PREFIX       RH62_
 #define API_LOG          "com.rane.sixtytwoapi"
+#define FW_EMBEDDED_MAJOR 2
+#define FW_EMBEDDED_MINOR 53
 #elif SIXTY_API_MODEL == 68
 #define PID              0x0004
 #define API_LOG          "com.rane.sixtyeightapi"
+#define FW_EMBEDDED_MAJOR 1
+#define FW_EMBEDDED_MINOR 40
 #else
 #error "SIXTY_API_MODEL is set by the Makefile: 61, 62 or 68"
 #endif
@@ -120,14 +128,15 @@ enum {
     SYSEX_END           = 0xF7,
     SYSEX_STATE_DUMP    = 0x04,  /* F0 17 04 F7: the mixer reports every control's state as 0x40 [read:
                                     SIXTY-EIGHTApi Headers/RHApi.h, RH_SYSEX_COMMAND_GET_ALL] */
-    SYSEX_CONTROL_POINT = 0x52,  /* F0 17 52 <1|2> F7: a Sixty-Eight message; the SL 4 refuses it */
+    SYSEX_CONTROL_POINT = 0x52,  /* F0 17 52 <1|2> F7: set the control point to USB port A or B [read:
+                                    RHApi.h, RH_SYSEX_COMMAND_SET_CONTROL_PT] */
 };
 
 /* The driver's status ('sixs'), defined once in plugin/SixtyStatus.h, and the mixers' table */
 #include "SixtyStatus.h"
 #include "SixtyModels.h"
 
-/* Rane's API types (sizes from Rane's copies of them) */
+/* Rane's API types, as its RHApi.h declares them (sizes from Rane's copies of them) */
 typedef struct {
     uint8_t length;                     /* bytes of data, 1..HIDI_MAX_LEN */
     uint8_t data[HIDI_MAX_LEN];
@@ -143,12 +152,13 @@ typedef struct {
 } RH_usb_port_status_t;
 
 typedef struct {
-    int a, b;
+    int in_channel;                     /* MIDI to the mixer: channel 1-16, 0 = off (RH_midi_ch_t inChannel) */
+    int out_channel;                    /* MIDI from the mixer: channel 1-16, 0 = off (outChannel) */
 } RH_midi_ch_data_t;
 
 typedef struct {
-    int major, minor, rev, build;
-} SIXTY_version_t;
+    int major, minor, sub, build;
+} RH_version_t;
 
 typedef struct {
     uint8_t percent;                    /* 0-100 */
@@ -156,7 +166,8 @@ typedef struct {
 
 _Static_assert(sizeof(RH_hidimsg_data_t) == 59, "Rane's RH_hidimsg_data_t is 59 bytes");
 _Static_assert(sizeof(RH_bridgepacket_data_t) == 59, "Rane's RH_bridgepacket_data_t is 59 bytes");
-_Static_assert(sizeof(SIXTY_version_t) == 16, "Rane's SIXTY_version_t is 16 bytes");
+_Static_assert(sizeof(RH_version_t) == 16, "Rane's RH_version_t is 16 bytes");
+_Static_assert(sizeof(RH_midi_ch_data_t) == 8, "Rane's RH_midi_ch_data_t is 8 bytes");
 
 typedef void (*hidi_cb_t)(RH_hidimsg_data_t *);
 typedef void (*bridge_cb_t)(RH_bridgepacket_data_t *);
@@ -629,28 +640,30 @@ EXPORT int RH_get_product_id(void *h, int *p) {
     return RET(RH_OK);
 }
 
-/* No handle; Rane's constant {2, 0, 0, 3}. */
-EXPORT int RH_get_api_version(SIXTY_version_t *v) {
+/* No handle; Rane's constant {2, 0, 0, 3} [read: each framework's _RH_get_api_version]. */
+EXPORT int RH_get_api_version(RH_version_t *v) {
     if (!v) return RET(RH_ERR_BAD_ARG);
-    *v = (SIXTY_version_t){ 2, 0, 0, 3 };
+    *v = (RH_version_t){ 2, 0, 0, 3 };
     return RET(RH_OK);
 }
 
-/* Rane's reports its kernel extension's version ({2, 0, 1, 1}). There is no kernel extension here:
-   report this driver's version (SIXTY_VERSION, major.minor.patch, build 0). */
-EXPORT int RH_get_driver_version(void *h, SIXTY_version_t *v) {
+/* Rane's reports its kernel extension's version. There is no kernel extension here: report this
+   driver's version (SIXTY_VERSION, major.minor.patch, build 0). Serato DJ Pro 2.5.5 looks it up in the
+   Sixty-One's and Sixty-Two's frameworks but never calls it [read: no call in its Rane61API or
+   Rane62API methods]. */
+EXPORT int RH_get_driver_version(void *h, RH_version_t *v) {
     if (!handle_ok(h) || !v) return RET(RH_ERR_BAD_ARG);
     if (!is_connected()) return RET(RH_ERR_NOT_CONNECTED);
     int maj = 0, min = 0, rev = 0;
     sscanf(SIXTY_VERSION, "%d.%d.%d", &maj, &min, &rev);
-    *v = (SIXTY_version_t){ maj, min, rev, 0 };
+    *v = (RH_version_t){ maj, min, rev, 0 };
     return RET(RH_OK);
 }
 
-/* The latency slider in Rane's "SL 4 Audio Control Panel". Rane's kernel extension used it as the
-   USB buffer size; the HAL plug-in's playback latency does not depend on a buffer size, so a value
-   is validated (1-50 ms) and kept, and reading it back gives the plug-in's real output latency plus
-   safety offset, rounded up. Serato DJ Pro 2.5.5 doesn't call these: its own "USB buffer size" sets
+/* The latency slider in Rane's control panels, also set by its settings services [read: nm -u of
+   each]. Rane's kernel extension used it as the USB buffer size; the HAL plug-in's playback latency
+   does not depend on a buffer size, so a value is validated (1-50 ms) and kept, and reading it back
+   gives the plug-in's real output latency plus safety offset, rounded up. Serato DJ Pro 2.5.5 doesn't call these: its own "USB buffer size" sets
    the CoreAudio IO buffer size, which the HAL owns. */
 EXPORT int RH_set_buffer_millisecs(void *h, int ms) {
     if (!h || ms < 1 || ms > 50 || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
@@ -711,8 +724,10 @@ EXPORT int RH_get_port_speed(void *h, int *speed) {
     return RET(RH_OK);
 }
 
-/* A Sixty-Eight message Rane's library still sends (F0 17 52 <point> F7, point 1 or 2); the SL 4
-   refuses it. Nothing uses it on the SL 4. */
+/* Set the control point to USB port A (1) or B (2): F0 17 52 <port> F7, as Rane's builds it [read:
+   RHApi.h, RH_set_control_point and RH_SYSEX_COMMAND_SET_CONTROL_PT]. Only the Sixty-Eight's own set
+   has it, though every framework exports it bare. Nothing of Rane's or Serato's calls it [read: nm -u],
+   and what a mixer does with it needs a mixer to check (c.f. the SL 4, which refuses it). */
 EXPORT int RH_set_control_point(void *h, const int *point) {
     if (!point || !handle_ok(h) || *point < 1 || *point > 2) return RET(RH_ERR_BAD_ARG);
     if (!is_connected()) return RET(RH_ERR_NOT_CONNECTED);
@@ -734,7 +749,7 @@ EXPORT int RH_driver_timer(void *h, const uint8_t *in, int inlen, uint8_t *out, 
 }
 
 /* Ask the box (0x01): {major, minor, 0, the 32-bit build stamp from [7..10], big-endian}. */
-EXPORT int RH_get_firmware_version(void *h, SIXTY_version_t *v) {
+EXPORT int RH_get_firmware_version(void *h, RH_version_t *v) {
     if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
     if (!is_connected()) return RET(RH_ERR_NOT_CONNECTED);
     if (!v) return RET(RH_ERR_BAD_ARG);
@@ -743,19 +758,20 @@ EXPORT int RH_get_firmware_version(void *h, SIXTY_version_t *v) {
     if (e) return RET(e);
     v->major = r[5];
     v->minor = r[6];
-    v->rev = 0;
+    v->sub = 0;
     v->build = (int)(((uint32_t)r[7] << 24) | ((uint32_t)r[8] << 16) | ((uint32_t)r[9] << 8) | r[10]);
     return RET(RH_OK);
 }
 
-/* The firmware Rane's library embeds is 1.02: two values {major, minor}, Rane's constant. This
-   library embeds no firmware; the constant is kept so Rane's control panel offers an update only
-   where Rane's would (a box older than 1.02), and the update itself then fails (see
-   RH_set_update_firmware). */
-EXPORT int RH_get_firmware_embedded_version(void *h, int v[2]) {
+/* The firmware Rane's library embeds, Rane's constant for the model (FW_EMBEDDED_MAJOR and _MINOR:
+   Sixty-One 1.20, Sixty-Two 2.53, Sixty-Eight 1.40). Like Rane's, it writes only {major, minor}, the
+   first 8 bytes of the RH_version_t. This library embeds no firmware; the constant is kept so a
+   control panel offers an update only where Rane's would (a mixer with older firmware), and the
+   update itself then fails (see RH_set_update_firmware). */
+EXPORT int RH_get_firmware_embedded_version(void *h, RH_version_t *v) {
     if (!v || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
-    v[0] = 1;
-    v[1] = 2;
+    v->major = FW_EMBEDDED_MAJOR;
+    v->minor = FW_EMBEDDED_MINOR;
     return RET(RH_OK);
 }
 
@@ -788,7 +804,8 @@ static int send_three(void *h, uint8_t a, uint8_t b, uint8_t c) {
 
 /* 90 <note> <velocity> and 80 <note> 00, as Rane's builds them. On the Sixty-Eight, notes from the
    host light its lamps (notes 0x5C-0x5F among them; velocity 0 off, 64 backlight, 127 full) [read:
-   RHApi.h, RH_H2D_LED_* and RH_velocity_t]. */
+   RHApi.h, RH_H2D_LED_* and RH_velocity_t]. RHApi.h gives note_off a velocity too, but Rane's code
+   takes only the note [read: SIXTY-EIGHTApi _RH_send_note_off]. */
 EXPORT int RH_send_note_on(void *h, uint8_t note, uint8_t vel) { return RET(send_three(h, MIDI_NOTE_ON, note, vel)); }
 EXPORT int RH_send_note_off(void *h, uint8_t note)             { return RET(send_three(h, MIDI_NOTE_OFF, note, 0x00)); }
 
@@ -852,8 +869,9 @@ EXPORT int RH_set_update_firmware_from_embedded(void *h, void (*cb)(RH_firmware_
     return RET(RH_ERR_NOT_CONNECTED);
 }
 
-/* Rane's sends 0x1a: the box disconnects and comes back as product ID 0x0010, which neither Rane's
-   driver nor this one opens, until it is power-cycled. Never sent here: returns 4 (not done). */
+/* Rane's sends 0x1a: the mixer disconnects and comes back with its alternate product ID (alt_pid in
+   SixtyModels.h), which neither Rane's driver nor this one opens, until it is power-cycled. Never sent
+   here: returns 4 (not done). */
 EXPORT int RH_set_alt_product_id(void *h) {
     if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
     if (!is_connected()) return RET(RH_ERR_NOT_CONNECTED);
@@ -892,7 +910,7 @@ EXPORT int RH_set_midi_channels(void *h, const RH_midi_ch_data_t *ch) {
     pthread_mutex_unlock(&g_state_lock);
     /* Every handle's callback, on the callback queue, as Rane's (from its kernel extension's
        notification), with the value as it is stored: {a, b & 0xFF}. */
-    RH_midi_ch_data_t v = { ch->a & 0xFF, ch->b & 0xFF };
+    RH_midi_ch_data_t v = { ch->in_channel & 0xFF, ch->out_channel & 0xFF };
     dispatch_async(g_poll_q, ^{
         int n;
         Client *cs = clients_snapshot(&n);
@@ -929,8 +947,8 @@ EXPORT void *API(open)(void)                                        { return RH_
 EXPORT void API(close)(void *h)                                     { RH_close(h); }
 EXPORT int API(get_vendor_id)(void *h, int *v)                      { return RH_get_vendor_id(h, v); }
 EXPORT int API(get_product_id)(void *h, int *p)                     { return RH_get_product_id(h, p); }
-EXPORT int API(get_api_version)(SIXTY_version_t *v)                 { return RH_get_api_version(v); }
-EXPORT int API(get_driver_version)(void *h, SIXTY_version_t *v)     { return RH_get_driver_version(h, v); }
+EXPORT int API(get_api_version)(RH_version_t *v)                 { return RH_get_api_version(v); }
+EXPORT int API(get_driver_version)(void *h, RH_version_t *v)     { return RH_get_driver_version(h, v); }
 EXPORT int API(get_buffer_millisecs)(void *h, int *ms)              { return RH_get_buffer_millisecs(h, ms); }
 EXPORT int API(set_buffer_millisecs)(void *h, int ms)               { return RH_set_buffer_millisecs(h, ms); }
 EXPORT int API(get_usb_port_status)(void *h, RH_usb_port_status_t *st) { return RH_get_usb_port_status(h, st); }
@@ -938,8 +956,8 @@ EXPORT int API(get_port_speed)(void *h, int *speed)                 { return RH_
 EXPORT int API(driver_timer)(void *h, const uint8_t *in, int inlen, uint8_t *out, int outlen) {
     return RH_driver_timer(h, in, inlen, out, outlen);
 }
-EXPORT int API(get_firmware_version)(void *h, SIXTY_version_t *v)   { return RH_get_firmware_version(h, v); }
-EXPORT int API(get_firmware_embedded_version)(void *h, int v[2])    { return RH_get_firmware_embedded_version(h, v); }
+EXPORT int API(get_firmware_version)(void *h, RH_version_t *v)   { return RH_get_firmware_version(h, v); }
+EXPORT int API(get_firmware_embedded_version)(void *h, RH_version_t *v) { return RH_get_firmware_embedded_version(h, v); }
 EXPORT int API(get_all_controls)(void *h)                           { return RH_get_all_controls(h); }
 EXPORT int API(send_hidimsg)(void *h, const RH_hidimsg_data_t *m)   { return RH_send_hidimsg(h, m); }
 EXPORT int API(send_note_on)(void *h, uint8_t note, uint8_t vel)    { return RH_send_note_on(h, note, vel); }
