@@ -1319,13 +1319,15 @@ static BOOL mixer_back(KitRun *k) {
     return [k.be usbDevices].count == 1 && [k.be driverDevice:NULL] && [k statusNow:&st] && st.connected;
 }
 
-/* Unplug, then replug: YES with the time the mixer was back, or NO if the tester skipped. */
-static BOOL replug(KitRun *k, NSString *key, NSString *enUnplug, NSString *esUnplug, double *tBack, double *tGone) {
+/* Unplug, then replug (enPlug/esPlug say where; nil: back into the same jack): YES with the time the mixer was
+   back, or NO if the tester skipped. */
+static BOOL replug(KitRun *k, NSString *key, NSString *enUnplug, NSString *esUnplug, NSString *enPlug, NSString *esPlug,
+                   double *tBack, double *tGone) {
     __weak KitRun *w = k;
     if (![k waitFor:[key stringByAppendingString:@".unplug"] en:enUnplug es:esUnplug until:^BOOL { return mixer_gone(w); } timeout:KIT_WAIT_PERSON]) return NO;
     if (tGone) *tGone = [k.be now];
-    if (![k waitFor:[key stringByAppendingString:@".replug"] en:@"Plug it back in, into the same jack on the mixer."
-                 es:@"Vuelve a conectarlo, en el mismo conector del mezclador." until:^BOOL { return mixer_back(w); } timeout:KIT_WAIT_PERSON]) return NO;
+    if (![k waitFor:[key stringByAppendingString:@".replug"] en:enPlug ?: @"Plug it back in, into the same jack on the mixer."
+                 es:esPlug ?: @"Vuelve a conectarlo, en el mismo conector del mezclador." until:^BOOL { return mixer_back(w); } timeout:KIT_WAIT_PERSON]) return NO;
     if (tBack) *tBack = [k.be now];
     return YES;
 }
@@ -1333,7 +1335,7 @@ static BOOL replug(KitRun *k, NSString *key, NSString *enUnplug, NSString *esUnp
 static void step_replug(KitRun *k) {
     NSDictionary *mBefore = [k.be midiInfo];
     double t0 = [k.be now], tBack = 0, tGone = 0;
-    if (!replug(k, @"phys.idle", @"Unplug the mixer's USB cable (nothing is playing).", @"Desconecta el cable USB del mezclador (no suena nada).", &tBack, &tGone)) {
+    if (!replug(k, @"phys.idle", @"Unplug the mixer's USB cable (nothing is playing).", @"Desconecta el cable USB del mezclador (no suena nada).", nil, nil, &tBack, &tGone)) {
         for (NSString *q in @[ @"SYS-05", @"START-03", @"START-04", @"SYS-02", @"MIDI-06" ])
             [k part:q name:@"replug" status:SKP value:nil evidence:nil notes:@"the tester didn't unplug and replug"];
         [k check:@"unplug and replug, idle" result:@"skip" detail:@""];
@@ -1406,7 +1408,7 @@ static void step_replug_stream(KitRun *k) {
     if (err) { [k part:@"SYS-05" name:@"streaming" status:FLD value:nil evidence:nil notes:err]; return; }
     [k.be sleep:1.0];
     double tBack = 0;
-    BOOL did = replug(k, @"phys.stream", @"A silent stream is running: unplug the mixer's USB cable.", @"Hay un stream en silencio: desconecta el cable USB del mezclador.", &tBack, NULL);
+    BOOL did = replug(k, @"phys.stream", @"A silent stream is running: unplug the mixer's USB cable.", @"Hay un stream en silencio: desconecta el cable USB del mezclador.", nil, nil, &tBack, NULL);
     [k.be audioStop];
     if (!did) {
         [k part:@"SYS-05" name:@"streaming" status:SKP value:nil evidence:nil notes:nil];
@@ -1430,7 +1432,7 @@ static void step_replug_stream(KitRun *k) {
 static void step_replug_handshake(KitRun *k) {
     double tBack = 0;
     if (!replug(k, @"phys.hs", @"Unplug the mixer's USB cable once more (for the handshake from a fresh connect).",
-                @"Desconecta otra vez el cable USB del mezclador (para el handshake desde una conexion nueva).", &tBack, NULL)) {
+                @"Desconecta otra vez el cable USB del mezclador (para el handshake desde una conexion nueva).", nil, nil, &tBack, NULL)) {
         [k part:@"HS-04" name:@"fresh_connect" status:SKP value:nil evidence:nil notes:nil];
         return;
     }
@@ -1491,7 +1493,9 @@ static void step_ports(KitRun *k) {
         NSString *jack = j ? @"B" : @"A";
         if (!replug(k, [NSString stringWithFormat:@"phys.port%@", jack.lowercaseString],
                     [NSString stringWithFormat:@"Unplug the USB cable from the mixer, to plug it into the jack labelled %@ next.", jack],
-                    [NSString stringWithFormat:@"Desconecta el cable USB del mezclador, para conectarlo despues en el conector %@.", jack], NULL, NULL)) {
+                    [NSString stringWithFormat:@"Desconecta el cable USB del mezclador, para conectarlo despues en el conector %@.", jack],
+                    [NSString stringWithFormat:@"Plug it into the mixer's jack labelled %@.", jack],
+                    [NSString stringWithFormat:@"Conectalo en el conector %@ del mezclador.", jack], NULL, NULL)) {
             v[jack] = @"skipped";
             continue;
         }
@@ -1538,7 +1542,8 @@ static void step_usb11(KitRun *k) {
     for (NSDictionary *i in dev[@"interfaces"]) [ifs addObject:@{ @"number": i[@"bInterfaceNumber"] ?: [NSNull null], @"class": i[@"bInterfaceClass"] ?: [NSNull null] }];
     [k part:@"USB-05" name:@"full_speed" status:ANS
       value:@{ @"registry_speed": dev[@"props"][@"Device Speed"] ?: [NSNull null], @"interfaces": ifs, @"0x0a": ok ? @(r[5]) : [NSNull null] } evidence:nil notes:nil];
-    replug(k, @"phys.usb11.back", @"Unplug the mixer from the hub.", @"Desconecta el mezclador del hub.", NULL, NULL);
+    replug(k, @"phys.usb11.back", @"Unplug the mixer from the hub.", @"Desconecta el mezclador del hub.",
+           @"Connect the mixer to the Mac as it was before, without the hub.", @"Vuelve a conectar el mezclador al Mac como estaba, sin el hub.", NULL, NULL);
 }
 
 /* Optional: a second computer on the other port (PORT-03, PORT-04, PORT-06). */
@@ -2044,8 +2049,8 @@ const KitStep kKitSteps[] = {
       PLAN("Unplug, then plug into the jack labelled A; then unplug, and plug into the jack labelled B.",
            "Desconecta y conecta en el conector A; despues desconecta y conecta en el conector B.") },
     { "phys.usb11", S6, "USB-05", KMALL, step_usb11, "Optional: a USB 1.1 hub", "Opcional: un hub USB 1.1", GUIDED(KitPhasePhysical, 120, KIT_WAIT_FETCH),
-      PLAN("Optional, with a USB 1.1 hub (x if not): unplug, connect through the hub; then unplug it from the hub.",
-           "Opcional, con un hub USB 1.1 (x si no): desconecta, conecta a traves del hub; despues desconectalo del hub.") },
+      PLAN("Optional, with a USB 1.1 hub (x if not): unplug, connect through the hub; then unplug it from the hub and connect it as before.",
+           "Opcional, con un hub USB 1.1 (x si no): desconecta, conecta a traves del hub; despues desconectalo del hub y conectalo como antes.") },
     { "phys.other_computer", S6, "PORT-03,PORT-04,PORT-06", TWO_PORTS, step_other_computer, "Optional: a computer on the other port", "Opcional: un ordenador en el otro puerto",
       GUIDED(KitPhasePhysical, 120, KIT_WAIT_FETCH),
       PLAN("Optional (x if not): connect a second computer, switched on, to the mixer's other USB port; then unplug it.",
