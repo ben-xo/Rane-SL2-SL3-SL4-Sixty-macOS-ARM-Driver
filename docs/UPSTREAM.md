@@ -43,7 +43,9 @@ keep the SL 4 only as a cross-reference ("c.f. the SL 4, which …").
 | `plugin/SixtyStatus.h` | `plugin/SL4Status.h` | `35ad7ae` | — |
 | `plugin/Device-Info.plist` | `plugin/Device-Info.plist` | `35ad7ae` | — (after it: its own CFPlugIn factory UUID) |
 | `tools/check-txlists.sh` | `tools/check-txlists.sh` | `35ad7ae` | — |
-| `Makefile` | `Makefile` | `35ad7ae` | only the `plugin`, `check-txlists` and `clean` targets so far |
+| `tools/SixtyApi.m` | `tools/SL4Api.m` | `35ad7ae` | — |
+| `tools/sixtyapitest.c` | `tools/sl4apitest.c` | `35ad7ae` | — |
+| `Makefile` | `Makefile` | `35ad7ae` | only the `plugin`, `check-txlists`, `api`, `apitest` and `clean` targets so far |
 
 `35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is
 waiting for its release. When 1.4.0 is released, this table moves to its tag.

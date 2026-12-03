@@ -25,7 +25,14 @@ captest:
 	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/captest.m -o tools/tests/captest
 	tools/tests/captest
 
-clean:
-	rm -f SixtyDevice tools/tests/captest
+api:
+	$(CC) $(ARCH) -dynamiclib $(CFLAGS) -install_name /Library/Frameworks/SixtyApi.framework/Versions/A/SixtyApi -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin tools/SixtyApi.m -o SixtyApi
 
-.PHONY: all plugin check-txlists captest clean
+# sixtyapitest: checks SixtyApi as Serato DJ Pro 2.5.5 uses it (run the x86_64 slice with arch -x86_64)
+apitest:
+	$(CC) $(ARCH) -O2 tools/sixtyapitest.c -o sixtyapitest
+
+clean:
+	rm -f SixtyDevice SixtyApi sixtyapitest tools/tests/captest
+
+.PHONY: all plugin check-txlists captest api apitest clean

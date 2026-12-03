@@ -1,5 +1,7 @@
 # build products (see Makefile)
 /SixtyDevice
+/SixtyApi
+/sixtyapitest
 /tools/tests/captest
 /tools/latency/bin/
 /build/
