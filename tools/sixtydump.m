@@ -107,19 +107,18 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--save-table") && i + 1 < argc) save = argv[++i];
         else { fprintf(stderr, "usage: %s [--image FILE] [--save-table FILE]\n", argv[0]); return 2; }
     }
-    image_t im = {0};
-    if (image && !load_image(image, &im)) return 1;
-
     /* The box: exactly one SL 4 USB device. */
     box_t b[4];
     int n = find_boxes(b, 4);
     if (n == 0) { printf("no SL 4 found\n"); return 1; }
     if (n > 1) { printf("%d SL 4 USB devices are connected (both of the box's USB ports, or two boxes); connect only one\n", n); release_boxes(b, n); return 1; }
+    image_t im = {0};
+    if (image && !load_image(image, b[0].model, &im)) { release_boxes(b, n); return 1; }
     printf("SL 4 on USB       %04x:%04x, bcdDevice 0x%04x (%s)\n", SIXTY_VID, b[0].pid, b[0].bcd,
-           b[0].pid == SIXTY_PID_ALT ? "alternate identity, set by 0x1a" :
+           b[0].alt ? "alternate identity, set by 0x1a" :
            b[0].bcd == BCD_RUNNING ? "running firmware" : b[0].bcd == BCD_UPDATER ? "firmware updater: no firmware running" : "unknown");
     int rc;
-    if (b[0].pid == SIXTY_PID_ALT) { printf("(power-cycle it to return it to its normal identity)\n"); rc = 1; }
+    if (b[0].alt) { printf("(power-cycle it to return it to its normal identity)\n"); rc = 1; }
     else if (b[0].bcd == BCD_UPDATER) rc = dump_updater(b[0].svc, image ? &im : NULL, save);
     else if (b[0].bcd == BCD_RUNNING) {
         if (save) printf("(--save-table needs a box in its updater; ignored)\n");
