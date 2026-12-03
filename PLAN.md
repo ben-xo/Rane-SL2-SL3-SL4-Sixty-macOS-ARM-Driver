@@ -525,14 +525,12 @@ these must be true. Status as of 2026-12-03, each with its evidence; nothing her
    the SIMULATED and SIMULATED REPLAY stamping, and lens 40 (no flasher run in any form). Still to see: the
    kit through a real install (item 1), and the model swap's driver-host check (SYS-06), which no simulation
    runs.
-3. **The known gaps, listed for testers: open.** Every unknown is in `docs/OPEN-QUESTIONS.md` (89 questions,
-   each with the kit step that answers it), and the README, the installer's pages and both instruction files say
-   it is untested on hardware. What isn't written yet is the short list a tester reads first, in the 0.1.0
-   CHANGELOG section and so in the release notes: what has never been tried (any mixer at all; the firmware
-   tools; the Sixty-Four's handshake, one link of which is [inferred]; a second computer on the other USB port;
-   Intel Macs), what is known not to be there (no volume, thru or rate control; 48 kHz only; Serato DJ Pro
-   versions after 2.5.5 don't support these mixers for DVS), and what to send back (the kit's zip, through the
-   model's issue form).
+3. **The known gaps, listed for testers: drafted, for Ben to read.** Every unknown is in
+   `docs/OPEN-QUESTIONS.md` (89 questions, each with the kit step that answers it), and the README, the
+   installer's pages and both instruction files say it is untested on hardware. The short list a tester reads
+   first is `CHANGELOG.md`'s "Known gaps: read this first", in `[Unreleased]`, so it becomes 0.1.0's release
+   notes: what has never been tried, what isn't there on purpose, and what to send back. Done when Ben has
+   read it.
 4. **The release notes say it is untested: done, in the procedure.** `docs/RELEASING.md` section 5 writes
    "**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on." into every
    release's notes until one is tested, and publishes it with `--prerelease` [read]. The README's banner, the

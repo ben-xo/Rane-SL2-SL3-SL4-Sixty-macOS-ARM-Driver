@@ -14,6 +14,33 @@ What it knows about the mixers comes from Rane's drivers, Api frameworks and fir
 2.5.5, and is marked [read] or [inferred] in the docs; nothing is [measured]. Every part has been built for
 arm64 and x86_64 and checked without a mixer (the host-side tests, `make package`'s checks).
 
+### Known gaps: read this first
+
+This is a test build. Nobody has used it with a Sixty-series mixer yet, so it may not work at all.
+
+**Never tried yet:**
+- any of the four mixers, on any Mac;
+- Serato DJ Pro 2.5.5 finding your mixer, and playing with timecode (DVS);
+- the Sixty-Four with Serato: part of how Serato checks it's talking to a Sixty-Four is our best guess;
+- the Sixty-Two Z: it should look like a Sixty-Two to your Mac, but nobody has checked;
+- a second computer on the mixer's other USB port at the same time;
+- Intel Macs;
+- the firmware update tool (`sixtyflash`): it has never been run on a mixer. Don't use it unless we ask you to.
+
+**Not there, on purpose:**
+- no volume control on the Mac: use the mixer's faders and master level;
+- 48 kHz only;
+- macOS 12 (Monterey) or later;
+- Serato DJ Pro versions after 2.5.5 don't support these mixers for DVS;
+- installing it removes Rane's own driver for these mixers. Uninstalling removes this one, and you can then
+  put Rane's back if your Mac can run it.
+
+**If you try it:** plug in your mixer and run the test kit, `Pruebas-Rane-Sixty.command`. It plays only quiet
+tones and never touches the mixer's firmware. It saves a zip on your Desktop: attach it to a new issue for your
+mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues>. If something goes wrong,
+`Diagnostico-Rane-Sixty.command` writes one file you can attach instead, and `Desinstalar-Rane-Sixty.command`
+removes the driver.
+
 ### Added
 - **One CoreAudio driver for all four mixers** (`SixtyDevice.driver`): the SL 4 driver's low-latency engine
   (deep-scheduled late-write playback, early-read capture, the clock, hot-plug, the level meters, the HID
