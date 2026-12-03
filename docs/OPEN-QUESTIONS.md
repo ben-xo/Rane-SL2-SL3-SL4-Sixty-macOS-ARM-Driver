@@ -21,8 +21,8 @@ only to check what is already built.
     stream start, captured bytes and frame counts, port status, the raw reports from `'sixq'`, the MIDI after
     `init_midi_string`, latency through the loopback;
   - `guided:` the kit asks the tester to do something, and captures the evidence;
-  - `unsafe:` it needs a firmware write, a ⚠ command (`0x14`, `0x16`, `0x17`, `0x1a`, `0x1b`), an opcode of
-    unknown effect or a debug build. The kit never does these, and these rows stay open (`docs/COMMUNITY-TESTING.md`,
+  - `unsafe:` it needs a firmware write, a ⚠ command (`0x14`, `0x16`, `0x17`, `0x1a`, `0x1b`), an opcode or a
+    message of unknown effect, or a debug build. The kit never does these, and these rows stay open (`docs/COMMUNITY-TESTING.md`,
     section 6);
   - `none:` no run can answer it; static analysis does. Two rows: FW-10, still open, and MIDI-10, settled.
 - **Models** says which models the question applies to. Results are always recorded per model.
@@ -142,7 +142,7 @@ Serato checks their values.
 | PORT-04 | Are bridge packets (`0x42` to `0x43`) delivered to the other port's computer, and refused (`0xFE`) with no computer there? | The refusal [read: the SL 4]; delivery never tried | `PLAN.md:166-167`, `PLAN.md:179`, `tools/SixtyApi.m:947-953`, `tools/sixtyapitest.c:165-172` | auto: `0x42` with no computer on the other port answered `0xFE`. guided: "with two Macs, each running the kit"; a packet sent each way arrives | Sixty-Two, Sixty-Four, Sixty-Eight |
 | PORT-05 | With computers on both ports, whose audio plays, does the other stream at all, and how does control change over? | [unknown]: needs a mixer and two Macs | `PLAN.md:163-167`, `PLAN.md:511`, `docs/COMMUNITY-TESTING.md:70` | guided: "with two Macs, each with the driver: start audio on one, then on the other"; which one the tester hears, and both kits' logs | Sixty-Two, Sixty-Four, Sixty-Eight |
 | PORT-06 | Does the Sixty-Eight report its active USB port by a sysex, and when? Serato reads its `usb_port_active` from byte 3 of one | Yes [read: Serato's Sixty-Eight description] | `PLAN.md:338` | auto: the sysex in the state dump; guided, with two computers: the sysex when the active port changes | Sixty-Eight |
-| PORT-07 | What does `F0 17 52 <port> F7` (set control point) do? | Only the Sixty-Eight's Api has it, and nothing of Rane's or Serato's calls it; the SL 4 refuses it [read] | `tools/SixtyApi.m:834-843` | guided, with two computers only: the kit sends it for the other port, then for its own; what the tester sees change, and the reports | Sixty-Eight |
+| PORT-07 | What does `F0 17 52 <port> F7` (set control point) do? | Only the Sixty-Eight's Api has it, and nothing of Rane's or Serato's calls it; the SL 4 refuses it [read] | `tools/SixtyApi.m:834-843` | unsafe: a sysex of unknown effect, with no sender to copy; the kit sends only Serato's `init_midi_string` and handshake request of the MIDI a mixer can take (`docs/COMMUNITY-TESTING.md`, section 6) | Sixty-Eight |
 
 ## FW: firmware queries and the update path
 
@@ -206,12 +206,12 @@ Serato checks their values.
 | LAT | 3 | 3 | 0 | 0 | 0 |
 | MIDI | 10 | 5 | 4 | 0 | 1 |
 | HS | 7 | 4 | 3 | 0 | 0 |
-| PORT | 7 | 3 | 4 | 0 | 0 |
+| PORT | 7 | 3 | 3 | 1 | 0 |
 | FW | 10 | 2 | 0 | 7 | 1 |
 | API | 3 | 3 | 0 | 0 | 0 |
 | SERATO | 7 | 0 | 7 | 0 | 0 |
 | SYS | 8 | 3 | 5 | 0 | 0 |
-| **All** | **85** | **44** | **30** | **9** | **2** |
+| **All** | **85** | **44** | **29** | **10** | **2** |
 
 A row is counted by the first way its answer column gives; many `auto` rows also have a guided step (a replug, a
 setting on the mixer), and some answer only part of their question without a debug build (START-05, PLAY-01,

@@ -109,6 +109,9 @@ says what it proves.
 **Never asked, in any test page, issue reply or script:**
 - `sixtyflash` without `--check`, or any firmware update;
 - any command marked ⚠ (`0x14`, `0x16`, `0x17`, `0x1a`, `0x1b`), sent by any tool;
+- MIDI to the mixer other than what Serato DJ Pro 2.5.5 sends it on every connect (the model's
+  `init_midi_string`, and on the Sixty-Four the handshake request): no sysex, note or controller of unknown
+  effect;
 - debug builds or debug commands;
 - `sudo` for anything but the installer and uninstaller;
 - full-scale test tones through speakers.
