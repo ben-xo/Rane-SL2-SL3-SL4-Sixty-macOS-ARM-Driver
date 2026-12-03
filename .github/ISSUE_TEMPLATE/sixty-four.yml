@@ -121,7 +121,7 @@ body:
     id: what-happened
     attributes:
       label: What went wrong, in your own words
-      description: What you did, what you expected, and what happened. Name a channel by its place from the left and its label (for example "the leftmost channel, labelled Deck 3").
+      description: What you did, what you expected, and what happened. Name a channel by its place from the left and its label as printed on the mixer (for example "the leftmost channel, labelled DECK 3 above its fader").
   - type: textarea
     id: results
     attributes:

@@ -68,13 +68,18 @@ enum { SIXTY_MIDI_CHANNELS = 1, SIXTY_MIDI_BEAT_CLOCK = 2 };
    bytes by it (midi_settings above). */
 enum { SIXTY_OFFERS_MIDI_CHANNELS = 1, SIXTY_OFFERS_BEAT_CLOCK = 2 };
 
-/* The channels [inferred]: pair n of Serato DJ Pro's endpoint list for the model is taken as USB
-   channels 2n-1 and 2n, as Serato's lists for the SL 3 and SL 4 match their measured channel orders
-   (PLAN.md, section 2). What a Deck or PGM input pair carries (phono or line, post-fader, aux) is chosen on
-   the mixer. The names are Serato's, not places: USB "Deck n" is the mixer's nth channel from the left,
-   whatever its label, so on the Sixty-Four, labelled 3-1-2-4, "Deck 1" is the leftmost channel, labelled
-   Deck 3. Serato's own deck numbers are a user setting and name no channel (PLAN.md, section 2, "Which
-   channel each deck pair is"). */
+/* The channels [read: Rane's owner's manuals' USB tables; Serato DJ Pro's endpoint order agrees]: pair n of
+   Serato's endpoint list for the model is USB channels 2n-1 and 2n (PLAN.md, section 2). The names are Serato's,
+   not places and not the mixer's labels: which channel a playback pair reaches is set on the mixer, differently
+   per model [read: the manuals]. On the Sixty-One and Sixty-Eight a channel's selector picks the pair (the USB
+   symbol with 1 picks "Deck 1 Out", on either of the channels that offer it); on the Sixty-Two "Deck n Out"
+   plays on the nth channel at its USB A or USB B position, by the port; only on the Sixty-Four is "Deck n Out"
+   tied to the nth channel from the left, labelled DECK 3, DECK 1, DECK 2, DECK 4. What a Deck or PGM record pair
+   carries is chosen on the mixer or in Rane's control panel: on the Sixty-One and Sixty-Two "Deck 1 In" is input
+   PH/CD 1 or 2 before the selector, and the panel's DECK 1 channel is "PGM 1 In". Serato matches the names, so
+   they stay; no prompt or user-facing doc uses one for a physical channel (docs/SIXTY-AUDIO-ENGINE.md, "Channel
+   names are Serato's"). Serato's own deck numbers are a user setting and name no channel (PLAN.md, section 2,
+   "Which channel each USB pair reaches"). */
 static const char *const kSixty2DeckOut[8] = {
     "Deck 1 Out L", "Deck 1 Out R", "Deck 2 Out L", "Deck 2 Out R",
     "Aux Out L", "Aux Out R", "USB Insert Out L", "USB Insert Out R"

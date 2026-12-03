@@ -35,6 +35,11 @@
 #      and neither the title nor a Welcome page says "DEBUG / SIMULATOR BUILD: not for testers". With --sim:
 #      the driver holds it (check-sim.sh present) and nothing else does, sixtysim is in /usr/local/bin, and the
 #      installer's title and both Welcome pages, English and Spanish, say so.
+#  11. hwtest's prompts (tools/hwtest.sh, not in the package; checked here because make package is where the
+#      tree's scripts are checked): its act() helper, run with a stub, prints the shared prompt format, two
+#      newline-terminated lines, `>>> [PROMPT <id> wait=<n>s|none] <text>` and its hint, indented; nothing else
+#      in hwtest prints a `>>>` line; every act call has a stable id; and every wait for a person is 300 s or
+#      more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait).
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -333,5 +338,27 @@ check_sim() {
     fi
 }
 check_sim
+
+# 11. hwtest's prompts: the shared format (AGENTS.md, "Testing"), from its one helper, and no wait for a person
+# shorter than 300 s. act() is taken out of the script and run alone; nothing else of hwtest runs.
+check_hwtest_prompts() {
+    local mark=$FAILS H="$ROOT/tools/hwtest.sh" out re n w calls
+    re='^>>> \[PROMPT [a-z0-9._-]+ wait=([0-9]+s|none)\] .+$'
+    out=$(WAIT_S=300; eval "$(sed -n '/^act() {/,/^}/p' "$H")"; act phys.check "a step" 300; act phys.check.none "a step" none "(a hint)")
+    n=$(printf '%s\n' "$out" | wc -l | tr -d ' ')
+    [ "$n" = 4 ] || fail "hwtest's act() printed $n lines for two prompts, not 4"
+    printf '%s\n' "$out" | sed -n '1p;3p' | grep -vqE "$re" && fail "hwtest's act() prints a prompt not in the shared format: $(printf '%s' "$out" | head -1)"
+    printf '%s\n' "$out" | sed -n '2p;4p' | grep -vqE '^    [^ ]' && fail "hwtest's act() prints no indented hint after its prompt"
+    grep -nE '>>>' "$H" | grep -vE "^[0-9]+:#|printf '>>> \[PROMPT " >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "^[0-9]+:#|printf '>>> \[PROMPT " | head -1)"
+    # The prompt ids at every call of act and ack_wait; ack_wait's own call of act passes its id on ("$1").
+    calls=$(grep -oE '^ *(act|ack_wait) [^ ]+' "$H" | awk '{ print $2 }' | grep -vxF '"$1"' || true)
+    [ -n "$calls" ] || fail "hwtest calls act() nowhere"
+    printf '%s\n' "$calls" | grep -vqE '^[a-z0-9._-]+$' && fail "hwtest has an act() id that isn't a stable id: $(printf '%s\n' "$calls" | grep -vE '^[a-z0-9._-]+$' | head -1)"
+    for w in $(sed -nE 's/.*HWTEST_(GATE_)?WAIT:-([0-9]+).*/\2/p' "$H") $(grep -E '^ *act ' "$H" | grep -oE '" [0-9]+( |$)' | tr -d '" '); do
+        [ "$w" -ge 300 ] || fail "hwtest waits $w s for a person: under 300 s"
+    done
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's prompts: the shared format from act(), $(printf '%s\n' "$calls" | wc -l | tr -d ' ') act and ack_wait calls with stable ids, every wait 300 s or more"; fi
+}
+check_hwtest_prompts
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi

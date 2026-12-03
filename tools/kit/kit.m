@@ -32,6 +32,47 @@ NSArray<NSString *> *kit_user_strings(void) {
 }
 NSString *kit_l(NSString *en, NSString *es) { return g_kit_es ? es : en; }
 
+/* ---- Prompts: the shared format (kit.h) ---- */
+
+static NSString *one_line(NSString *s) {
+    return [[s componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]] componentsJoinedByString:@" "];
+}
+
+/* The reminder each hint ends with, in the model's words once kit_prompts_for has been told it. */
+static NSString *g_reminder_en = @"(The mixer's main and headphone levels down; raise a fader only when a step asks.)";
+static NSString *g_reminder_es = @"(Los niveles principal y de auriculares del mezclador al minimo; sube un fader solo cuando un paso lo pida.)";
+
+void kit_prompts_for(const KitModelName *m) {
+    g_reminder_en = kit_fill(m, 0, 1, @"({main.level} and {phones.level} down; raise a fader only when a step asks.)", NO);
+    g_reminder_es = kit_fill(m, 0, 1, @"({main.level} y {phones.level} al minimo; sube un fader solo cuando un paso lo pida.)", YES);
+}
+
+static void kit_prompt(NSString *key, NSString *text, NSString *hint, double seconds) {
+    NSString *wait = seconds < 0 ? @"none" : [NSString stringWithFormat:@"%.0fs", ceil(seconds)];
+    NSString *reminder = kit_l(g_reminder_en, g_reminder_es);
+    printf("\n>>> [PROMPT %s wait=%s] %s\n    %s %s\n", key.UTF8String, wait.UTF8String, one_line(text).UTF8String,
+           one_line(hint).UTF8String, reminder.UTF8String);
+    fflush(stdout);
+}
+
+void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind) {
+    NSString *hint = kind == KitAskDo ? kit_l(@"[ENTER when done; x and ENTER if you can't do this]", @"[ENTER cuando termines; x y ENTER si no puedes hacerlo]")
+                   : kind == KitAskYesNo ? kit_l(@"[y or n, then ENTER; x if you can't tell]", @"[s o n, y ENTER; x si no lo sabes]")
+                                         : kit_l(@"[type your answer and ENTER; x if you can't do this]", @"[escribe tu respuesta y ENTER; x si no puedes hacerlo]");
+    kit_prompt(key, text, hint, -1);
+}
+
+void kit_prompt_gate(NSString *key, NSString *text, double seconds, NSString *readyFile) {
+    kit_prompt(key, text, [NSString stringWithFormat:kit_l(@"[ENTER when you're there, or run: touch %@; x and ENTER to skip these steps]",
+                                                           @"[ENTER cuando estes alli, o ejecuta: touch %@; x y ENTER para saltar estos pasos]"), readyFile],
+               seconds);
+}
+
+void kit_prompt_wait(NSString *key, NSString *text, double seconds) {
+    kit_prompt(key, text, kit_l(@"[the kit carries on by itself when it sees it; x and ENTER to skip]",
+                                @"[el kit sigue solo cuando lo detecta; x y ENTER para saltarlo]"), seconds);
+}
+
 const KitModelName kKitModels[5] = {
     { "sixty-one",   "Sixty-One",   KM61,  0x0011, "SixtyOneApi",    "RH61_" },
     { "sixty-two",   "Sixty-Two",   KM62,  0x0009, "SixtyTwoApi",    "RH62_" },
@@ -303,19 +344,12 @@ static NSArray *between(NSArray *list, NSLock *lock, double t0, double t1) {
 
 /* ---- The tester ---- */
 
-static NSString *kit_reminder(void) {
-    return kit_l(@"(Monitors and master down; raise a fader only when a step asks.)",
-                 @"(Monitores y master al minimo; sube un fader solo cuando un paso lo pida.)");
-}
-
 - (NSString *)ask:(NSString *)key en:(NSString *)en es:(NSString *)es kind:(KitAskKind)kind {
-    NSString *text = [NSString stringWithFormat:@"%@\n%@", kit_l(en, es), kit_reminder()];
-    return [self.be ask:key text:text kind:kind];
+    return [self.be ask:key text:kit_l(en, es) kind:kind];
 }
 
 - (BOOL)waitFor:(NSString *)key en:(NSString *)en es:(NSString *)es until:(BOOL (^)(void))cond timeout:(double)s {
-    NSString *text = [NSString stringWithFormat:@"%@\n%@", kit_l(en, es), kit_reminder()];
-    return [self.be waitFor:key text:text until:cond timeout:s];
+    return [self.be waitFor:key text:kit_l(en, es) until:cond timeout:s];
 }
 
 - (void)sayEn:(NSString *)en es:(NSString *)es { [self.be say:kit_l(en, es)]; }
@@ -566,11 +600,88 @@ static NSArray *folder_files(NSString *dir) {
     [self writeText:t name:@"summary.txt"];
 }
 
-/* ---- The run, step by step ---- */
+/* ---- The phases and the plan ---- */
 
-static void say_section(KitRun *k, const char *section) {
-    printf("\n== %s\n", section);
+/* Each phase: its tag (never translated: kittest and a watcher read it), and its title. */
+static const struct { const char *tag, *en, *es; } kPhases[KitNPhases] = {
+    [KitPhaseStart]    = { "start", "At the start, at the Mac", "Al empezar, en el Mac" },
+    [KitPhaseAuto]     = { "auto", "Automatic checks: nothing to do yet", "Pruebas automaticas: aun no hay nada que hacer" },
+    [KitPhaseMac]      = { "mac", "1. At the Mac: typed answers and Serato DJ Pro", "1. En el Mac: respuestas escritas y Serato DJ Pro" },
+    [KitPhaseMixer]    = { "mixer", "2. At the mixer: controls, faders and tones", "2. En el mezclador: controles, faders y tonos" },
+    [KitPhasePhysical] = { "phys", "3. Physical steps: unplug and replug, the jacks, sleep, and the optional ones",
+                           "3. Pasos fisicos: desconectar y reconectar, los conectores, el reposo y los opcionales" },
+    [KitPhaseFinish]   = { "finish", "To finish, at the Mac", "Para terminar, en el Mac" },
+};
+
+static BOOL phase_guided(KitPhase p) { return p == KitPhaseMac || p == KitPhaseMixer || p == KitPhasePhysical; }
+static BOOL applies(const KitStep *s, const KitModelName *m) { return (s->models & m->bit) != 0; }
+static int step_wait(const KitStep *s, const KitModelName *m) {
+    return s->wait && (!s->waitOnly || (s->waitOnly & m->bit)) ? s->wait : 0;
 }
+static NSString *minutes(int seconds) {
+    return seconds < 60 ? [NSString stringWithFormat:@"%d s", seconds] : [NSString stringWithFormat:@"%d min", (seconds + 59) / 60];
+}
+
+/* A phase's steps for the model, as plan lines: "- <key> ~<time> wait=<n>s|none|auto <what the tester does>", each in the
+   model's words (labels.m), for the USB port the Mac is on (0: not known yet). */
+static void print_phase_plan(const KitModelName *m, int port, KitPhase ph, int *guided, int *guidedSecs, int *autoSecs, int *longest) {
+    for (size_t i = 0; i < kKitNSteps; i++) {
+        const KitStep *s = &kKitSteps[i];
+        if (s->phase != ph || !applies(s, m)) continue;
+        if (s->kind == 'a' && !s->after && ph != KitPhaseFinish) { if (autoSecs) *autoSecs += s->est; continue; }
+        int w = step_wait(s, m);
+        NSString *wait = s->kind == 'a' ? @"auto" : w ? [NSString stringWithFormat:@"wait=%ds", w] : @"wait=none";
+        printf("     - %-22s ~%-7s %-10s %s\n", s->key, minutes(s->est).UTF8String, wait.UTF8String,
+               kit_fill(m, port, 1, kit_l(@(s->planEn ?: s->en), @(s->planEs ?: s->es)), g_kit_es).UTF8String);
+        if (s->kind == 'g') { if (guided) (*guided)++; if (guidedSecs) *guidedSecs += s->est; }
+        else if (autoSecs) *autoSecs += s->est;
+        if (longest && w > *longest) *longest = w;
+    }
+}
+
+static double gate_wait(void) {
+    const char *e = getenv("SIXTYKIT_GATE_WAIT");
+    double w = e ? atof(e) : 0;
+    return w >= KIT_WAIT_PERSON ? w : 900;
+}
+
+void kit_print_plan(const KitModelName *m) {
+    int guided = 0, guidedSecs = 0, autoSecs = 0, longest = 0;
+    printf("\n== [plan] %s\n", [NSString stringWithFormat:kit_l(@"The run, for the %s: what you will be asked to do, and when",
+                                                               @"La prueba, para el %s: lo que se te pedira, y cuando"), m->title].UTF8String);
+    printf("   %s\n", kit_l(@"Each line: the step, its rough time, how long it waits for you (none: until you answer), what you do.",
+                            @"Cada linea: el paso, su tiempo aproximado, cuanto te espera (none: hasta que respondas), lo que haces.").UTF8String);
+    for (KitPhase ph = 0; ph < KitNPhases; ph++) {
+        if (ph == KitPhaseAuto) {
+            int a = 0;
+            for (size_t i = 0; i < kKitNSteps; i++)
+                if (kKitSteps[i].phase == KitPhaseAuto && applies(&kKitSteps[i], m)) a += kKitSteps[i].est;
+            autoSecs += a;
+            printf("   [auto] %s (%s %s)\n", kit_l(@(kPhases[ph].en), @(kPhases[ph].es)).UTF8String, kit_l(@"about", @"unos").UTF8String,
+                   minutes(a).UTF8String);
+            continue;
+        }
+        printf("   [%s] %s%s\n", kPhases[ph].tag, kit_l(@(kPhases[ph].en), @(kPhases[ph].es)).UTF8String,
+               phase_guided(ph) ? [NSString stringWithFormat:kit_l(@" (after a gate: ENTER when you're there; it waits up to %.0f s)",
+                                                                  @" (tras una pausa: ENTER cuando estes alli; espera hasta %.0f s)"), gate_wait()].UTF8String : "");
+        print_phase_plan(m, 0, ph, &guided, &guidedSecs, &autoSecs, &longest);
+    }
+    printf("   %s\n", [NSString stringWithFormat:kit_l(@"In all: %d guided steps, about %@ of your time; about %@ of automatic checks, all before the first guided "
+                                                      "group except the measurements named above. The longest wait for you: %d s; a typed answer waits until you give it.",
+                                                      @"En total: %d pasos guiados, unos %@ de tu tiempo; unos %@ de pruebas automaticas, todas antes del primer grupo "
+                                                      "guiado salvo las medidas indicadas arriba. La espera mas larga: %d s; una respuesta escrita espera hasta que la des."),
+                                guided, minutes(guidedSecs), minutes(autoSecs), longest].UTF8String);
+    printf("== [plan] end\n");
+    fflush(stdout);
+}
+
+/* The questions a step answers get a skipped part, why in the notes: its group was skipped at its gate. */
+static void skip_step(KitRun *k, const KitStep *s, NSString *why) {
+    for (NSString *qid in [@(s->ids) componentsSeparatedByString:@","])
+        if (qid.length) [k part:qid name:@(s->key) status:@"skipped" value:nil evidence:nil notes:why];
+}
+
+/* ---- The run, phase by phase ---- */
 
 NSString *kit_run_all(KitRun *k) {
     /* Against the driver's simulator: stamped from the first file on. */
@@ -579,39 +690,80 @@ NSString *kit_run_all(KitRun *k) {
     [[NSFileManager defaultManager] createDirectoryAtPath:k.outDir withIntermediateDirectories:YES attributes:nil error:nil];
     [k openLogs];
     [k startListening];
-    const char *section = NULL;
-    for (size_t i = 0; i < kKitNSteps && !k.stopped; i++) {
-        const KitStep *s = &kKitSteps[i];
-        NSString *key = @(s->key);
-        /* Not for this model, or done in an earlier session of this run. */
-        if (!(s->models & k.model->bit) || k.stepState[key]) continue;
-        if (!section || strcmp(section, s->section)) { say_section(k, s->section); section = s->section; }
-        printf("\n-- %s\n", kit_l(@(s->en), @(s->es)).UTF8String);
-        /* A safety stop: nothing more runs without a mixer running its firmware, alone, with the driver. */
-        NSString *why = nil;
-        if (![k mixerReady:&why]) {
-            printf("\n%s\n", why.UTF8String);
-            [k sayEn:@"The kit has stopped. What it has found so far is saved: run it again to carry on from here."
-                  es:@"El kit se ha detenido. Lo encontrado hasta ahora esta guardado: ejecutalo otra vez para seguir desde aqui."];
-            k.stopped = YES;
-            [k check:@"a Sixty-series mixer, running its firmware, with the driver" result:@"fail" detail:[k scrub:why]];
+    NSString *ready = [[NSTemporaryDirectory() stringByAppendingPathComponent:@"sixtykit-ready"] stringByStandardizingPath];
+    BOOL atMixer = getenv("SIXTYKIT_AT_MIXER") && !strcmp(getenv("SIXTYKIT_AT_MIXER"), "1");
+    NSString *nobody = nil;   /* set once a gate's wait passes with nobody there: every later guided step is skipped */
+    for (KitPhase ph = 0; ph < KitNPhases && !k.stopped; ph++) {
+        /* This phase's steps for the model, not done in an earlier session of this run. */
+        NSMutableArray<NSValue *> *todo = [NSMutableArray array];
+        for (size_t i = 0; i < kKitNSteps; i++) {
+            const KitStep *s = &kKitSteps[i];
+            if (s->phase == ph && applies(s, k.model) && !k.stepState[@(s->key)]) [todo addObject:[NSValue valueWithPointer:s]];
+        }
+        if (!todo.count) continue;
+        NSString *title = kit_l(@(kPhases[ph].en), @(kPhases[ph].es));
+        if (ph == KitPhaseAuto) {
+            int a = 0;
+            for (NSValue *v in todo) a += ((const KitStep *)v.pointerValue)->est;
+            title = [NSString stringWithFormat:@"%@ (%@ %@)", title, kit_l(@"about", @"unos"), minutes(a)];
+        }
+        printf("\n=== [%s] %s\n", kPhases[ph].tag, title.UTF8String);
+        fflush(stdout);
+        /* A guided group starts at its gate: its steps again, then ENTER or the ready file. */
+        NSString *skipWhy = nobody;
+        if (phase_guided(ph) && !nobody && !atMixer) {
+            SixtyStatusPacket st;
+            print_phase_plan(k.model, [k statusNow:&st] && st.port_a <= 2 ? st.port_a : 0, ph, NULL, NULL, NULL, NULL);
+            KitGate g = [k.be gate:[NSString stringWithFormat:@"%s.gate", kPhases[ph].tag]
+                              text:kit_l(@"Ready? The steps above follow, one at a time.", @"Listo? Siguen los pasos de arriba, uno a uno.")
+                           timeout:gate_wait() readyFile:ready];
+            if (g == KitGateNobody) {
+                nobody = skipWhy = [NSString stringWithFormat:@"not run: nobody came to the %s gate within %.0f s", kPhases[ph].tag, gate_wait()];
+                printf("    %s\n", kit_l([NSString stringWithFormat:@"Nobody came within %.0f s: the guided steps from here on are skipped.", gate_wait()],
+                                         [NSString stringWithFormat:@"Nadie ha venido en %.0f s: se saltan los pasos guiados de aqui en adelante.", gate_wait()]).UTF8String);
+            } else if (g == KitGateSkip) {
+                skipWhy = [NSString stringWithFormat:@"not run: the tester skipped the %s group at its gate", kPhases[ph].tag];
+            }
+        }
+        for (NSValue *v in todo) {
+            if (k.stopped) break;
+            const KitStep *s = v.pointerValue;
+            NSString *key = @(s->key);
+            /* Skipped at the gate: a guided step, or one that measures a guided setup. */
+            if (skipWhy && (s->kind == 'g' || s->after)) {
+                printf("\n-- [%s] %s: %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String, skipWhy.UTF8String);
+                skip_step(k, s, skipWhy);
+                [k save];
+                continue;
+            }
+            printf("\n-- [%s] %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String);
+            fflush(stdout);
+            /* A safety stop: nothing more runs without a mixer running its firmware, alone, with the driver. */
+            NSString *why = nil;
+            if (![k mixerReady:&why]) {
+                printf("\n%s\n", why.UTF8String);
+                [k sayEn:@"The kit has stopped. What it has found so far is saved: run it again to carry on from here."
+                      es:@"El kit se ha detenido. Lo encontrado hasta ahora esta guardado: ejecutalo otra vez para seguir desde aqui."];
+                k.stopped = YES;
+                [k check:@"a Sixty-series mixer, running its firmware, with the driver" result:@"fail" detail:[k scrub:why]];
+                [k save];
+                return nil;
+            }
+            /* Run it; a step that fails is recorded and the run goes on. */
+            double t0 = [k.be now];
+            NSString *status = @"done";
+            @try {
+                s->run(k);
+            } @catch (NSException *e) {
+                status = @"failed";
+                for (NSString *qid in [@(s->ids) componentsSeparatedByString:@","])
+                    if (qid.length) [k part:qid name:@"error" status:@"failed" value:nil evidence:nil
+                                      notes:[NSString stringWithFormat:@"%@ failed: %@", key, e.reason]];
+                printf("    the step failed (%s); going on\n", e.reason.UTF8String);
+            }
+            k.stepState[key] = @{ @"status": status, @"seconds": @(round(([k.be now] - t0) * 10) / 10) };
             [k save];
-            return nil;
         }
-        /* Run it; a step that fails is recorded and the run goes on. */
-        double t0 = [k.be now];
-        NSString *status = @"done";
-        @try {
-            s->run(k);
-        } @catch (NSException *e) {
-            status = @"failed";
-            for (NSString *qid in [@(s->ids) componentsSeparatedByString:@","])
-                if (qid.length) [k part:qid name:@"error" status:@"failed" value:nil evidence:nil
-                                  notes:[NSString stringWithFormat:@"%@ failed: %@", key, e.reason]];
-            printf("    the step failed (%s); going on\n", e.reason.UTF8String);
-        }
-        k.stepState[key] = @{ @"status": status, @"seconds": @(round(([k.be now] - t0) * 10) / 10) };
-        [k save];
     }
     if (k.stopped) return nil;
 

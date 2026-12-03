@@ -3,7 +3,9 @@
 
 1. The kit's question table is docs/OPEN-QUESTIONS.md's: the same IDs in the same order, each classed the
    same; every auto and guided question has a step that answers it, and every unsafe and none one a reason
-   and no step. So a question added to the document and not to the kit fails here.
+   and no step. So a question added to the document and not to the kit fails here. Every label of the panel
+   data (tools/sim/simdata.json) that no drawing shows ("?") names a PANEL question of the document, which a
+   step asks; and each model's run asks the tester to read each of its own (panel.<id>).
 2. sixtykit --self-test: its safety gate.
 3. sixtykit --simulate, for each model, non-interactively, with scripted answers (one guided step skipped):
    - it finishes and writes rane-sixty-results-<model>-<date>.zip;
@@ -16,6 +18,26 @@
    - everything the kit sent (captures/sent.txt) is, by this file's own reading, what the kit may send:
      the queries 0x01, 0x0a, 0x13, 0x45 alone, and the model's init_midi_string, its messages, the halves
      of F0 17 04 F7, and on the Sixty-Four the handshake request's format.
+   - every prompt is in the shared format (AGENTS.md, "Testing"): each line starting ">>>" matches
+     PROMPT_RE and is followed by its hint line, indented; and every wait is 300 s or more, or none.
+   - what the tester reads (every prompt, its hint, every plan line) names no channel or control by one of
+     Serato's endpoint names ("Deck 1 Out", "PGM 1 In", "Record In", "USB Insert", "Aux Out"), nor by a Serato
+     deck number ("Deck 3"): those name the Mac's channels, not the mixer's (docs/SIXTY-AUDIO-ENGINE.md,
+     "Channel names are Serato's"), and a channel is named by its place and its printed labels.
+   - every control it names comes from the panel data (tools/sim/simdata.json, review lens 36): each quoted
+     label ('DECK 1', 'SOURCE', the '1' after the USB symbol) is one the model's panel data prints; a word in
+     capitals outside quotes is one of the few that aren't labels (ENTER, USB, MIDI...); a label no drawing shows
+     comes asked, "(labelled 'FLEXFX MIX LEVEL'?)"; no placeholder is left unfilled; and none of this project's
+     own names for controls is used ("gain", "clip", "input selector", "record source selector", "FX on",
+     "monitors", "master", in English or Spanish).
+   - the phases (review lens 36): the plan is printed before the first prompt; the phases run in order
+     (start, auto, mac, mixer, phys, finish); no automatic step runs after the first guided one except
+     those the plan names (the loopback's measurements after its set-up, the whole run's analysis), and
+     no automatic step prompts; every step after the automatic checks is in the plan; each guided group
+     starts at its gate; and no prompt waits longer than the plan says for its step.
+   Then a run where the tester skips the mixer group at its gate ("x") and nobody comes to the physical
+   steps' gate: those steps are skipped, not failed, with the reason; nothing guided runs after; the
+   whole run's analysis still runs and the zip is written.
 4. tools/kit/ingest.py on a simulated zip: it refuses it without --allow-simulated, and with it shows every
    question in the document's order, drafts the [measured] tag and names each "Used in", changes no file,
    and refuses a results.json that breaks the schema.
@@ -45,6 +67,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 KIT = ROOT / "sixtykit"
 MODELS = ["sixty-one", "sixty-two", "sixty-two-z", "sixty-four", "sixty-eight"]
 FAILS = []
+# The shared prompt format: the marker line (its hint follows, indented).
+PROMPT_RE = re.compile(r"^>>> \[PROMPT [a-z0-9._-]+ wait=([0-9]+s|none)\] .+$")
 
 
 def load(name):
@@ -76,6 +100,22 @@ def doc_questions():
             kind = re.match(r"\w*", cells[col]).group(0)
             rows.append((cells[0], {"auto": "a", "guided": "g", "unsafe": "u", "none": "n"}.get(kind, "?")))
     return rows
+
+
+def panel_unconfirmed():
+    """Each model's labels no drawing shows, from tools/sim/simdata.json's panel: {model: {id: [question IDs]}}, a
+    {n} id once per channel."""
+    panel = json.loads((ROOT / "tools" / "sim" / "simdata.json").read_text())["panel"]["models"]
+    out = {}
+    for model, md in panel.items():
+        nch = 4 if model in ("sixty-four", "sixty-eight") else 2
+        for lid, e in md["labels"].items():
+            labels = e.get("label")
+            for n in range(1, nch + 1) if "{n}" in lid else [0]:
+                lab = labels[n - 1] if isinstance(labels, list) else labels
+                if lab == "?":
+                    out.setdefault(model, {})[lid.replace("{n}", str(n))] = e.get("ids", [])
+    return out
 
 
 def init_strings():
@@ -119,6 +159,187 @@ def private_strings():
     except OSError:
         pass
     return home, {n for n in names if len(n) >= 3}, serials
+
+
+def check_prompts(tag, out):
+    """Every prompt in a run's output in the shared format, with its hint, and no wait for a person under 300 s.
+    Returns the prompts, as (line number, key, wait)."""
+    lines = out.splitlines()
+    prompts, bad, nohint, short = [], [], [], []
+    for i, line in enumerate(lines):
+        if not line.startswith(">>>"):
+            continue
+        m = PROMPT_RE.match(line)
+        if not m:
+            bad.append(line)
+            continue
+        key = line.split()[2]
+        prompts.append((i, key, m.group(1)))
+        if i + 1 >= len(lines) or not re.match(r"^    \S", lines[i + 1]):
+            nohint.append(key)
+        if m.group(1) != "none" and int(m.group(1)[:-1]) < 300:
+            short.append(f"{key} {m.group(1)}")
+    check(prompts and not bad, f"{tag} every prompt is in the shared format ({len(prompts)} prompts)" + (f" (not: {bad[:2]})" if bad else ""))
+    check(not nohint, f"{tag} every prompt is followed by its hint line" + (f" (not: {nohint[:3]})" if nohint else ""))
+    check(not short, f"{tag} every prompt waits 300 s or more, or without limit" + (f" (not: {short[:3]})" if short else ""))
+    return prompts
+
+
+# Serato's endpoint names, and a Serato deck number in its mixed case: names of the Mac's channels, never the
+# mixer's (the mixer prints its labels in capitals: DECK 1, PGM 1).
+ENDPOINT_RE = re.compile(r"\b(Deck [1-4]( (In|Out))?|PGM [1-4] (In|Out)|Record In|USB Insert|Aux Out|Insert (In|Out))\b")
+
+
+def tester_texts(out):
+    """What the tester reads of a run: each prompt's text and hint, and each plan line, as (where, text)."""
+    lines, texts, in_plan = out.splitlines(), [], False
+    for i, line in enumerate(lines):
+        if line.startswith("== [plan]"):
+            in_plan = not line.startswith("== [plan] end")
+            continue
+        m = PLAN_RE.match(line) if in_plan else None
+        if m:
+            texts.append((line.split()[1], line[m.end() - 1:]))
+        if line.startswith(">>>"):
+            texts.append((line.split()[2], line.split("] ", 1)[-1]))
+            if i + 1 < len(lines):
+                texts.append((line.split()[2] + " (hint)", lines[i + 1]))
+    return texts
+
+
+def check_names(tag, out):
+    """No endpoint name or Serato deck number names a channel or control in what the tester reads."""
+    bad = [f"{w}: {m.group(0)}" for w, t in tester_texts(out) for m in [ENDPOINT_RE.search(t)] if m]
+    check(not bad, f"{tag} no prompt or plan line names a channel by an endpoint name or a Serato deck number"
+          + (f" (not: {bad[:3]})" if bad else ""))
+
+
+# A quoted label: an opening quote not after a letter (so not an apostrophe: "Mac's"), to the next quote not before one.
+QUOTED_RE = re.compile(r"(?<![A-Za-z])'([^']+?)'(?![A-Za-z])")
+# Words in capitals a prompt may use outside quotes: none of them a label.
+CAPS_OK = {"ENTER", "USB", "MIDI", "BPM", "DJ", "CD", "SL", "DVS"}
+# This project's own names for controls, which no Sixty prints (English and Spanish).
+OWN_NAMES_RE = re.compile(r"\b(gain|trim|clip|input selector|record source selector|FX on|monitors?|master|ganancia|piloto de clip|"
+                          r"selector de entrada|selector de fuente de grabacion|monitores)\b", re.I)
+
+
+def panel_texts(model):
+    """What the model's panel data prints: every label, position, heading and neighbour, as quoted in a prompt (the USB
+    symbol's text alone: '1' of "<USB> 1"); and the names the manuals give labels no drawing shows."""
+    panel = json.loads((ROOT / "tools" / "sim" / "simdata.json").read_text())["panel"]["models"]
+    md = panel["sixty-two" if model == "sixty-two-z" else model]
+    printed, guesses = set(), set()
+
+    def add(v):
+        for x in v if isinstance(v, list) else [v]:
+            if isinstance(x, list):
+                add(x)
+            elif isinstance(x, str) and x not in ("", "?"):
+                printed.add(x[len("<USB> "):] if x.startswith("<USB> ") else x)
+    for e in md["labels"].values():
+        for k in ("label", "positions", "analogue", "by", "under", "section"):
+            add(e.get(k, []))
+        if e.get("guess"):
+            guesses.add(e["guess"])
+        for u in e.get("usb", []):
+            add([x[0] for x in u] if u and isinstance(u[0], list) else u[0])
+    return printed, guesses - printed
+
+
+def check_labels(tag, model, out):
+    """Every control the tester reads of comes from the panel data, as the docstring says."""
+    printed, unconfirmed = panel_texts(model)
+    unknown, caps, asked, own, left = [], [], [], [], []
+    for where, text in tester_texts(out):
+        for m in QUOTED_RE.finditer(text):
+            q = m.group(1)
+            if q in unconfirmed and not text[m.end():].startswith("?"):
+                asked.append(f"{where}: '{q}'")
+            elif q not in printed and q not in unconfirmed:
+                unknown.append(f"{where}: '{q}'")
+        bare = QUOTED_RE.sub(" ", re.sub(r'"[^"]*"', " ", text))
+        caps += [f"{where}: {w}" for w in re.findall(r"\b[A-Z]{2,}\b", bare.replace(">>> [PROMPT", "")) if w not in CAPS_OK]
+        own += [f"{where}: {m.group(0)}" for m in [OWN_NAMES_RE.search(bare)] if m]
+        if "{" in text or "}" in text:
+            left.append(where)
+    check(not unknown, f"{tag} every label a prompt or plan line quotes is in the model's panel data" + (f" (not: {unknown[:3]})" if unknown else ""))
+    check(not caps, f"{tag} no label outside quotes (every word in capitals is quoted, or one of {sorted(CAPS_OK)})" + (f" (not: {caps[:3]})" if caps else ""))
+    check(not asked, f"{tag} a label no drawing shows always comes asked, (labelled '...'?)" + (f" (not: {asked[:3]})" if asked else ""))
+    check(not own, f"{tag} none of this project's own names for a control (gain, clip, input selector, FX on, monitors...)" + (f" (not: {own[:3]})" if own else ""))
+    check(not left, f"{tag} every placeholder filled" + (f" (not: {left[:3]})" if left else ""))
+
+
+PHASES = ["start", "auto", "mac", "mixer", "phys", "finish"]
+PLAN_RE = re.compile(r"^\s+- ([a-z0-9._-]+)\s+~\d+ (?:s|min)\s+(wait=(?:(\d+)s|none)|auto)\s+\S")
+
+
+def parse_run(out):
+    """A run's output: the plan ({key: (phase, kind, wait)}: kind "guided" or "auto", wait in seconds or None),
+    the plan's line span, and the steps as run, in order: [(key, phase, [(key, wait or None) of its prompts])].
+    A step's prompts are the ones between its "-- [key]" line and the next step or phase."""
+    lines = out.splitlines()
+    plan, phase, span = {}, None, [None, None]
+    steps, gates, banners, cur = [], [], [], None
+    for i, line in enumerate(lines):
+        if line.startswith("== [plan] end"):
+            span[1] = i
+            continue
+        if line.startswith("== [plan]"):
+            span[0] = i
+            continue
+        if span[0] is not None and span[1] is None:
+            m = re.match(r"^\s+\[(\w+)\]", line)
+            if m:
+                phase = m.group(1)
+            m = PLAN_RE.match(line)
+            if m:
+                plan[m.group(1)] = (phase, "auto" if m.group(2) == "auto" else "guided", int(m.group(3)) if m.group(3) else None)
+            continue
+        m = re.match(r"^=== \[(\w+)\]", line)
+        if m:
+            banners.append((m.group(1), line))
+            cur = None
+            continue
+        m = re.match(r"^-- \[([a-z0-9._-]+)\]", line)
+        if m:
+            cur = (m.group(1), banners[-1][0] if banners else None, [])
+            steps.append(cur)
+            continue
+        m = PROMPT_RE.match(line)
+        if m:
+            key, wait = line.split()[2], m.group(1)
+            w = None if wait == "none" else int(wait[:-1])
+            if cur is None:
+                gates.append((key, banners[-1][0] if banners else None))
+            else:
+                cur[2].append((key, w))
+    first_prompt = next((i for i, line in enumerate(lines) if line.startswith(">>>")), None)
+    return plan, span, first_prompt, steps, gates, banners
+
+
+def check_phases(tag, out):
+    plan, span, first_prompt, steps, gates, banners = parse_run(out)
+    check(span[0] is not None and span[1] is not None and first_prompt is not None and span[1] < first_prompt,
+          f"{tag} the plan is printed before the first prompt ({len(plan)} steps in it)")
+    order = [b for b, _ in banners]
+    check(order == [p for p in PHASES if p in order] and len(set(order)) == len(order), f"{tag} the phases run in order ({', '.join(order)})")
+    auto = [line for b, line in banners if b == "auto"]
+    check(auto and re.search(r"\(\S+ \d+ (?:min|s)\)$", auto[0]), f"{tag} the automatic checks say how long they take: {auto[0][len('=== [auto] '):] if auto else '-'}")
+    first_guided = next((i for i, (k, ph, _) in enumerate(steps) if plan.get(k, (None, None))[1] == "guided" and ph != "start"), None)
+    late = [k for k, ph, _ in steps[first_guided:] if k not in plan] if first_guided is not None else ["no guided step"]
+    check(not late, f"{tag} no automatic step runs after the first guided one, except those the plan names"
+          + (f" (not: {late[:4]})" if late else f" ({sum(1 for k, _, _ in steps[first_guided:] if plan[k][1] == 'auto')} named)"))
+    prompting = [k for k, ph, pr in steps if pr and (k not in plan or plan[k][1] == "auto")]
+    check(not prompting, f"{tag} no automatic step prompts" + (f" (not: {prompting[:4]})" if prompting else ""))
+    misplaced = [k for k, ph, _ in steps if k in plan and plan[k][0] != ph]
+    check(not misplaced, f"{tag} each step runs in the phase the plan gives it" + (f" (not: {misplaced[:4]})" if misplaced else ""))
+    want = [f"{p}.gate" for p in ("mac", "mixer", "phys") if p in order]
+    check([g for g, _ in gates] == want and all(g == f"{ph}.gate" for g, ph in gates),
+          f"{tag} each guided group starts at its gate ({', '.join(g for g, _ in gates)})")
+    longer = [f"{k}: {pk} {w} s, plan {plan[k][2]}" for k, ph, pr in steps if k in plan for pk, w in pr
+              if w is not None and (plan[k][2] is None or w > plan[k][2])]
+    check(not longer, f"{tag} no prompt waits longer than the plan says for its step" + (f" (not: {longer[:3]})" if longer else ""))
+    return plan, steps
 
 
 def check_zip(model, zpath, schema, init, private, skipped_keys):
@@ -193,6 +414,13 @@ def main():
     kinds = {k[0]: k[1] for k in kit}
     diff = [q for q, kind in doc if kinds.get(q) != kind]
     check(not diff, "each question is classed as the document classes it" + (f" (not: {diff})" if diff else ""))
+    # The labels no drawing shows: each a PANEL question's, which a step asks.
+    unconfirmed = panel_unconfirmed()
+    steps_of = {k[0]: k[2] for k in kit}
+    orphan = [f"{m} {lid}" for m, labels in unconfirmed.items() for lid, ids in labels.items()
+              if not ids or any(not i.startswith("PANEL-") or steps_of.get(i, "-") == "-" for i in ids)]
+    check(unconfirmed and not orphan, f"every label no drawing shows names a PANEL question that a step asks "
+          f"({sum(len(v) for v in unconfirmed.values())} labels)" + (f" (not: {orphan[:3]})" if orphan else ""))
     nostep = [k[0] for k in kit if k[1] in "ag" and k[2] == "-"]
     check(not nostep, "every auto and guided question has a step" + (f" (none for {nostep})" if nostep else ""))
     wrong = [k[0] for k in kit if k[1] in "un" and (k[2] != "-" or not k[3])]
@@ -222,6 +450,18 @@ def main():
                 print(r.stdout[-2000:], r.stderr[-2000:])
                 continue
             res = check_zip(model, zpath, schema, inits[model], private, skipped)
+            check_prompts(f"{model}:", r.stdout)
+            check_names(f"{model}:", r.stdout)
+            check_labels(f"{model}:", model, r.stdout)
+            want = {f"panel.{lid}" for lid in panel_unconfirmed().get("sixty-two" if model == "sixty-two-z" else model, {})}
+            asked = {line.split()[2] for line in r.stdout.splitlines() if line.startswith(">>> [PROMPT panel.")}
+            check(want and want == asked, f"{model}: the tester is asked to read each label no drawing shows ({', '.join(sorted(want))})"
+                  + (f" (asked: {sorted(asked)})" if want != asked else ""))
+            plan, steps = check_phases(f"{model}:", r.stdout)
+            guided = [k for k, (ph, kind, _) in plan.items() if kind == "guided" and ph != "start"]
+            print(f"      {model}: {sum(1 for k, ph, _ in steps if ph == 'auto')} automatic steps first, then {len(guided)} guided "
+                  f"({', '.join(f'{p} {sum(1 for k in guided if plan[k][0] == p)}' for p in ('mac', 'mixer', 'phys', 'finish'))}), "
+                  f"{sum(1 for k in plan if plan[k][1] == 'auto')} automatic named in the plan")
             st = {}
             for rec in res["records"].values():
                 st[rec["status"]] = st.get(rec["status"], 0) + 1
@@ -230,6 +470,35 @@ def main():
                   f"; checks {sum(c['result'] == 'pass' for c in v)} pass, {sum(c['result'] == 'fail' for c in v)} fail, "
                   f"{sum(c['result'] == 'skip' for c in v)} skip")
             check(not any(c["result"] == "fail" for c in v), f"{model}: every check of what is built passes in the simulation")
+    # 3b. Nobody at the gates: the tester skips the mixer group ("x"), and nobody comes to the physical steps.
+    with tempfile.TemporaryDirectory() as tmp:
+        ans = pathlib.Path(tmp) / "answers.json"
+        ans.write_text(json.dumps({"mixer.gate": "x", "phys.gate": "nobody"}))
+        r = subprocess.run([str(KIT), "--simulate", "sixty-eight", "--answers", str(ans), "--out", tmp],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-eight-{date}.zip"
+        tag = "the gates:"
+        if check(r.returncode == 0 and zpath.exists(), f"{tag} a run with the mixer group skipped and nobody at the physical steps finishes, its zip written"):
+            check_prompts(tag, r.stdout)
+            check_names(tag, r.stdout)
+            check_labels(tag, "sixty-eight", r.stdout)
+            plan, steps = check_phases(tag, r.stdout)
+            top = zpath.stem
+            res = json.loads(zipfile.ZipFile(zpath).read(f"{top}/results.json"))
+            recs, st = res["records"], {s["key"]: s["status"] for s in res["steps"]}
+            ran = {k for k, ph, pr in steps if pr} & {k for k in plan if plan[k][0] in ("mixer", "phys", "finish")}
+            check(not ran, f"{tag} nothing at the mixer or after the physical gate prompts" + (f" (not: {sorted(ran)[:3]})" if ran else ""))
+            skipped = {q: recs[q] for q in ("CH-01", "CH-06", "LAT-01", "SYS-04", "SYS-07", "SYS-03")}
+            check(all(r["status"] == "skipped" for r in skipped.values()) and "skipped the mixer group" in skipped["CH-01"]["notes"]
+                  and "nobody came to the phys gate" in skipped["SYS-04"]["notes"] and "nobody came" in skipped["SYS-03"]["notes"],
+                  f"{tag} the skipped steps' questions say skipped, with the reason (" + ", ".join(f"{q} {r['status']}" for q, r in skipped.items()) + ")")
+            check(st.get("phys.replug") == "not-run" and st.get("loop.glitch") == "not-run" and st.get("end.uninstall") == "not-run"
+                  and st.get("end.analysis") == "done" and st.get("serato.open") == "done",
+                  f"{tag} the steps after the gates not run, the Mac's group and the whole run's analysis done")
+            failed = [q for q, rec in recs.items() if rec["status"] == "failed"] + [c["name"] for c in res["validation"] if c["result"] == "fail"]
+            check(not failed, f"{tag} nothing failed" + (f" ({failed[:3]})" if failed else ""))
+        else:
+            print(r.stdout[-2000:], r.stderr[-2000:])
     # 4. The ingest helper on a simulated zip: every question shown, a [measured] tag drafted, nothing changed.
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"

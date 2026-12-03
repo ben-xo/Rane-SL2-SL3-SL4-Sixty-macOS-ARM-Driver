@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * steps.m — the test kit's steps, in the order of docs/COMMUNITY-TESTING.md, section 3 (no cables, MIDI,
- * audio out, audio in, the loopback, sleep and replug, Serato DJ Pro 2.5.5, uninstall), each recording the
- * questions of docs/OPEN-QUESTIONS.md it answers, by ID, and the checks of what is built.
+ * steps.m — the test kit's steps, grouped here as docs/COMMUNITY-TESTING.md's test script (section 3) groups them
+ * (no cables, MIDI, audio out, audio in, the loopback, sleep and replug, Serato DJ Pro 2.5.5, uninstall), each
+ * recording the questions of docs/OPEN-QUESTIONS.md it answers, by ID, and the checks of what is built. A run
+ * takes them in the order of the table at the end (kKitSteps): by phase, every automatic step first.
  *
  * The audio analyses follow the latency tools' methods (tools/latency/README.md): rtlat's clicks for the
  * round trip, sinetest's sine recurrence for glitches and level drops, startcheck's tone-then-silence for
@@ -212,24 +213,18 @@ static double maxof(NSArray<NSNumber *> *v) {
 
 /* The mixer's channels: 2 on the Sixty-One and Sixty-Two, 4 on the others. */
 static int channels(KitRun *k) { return k.sm->nch_out == 8 ? 2 : 4; }
-/* One of the mixer's channels, as the tester finds it: by its place from the left, and on the Sixty-Four by Rane's label
-   over it (Deck 3, Deck 1, Deck 2, Deck 4 from the left [read: PLAN.md, section 2]). Never by a Serato deck
-   number, which depends on the tester's Serato set-up. */
-static NSString *channel_name(KitRun *k, int s) {
-    int n = channels(k);
-    NSString *en, *es;
-    if (n == 2) { en = s == 1 ? @"the left channel" : @"the right channel"; es = s == 1 ? @"el canal de la izquierda" : @"el canal de la derecha"; }
-    else {
-        NSArray *e = @[ @"the leftmost channel", @"the second channel from the left", @"the third channel from the left", @"the rightmost channel" ];
-        NSArray *x = @[ @"el canal de mas a la izquierda", @"el segundo canal por la izquierda", @"el tercer canal por la izquierda", @"el canal de mas a la derecha" ];
-        en = e[s - 1]; es = x[s - 1];
-    }
-    if (k.model->bit == KM64) {
-        int label[] = { 3, 1, 2, 4 };
-        en = [en stringByAppendingFormat:@" (labelled Deck %d)", label[s - 1]];
-        es = [es stringByAppendingFormat:@" (con la etiqueta Deck %d)", label[s - 1]];
-    }
-    return kit_l(en, es);
+/* The USB port this Mac is on: 1 = A, 2 = B, 0 = not known. */
+static int port_of(KitRun *k) {
+    SixtyStatusPacket st;
+    return [k statusNow:&st] && (st.port_a == 1 || st.port_a == 2) ? st.port_a : 0;
+}
+/* A prompt in the mixer's words: its template, English or Spanish, with every control filled in as the model prints
+   it (labels.m), ch the channel a {ch...} means. A channel is named by its place from the left and its labels, never
+   by a Serato deck number, which depends on the tester's Serato set-up. */
+static NSString *te(KitRun *k, int ch, NSString *t) { return kit_fill(k.model, port_of(k), ch, t, NO); }
+static NSString *ts(KitRun *k, int ch, NSString *t) { return kit_fill(k.model, port_of(k), ch, t, YES); }
+static NSString *ask_t(KitRun *k, NSString *key, int ch, NSString *en, NSString *es, KitAskKind kind) {
+    return [k ask:key en:te(k, ch, en) es:ts(k, ch, es) kind:kind];
 }
 /* The same, in English, for the results. */
 static NSString *channel_key(int s) { return [NSString stringWithFormat:@"channel_%d_from_left", s]; }
@@ -488,7 +483,8 @@ static NSDictionary *lsb_pattern(KitRun *k, KitCapture *c, size_t a, size_t b) {
     return @{ @"pairs": pairs, @"silent_channels": silent };
 }
 
-/* The loopback's channels: out "Deck 1 Out L" and "R", in "Record In L" and "R" (tools/latency/README.md). */
+/* The loopback's channels: out "Deck 1 Out L" and "R" (USB playback 1-2), in "Record In L" and "R" (the main mix's
+   record pair), through the leftmost channel on its selector's position for playback 1-2 (tools/latency/README.md). */
 static int loop_out(KitRun *k) { return find_channel(k.sm->out_names, k.sm->nch_out, "Deck 1 Out L"); }
 static int loop_in(KitRun *k) { return find_channel(k.sm->in_names, k.sm->nch_in, "Record In L"); }
 
@@ -503,6 +499,9 @@ static void no_loopback(KitRun *k, NSArray *ids) {
  * ============================================================================ */
 
 static void step_start(KitRun *k) {
+    /* Nothing else may talk to the mixer meanwhile: asked first, before the kit sends anything. */
+    [k ask:@"start.quit" en:@"Quit Serato DJ Pro and any other app using the mixer, then press ENTER."
+        es:@"Cierra Serato DJ Pro y cualquier otra app que use el mezclador, y pulsa ENTER." kind:KitAskDo];
     SixtyStatusPacket st;
     [k statusNow:&st];
     NSDictionary *mac = [k.be macInfo], *inst = [k.be installed];
@@ -527,9 +526,6 @@ static void step_start(KitRun *k) {
     }];
     [k check:@"a Sixty-series mixer, running its firmware, with the driver" result:@"pass"
       detail:[NSString stringWithFormat:@"%s, firmware %@", k.model->title, fw]];
-    /* Nothing else may talk to the mixer meanwhile. */
-    [k ask:@"start.quit" en:@"Quit Serato DJ Pro and any other app using the mixer, then press ENTER."
-        es:@"Cierra Serato DJ Pro y cualquier otra app que use el mezclador, y pulsa ENTER." kind:KitAskDo];
 }
 
 /* ============================================================================
@@ -894,28 +890,34 @@ static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSS
 
 static void step_controls(KitRun *k) {
     KitControl c[] = {
-        { "midi.ctl.crossfader", "Move the crossfader from one end to the other and back, then press ENTER.",
-          "Mueve el crossfader de un extremo al otro y vuelve, y pulsa ENTER." },
-        { "midi.ctl.fader2", "Move the fader of %2$@ all the way up and down, then press ENTER.",
-          "Mueve el fader de %2$@ hasta arriba y hasta abajo, y pulsa ENTER." },
-        { "midi.ctl.eq1", "Turn the high EQ knob of %1$@ from one end to the other, then back to the middle; press ENTER.",
-          "Gira el EQ de agudos de %1$@ de un extremo al otro y dejalo en el centro; pulsa ENTER." },
-        { "midi.ctl.filter1", "Turn the filter knob of %1$@ from one end to the other, then back to the middle; press ENTER.",
-          "Gira el filtro de %1$@ de un extremo al otro y dejalo en el centro; pulsa ENTER." },
-        { "midi.ctl.cue1", "Press the cue button of %1$@ twice, then press ENTER.",
-          "Pulsa dos veces el boton de cue de %1$@, y pulsa ENTER." },
-        { "midi.ctl.fx", "Press FX on (the effects on button of %1$@), then press it again to turn it off; press ENTER.",
-          "Pulsa FX on (el boton de efectos de %1$@) y pulsalo otra vez para apagarlo; pulsa ENTER." },
-        { "midi.ctl.recsource", "Switch the record source selector to each setting in turn, then back; press ENTER.",
-          "Cambia el selector de fuente de grabacion por cada posicion y vuelve a la de antes; pulsa ENTER." },
+        { "midi.ctl.crossfader", "Move {xfader} from one end to the other and back, then press ENTER.",
+          "Mueve {xfader} de un extremo al otro y vuelve, y pulsa ENTER." },
+        { "midi.ctl.fader2", "Move {ch2.fader} all the way up and down, then press ENTER.",
+          "Mueve {ch2.fader} hasta arriba y hasta abajo, y pulsa ENTER." },
+        { "midi.ctl.eq1", "Turn {ch1.eq_high} from one end to the other, then back to the middle; press ENTER.",
+          "Gira {ch1.eq_high} de un extremo al otro y dejalo en el centro; pulsa ENTER." },
+        { "midi.ctl.filter1", "Turn {ch1.filter} from one end to the other, then back to the middle; press ENTER.",
+          "Gira {ch1.filter} de un extremo al otro y dejalo en el centro; pulsa ENTER." },
+        { "midi.ctl.cue1", "Press {ch1.cue} twice, then press ENTER.",
+          "Pulsa dos veces {ch1.cue}, y pulsa ENTER." },
+        { "midi.ctl.fx", "Press {ch1.flexfx}, then press it again to put it back as it was; press ENTER.",
+          "Pulsa {ch1.flexfx} y pulsalo otra vez para dejarlo como estaba; pulsa ENTER." },
+        /* No Sixty has a record source selector on its panel [read: each owner's manual]: the Sixty-Two and Sixty-Four set
+           each channel's in a menu (SHIFT and the channel's CUE), the Sixty-One and Sixty-Eight only in Rane's control
+           panel, so there it isn't asked. Serato's CC 33 is a message Serato sends the mixer, not a control. */
+        { "midi.ctl.recsource", "Change the record source of {ch1} in the mixer's menu, and set it back: {proc.record_source}; then the same again, "
+          "back to the record source it had. Press ENTER.",
+          "Cambia la fuente de grabacion de {ch1} en el menu del mezclador, y vuelve a dejarla: {proc.record_source}; despues lo mismo otra vez, "
+          "hasta la fuente de grabacion que tenia. Pulsa ENTER." },
     };
     NSMutableDictionary *v = [NSMutableDictionary dictionary];
     NSMutableString *log = [NSMutableString string];
     int done = 0, asked = 0;
     for (size_t i = 0; i < sizeof c / sizeof c[0]; i++) {
+        NSString *none = !strcmp(c[i].key, "midi.ctl.recsource") ? kit_none(k.model, @"record_source") : nil;
+        if (none) { v[[@(c[i].key) substringFromIndex:9]] = [@"not asked: " stringByAppendingString:none]; continue; }
         asked++;
-        NSString *s1 = channel_name(k, 1), *s2 = channel_name(k, 2);
-        NSDictionary *r = capture_control(k, @(c[i].key), [NSString stringWithFormat:@(c[i].en), s1, s2], [NSString stringWithFormat:@(c[i].es), s1, s2]);
+        NSDictionary *r = capture_control(k, @(c[i].key), te(k, 1, @(c[i].en)), ts(k, 1, @(c[i].es)));
         NSString *name = [@(c[i].key) substringFromIndex:9];
         v[name] = r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"raw_reports", @"coremidi" ]] : @"skipped";
         if (r) { done++; [log appendFormat:@"== %@\n%@\n", name, r[@"log"]]; }
@@ -924,9 +926,9 @@ static void step_controls(KitRun *k) {
     NSMutableDictionary *sel = [NSMutableDictionary dictionary];
     int selDone = 0;
     for (int ch = 1; ch <= channels(k); ch++) {
-        NSString *en = [NSString stringWithFormat:@"Switch the input selector of %@ through each position, then back to where it was; press ENTER.", channel_name(k, ch)];
-        NSString *es = [NSString stringWithFormat:@"Pasa el selector de entrada de %@ por cada posicion y vuelve a dejarlo como estaba; pulsa ENTER.", channel_name(k, ch)];
-        NSDictionary *r = capture_control(k, [NSString stringWithFormat:@"midi.ctl.selector%d", ch], en, es);
+        NSDictionary *r = capture_control(k, [NSString stringWithFormat:@"midi.ctl.selector%d", ch],
+                                          te(k, ch, @"Turn {ch.source} through each of its positions ({ch.source.positions}), then back to where it was; press ENTER."),
+                                          ts(k, ch, @"Pasa {ch.source} por cada una de sus posiciones ({ch.source.positions}) y vuelve a dejarlo como estaba; pulsa ENTER."));
         sel[channel_key(ch)] = r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"raw_reports", @"coremidi" ]] : @"skipped";
         if (r) { selDone++; [log appendFormat:@"== input selector, channel %d from the left\n%@\n", ch, r[@"log"]]; }
     }
@@ -936,14 +938,35 @@ static void step_controls(KitRun *k) {
     [k part:@"MIDI-01" name:@"input_selectors" status:selDone == channels(k) ? ANS : selDone ? PAR : SKP value:sel evidence:@[ ev ] notes:nil];
     [k part:@"CH-02" name:@"input_selectors" status:selDone == channels(k) ? ANS : selDone ? PAR : SKP value:sel evidence:@[ ev ]
       notes:@"the CC each channel's selector sends, by its place from the left"];
-    /* The Sixty-Eight's FlexFX on buttons: the raw channel and note, and what CoreMIDI delivers (MIDI-03). */
+    /* The Sixty-Eight's FLEXFX buttons: the raw channel and note, and what CoreMIDI delivers (MIDI-03). */
     if (k.model->bit == KM68) {
-        NSDictionary *r = capture_control(k, @"midi.ctl.flexfx", @"Press each FlexFX on button in turn, once each, then press ENTER.",
-                                          @"Pulsa cada boton FlexFX on, una vez cada uno, y pulsa ENTER.");
-        if (r) [log appendFormat:@"== FlexFX on buttons\n%@\n", r[@"log"]];
+        NSDictionary *r = capture_control(k, @"midi.ctl.flexfx", te(k, 1, @"Press the {q:ch.flexfx} button of each channel in turn, from the left, once each; then press ENTER."),
+                                          ts(k, 1, @"Pulsa el boton {q:ch.flexfx} de cada canal por turno, desde la izquierda, una vez cada uno; y pulsa ENTER."));
+        if (r) [log appendFormat:@"== FLEXFX buttons\n%@\n", r[@"log"]];
         [k writeText:log name:@"captures/midi-controls.txt"];
         [k part:@"MIDI-03" name:@"flexfx" status:r ? ANS : SKP value:r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"coremidi" ]] : nil
        evidence:@[ ev ] notes:@"raw: as the mixer sent them ('sixq'); coremidi: as the MIDI device delivered them, after the channel setting"];
+    }
+}
+
+/* The labels the kit names that no drawing of Rane's shows (the front panels: docs/OPEN-QUESTIONS.md, PANEL): the
+   prompts give each as the manual names it, "(labelled 'PHONES'?)", and here the tester reads each off the mixer. */
+static void step_panel_labels(KitRun *k) {
+    NSMutableDictionary<NSString *, NSMutableDictionary *> *byQ = [NSMutableDictionary dictionary];
+    for (NSDictionary *u in kit_unconfirmed(k.model)) {
+        NSString *a = ask_t(k, [@"panel." stringByAppendingString:u[@"id"]], 0,
+                            [NSString stringWithFormat:@"What is printed on the mixer for {%@}? Type it exactly as printed, or \"none\" if nothing is.", u[@"id"]],
+                            [NSString stringWithFormat:@"Que hay impreso en el mezclador para {%@}? Escribelo tal como esta impreso, o \"none\" si no hay nada.", u[@"id"]],
+                            KitAskText);
+        for (NSString *q in [u[@"ids"] componentsSeparatedByString:@", "]) {
+            NSMutableDictionary *v = byQ[q] ?: (byQ[q] = [NSMutableDictionary dictionary]);
+            v[u[@"id"]] = @{ @"read": a ?: @"skipped", @"manual_name": u[@"guess"], @"evidence": [NSString stringWithFormat:@"[%@: %@]", u[@"tag"], u[@"source"]] };
+        }
+    }
+    for (NSString *q in byQ) {
+        NSUInteger read = [[byQ[q] allValues] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"read != 'skipped'"]].count;
+        [k part:q name:@"labels" status:read == byQ[q].count ? ANS : read ? PAR : SKP value:byQ[q] evidence:nil
+          notes:@"what the tester read on the mixer, beside the manual's own name for it; a reading goes into tools/sim/simdata.json's panel, tagged measured"];
     }
 }
 
@@ -952,9 +975,9 @@ static void step_controls(KitRun *k) {
  * ============================================================================ */
 
 static void step_out_pairs(KitRun *k) {
-    if (![k ask:@"out.setup" en:@"Set every channel's input selector to USB (the computer), and keep every fader down. Press ENTER."
-              es:@"Pon el selector de entrada de cada canal en USB (el ordenador) y deja todos los faders abajo. Pulsa ENTER." kind:KitAskDo]) {
-        [k part:@"CH-01" name:@"pairs" status:SKP value:nil evidence:nil notes:@"the tester couldn't set the inputs to USB"];
+    if (!ask_t(k, @"out.setup", 1, @"Set each channel to play from this Mac, and keep every fader down: {each.source.usb}. Press ENTER.",
+               @"Pon cada canal a tocar desde este Mac, y deja todos los faders abajo: {each.source.usb}. Pulsa ENTER.", KitAskDo)) {
+        [k part:@"CH-01" name:@"pairs" status:SKP value:nil evidence:nil notes:@"the tester couldn't set the channels to play from the Mac"];
         [k part:@"CH-02" name:@"deck_places" status:SKP value:nil evidence:nil notes:nil];
         return;
     }
@@ -968,12 +991,13 @@ static void step_out_pairs(KitRun *k) {
         spec.maxSeconds = 600;
         NSString *err = [k.be audioStart:spec];
         if (err) { v[pn] = @{ @"error": err }; continue; }
-        NSString *ans = [k ask:[NSString stringWithFormat:@"out.pair%d", p + 1]
-                            en:[NSString stringWithFormat:@"A quiet tone is playing on USB output pair %d (\"%@\"). Which of the mixer's channels shows it on its meter? "
-                                "Type its place from the left and its label as printed on the mixer (for example: 1 Deck 3), or \"none\".", p + 1, pn]
-                            es:[NSString stringWithFormat:@"Suena un tono suave en el par de salida USB %d (\"%@\"). Que medidor de canal se mueve? "
-                                "Escribe su posicion desde la izquierda y su etiqueta en el mezclador (por ejemplo: 1 Deck 3), o \"none\".", p + 1, pn]
-                          kind:KitAskText];
+        NSString *ans = ask_t(k, [NSString stringWithFormat:@"out.pair%d", p + 1], 1,
+                              [NSString stringWithFormat:@"A quiet tone is playing on the Mac's USB output channels %d-%d. Which of the mixer's channels "
+                               "shows it on its meter? Type its place from the left and its label as printed on the mixer (for {ch1.place}: 1 {ch1.label}), "
+                               "or \"none\".", 2 * p + 1, 2 * p + 2],
+                              [NSString stringWithFormat:@"Suena un tono suave en los canales de salida USB %d-%d del Mac. Que medidor de canal se mueve? "
+                               "Escribe su posicion desde la izquierda y su etiqueta tal como esta impresa en el mezclador (para {ch1.place}: 1 {ch1.label}), "
+                               "o \"none\".", 2 * p + 1, 2 * p + 2], KitAskText);
         KitCapture *cap = [k.be audioStop];
         note_capture(cap);
         size_t a = cap.frames > 24000 ? cap.frames - 24000 : 0;
@@ -990,11 +1014,11 @@ static void step_out_pairs(KitRun *k) {
     [k part:@"CH-01" name:@"pairs" status:answered == npairs ? ANS : answered ? PAR : SKP value:v evidence:evs
       notes:@"the tester's answer for each output pair, and which inputs carried the tone meanwhile"];
     [k part:@"CH-02" name:@"deck_places" status:places.count ? ANS : SKP value:places evidence:evs
-      notes:@"Deck n should be the nth channel from the left (PLAN.md, section 2)"];
+      notes:@"with each channel's selector on the position the panel data gives for its own pair (out.setup), Deck n Out should show on the nth channel from the left [read: Rane's owner's manuals; PLAN.md, section 2]"];
 }
 
 static void step_aux_insert(KitRun *k) {
-    /* Aux Out, on the Sixty-One and Sixty-Two. */
+    /* The USB aux (Serato's "Aux Out", USB playback 5-6), on the Sixty-One and Sixty-Two. */
     int aux = find_channel(k.sm->out_names, k.sm->nch_out, "Aux Out L");
     if (aux >= 0) {
         KitAudioSpec *spec = [KitAudioSpec new];
@@ -1002,24 +1026,34 @@ static void step_aux_insert(KitRun *k) {
         spec.maxSeconds = 600;
         NSString *ans = nil;
         if (![k.be audioStart:spec]) {
-            ans = [k ask:@"out.aux" en:@"A quiet tone is playing on USB \"Aux Out\". Where is it heard or seen: a meter, an output, the booth? Type it, or \"none\"."
-                      es:@"Suena un tono suave en la salida USB \"Aux Out\". Donde se oye o se ve: un medidor, una salida, la cabina? Escribelo, o \"none\"." kind:KitAskText];
+            ans = ask_t(k, @"out.aux", 1, @"A quiet tone is playing on the Mac's USB output channels 5-6. Turn {aux.level} up a little: where is the tone "
+                        "seen or heard (a meter, headphones in {front.phones_jacks}, an output)? Type it, or \"none\".",
+                        @"Suena un tono suave en los canales de salida USB 5-6 del Mac. Sube un poco {aux.level}: donde se ve o se oye el tono "
+                        "(un medidor, unos auriculares en {front.phones_jacks}, una salida)? Escribelo, o \"none\".", KitAskText);
             note_capture([k.be audioStop]);
         }
         [k part:@"CH-05" name:@"aux" status:ans ? ANS : SKP value:@{ @"answer": ans ?: [NSNull null] } evidence:nil notes:nil];
     }
-    /* USB Insert: on for the leftmost channel, the kit playing to Insert Out and recording Insert In. */
+    /* The USB insert is the FlexFX bus's, not a channel's [read: each owner's manual's FlexFX pages]: the leftmost
+       channel goes onto the bus with its FLEXFX button, then the insert button and, where the model has one, the
+       FlexFX section's ON (the panel's usb_insert procedure). The kit plays to the insert's return (Serato's "USB
+       Insert Out") and records its send ("USB Insert In"). */
     int io = find_channel(k.sm->out_names, k.sm->nch_out, "USB Insert Out L"), ii = find_channel(k.sm->in_names, k.sm->nch_in, "USB Insert In L");
-    if (![k ask:@"out.insert" en:[NSString stringWithFormat:@"Turn the USB insert on for %@, with its input on USB. Press ENTER.", channel_name(k, 1)]
-              es:[NSString stringWithFormat:@"Activa el USB insert de %@, con su entrada en USB. Pulsa ENTER.", channel_name(k, 1)] kind:KitAskDo]) {
+    if (!ask_t(k, @"out.insert", 1, @"Put {ch1} on the FlexFX bus and turn on the bus's USB insert: {proc.usb_insert}. Press ENTER.",
+               @"Pon {ch1} en el bus FlexFX y activa el USB insert del bus: {proc.usb_insert}. Pulsa ENTER.", KitAskDo)) {
         [k part:@"CH-05" name:@"insert" status:SKP value:nil evidence:nil notes:nil];
         return;
     }
     NSString *err = nil;
     KitCapture *cap = play(k, tone(3u << io, 440.0, k.level), 2.0, 0, &err);
-    NSString *ans = [k ask:@"out.insert.heard" en:@"While the kit played a tone to \"USB Insert Out\", did anything change at the mixer? Type it, or \"no\"."
-                        es:@"Mientras el kit tocaba un tono en \"USB Insert Out\", cambio algo en el mezclador? Escribelo, o \"no\"." kind:KitAskText];
-    [k ask:@"out.insert.off" en:@"Turn the USB insert off again. Press ENTER." es:@"Desactiva otra vez el USB insert. Pulsa ENTER." kind:KitAskDo];
+    NSString *ans = ask_t(k, @"out.insert.heard", 1,
+                          [NSString stringWithFormat:@"While the kit played a tone to the Mac's USB output channels %d-%d (the USB insert's return), did anything "
+                           "change at the mixer (a meter, or in headphones in {front.phones_jacks} with {phones.level} up a little)? Type it, or \"no\".", io + 1, io + 2],
+                          [NSString stringWithFormat:@"Mientras el kit tocaba un tono en los canales de salida USB %d-%d del Mac (el retorno del USB insert), cambio "
+                           "algo en el mezclador (un medidor, o en unos auriculares en {front.phones_jacks} con {phones.level} un poco arriba)? Escribelo, o \"no\".", io + 1, io + 2],
+                          KitAskText);
+    ask_t(k, @"out.insert.off", 1, @"Turn the USB insert off again: {proc.usb_insert_off}. Press ENTER.",
+          @"Desactiva otra vez el USB insert: {proc.usb_insert_off}. Pulsa ENTER.", KitAskDo);
     if (cap) note_capture(cap);
     double pk = 0;
     if (cap) level(cap, (UInt32)ii, cap.frames / 2, cap.frames, &pk, NULL);
@@ -1027,7 +1061,7 @@ static void step_aux_insert(KitRun *k) {
     [k part:@"CH-05" name:@"insert" status:cap ? ANS : FLD
       value:@{ @"insert_in_peak_dbfs": num(dbfs(pk)), @"played_dbfs": num(dbfs(k.level)), @"answer": ans ?: [NSNull null],
                @"inputs_with_signal": cap ? pairs_with_signal(k, cap, cap.frames / 2, cap.frames) : @[] }
-   evidence:wav ? @[ wav ] : @[] notes:err ?: @""];
+   evidence:wav ? @[ wav ] : @[] notes:err ?: @"the FlexFX bus's USB insert, with the leftmost channel on the bus: the tone played to its return, its send recorded"];
 }
 
 /* ============================================================================
@@ -1052,10 +1086,10 @@ static void step_in_channels(KitRun *k) {
     int done = 0;
     for (int s = 1; s <= channels(k); s++) {
         KitCapture *cap = record_while(k, [NSString stringWithFormat:@"in.channel%d", s],
-            [NSString stringWithFormat:@"Play something (a turntable, a CD player, a phone) into %@, with its input selector on that source. "
-             "Press ENTER while it plays.", channel_name(k, s)],
-            [NSString stringWithFormat:@"Reproduce algo (un plato, un CD, un movil) en %@, con su selector de entrada en esa fuente. "
-             "Pulsa ENTER mientras suena.", channel_name(k, s)], NULL);
+            te(k, s, @"Play something (a turntable, a CD player, a phone) into an input of {ch}, with {ch.source} on that input "
+               "({ch.source.analogue}). Press ENTER while it plays."),
+            ts(k, s, @"Reproduce algo (un plato, un CD, un movil) en una entrada de {ch}, con {ch.source} en esa entrada "
+               "({ch.source.analogue}). Pulsa ENTER mientras suena."), NULL);
         if (!cap) { v[channel_key(s)] = @"skipped"; continue; }
         size_t a = cap.frames > 48000 ? cap.frames - 48000 : 0;
         NSString *wav = [k writeWav:cap from:a frames:12000 name:[NSString stringWithFormat:@"in-channel%d.wav", s]];
@@ -1071,42 +1105,52 @@ static void step_in_channels(KitRun *k) {
 
 static void step_in_settings(KitRun *k) {
     KitControl moves[] = {
-        { "in.set.base", "Play a source into %@, its fader all the way up, EQ centred. Press ENTER while it plays.",
-          "Reproduce una fuente en %@, con su fader arriba del todo y el EQ centrado. Pulsa ENTER mientras suena." },
-        { "in.set.fader", "Pull the fader of %@ all the way down. Press ENTER.", "Baja del todo el fader de %@. Pulsa ENTER." },
-        { "in.set.eq", "Put the fader of %@ back up, then turn its low EQ all the way down. Press ENTER.",
-          "Vuelve a subir el fader de %@ y gira su EQ de graves al minimo. Pulsa ENTER." },
-        { "in.set.selector", "Centre the low EQ again, then switch the input selector of %@ to another position. Press ENTER.",
-          "Centra otra vez el EQ de graves y cambia el selector de entrada de %@ a otra posicion. Pulsa ENTER." },
-        { "in.set.record", "Switch the input selector back, then change the record source selector. Press ENTER.",
-          "Vuelve a poner el selector de entrada y cambia el selector de fuente de grabacion. Pulsa ENTER." },
+        { "in.set.base", "Play a source into an input of {ch}, with {ch.source} on it ({ch.source.analogue}), {ch.fader} all the way up, "
+          "and its {q:ch.eq_high}, {q:ch.eq_mid} and {q:ch.eq_low} knobs centred. Press ENTER while it plays.",
+          "Reproduce una fuente en una entrada de {ch}, con {ch.source} en ella ({ch.source.analogue}), {ch.fader} arriba del todo, "
+          "y sus mandos {q:ch.eq_high}, {q:ch.eq_mid} y {q:ch.eq_low} centrados. Pulsa ENTER mientras suena." },
+        { "in.set.fader", "Pull {ch.fader} all the way down. Press ENTER.", "Baja del todo {ch.fader}. Pulsa ENTER." },
+        { "in.set.eq", "Put {ch.fader} back up, then turn its {q:ch.eq_low} knob all the way down. Press ENTER.",
+          "Vuelve a subir {ch.fader} y gira su mando {q:ch.eq_low} al minimo. Pulsa ENTER." },
+        { "in.set.selector", "Centre {q:ch.eq_low} again, then turn {ch.source} to another position. Press ENTER.",
+          "Centra otra vez {q:ch.eq_low} y gira {ch.source} a otra posicion. Pulsa ENTER." },
+        /* The record source, where the panel sets it (the Sixty-Two's and Sixty-Four's menu; see step_controls). */
+        { "in.set.record", "Turn {ch.source} back to its input ({ch.source.analogue}); then change the record source of {ch}: {proc.record_source}. Press ENTER.",
+          "Vuelve a poner {ch.source} en su entrada ({ch.source.analogue}); despues cambia la fuente de grabacion de {ch}: {proc.record_source}. Pulsa ENTER." },
     };
     NSMutableDictionary *v = [NSMutableDictionary dictionary];
-    int done = 0, n = sizeof moves / sizeof moves[0];
+    NSString *none = kit_none(k.model, @"record_source");
+    int done = 0, n = sizeof moves / sizeof moves[0] - (none ? 1 : 0);
+    if (none) v[@"record"] = [@"not asked: " stringByAppendingString:none];
     for (int i = 0; i < n; i++) {
-        NSString *s1 = channel_name(k, 1);
-        KitCapture *cap = record_while(k, @(moves[i].key), [NSString stringWithFormat:@(moves[i].en), s1], [NSString stringWithFormat:@(moves[i].es), s1], NULL);
+        KitCapture *cap = record_while(k, @(moves[i].key), te(k, 1, @(moves[i].en)), ts(k, 1, @(moves[i].es)), NULL);
         NSString *name = [@(moves[i].key) substringFromIndex:7];
         if (!cap) { v[name] = @"skipped"; continue; }
         size_t a = cap.frames > 48000 ? cap.frames - 48000 : 0;
         v[name] = input_levels(k, cap, a, cap.frames);
         done++;
     }
-    [k ask:@"in.set.done" en:@"Put the record source selector back, and stop the source. Press ENTER."
-        es:@"Vuelve a poner el selector de fuente de grabacion y para la fuente. Pulsa ENTER." kind:KitAskDo];
+    if (none) ask_t(k, @"in.set.done", 1, @"Turn {ch.source} back to its input ({ch.source.analogue}), and stop the source. Press ENTER.",
+                    @"Vuelve a poner {ch.source} en su entrada ({ch.source.analogue}), y para la fuente. Pulsa ENTER.", KitAskDo);
+    else ask_t(k, @"in.set.done", 1, @"Set the record source of {ch} back as it was, the same way: {proc.record_source}. Then stop the source. Press ENTER.",
+               @"Vuelve a dejar la fuente de grabacion de {ch} como estaba, de la misma manera: {proc.record_source}. Despues para la fuente. Pulsa ENTER.", KitAskDo);
     [k part:@"CH-04" name:@"moves" status:done == n ? ANS : done ? PAR : SKP value:v evidence:nil
-      notes:@"each input's peak (dBFS) after each move, in order: base, fader down, low EQ down, input selector moved, record source changed"];
+      notes:none ? @"each input's peak (dBFS) after each move, in order: base, fader down, low EQ down, selector moved; the record source not asked: only Rane's control panel sets it on this model"
+                 : @"each input's peak (dBFS) after each move, in order: base, fader down, low EQ down, selector moved, the channel's record source changed in the mixer's menu"];
 }
 
 static void step_clip(KitRun *k) {
     double before = g_peak_all;
     long over = g_over_one;
     g_peak_all = 0; g_over_one = 0;
+    /* No Sixty has a clip lamp: the top lamp of the channel's meter is red [read: each owner's manual's drawing]. */
     KitCapture *cap = record_while(k, @"in.clip",
-        [NSString stringWithFormat:@"Keep the monitors and master down. Play a source into %@ and turn its gain (trim) up until its clip light shows. Press ENTER while it clips.", channel_name(k, 1)],
-        [NSString stringWithFormat:@"Deja los monitores y el master abajo. Reproduce una fuente en %@ y sube su ganancia (trim) hasta que se encienda el piloto de clip. Pulsa ENTER mientras satura.", channel_name(k, 1)],
+        te(k, 1, @"Keep {main.level} and {phones.level} down. Play a loud source into {ch1} and turn its {q:ch.level} knob up until the top "
+           "lamp of its meter (the red one) lights. Press ENTER while it does."),
+        ts(k, 1, @"Deja {main.level} y {phones.level} abajo. Reproduce una fuente fuerte en {ch1} y sube su mando {q:ch.level} hasta que se "
+           "encienda el piloto de arriba de su medidor (el rojo). Pulsa ENTER mientras lo hace."),
         NULL);
-    [k ask:@"in.clip.done" en:@"Turn the gain back down and stop the source. Press ENTER." es:@"Baja otra vez la ganancia y para la fuente. Pulsa ENTER." kind:KitAskDo];
+    ask_t(k, @"in.clip.done", 1, @"Turn {q:ch.level} back down and stop the source. Press ENTER.", @"Baja otra vez {q:ch.level} y para la fuente. Pulsa ENTER.", KitAskDo);
     NSString *wav = cap ? [k writeWav:cap from:cap.frames > 24000 ? cap.frames - 24000 : 0 frames:12000 name:@"clip.wav"] : nil;
     [k part:@"FMT-02" name:@"clip" status:cap ? ANS : SKP
       value:cap ? @{ @"peak": num(g_peak_all), @"peak_dbfs": num(dbfs(g_peak_all)), @"samples_beyond_1": @(g_over_one) } : nil
@@ -1122,14 +1166,15 @@ static void step_clip(KitRun *k) {
 static void step_loop_setup(KitRun *k) {
     int lo = loop_out(k), li = loop_in(k);
     for (int attempt = 0; attempt < 2; attempt++) {
-        NSString *a = [k ask:attempt ? @"loop.setup.again" : @"loop.setup"
-                          en:attempt ? @"The tone didn't come back on \"Record In\". Check the set-up, then press ENTER to try again."
-                                     : [NSString stringWithFormat:@"Set up the loopback: %@ on its USB input, its fader up, EQ and filter centred, "
-                                       "no effects; every other fader down and the microphone off; master and monitors down. Press ENTER.", channel_name(k, 1)]
-                          es:attempt ? @"El tono no ha vuelto por \"Record In\". Revisa la configuracion y pulsa ENTER para probar otra vez."
-                                     : [NSString stringWithFormat:@"Prepara el bucle: %@ en su entrada USB, su fader arriba, EQ y filtro centrados, "
-                                       "sin efectos; el resto de faders abajo y el microfono apagado; master y monitores abajo. Pulsa ENTER.", channel_name(k, 1)]
-                        kind:KitAskDo];
+        NSString *a = attempt
+            ? ask_t(k, @"loop.setup.again", 1, @"The kit's tone didn't come back to the Mac through the mixer. Check the set-up, then press ENTER to try again.",
+                    @"El tono del kit no ha vuelto al Mac a traves del mezclador. Revisa la configuracion y pulsa ENTER para probar otra vez.", KitAskDo)
+            : ask_t(k, @"loop.setup", 1, @"Set up the loopback: {ch1.source} on {ch1.source.usb}; {ch1.fader} all the way up; its {q:ch.eq_high}, "
+                    "{q:ch.eq_mid}, {q:ch.eq_low} and {q:ch.filter} knobs centred and its {q:ch.flexfx} button off; {proc.through}; every other "
+                    "channel's fader down; {proc.mic_off}; {main.level} and {phones.level} down. Press ENTER.",
+                    @"Prepara el bucle: {ch1.source} en {ch1.source.usb}; {ch1.fader} arriba del todo; sus mandos {q:ch.eq_high}, {q:ch.eq_mid}, "
+                    "{q:ch.eq_low} y {q:ch.filter} centrados y su boton {q:ch.flexfx} apagado; {proc.through}; el fader de los demas canales abajo; "
+                    "{proc.mic_off}; {main.level} y {phones.level} abajo. Pulsa ENTER.", KitAskDo);
         if (!a) break;
         NSString *err = nil;
         KitCapture *cap = play(k, tone(3u << lo, 440.0, k.level), 0.8, 0, &err);
@@ -1304,8 +1349,8 @@ static void step_loop_latency(KitRun *k) {
       notes:@"rtlat's method: hidden = latency the HAL's timestamps don't account for; round trip = hidden + the cycle gap; it includes the mixer's own channel-to-record path"];
     [k check:@"IO buffer sizes 32-512: every click found" result:ok == n ? @"pass" : @"fail" detail:[NSString stringWithFormat:@"%d of %d sizes", ok, n]];
     [k check:@"restarts: each stream starts and finds its clicks" result:ok == n ? @"pass" : @"fail" detail:[NSString stringWithFormat:@"%d streams", n]];
-    [k ask:@"loop.done" en:[NSString stringWithFormat:@"The loopback tests are done: set %@ back to its usual input. Press ENTER.", channel_name(k, 1)]
-        es:[NSString stringWithFormat:@"Las pruebas de bucle han terminado: vuelve a poner %@ en su entrada habitual. Pulsa ENTER.", channel_name(k, 1)] kind:KitAskDo];
+    ask_t(k, @"loop.done", 1, @"The loopback tests are done: turn {ch1.source} back to its usual position. Press ENTER.",
+          @"Las pruebas de bucle han terminado: vuelve a poner {ch1.source} en su posicion habitual. Pulsa ENTER.", KitAskDo);
 }
 
 /* ============================================================================
@@ -1318,13 +1363,15 @@ static BOOL mixer_back(KitRun *k) {
     return [k.be usbDevices].count == 1 && [k.be driverDevice:NULL] && [k statusNow:&st] && st.connected;
 }
 
-/* Unplug, then replug: YES with the time the mixer was back, or NO if the tester skipped. */
-static BOOL replug(KitRun *k, NSString *key, NSString *enUnplug, NSString *esUnplug, double *tBack, double *tGone) {
+/* Unplug, then replug (enPlug/esPlug say where; nil: back into the same jack): YES with the time the mixer was
+   back, or NO if the tester skipped. */
+static BOOL replug(KitRun *k, NSString *key, NSString *enUnplug, NSString *esUnplug, NSString *enPlug, NSString *esPlug,
+                   double *tBack, double *tGone) {
     __weak KitRun *w = k;
-    if (![k waitFor:[key stringByAppendingString:@".unplug"] en:enUnplug es:esUnplug until:^BOOL { return mixer_gone(w); } timeout:180]) return NO;
+    if (![k waitFor:[key stringByAppendingString:@".unplug"] en:enUnplug es:esUnplug until:^BOOL { return mixer_gone(w); } timeout:KIT_WAIT_PERSON]) return NO;
     if (tGone) *tGone = [k.be now];
-    if (![k waitFor:[key stringByAppendingString:@".replug"] en:@"Plug it back in, into the same jack on the mixer."
-                 es:@"Vuelve a conectarlo, en el mismo conector del mezclador." until:^BOOL { return mixer_back(w); } timeout:180]) return NO;
+    if (![k waitFor:[key stringByAppendingString:@".replug"] en:enPlug ?: @"Plug it back in, into the same jack on the mixer."
+                 es:esPlug ?: @"Vuelve a conectarlo, en el mismo conector del mezclador." until:^BOOL { return mixer_back(w); } timeout:KIT_WAIT_PERSON]) return NO;
     if (tBack) *tBack = [k.be now];
     return YES;
 }
@@ -1332,7 +1379,7 @@ static BOOL replug(KitRun *k, NSString *key, NSString *enUnplug, NSString *esUnp
 static void step_replug(KitRun *k) {
     NSDictionary *mBefore = [k.be midiInfo];
     double t0 = [k.be now], tBack = 0, tGone = 0;
-    if (!replug(k, @"phys.idle", @"Unplug the mixer's USB cable (nothing is playing).", @"Desconecta el cable USB del mezclador (no suena nada).", &tBack, &tGone)) {
+    if (!replug(k, @"phys.idle", @"Unplug the mixer's USB cable (nothing is playing).", @"Desconecta el cable USB del mezclador (no suena nada).", nil, nil, &tBack, &tGone)) {
         for (NSString *q in @[ @"SYS-05", @"START-03", @"START-04", @"SYS-02", @"MIDI-06" ])
             [k part:q name:@"replug" status:SKP value:nil evidence:nil notes:@"the tester didn't unplug and replug"];
         [k check:@"unplug and replug, idle" result:@"skip" detail:@""];
@@ -1405,7 +1452,7 @@ static void step_replug_stream(KitRun *k) {
     if (err) { [k part:@"SYS-05" name:@"streaming" status:FLD value:nil evidence:nil notes:err]; return; }
     [k.be sleep:1.0];
     double tBack = 0;
-    BOOL did = replug(k, @"phys.stream", @"A silent stream is running: unplug the mixer's USB cable.", @"Hay un stream en silencio: desconecta el cable USB del mezclador.", &tBack, NULL);
+    BOOL did = replug(k, @"phys.stream", @"A silent stream is running: unplug the mixer's USB cable.", @"Hay un stream en silencio: desconecta el cable USB del mezclador.", nil, nil, &tBack, NULL);
     [k.be audioStop];
     if (!did) {
         [k part:@"SYS-05" name:@"streaming" status:SKP value:nil evidence:nil notes:nil];
@@ -1429,7 +1476,7 @@ static void step_replug_stream(KitRun *k) {
 static void step_replug_handshake(KitRun *k) {
     double tBack = 0;
     if (!replug(k, @"phys.hs", @"Unplug the mixer's USB cable once more (for the handshake from a fresh connect).",
-                @"Desconecta otra vez el cable USB del mezclador (para el handshake desde una conexion nueva).", &tBack, NULL)) {
+                @"Desconecta otra vez el cable USB del mezclador (para el handshake desde una conexion nueva).", nil, nil, &tBack, NULL)) {
         [k part:@"HS-04" name:@"fresh_connect" status:SKP value:nil evidence:nil notes:nil];
         return;
     }
@@ -1456,7 +1503,7 @@ static void step_sleep(KitRun *k) {
                      until:^BOOL {
         NSArray *ev = [w.be powerEventsSince:t0];
         return [ev containsObject:@"Sleep"] && [ev.lastObject isEqual:@"Wake"];
-    } timeout:300];
+    } timeout:KIT_WAIT_PERSON];
     if (!woke) {
         [k part:@"SYS-04" name:@"sleep" status:SKP value:nil evidence:nil notes:nil];
         [k check:@"the mixer after the Mac sleeps" result:@"skip" detail:@""];
@@ -1482,15 +1529,17 @@ static void step_sleep(KitRun *k) {
       detail:[NSString stringWithFormat:@"connected %d, %u Hz, port %u (was %u)", s1.connected, s1.sample_rate, s1.port_a, s0.port_a]];
 }
 
-/* The jacks labelled A and B (PORT-01), and the Sixty-Four's handshake on each (HS-06). */
+/* The jacks labelled USB A and USB B (PORT-01), and the Sixty-Four's handshake on each (HS-06). */
 static void step_ports(KitRun *k) {
     NSMutableDictionary *v = [NSMutableDictionary dictionary], *hs = [NSMutableDictionary dictionary];
     int done = 0;
     for (int j = 0; j < 2; j++) {
-        NSString *jack = j ? @"B" : @"A";
-        if (!replug(k, [NSString stringWithFormat:@"phys.port%@", jack],
-                    [NSString stringWithFormat:@"Unplug the USB cable from the mixer, to plug it into the jack labelled %@ next.", jack],
-                    [NSString stringWithFormat:@"Desconecta el cable USB del mezclador, para conectarlo despues en el conector %@.", jack], NULL, NULL)) {
+        NSString *jack = j ? @"B" : @"A", *ph = j ? @"{rear.usb_b}" : @"{rear.usb_a}";
+        if (!replug(k, [NSString stringWithFormat:@"phys.port%@", jack.lowercaseString],
+                    te(k, 1, [NSString stringWithFormat:@"Unplug the USB cable from the mixer, to plug it into %@ next.", ph]),
+                    ts(k, 1, [NSString stringWithFormat:@"Desconecta el cable USB del mezclador, para conectarlo despues en %@.", ph]),
+                    te(k, 1, [NSString stringWithFormat:@"Plug it into %@ on the back of the mixer.", ph]),
+                    ts(k, 1, [NSString stringWithFormat:@"Conectalo en %@ de la parte trasera del mezclador.", ph]), NULL, NULL)) {
             v[jack] = @"skipped";
             continue;
         }
@@ -1523,9 +1572,9 @@ static void step_usb11(KitRun *k) {
     __weak KitRun *w = k;
     if (![k waitFor:@"phys.usb11.unplug" en:@"Optional: if you have a USB 1.1 (full-speed) hub, unplug the mixer now to connect it through the hub. Otherwise type x."
                  es:@"Opcional: si tienes un hub USB 1.1 (full speed), desconecta ahora el mezclador para conectarlo a traves del hub. Si no, escribe x."
-              until:^BOOL { return mixer_gone(w); } timeout:180] ||
+              until:^BOOL { return mixer_gone(w); } timeout:KIT_WAIT_FETCH] ||
         ![k waitFor:@"phys.usb11.replug" en:@"Connect the mixer through the USB 1.1 hub." es:@"Conecta el mezclador a traves del hub USB 1.1."
-              until:^BOOL { return [w.be usbDevices].count == 1; } timeout:180]) {
+              until:^BOOL { return [w.be usbDevices].count == 1; } timeout:KIT_WAIT_PERSON]) {
         [k part:@"USB-05" name:@"full_speed" status:SKP value:nil evidence:nil notes:@"no USB 1.1 hub"];
         return;
     }
@@ -1537,16 +1586,17 @@ static void step_usb11(KitRun *k) {
     for (NSDictionary *i in dev[@"interfaces"]) [ifs addObject:@{ @"number": i[@"bInterfaceNumber"] ?: [NSNull null], @"class": i[@"bInterfaceClass"] ?: [NSNull null] }];
     [k part:@"USB-05" name:@"full_speed" status:ANS
       value:@{ @"registry_speed": dev[@"props"][@"Device Speed"] ?: [NSNull null], @"interfaces": ifs, @"0x0a": ok ? @(r[5]) : [NSNull null] } evidence:nil notes:nil];
-    replug(k, @"phys.usb11.back", @"Unplug the mixer from the hub.", @"Desconecta el mezclador del hub.", NULL, NULL);
+    replug(k, @"phys.usb11.back", @"Unplug the mixer from the hub.", @"Desconecta el mezclador del hub.",
+           @"Connect the mixer to the Mac as it was before, without the hub.", @"Vuelve a conectar el mezclador al Mac como estaba, sin el hub.", NULL, NULL);
 }
 
 /* Optional: a second computer on the other port (PORT-03, PORT-04, PORT-06). */
 static void step_other_computer(KitRun *k) {
     double t0 = [k.be now];
     __weak KitRun *w = k;
-    BOOL came = [k waitFor:@"phys.other.connect" en:@"Optional: connect a second computer (any kind, switched on) to the mixer's other USB port. Otherwise type x."
-                        es:@"Opcional: conecta un segundo ordenador (cualquiera, encendido) al otro puerto USB del mezclador. Si no, escribe x."
-                     until:^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && s.port_b; } timeout:180];
+    BOOL came = [k waitFor:@"phys.other.connect" en:te(k, 1, @"Optional: connect a second computer (any kind, switched on) to the other of the mixer's USB jacks, {q:rear.usb_a} and {q:rear.usb_b}. Otherwise type x.")
+                        es:ts(k, 1, @"Opcional: conecta un segundo ordenador (cualquiera, encendido) al otro de los conectores USB del mezclador, {q:rear.usb_a} y {q:rear.usb_b}. Si no, escribe x.")
+                     until:^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && s.port_b; } timeout:KIT_WAIT_FETCH];
     if (!came) {
         for (NSString *q in @[ @"PORT-03", @"PORT-04" ]) [k part:q name:@"other_computer" status:SKP value:nil evidence:nil notes:@"no second computer"];
         if (k.model->bit == KM68) [k part:@"PORT-06" name:@"port_change" status:SKP value:nil evidence:nil notes:@"no second computer"];
@@ -1555,7 +1605,7 @@ static void step_other_computer(KitRun *k) {
     uint8_t r1[KIT_REPORT_LEN] = { 0 }, r2[KIT_REPORT_LEN] = { 0 };
     [k query:0x45 reply:r1];
     [k waitFor:@"phys.other.disconnect" en:@"Now unplug the second computer." es:@"Ahora desconecta el segundo ordenador."
-         until:^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && !s.port_b; } timeout:180];
+         until:^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && !s.port_b; } timeout:KIT_WAIT_PERSON];
     [k query:0x45 reply:r2];
     NSArray *reps = [k reportsFrom:t0 to:[k.be now]];
     NSArray *came49 = reports_op(reps, 0x49), *gone46 = reports_op(reps, 0x46), *bridge = reports_op(reps, 0x43);
@@ -1579,10 +1629,12 @@ static void step_two_macs(KitRun *k) {
     spec.maxSeconds = 600;
     NSString *ans = nil, *serato = nil;
     if (![k.be audioStart:spec]) {
-        ans = [k ask:@"phys.twomacs" en:[NSString stringWithFormat:@"Optional: with a second Mac, with this driver, on the mixer's other port. This Mac plays a quiet tone to %@ now; start audio on the other Mac too. "
-               "Which do you hear: this, other, both or neither? (Type x if you have no second Mac.)", channel_name(k, 1)]
-                  es:[NSString stringWithFormat:@"Opcional: con un segundo Mac, con este driver, en el otro puerto del mezclador. Este Mac toca ahora un tono suave en %@; pon audio tambien en el otro Mac. "
-               "Cual oyes: this, other, both o neither? (Escribe x si no tienes un segundo Mac.)", channel_name(k, 1)] kind:KitAskText];
+        ans = ask_t(k, @"phys.twomacs", 1, @"Optional: with a second Mac, with this driver, on the mixer's other USB jack. This Mac plays a quiet tone to "
+                    "{ch1} now ({ch1.source} on {ch1.source.usb}); start audio on the other Mac too. Which do you hear, in headphones in {front.phones_jacks}: this, other, both or neither? "
+                    "(Type x if you have no second Mac.)",
+                    @"Opcional: con un segundo Mac, con este driver, en el otro conector USB del mezclador. Este Mac toca ahora un tono suave en {ch1} "
+                    "({ch1.source} en {ch1.source.usb}); pon audio tambien en el otro Mac. Cual oyes, en unos auriculares en {front.phones_jacks}: this, other, both o neither? "
+                    "(Escribe x si no tienes un segundo Mac.)", KitAskText);
         note_capture([k.be audioStop]);
     }
     if (ans) serato = [k ask:@"phys.twomacs.serato" en:@"Is Serato DJ Pro running on both Macs?" es:@"Esta Serato DJ Pro abierto en los dos Mac?" kind:KitAskYesNo];
@@ -1606,13 +1658,13 @@ static void step_swap_models(KitRun *k) {
     uint16_t mine = k.sm->pid;
     BOOL swapped = [k waitFor:@"phys.swap" en:@"Optional: if you have a Sixty-series mixer of another model, unplug this one while the tone plays and plug the other in. Otherwise type x."
                            es:@"Opcional: si tienes un mezclador Sixty de otro modelo, desconecta este mientras suena el tono y conecta el otro. Si no, escribe x."
-                        until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p != mine; } timeout:240];
+                        until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p != mine; } timeout:KIT_WAIT_FETCH];
     [k.be audioStop];
     if (!swapped) { [k part:@"SYS-06" name:@"swap" status:SKP value:nil evidence:nil notes:@"no second model"]; return; }
     uint16_t other = 0;
     [k.be driverDevice:&other];
     [k waitFor:@"phys.swap.back" en:@"Now put the first mixer back." es:@"Ahora vuelve a conectar el primer mezclador."
-         until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p == mine && mixer_back(w); } timeout:240];
+         until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p == mine && mixer_back(w); } timeout:KIT_WAIT_PERSON];
     NSString *ev = [k writeText:[k scrub:[k.be driverLogSince:t0]] name:@"captures/driver-log-swap.txt"];
     [k part:@"SYS-06" name:@"swap" status:ANS value:@{ @"other_model": [NSString stringWithFormat:@"0x%04x", other], @"coreaudiod_survived": @((BOOL)(pid0 == [k.be coreaudiodPid])) }
    evidence:@[ ev ] notes:nil];
@@ -1623,7 +1675,7 @@ static void step_sl_box(KitRun *k) {
     __weak KitRun *w = k;
     BOOL both = [k waitFor:@"phys.slbox" en:@"Optional: if you have a Rane SL 2, SL 3 or SL 4 with its driver, connect it too. Otherwise type x."
                         es:@"Opcional: si tienes un Rane SL 2, SL 3 o SL 4 con su driver, conectalo tambien. Si no, escribe x."
-                     until:^BOOL { return [[w.be audioDeviceInfo][@"rane_clock_domains"] count] > 0; } timeout:180];
+                     until:^BOOL { return [[w.be audioDeviceInfo][@"rane_clock_domains"] count] > 0; } timeout:KIT_WAIT_FETCH];
     if (!both) { [k part:@"SYS-07" name:@"clock_domains" status:SKP value:nil evidence:nil notes:@"no SL box"]; return; }
     NSDictionary *d = [k.be audioDeviceInfo];
     BOOL differ = ![d[@"rane_clock_domains"] containsObject:d[@"clock_domain"] ?: @0];
@@ -1689,8 +1741,10 @@ static void step_serato_dvs(KitRun *k) {
     int yes = 0, asked = 0;
     for (int d = 1; d <= channels(k); d++) {
         NSString *a = [k ask:[NSString stringWithFormat:@"serato.dvs%d", d]
-                          en:[NSString stringWithFormat:@"Play timecode into the Serato deck fed by %@, its input selector on phono or line (keep the monitors down). Does the deck follow the record or CD?", channel_name(k, d)]
-                          es:[NSString stringWithFormat:@"Reproduce timecode en el deck de Serato que alimenta %@, con su selector en phono o linea (monitores abajo). Sigue el deck al disco o al CD?", channel_name(k, d)] kind:KitAskYesNo];
+                          en:te(k, d, @"Play timecode into an input of {ch}, with {ch.source} on that input ({ch.source.analogue}); keep {phones.level} down. "
+                                "Does the Serato deck it feeds follow the record or CD?")
+                          es:ts(k, d, @"Reproduce timecode en una entrada de {ch}, con {ch.source} en esa entrada ({ch.source.analogue}); deja {phones.level} abajo. "
+                                "Sigue al disco o al CD el deck de Serato que alimenta?") kind:KitAskYesNo];
         v[channel_key(d)] = a ? @([a isEqual:@"y"]) : @"skipped";
         if (a) asked++;
         if ([a isEqual:@"y"]) yes++;
@@ -1708,23 +1762,23 @@ static void step_serato_controls(KitRun *k) {
         if (k.model->bit & KM62S) [k part:@"SERATO-05" name:@"port_b" status:SKP value:nil evidence:nil notes:@"Serato not tried"];
         return;
     }
-    NSString *f = [k ask:@"serato.faders" en:@"Move a channel fader: does Serato's move with it?" es:@"Mueve un fader de canal: se mueve el de Serato?" kind:KitAskYesNo];
-    NSString *s = [k ask:@"serato.selector" en:[NSString stringWithFormat:@"Switch the input selector of %@ between USB and phono or line: does Serato follow?", channel_name(k, 1)]
-                      es:[NSString stringWithFormat:@"Cambia el selector de entrada de %@ entre USB y phono o linea: lo sigue Serato?", channel_name(k, 1)] kind:KitAskYesNo];
+    NSString *f = ask_t(k, @"serato.faders", 1, @"Move {ch1.fader}: does Serato's fader move with it?", @"Mueve {ch1.fader}: se mueve con el el fader de Serato?", KitAskYesNo);
+    NSString *s = ask_t(k, @"serato.selector", 1, @"Turn {ch1.source} between {ch1.source.usb} and its input ({ch1.source.analogue}): does Serato follow?",
+                        @"Gira {ch1.source} entre {ch1.source.usb} y su entrada ({ch1.source.analogue}): lo sigue Serato?", KitAskYesNo);
     [k part:@"SERATO-04" name:@"controls" status:f && s ? ANS : f || s ? PAR : SKP
       value:@{ @"faders_follow": f ? @([f isEqual:@"y"]) : [NSNull null], @"input_selector_follows": s ? @([s isEqual:@"y"]) : [NSNull null] } evidence:nil notes:nil];
-    NSString *l = [k ask:@"serato.lamps" en:@"Do the mixer's lamps follow Serato (an FX on, a cue)? Type which lamps light, or \"none\"."
-                      es:@"Siguen los pilotos del mezclador a Serato (un FX on, un cue)? Escribe que pilotos se encienden, o \"none\"." kind:KitAskText];
+    NSString *l = ask_t(k, @"serato.lamps", 1, @"Do the mixer's lamps follow Serato (a {q:ch.flexfx} button, a cue button)? Type which lamps light, or \"none\".",
+                        @"Siguen los pilotos del mezclador a Serato (un boton {q:ch.flexfx}, un boton de cue)? Escribe que pilotos se encienden, o \"none\".", KitAskText);
     [k part:@"MIDI-08" name:@"serato_lamps" status:l ? PAR : SKP value:@{ @"answer": l ?: [NSNull null] } evidence:nil
       notes:@"what Serato lights through this driver"];
     [k part:@"MIDI-08" name:@"each_lamp" status:NAK value:nil evidence:nil notes:NOT_SENT(@"lamp notes from the kit")];
     if (k.model->bit & KM62S) {
         __weak KitRun *w = k;
-        BOOL onB = [k waitFor:@"serato.portb" en:@"Move the USB cable to the mixer's jack labelled B (if it isn't there), and wait for Serato to find the mixer. Or type x."
-                           es:@"Pasa el cable USB al conector B del mezclador (si no esta ya), y espera a que Serato encuentre el mezclador. O escribe x."
-                        until:^BOOL { SixtyStatusPacket st; return [w statusNow:&st] && st.connected && st.port_a == 2; } timeout:240];
-        NSString *b = onB ? [k ask:@"serato.portb.selector" en:[NSString stringWithFormat:@"Switch the input selector of %@: does Serato follow?", channel_name(k, 1)]
-                                         es:[NSString stringWithFormat:@"Cambia el selector de entrada de %@: lo sigue Serato?", channel_name(k, 1)] kind:KitAskYesNo] : nil;
+        BOOL onB = [k waitFor:@"serato.portb" en:te(k, 1, @"Move the USB cable to {rear.usb_b} on the back of the mixer (if it isn't there), and wait for Serato to find the mixer. Or type x.")
+                           es:ts(k, 1, @"Pasa el cable USB a {rear.usb_b} de la parte trasera del mezclador (si no esta ya), y espera a que Serato encuentre el mezclador. O escribe x.")
+                        until:^BOOL { SixtyStatusPacket st; return [w statusNow:&st] && st.connected && st.port_a == 2; } timeout:KIT_WAIT_PERSON];
+        NSString *b = onB ? ask_t(k, @"serato.portb.selector", 1, @"Turn {ch1.source} between {ch1.source.usb} and its input ({ch1.source.analogue}): does Serato follow?",
+                                  @"Gira {ch1.source} entre {ch1.source.usb} y su entrada ({ch1.source.analogue}): lo sigue Serato?", KitAskYesNo) : nil;
         [k part:@"SERATO-05" name:@"port_b" status:b ? ANS : SKP value:@{ @"follows_on_b": b ? @([b isEqual:@"y"]) : [NSNull null] } evidence:nil notes:nil];
     }
 }
@@ -1732,13 +1786,18 @@ static void step_serato_controls(KitRun *k) {
 static void step_serato_bpm(KitRun *k) {
     if (!serato_tried(k)) { [k part:@"SERATO-07" name:@"bpm" status:SKP value:nil evidence:nil notes:@"Serato not tried"]; return; }
     double t0 = [k.be now];
-    NSString *a = [k ask:@"serato.bpm" en:@"Play a track in Serato (monitors down): does the mixer's effects tempo (its BPM) follow the track?"
-                      es:@"Reproduce un tema en Serato (monitores abajo): sigue el tempo de efectos del mezclador (su BPM) al tema?" kind:KitAskYesNo];
+    NSString *a = ask_t(k, @"serato.bpm", 1, @"Play a track in Serato ({phones.level} down): does the BPM on {fx.display} follow the track?",
+                        @"Reproduce un tema en Serato ({phones.level} abajo): sigue al tema el BPM de {fx.display}?", KitAskYesNo);
     NSArray *sx = sysexes(midi_messages([k reportsFrom:t0 to:[k.be now]]));
     NSMutableArray *ex = [NSMutableArray array];
     for (NSDictionary *s in sx) if (ex.count < 8) [ex addObject:hexd(s[@"bytes"])];
     [k part:@"SERATO-07" name:@"bpm" status:a ? PAR : SKP value:@{ @"mixer_follows": a ? @([a isEqual:@"y"]) : [NSNull null], @"sysex_from_mixer": ex }
    evidence:nil notes:@"the sysex from the mixer as the kit read it; Serato's to the mixer goes through the MIDI driver, which the kit can't see"];
+}
+
+/* Serato quits before the steps at the mixer, on every model: nothing else may talk to the mixer while the kit does. */
+static void step_serato_quit(KitRun *k) {
+    if (!serato_tried(k)) return;
     [k ask:@"serato.quit" en:@"Quit Serato DJ Pro now. Press ENTER." es:@"Cierra ahora Serato DJ Pro. Pulsa ENTER." kind:KitAskDo];
 }
 
@@ -1887,6 +1946,7 @@ const KitQuestion kKitQuestions[] = {
     { "FMT-05", 'a', KMALL, NULL },
     { "CH-01", 'g', KMALL, NULL }, { "CH-02", 'g', KMALL, NULL }, { "CH-03", 'g', KMALL, NULL }, { "CH-04", 'g', KMALL, NULL },
     { "CH-05", 'g', KMALL, NULL }, { "CH-06", 'g', KMALL, NULL },
+    { "PANEL-01", 'g', KMALL, NULL }, { "PANEL-02", 'g', KM62S, NULL }, { "PANEL-03", 'g', KM68, NULL },
     { "START-01", 'a', KMALL, NULL }, { "START-02", 'a', KMALL, NULL }, { "START-03", 'a', KMALL, NULL }, { "START-04", 'g', KMALL, NULL },
     { "START-05", 'a', KMALL, NULL }, { "START-06", 'a', KMALL, NULL },
     { "CAP-01", 'u', KMALL, "only a debug build logs the capture packet sizes; the kit never asks for one" },
@@ -1937,51 +1997,148 @@ static void step_nonfinite(KitRun *k) {
 #define S8 "8. To finish"
 #define TWO_PORTS (KM62S | KM64 | KM68)
 
+/* What runs when: a phase, guided or automatic, and for the plan a rough time and the longest wait. */
+#define START(t)           .phase = KitPhaseStart, .kind = 'g', .est = (t)
+#define AUTO(t)            .phase = KitPhaseAuto, .kind = 'a', .est = (t)
+#define GUIDED(ph, t, w)   .phase = (ph), .kind = 'g', .est = (t), .wait = (w)
+#define MEASURES(ph, t, s) .phase = (ph), .kind = 'a', .est = (t), .after = (s)
+#define PLAN(en_, es_)     .planEn = (en_), .planEs = (es_)
+
+/* Every step, in the order a run takes them (review lens 36): the start; every automatic step; then the guided
+   groups, at the Mac, at the mixer, the physical steps; and to finish. The loopback's measurements need its
+   set-up (the leftmost channel on its USB input, its fader up), so the set-up is the first step at the mixer and
+   they follow it at once. The whole run's analysis needs every report of the run, so it runs last but one. */
 const KitStep kKitSteps[] = {
-    { "start", "0. Start", "", KMALL, step_start, "Start: the mixer and the Mac", "Inicio: el mezclador y el Mac" },
-    { "nocable.status", S1, "", KMALL, step_status, "The driver's status", "El estado del driver" },
-    { "nocable.usb_registry", S1, "USB-01,USB-02,USB-04,USB-05", KMALL, step_usb_registry, "The USB registry", "El registro USB" },
-    { "nocable.name_match", S1, "USB-03", KMALL, step_name_match, "The mixer by its product name", "El mezclador por su nombre de producto" },
-    { "nocable.hid_queries", S1, "HID-01,FW-01,FW-02,USB-05,PORT-01,PORT-02", KMALL, step_hid_queries, "The read-only queries", "Las consultas de solo lectura" },
-    { "nocable.hid_timing", S1, "HID-02", KMALL, step_hid_timing, "How fast the mixer answers", "Lo rapido que responde el mezclador" },
-    { "nocable.audio_device", S1, "FMT-05", KMALL, step_audio_device, "The audio device", "El dispositivo de audio" },
-    { "nocable.nonfinite", S1, "FMT-03", KMALL, step_nonfinite, "Non-finite samples", "Muestras no finitas" },
-    { "midi.device", S2, "SYS-01,SYS-02", KMALL, step_midi_device, "The MIDI device", "El dispositivo MIDI" },
-    { "midi.hidi_ack", S2, "HID-04,START-03,MIDI-01", KMALL, step_hidi_ack, "The state request", "La peticion de estado" },
-    { "midi.init_each", S2, "MIDI-05,PORT-06,HS-05", KMALL, step_init_each, "Serato's connect MIDI, message by message", "El MIDI de conexion de Serato, mensaje a mensaje" },
-    { "midi.split_sysex", S2, "MIDI-07", KMALL, step_split_sysex, "A sysex cut in two", "Un sysex partido en dos" },
-    { "midi.coremidi", S2, "LAT-03,SYS-01", KMALL, step_coremidi_latency, "MIDI through CoreMIDI", "MIDI a traves de CoreMIDI" },
-    { "midi.api", S2, "API-02,API-03", KM61 | KM62S | KM68, step_api, "The Api framework Serato loads", "El framework Api que carga Serato" },
-    { "midi.handshake", S2, "HS-01,HS-02,HS-03,HS-05", KM64, step_handshake, "The Sixty-Four's handshake", "El handshake del Sixty-Four" },
-    { "midi.controls", S2, "MIDI-01,MIDI-03,CH-02", KMALL, step_controls, "The mixer's controls", "Los controles del mezclador" },
-    { "out.pairs", S3, "CH-01,CH-02", KMALL, step_out_pairs, "Which channel each output pair reaches", "A que canal llega cada par de salida" },
-    { "out.aux_insert", S3, "CH-05", KMALL, step_aux_insert, "Aux Out and the USB insert", "Aux Out y el USB insert" },
-    { "in.channels", S4, "CH-03", KMALL, step_in_channels, "Which input pair each channel feeds", "Que par de entrada alimenta cada canal" },
-    { "in.settings", S4, "CH-04", KMALL, step_in_settings, "What the mixer's settings change", "Que cambian los ajustes del mezclador" },
-    { "in.clip", S4, "FMT-02", KMALL, step_clip, "A clipping input", "Una entrada saturada" },
-    { "loop.setup", S5, "CH-06,CH-03", KMALL, step_loop_setup, "Setting up the loopback", "Preparar el bucle" },
-    { "loop.start", S5, "START-01,CAP-02", KMALL, step_loop_start, "A stream starts", "Arranca un stream" },
-    { "loop.levels", S5, "FMT-01,FMT-02,FMT-04", KMALL, step_loop_levels, "Levels and the sample format", "Niveles y formato de muestra" },
-    { "loop.stale", S5, "START-05,START-06", KMALL, step_loop_stale, "Stream starts: stale audio, and from cold", "Inicio de stream: audio viejo, y en frio" },
-    { "loop.glitch", S5, "START-02,PLAY-01,LAT-02,FMT-05", KMALL, step_loop_glitch, "A 30 s glitch test", "Prueba de cortes de 30 s" },
-    { "loop.latency", S5, "LAT-01", KMALL, step_loop_latency, "Latency at each buffer size", "Latencia con cada tamano de buffer" },
-    { "phys.replug", S6, "SYS-05,START-03,START-04,SYS-02,MIDI-06", KMALL, step_replug, "Unplug and replug, idle", "Desconectar y reconectar, en reposo" },
-    { "phys.replug_stream", S6, "SYS-05", KMALL, step_replug_stream, "Unplug and replug while streaming", "Desconectar y reconectar con audio" },
-    { "phys.replug_handshake", S6, "HS-04", KM64, step_replug_handshake, "The handshake from a fresh connect", "El handshake desde una conexion nueva" },
-    { "phys.sleep", S6, "SYS-04", KMALL, step_sleep, "Sleep and wake", "Reposo y reactivacion" },
-    { "phys.ports", S6, "PORT-01,HS-06", TWO_PORTS, step_ports, "The USB jacks A and B", "Los conectores USB A y B" },
-    { "phys.usb11", S6, "USB-05", KMALL, step_usb11, "Optional: a USB 1.1 hub", "Opcional: un hub USB 1.1" },
-    { "phys.other_computer", S6, "PORT-03,PORT-04,PORT-06", TWO_PORTS, step_other_computer, "Optional: a computer on the other port", "Opcional: un ordenador en el otro puerto" },
-    { "phys.two_macs", S6, "PORT-05,SERATO-06", TWO_PORTS, step_two_macs, "Optional: two Macs", "Opcional: dos Mac" },
-    { "phys.swap_models", S6, "SYS-06", KMALL, step_swap_models, "Optional: another model in its place", "Opcional: otro modelo en su lugar" },
-    { "phys.sl_box", S6, "SYS-07", KMALL, step_sl_box, "Optional: an SL box beside it", "Opcional: un SL al lado" },
-    { "serato.open", S7, "SERATO-01,HS-07,SERATO-03", KMALL, step_serato_open, "Serato finds the mixer", "Serato encuentra el mezclador" },
-    { "serato.dvs", S7, "SERATO-02,API-01", KM61 | KM62S | KM68, step_serato_dvs, "Timecode on each deck", "Timecode en cada deck" },
-    { "serato.controls", S7, "SERATO-04,SERATO-05,MIDI-08", KMALL, step_serato_controls, "The mixer's controls in Serato", "Los controles del mezclador en Serato" },
-    { "serato.bpm", S7, "SERATO-07", KM62S | KM64 | KM68, step_serato_bpm, "The BPM both ways", "El BPM en los dos sentidos" },
-    { "end.reinstall", S8, "SYS-03", KMALL, step_reinstall, "Optional: install again", "Opcional: instalar otra vez" },
-    { "end.pre_install", S8, "SYS-08", KMALL, step_pre_install, "The diagnostic from before installing", "El diagnostico de antes de instalar" },
-    { "end.analysis", S8, "HID-03,MIDI-02,MIDI-04,MIDI-07,MIDI-09,HS-05,SYS-01", KMALL, step_end_analysis, "What the whole run's MIDI says", "Lo que dice el MIDI de toda la prueba" },
-    { "end.uninstall", S8, "", KMALL, step_uninstall, "Uninstall", "Desinstalar" },
+    /* At the start, at the Mac. */
+    { "start", "0. Start", "", KMALL, step_start, "Start: the mixer and the Mac", "Inicio: el mezclador y el Mac", START(30),
+      PLAN("Quit Serato DJ Pro and any other app using the mixer.", "Cierra Serato DJ Pro y cualquier otra app que use el mezclador.") },
+
+    /* Automatic: nothing to do. */
+    { "nocable.status", S1, "", KMALL, step_status, "The driver's status", "El estado del driver", AUTO(1) },
+    { "nocable.usb_registry", S1, "USB-01,USB-02,USB-04,USB-05", KMALL, step_usb_registry, "The USB registry", "El registro USB", AUTO(1) },
+    { "nocable.name_match", S1, "USB-03", KMALL, step_name_match, "The mixer by its product name", "El mezclador por su nombre de producto", AUTO(1) },
+    { "nocable.hid_queries", S1, "HID-01,FW-01,FW-02,USB-05,PORT-01,PORT-02", KMALL, step_hid_queries, "The read-only queries", "Las consultas de solo lectura", AUTO(1) },
+    { "nocable.hid_timing", S1, "HID-02", KMALL, step_hid_timing, "How fast the mixer answers", "Lo rapido que responde el mezclador", AUTO(5) },
+    { "nocable.audio_device", S1, "FMT-05", KMALL, step_audio_device, "The audio device", "El dispositivo de audio", AUTO(1) },
+    { "nocable.nonfinite", S1, "FMT-03", KMALL, step_nonfinite, "Non-finite samples", "Muestras no finitas", AUTO(0) },
+    { "midi.device", S2, "SYS-01,SYS-02", KMALL, step_midi_device, "The MIDI device", "El dispositivo MIDI", AUTO(1) },
+    { "midi.hidi_ack", S2, "HID-04,START-03,MIDI-01", KMALL, step_hidi_ack, "The state request", "La peticion de estado", AUTO(4) },
+    { "midi.init_each", S2, "MIDI-05,PORT-06,HS-05", KMALL, step_init_each, "Serato's connect MIDI, message by message", "El MIDI de conexion de Serato, mensaje a mensaje", AUTO(20) },
+    { "midi.split_sysex", S2, "MIDI-07", KMALL, step_split_sysex, "A sysex cut in two", "Un sysex partido en dos", AUTO(0) },
+    { "midi.coremidi", S2, "LAT-03,SYS-01", KMALL, step_coremidi_latency, "MIDI through CoreMIDI", "MIDI a traves de CoreMIDI", AUTO(15) },
+    { "midi.api", S2, "API-02,API-03", KM61 | KM62S | KM68, step_api, "The Api framework Serato loads", "El framework Api que carga Serato", AUTO(8) },
+    { "midi.handshake", S2, "HS-01,HS-02,HS-03,HS-05", KM64, step_handshake, "The Sixty-Four's handshake", "El handshake del Sixty-Four", AUTO(15) },
+    { "loop.start", S5, "START-01,CAP-02", KMALL, step_loop_start, "A stream starts", "Arranca un stream", AUTO(6) },
+    { "end.pre_install", S8, "SYS-08", KMALL, step_pre_install, "The diagnostic from before installing", "El diagnostico de antes de instalar", AUTO(1) },
+
+    /* 1. At the Mac: typed answers, Serato DJ Pro. */
+    { "serato.open", S7, "SERATO-01,HS-07,SERATO-03", KMALL, step_serato_open, "Serato finds the mixer", "Serato encuentra el mezclador", GUIDED(KitPhaseMac, 180, 0),
+      PLAN("Open Serato DJ Pro 2.5.5 with the mixer connected (x if you don't use it); say if it offered a driver, and its deck numbering.",
+           "Abre Serato DJ Pro 2.5.5 con el mezclador conectado (x si no lo usas); di si ofrecio un driver, y su numeracion de decks.") },
+    { "serato.dvs", S7, "SERATO-02,API-01", KM61 | KM62S | KM68, step_serato_dvs, "Timecode on each deck", "Timecode en cada deck", GUIDED(KitPhaseMac, 240, 0),
+      PLAN("Play timecode into each channel in turn, its selector on an input (on {ch1.place}, {ch1.source.analogue}): does the Serato deck it feeds follow?",
+           "Reproduce timecode en cada canal por turno, con su selector en una entrada (en {ch1.place}, {ch1.source.analogue}): lo sigue el deck de Serato que alimenta?") },
+    { "serato.controls", S7, "SERATO-04,SERATO-05,MIDI-08", KMALL, step_serato_controls, "The mixer's controls in Serato", "Los controles del mezclador en Serato",
+      GUIDED(KitPhaseMac, 180, KIT_WAIT_PERSON), .waitOnly = KM62S,
+      PLAN("Move {ch1.fader} and {ch1.source}, and say which lamps follow Serato; on the Sixty-Two, then move the USB cable to its other jack.",
+           "Mueve {ch1.fader} y {ch1.source}, y di que pilotos siguen a Serato; en el Sixty-Two, pasa luego el cable USB a su otro conector.") },
+    { "serato.bpm", S7, "SERATO-07", KM62S | KM64 | KM68, step_serato_bpm, "The BPM both ways", "El BPM en los dos sentidos", GUIDED(KitPhaseMac, 60, 0),
+      PLAN("Play a track in Serato: does the BPM on {fx.display} follow it?", "Reproduce un tema en Serato: lo sigue el BPM de {fx.display}?") },
+    { "serato.quit", S7, "", KMALL, step_serato_quit, "Serato quits", "Serato se cierra", GUIDED(KitPhaseMac, 20, 0),
+      PLAN("Quit Serato DJ Pro.", "Cierra Serato DJ Pro.") },
+
+    /* 2. At the mixer: the loopback's set-up and its measurements first, then the controls and the tones. */
+    { "loop.setup", S5, "CH-06,CH-03", KMALL, step_loop_setup, "Setting up the loopback", "Preparar el bucle", GUIDED(KitPhaseMixer, 60, 0),
+      PLAN("Set up the loopback: {ch1.source} on {ch1.source.usb}, {ch1.fader} up, its knobs centred and {q:ch.flexfx} off; {proc.through}; "
+           "every other fader down, {proc.mic_off}, {main.level} and {phones.level} down.",
+           "Prepara el bucle: {ch1.source} en {ch1.source.usb}, {ch1.fader} arriba, sus mandos centrados y {q:ch.flexfx} apagado; {proc.through}; "
+           "el resto de faders abajo, {proc.mic_off}, {main.level} y {phones.level} abajo.") },
+    { "loop.levels", S5, "FMT-01,FMT-02,FMT-04", KMALL, step_loop_levels, "Levels and the sample format", "Niveles y formato de muestra", MEASURES(KitPhaseMixer, 5, "loop.setup"),
+      PLAN("Automatic, on loop.setup's loopback: two levels and the sample format. Nothing to do.",
+           "Automatico, con el bucle de loop.setup: dos niveles y el formato de muestra. Nada que hacer.") },
+    { "loop.stale", S5, "START-05,START-06", KMALL, step_loop_stale, "Stream starts: stale audio, and from cold", "Inicio de stream: audio viejo, y en frio", MEASURES(KitPhaseMixer, 8, "loop.setup"),
+      PLAN("Automatic, on the loopback: stream starts, stale audio and from cold. Nothing to do.",
+           "Automatico, con el bucle: inicios de stream, audio viejo y en frio. Nada que hacer.") },
+    { "loop.glitch", S5, "START-02,PLAY-01,LAT-02,FMT-05", KMALL, step_loop_glitch, "A 30 s glitch test", "Prueba de cortes de 30 s", MEASURES(KitPhaseMixer, 32, "loop.setup"),
+      PLAN("Automatic, on the loopback: a 30 s glitch test. Nothing to do.", "Automatico, con el bucle: una prueba de cortes de 30 s. Nada que hacer.") },
+    { "loop.latency", S5, "LAT-01", KMALL, step_loop_latency, "Latency at each buffer size", "Latencia con cada tamano de buffer", GUIDED(KitPhaseMixer, 60, 0), .after = "loop.setup",
+      PLAN("Automatic for about 40 s, on the loopback: latency at each buffer size; then turn {ch1.source} back to its usual position.",
+           "Automatico unos 40 s, con el bucle: la latencia con cada tamano de buffer; despues vuelve a poner {ch1.source} en su posicion habitual.") },
+    { "panel.labels", S1, "PANEL-01,PANEL-02,PANEL-03", KMALL, step_panel_labels, "The labels no drawing shows", "Las etiquetas que ningun dibujo muestra",
+      GUIDED(KitPhaseMixer, 60, 0),
+      PLAN("Read off the mixer what is printed for {unconfirmed}, and type each as printed.",
+           "Lee en el mezclador lo que hay impreso para {unconfirmed}, y escribe cada uno tal como esta impreso.") },
+    { "midi.controls", S2, "MIDI-01,MIDI-03,CH-02", KMALL, step_controls, "The mixer's controls", "Los controles del mezclador", GUIDED(KitPhaseMixer, 180, 0),
+      PLAN("Move each control the kit names, ENTER after each: the crossfader, a fader, the {q:ch.eq_high} and {q:ch.filter} knobs, a cue button, "
+           "{q:ch.flexfx}, {?proc.record_source|the record source in the mixer's menu ({q:shift} and a cue button), }each channel's selector "
+           "(and on the Sixty-Eight each channel's {q:ch.flexfx}).",
+           "Mueve cada control que el kit nombra, ENTER tras cada uno: el crossfader, un fader, los mandos {q:ch.eq_high} y {q:ch.filter}, un boton de cue, "
+           "{q:ch.flexfx}, {?proc.record_source|la fuente de grabacion en el menu del mezclador ({q:shift} y un boton de cue), }el selector de cada canal "
+           "(y en el Sixty-Eight el {q:ch.flexfx} de cada canal).") },
+    { "out.pairs", S3, "CH-01,CH-02", KMALL, step_out_pairs, "Which channel each output pair reaches", "A que canal llega cada par de salida", GUIDED(KitPhaseMixer, 150, 0),
+      PLAN("Each channel's selector on the position that plays from this Mac, every fader down; for each quiet tone, type which channel's meter moves (its place and label).",
+           "El selector de cada canal en la posicion que toca desde este Mac, cada fader abajo; para cada tono suave, escribe que medidor de canal se mueve (posicion y etiqueta).") },
+    { "out.aux_insert", S3, "CH-05", KMALL, step_aux_insert, "The USB aux and the FlexFX USB insert", "El aux USB y el USB insert de FlexFX", GUIDED(KitPhaseMixer, 90, 0),
+      PLAN("{?aux.level|Turn {aux.level} up a little and say where the tone on the Mac's USB output channels 5-6 shows; }"
+           "put {ch1.place} on the FlexFX bus ({q:ch.flexfx}) and turn on the bus's USB insert ({fx.usb_insert}{?fx.on|, then {fx.on}}), "
+           "say what changed, turn it off.",
+           "{?aux.level|Sube un poco {aux.level} y di donde aparece el tono de los canales de salida USB 5-6 del Mac; }"
+           "pon {ch1.place} en el bus FlexFX ({q:ch.flexfx}) y activa el USB insert del bus ({fx.usb_insert}{?fx.on|, despues {fx.on}}), "
+           "di que cambio, desactivalo.") },
+    { "in.channels", S4, "CH-03", KMALL, step_in_channels, "Which input pair each channel feeds", "Que par de entrada alimenta cada canal", GUIDED(KitPhaseMixer, 180, 0),
+      PLAN("Play a source (a turntable, a CD player, a phone) into each channel in turn, its selector on that input, ENTER while it plays; then stop it.",
+           "Reproduce una fuente (un plato, un CD, un movil) en cada canal por turno, con su selector en esa entrada, ENTER mientras suena; despues parala.") },
+    { "in.settings", S4, "CH-04", KMALL, step_in_settings, "What the mixer's settings change", "Que cambian los ajustes del mezclador", GUIDED(KitPhaseMixer, 120, 0),
+      PLAN("A source into {ch1}: its fader up, then down; {q:ch.eq_low} down; its selector moved{?proc.record_source|; its record source changed in the mixer's menu}, "
+           "ENTER after each; then put them back.",
+           "Una fuente en {ch1}: su fader arriba y abajo; {q:ch.eq_low} al minimo; su selector cambiado{?proc.record_source|; su fuente de grabacion cambiada en el menu del mezclador}, "
+           "ENTER tras cada uno; despues deshazlo.") },
+    { "in.clip", S4, "FMT-02", KMALL, step_clip, "An input at its loudest", "Una entrada al maximo", GUIDED(KitPhaseMixer, 60, 0),
+      PLAN("Turn {q:ch.level} of {ch1} up until the top (red) lamp of its meter lights, ENTER while it does; then turn it down and stop the source.",
+           "Sube {q:ch.level} de {ch1} hasta que se encienda el piloto de arriba (rojo) de su medidor, ENTER mientras lo hace; despues bajalo y para la fuente.") },
+
+    /* 3. The physical steps. */
+    { "phys.replug", S6, "SYS-05,START-03,START-04,SYS-02,MIDI-06", KMALL, step_replug, "Unplug and replug, idle", "Desconectar y reconectar, en reposo",
+      GUIDED(KitPhasePhysical, 120, KIT_WAIT_PERSON),
+      PLAN("Unplug the mixer's USB cable; when asked, plug it back into the same jack; then say if the mixer changed as the kit sends Serato's connect messages.",
+           "Desconecta el cable USB del mezclador; cuando se pida, vuelve a conectarlo en el mismo conector; di si el mezclador cambia con los mensajes de conexion de Serato.") },
+    { "phys.replug_stream", S6, "SYS-05", KMALL, step_replug_stream, "Unplug and replug while streaming", "Desconectar y reconectar con audio",
+      GUIDED(KitPhasePhysical, 60, KIT_WAIT_PERSON),
+      PLAN("Again while a silent stream runs: unplug, then plug back into the same jack.", "Otra vez con un stream en silencio: desconecta, y vuelve a conectar en el mismo conector.") },
+    { "phys.replug_handshake", S6, "HS-04", KM64, step_replug_handshake, "The handshake from a fresh connect", "El handshake desde una conexion nueva",
+      GUIDED(KitPhasePhysical, 60, KIT_WAIT_PERSON),
+      PLAN("Once more, for the handshake from a fresh connect: unplug, then plug back in.", "Una vez mas, para el handshake desde una conexion nueva: desconecta y vuelve a conectar.") },
+    { "phys.sleep", S6, "SYS-04", KMALL, step_sleep, "Sleep and wake", "Reposo y reactivacion", GUIDED(KitPhasePhysical, 60, KIT_WAIT_PERSON),
+      PLAN("Put the Mac to sleep (Apple menu > Sleep), wait about 15 s, then wake it.", "Pon el Mac en reposo (menu Apple > Reposo), espera unos 15 s y despiertalo.") },
+    { "phys.ports", S6, "PORT-01,HS-06", TWO_PORTS, step_ports, "The USB jacks A and B", "Los conectores USB A y B", GUIDED(KitPhasePhysical, 120, KIT_WAIT_PERSON),
+      PLAN("Unplug, then plug into {rear.usb_a}; then unplug, and plug into {rear.usb_b}.",
+           "Desconecta y conecta en {rear.usb_a}; despues desconecta y conecta en {rear.usb_b}.") },
+    { "phys.usb11", S6, "USB-05", KMALL, step_usb11, "Optional: a USB 1.1 hub", "Opcional: un hub USB 1.1", GUIDED(KitPhasePhysical, 120, KIT_WAIT_FETCH),
+      PLAN("Optional, with a USB 1.1 hub (x if not): unplug, connect through the hub; then unplug it from the hub and connect it as before.",
+           "Opcional, con un hub USB 1.1 (x si no): desconecta, conecta a traves del hub; despues desconectalo del hub y conectalo como antes.") },
+    { "phys.other_computer", S6, "PORT-03,PORT-04,PORT-06", TWO_PORTS, step_other_computer, "Optional: a computer on the other port", "Opcional: un ordenador en el otro puerto",
+      GUIDED(KitPhasePhysical, 120, KIT_WAIT_FETCH),
+      PLAN("Optional (x if not): connect a second computer, switched on, to the mixer's other USB port; then unplug it.",
+           "Opcional (x si no): conecta un segundo ordenador, encendido, al otro puerto USB del mezclador; despues desconectalo.") },
+    { "phys.two_macs", S6, "PORT-05,SERATO-06", TWO_PORTS, step_two_macs, "Optional: two Macs", "Opcional: dos Mac", GUIDED(KitPhasePhysical, 180, 0),
+      PLAN("Optional, with a second Mac with this driver on the other port (x if not): say which Mac you hear, and if Serato runs on both.",
+           "Opcional, con un segundo Mac con este driver en el otro puerto (x si no): di que Mac oyes, y si Serato esta abierto en los dos.") },
+    { "phys.swap_models", S6, "SYS-06", KMALL, step_swap_models, "Optional: another model in its place", "Opcional: otro modelo en su lugar", GUIDED(KitPhasePhysical, 120, KIT_WAIT_FETCH),
+      PLAN("Optional, with a Sixty-series mixer of another model (x if not): swap it in while a tone plays; then put this one back.",
+           "Opcional, con un mezclador Sixty de otro modelo (x si no): cambialo mientras suena un tono; despues vuelve a poner este.") },
+    { "phys.sl_box", S6, "SYS-07", KMALL, step_sl_box, "Optional: an SL box beside it", "Opcional: un SL al lado", GUIDED(KitPhasePhysical, 60, KIT_WAIT_FETCH),
+      PLAN("Optional, with a Rane SL 2, SL 3 or SL 4 and its driver (x if not): connect it too.", "Opcional, con un Rane SL 2, SL 3 o SL 4 y su driver (x si no): conectalo tambien.") },
+
+    /* To finish, at the Mac. */
+    { "end.reinstall", S8, "SYS-03", KMALL, step_reinstall, "Optional: install again", "Opcional: instalar otra vez", GUIDED(KitPhaseFinish, 120, 0),
+      PLAN("Optional (x if not): run Instalar-Rane-Sixty.command (install) again, which restarts the Mac's audio and MIDI; ENTER when it has finished.",
+           "Opcional (x si no): ejecuta otra vez Instalar-Rane-Sixty.command, que reinicia el audio y el MIDI del Mac; ENTER cuando termine.") },
+    { "end.analysis", S8, "HID-03,MIDI-02,MIDI-04,MIDI-07,MIDI-09,HS-05,SYS-01", KMALL, step_end_analysis, "What the whole run's MIDI says", "Lo que dice el MIDI de toda la prueba",
+      .phase = KitPhaseFinish, .kind = 'a', .est = 10,
+      PLAN("Automatic: the whole run's MIDI, which needs every report of the run, so it comes last. Nothing to do.",
+           "Automatico: el MIDI de toda la prueba, que necesita todos sus informes, asi que va al final. Nada que hacer.") },
+    { "end.uninstall", S8, "", KMALL, step_uninstall, "Uninstall", "Desinstalar", GUIDED(KitPhaseFinish, 60, 0),
+      PLAN("Optional (x to keep the driver): run Desinstalar-Rane-Sixty.command (uninstall); ENTER when it has finished.",
+           "Opcional (x para conservar el driver): ejecuta Desinstalar-Rane-Sixty.command; ENTER cuando termine.") },
 };
 const size_t kKitNSteps = sizeof kKitSteps / sizeof kKitSteps[0];

@@ -91,45 +91,53 @@ Common to all four [read]:
 - running firmware is bcdDevice `0x0100`, and the updater is `0x9900`;
 - Rane's kexts match only the main PID, never the alternate one.
 
-### Channel order [inferred]
+### Channel order [read]
 
 Serato lists each mixer's endpoints in an order that matches the measured SL 3 and SL 4 channel orders. Rane's
 control panel labels "USB-3 Aux" and "USB-6 Record" agree. So pair *n* in Serato's list is
-taken as USB channels 2*n*−1 and 2*n*:
+USB channels 2*n*−1 and 2*n*:
 
 | | Out pairs | In pairs |
 |---|---|---|
 | Sixty-One, Sixty-Two | Deck 1, Deck 2, Aux, USB Insert | PGM 1, PGM 2, Deck 1, Deck 2, USB Insert, Record |
 | Sixty-Four, Sixty-Eight | Deck 1–4, USB Insert | Deck 1–4, USB Insert, Record |
 
-Which signal a deck or PGM input carries (phono/line, PGM post-fader, Aux) is chosen on the mixer.
+Rane's owner's manuals give the same order in their USB tables [read: Rane's Sixty-One owner's manual, p. 12; Rane's
+Sixty-Two owner's manual, p. 12; Rane's Sixty-Four owner's manual, p. 23; Rane's Sixty-Eight owner's manual, p. 20].
+Which signal a Deck or PGM input carries is chosen on the mixer or in Rane's control panel (below).
 
-### Which channel each deck pair is
+### Which channel each USB pair reaches
 
-USB "Deck *n*", Serato's name for a pair of USB channels, is the mixer's *n*th channel from the left, whatever
-the channel's label says:
+"Deck *n*", "PGM *n*", "Aux", "USB Insert" and "Record" are Serato's names for pairs of USB channels. They are
+names, not places, and not the mixer's labels: which channel a playback pair reaches, and what a record pair
+carries, is set on the mixer, and differently on each model [read: Rane's owner's manuals, the pages given]:
 
-| USB pairs | Sixty-One, Sixty-Two | Sixty-Four (Rane's label) | Sixty-Eight |
-|---|---|---|---|
-| Deck 1 Out, Deck 1 In | the left channel | the leftmost ("Deck 3") | the leftmost |
-| Deck 2 Out, Deck 2 In | the right channel | the second ("Deck 1") | the second |
-| Deck 3 Out, Deck 3 In | — | the third ("Deck 2") | the third |
-| Deck 4 Out, Deck 4 In | — | the rightmost ("Deck 4") | the rightmost |
+| Model | USB playback pairs (to the mixer) | USB record pairs (from the mixer) |
+|---|---|---|
+| Sixty-One | 1-2 ("Deck 1 Out") and 3-4 ("Deck 2 Out") play on whichever channel's `SOURCE` selector picks them: the position marked with the USB symbol and `1` picks 1-2, with `2` picks 3-4, on `DECK 1` or `DECK 2` (pp. 12-13). 5-6 ("Aux Out") is the section headed by the USB symbol and `AUX`; 7-8 ("USB Insert Out") the return of the FlexFX bus's USB insert (pp. 12, 14, 16) | 1-2 ("PGM 1 In"): `DECK 1` after its fader and the crossfader; 3-4: `DECK 2`'s; 5-6 ("Deck 1 In"): input PH/CD 1 or 2, before the selector; 7-8 ("Deck 2 In"): PH/CD 3 or 4; 9-10: the FlexFX bus's USB insert send; 11-12 ("Record In"): the main mix or the mic. Rane's control panel alone sets the choices (pp. 12, 16-18) |
+| Sixty-Two | 1-2 play on `DECK 1` (the left channel) only, 3-4 on `DECK 2`, at the `SOURCE` position marked with the USB symbol and `A` from the computer on `USB A`, or `B` from the one on `USB B`; the position also sends the channel's MIDI to that port (pp. 12-13). 5-6: the USB `AUX` section, both ports summed; 7-8: the FlexFX insert return (pp. 12, 15, 18) | As the Sixty-One's; the PH/CD choice for 5-6 and 7-8 is also each channel's `SHIFT` and `CUE` menu, the main mix or mic one the mic's options menu (pp. 12, 22-23) |
+| Sixty-Four | Each pair plays on one channel only: 1-2 on the leftmost (`3` at its top, `DECK 3` above its fader) at its positions marked with the USB symbol and `3A` (port A) or `3B` (port B); 3-4 on the second (`DECK 1`) at `1A` or `1B`; 5-6 on the third (`DECK 2`) at `2A` or `2B`; 7-8 on the rightmost (`DECK 4`) at `4A` or `4B`; each position also routes that channel's MIDI (p. 12). 9-10: the FlexFX insert return, through `A INSERT` or `B INSERT` (pp. 17, 23) | 1-2 to 7-8: each channel's, from the left: its PH/CD input before the selector, or its signal after the fader, set in its `SHIFT` and `CUE` menu or the control panel; 9-10: the FlexFX insert send; 11-12: the main mix, `MIC 1` or `MIC 2` (pp. 23, 25) |
+| Sixty-Eight | 1-2 and 3-4 play on whichever of `PGM 1` and `PGM 2` picks them: `PGM 1 SOURCE` and `PGM 2 SOURCE` each offer the USB symbol with `1` (1-2) and `2` (3-4); 5-6 and 7-8 likewise on `PGM 3` or `PGM 4`, at the USB symbol with `3` or `4` (pp. 10, 12, 20). 9-10: the FlexFX insert return, `5 INSERT` (pp. 16, 20) | 1-2 to 7-8: `PGM 1` to `PGM 4` in turn: PH/CD *n*, PGM *n* POST or AUX *n*, as Rane's control panel sets it; 9-10: the FlexFX insert send; 11-12: the main mix, MIC 1 or MIC 2 (pp. 20, 22) |
 
-- **The Sixty-Four's inputs** [read]: Rane's Sixty-Four control panel titles its four channel columns, from
-  the left, "Deck 3", "Deck 1", "Deck 2", "Deck 4", and puts under them "USB 1-2 Record", "USB 3-4 Record",
-  "USB 5-6 Record" and "USB 7-8 Record", each offering its own column's "PH / CD *n*" and "Deck *n* POST"
-  (`Sixty-Four Audio Control Panel.prefPane`, `-[SixtyFourAudioControlPanelPref setupControlsForSixtyOneTwo]`:
-  the titles `0x5840`–`0x591d`, the record choices `0x6cc1`–`0x703f`; the columns' places from its nib). So
-  USB in pair *n* records the *n*th channel from the left, and the panel's labels are 3-1-2-4, the usual
-  four-deck battle layout, which the mixer's own labels are taken to follow [inferred].
-- **Serato DJ Pro 2.5.5 agrees** [read: its Sixty-Four and Sixty-Eight descriptions]: record source "CH1"
-  is `Deck1In`, and so on to `Deck4In`. Its `audio_channel_setup` maps the per-channel CCs (faders 83–86,
-  EQ, filters, input selectors 116–119, in that order) to decks 1, 2, 3, 4 ("Primary 1 and 2") or decks
-  3, 1, 2, 4 ("Primary 2 and 3"), which is Rane's labels if the CCs run from the left [inferred]. Serato's
-  deck numbers are its own, so with "Primary 2 and 3" it plays deck 1 to `Deck2Out` [inferred: otherwise
-  its faders would follow another deck]. On the Sixty-Eight the input selectors and crossfader assigns
-  (CC 116–123) map to decks 3, 1, 2, 4 in either set-up, which suggests it is labelled 3-1-2-4 too
+So only on the Sixty-Two and the Sixty-Four is a playback pair tied to one channel, and there the position to
+pick depends on the port. On the Sixty-One and the Sixty-Eight the channel's selector picks the pair. The test
+kit names, for each channel, the position to choose by its printed label (from `tools/sim/simdata.json`'s
+panel), and asks which channel's meter shows each pair's tone (CH-01, CH-02); the loopback uses the leftmost
+channel on the position that plays 1-2.
+
+- **The Sixty-Four's control panel agrees** [read]: Rane's Sixty-Four control panel titles its four channel
+  columns, from the left, "Deck 3", "Deck 1", "Deck 2", "Deck 4", and puts under them "USB 1-2 Record", "USB 3-4
+  Record", "USB 5-6 Record" and "USB 7-8 Record", each offering its own column's "PH / CD *n*" and "Deck *n*
+  POST" (`Sixty-Four Audio Control Panel.prefPane`, `-[SixtyFourAudioControlPanelPref setupControlsForSixtyOneTwo]`:
+  the titles `0x5840`–`0x591d`, the record choices `0x6cc1`–`0x703f`; the columns' places from its nib).
+- **Serato DJ Pro 2.5.5's mappings** [read: its Sixty-Four and Sixty-Eight descriptions]: record source "CH1"
+  is `Deck1In`, and so on to `Deck4In`. Its `audio_channel_setup` maps the per-channel CCs (faders 83–86, EQ,
+  filters, input selectors 116–119, in that order) to decks 1, 2, 3, 4 ("Primary 1 and 2") or decks 3, 1, 2, 4
+  ("Primary 2 and 3"), which is the Sixty-Four's labels if the CCs run from the left [inferred]. Serato's deck
+  numbers are its own, so with "Primary 2 and 3" it plays deck 1 to `Deck2Out` [inferred: otherwise its faders
+  would follow another deck]. On the Sixty-Eight it maps the input selectors and crossfader assigns (CC 116–123)
+  to decks 3, 1, 2, 4 in either set-up; the Sixty-Eight's panel is labelled `PGM 1` to `PGM 4` from the left
+  [read: Rane's Sixty-Eight owner's manual, p. 10], so that order is Serato's deck numbering, not a label
   [inferred].
 - **Serato's deck numbers are a user setting, not places.** With four decks, Serato DJ Pro numbers them
   (a) 1-2 for the leftmost pair of channels and 3-4 for the rightmost, or (b) 1-2 for the centre pair and
@@ -137,15 +145,18 @@ the channel's label says:
   `audio_channel_setup` set-ups above are taken to be these [inferred]. So the leftmost channel is Serato's
   deck 1 in (a) and deck 3 in (b); the second from the left deck 2 in (a), deck 1 in (b); the third deck 3
   in (a), deck 2 in (b); the rightmost deck 4 in both.
-- **The rest is [inferred]:** USB out pair *n* feeds the same channel as in pair *n*; the Sixty-Eight, with
-  the same channels, endpoint list and record sources as the Sixty-Four, is laid out the same (Rane's
-  Sixty-Eight panel numbers its channels 1–4 and names no decks); the Sixty-One's and Sixty-Two's Deck 1 is
-  their left channel.
+- **Still open** (CH-01 to CH-03): all of the above on a mixer, and that the CCs run from the left.
 
-The driver keeps Serato's names, "Deck 1" to "Deck 4", for the USB pairs: they are names, not places. A tester is
-told a channel by its place from the left and, where it is known, its label ("the leftmost channel, labelled
-Deck 3" on the Sixty-Four), never by a Serato deck number alone; where Serato's deck matters, it is given under
-both numberings (`tools/latency/README.md`, `docs/COMMUNITY-TESTING.md`).
+**Endpoint names are not panel names.** The driver keeps Serato's names for the USB pairs, because Serato finds
+the channels by them; they are names for the Mac's channels only. On the Sixty-One and Sixty-Two, "Deck 1 In"
+(record 5-6) carries input PH/CD 1 or 2 before the selector, while the panel's `DECK 1` channel is "PGM 1 In"
+(record 1-2) [read: Rane's Sixty-Two owner's manual, p. 12]. So no prompt or user-facing doc uses an endpoint
+name for a physical channel or control (`docs/SIXTY-AUDIO-ENGINE.md`, "Channel names are Serato's").
+
+A tester is told a channel by its place from the left and its labels as printed ("the leftmost channel
+(labelled 'DECK 3' above its fader, '3' at its top)" on the Sixty-Four), never by a Serato deck number alone;
+where Serato's deck matters, it is given under both numberings (`tools/latency/README.md`,
+`docs/COMMUNITY-TESTING.md`).
 
 ---
 

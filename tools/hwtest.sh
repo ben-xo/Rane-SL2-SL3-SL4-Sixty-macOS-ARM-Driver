@@ -25,8 +25,16 @@
 #      make install DEBUG=1) the glitch test under load, the capture packet sizes, the early capture read
 #      and the fault hooks;
 #   3. unless --no-physical: steps for a person at the mixer (sleep and wake the Mac, unplug and replug
-#      while idle and while a stream runs). The script prints what to do and waits until it sees the
-#      change, so nothing needs typing.
+#      while idle and while a stream runs), all of them last, behind one gate. The script prints the whole
+#      sequence at the start and again at the gate, and waits at the gate until someone is at the mixer:
+#      Enter on this terminal, or `touch` the ready file it names. HWTEST_AT_BOX=1 skips the gate;
+#      HWTEST_GATE_WAIT (default 900 s) is how long it waits there before skipping the steps. After the
+#      gate, each step waits until it sees the change, so nothing more needs typing.
+#
+# Every instruction for a person is two lines in the format shared by the SL and Sixty test scripts and the
+# test kit, for a watcher to grep: `>>> [PROMPT <id> wait=<n>s] <text>` (or wait=none), then its hint,
+# indented. <id> is a stable step id (e.g. phys.replug.idle.unplug). HWTEST_WAIT (default 300 s, time for
+# a person to walk over) is each step's wait.
 #
 # The loopback's channels: SL_LOOP_OUT (default "Deck 1 Out L") and SL_LOOP_IN (default "Record In L"),
 # each a channel number or its name on the device (sixtypanel channels lists them).
@@ -39,11 +47,15 @@ B="$ROOT/tools/latency/bin"
 PANEL="$ROOT/sixtypanel"
 APITEST="$ROOT/sixtyapitest"
 DEV=mixer                           # the latency tools' name for the attached Sixty-series mixer
+DRIVER_BUNDLE=SixtyDevice.driver    # its host process is "Core Audio Driver (SixtyDevice.driver)"
+host_pid() { "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>/dev/null; }   # the driver host's pid, or nothing
 SUBSYS=com.rane.sixty
 LOOP_OUT=${SL_LOOP_OUT:-Deck 1 Out L}   # the loopback (the latency scripts read these too)
 LOOP_IN=${SL_LOOP_IN:-Record In L}
 export SL_LOOP_OUT="$LOOP_OUT" SL_LOOP_IN="$LOOP_IN"
-WAIT_S=${HWTEST_WAIT:-120}          # how long to wait for a physical step
+WAIT_S=${HWTEST_WAIT:-300}          # how long to wait for a physical step
+GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the gate waits for someone at the mixer
+READY_FILE="${TMPDIR:-/tmp}"; READY_FILE="${READY_FILE%/}/sixty-hwtest-ready"   # `touch` it to pass the gate
 
 usage() { echo "usage: hwtest.sh [--loopback] [--no-physical] | --help"; }
 LOOPBACK=0; PHYSICAL=1
@@ -83,6 +95,42 @@ wait_until() {   # <description> <command...>: poll every half second, up to WAI
 }
 not() { ! "$@"; }
 running() { echo "      ... $1"; }   # before a test that takes a while, so the script never looks stuck
+act() {   # <id> <instruction> [seconds|none] [hint]: two lines for the person at the mixer (the shared prompt format)
+    local w=${3:-$WAIT_S}
+    [ "$w" = none ] || w="${w}s"
+    printf '>>> [PROMPT %s wait=%s] %s\n' "$1" "$w" "$2"
+    printf '    %s\n' "${4:-(nothing to type: the script carries on when it sees the change)}"
+}
+
+# The steps at the mixer, in order, as one list: printed at the start and at the gate.
+physical_plan() {
+    echo "   Steps at the mixer, at the end of the run (each waits up to ${WAIT_S} s; about 3 min in all):"
+    [ $LOOPBACK = 1 ] && echo "     0. On reaching the mixer: set the loopback's channel back to its usual input (nothing waits for it)."
+    echo "     1. Put the Mac to sleep (Apple menu > Sleep), wait about 15 s, then wake it."
+    echo "     2. Unplug the mixer's USB cable; when asked, plug it back into the same port."
+    echo "     3. Again while a stream runs: unplug the USB cable; when asked, plug it back in."
+}
+
+# Wait until someone is at the mixer: Enter on this terminal, or the ready file. 0 = go, 1 = nobody came.
+# <id> <instruction> <seconds>: an instruction the run can't see done, answered by Enter on this terminal
+# or by touching the ready file. 0 = answered, 1 = no answer within the wait.
+ack_wait() {
+    rm -f "$READY_FILE"
+    act "$1" "$2" "$3" "(answer: press Enter here, or run: touch $READY_FILE)"
+    local t=0
+    while [ $t -lt "$3" ]; do
+        [ -e "$READY_FILE" ] && { rm -f "$READY_FILE"; return 0; }
+        if [ -t 0 ]; then read -r -t 1 && return 0; else sleep 1; fi
+        t=$((t + 1))
+    done
+    return 1
+}
+
+at_box_gate() {
+    [ "${HWTEST_AT_BOX:-0}" = 1 ] && return 0
+    physical_plan
+    ack_wait phys.gate "Ready at the mixer? The steps above follow, one at a time." "$GATE_S"
+}
 
 driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then
     sleep 1
@@ -173,7 +221,22 @@ PID=$(field 'Model' | grep -oE '0x[0-9a-f]{4}')
 RATE=$(rate_now)
 echo
 echo "the $MODEL: firmware $(field 'Firmware Ver'); driver: $BUILD build; ${RATE:-?} Hz"
+# The driver's host process, which the survival checks watch (a crash in the driver restarts it): its own
+# "Core Audio Driver" process, or coreaudiod on a macOS that runs none (tools/latency/driver-host.sh).
+hp=$(host_pid)
+if [ -z "$hp" ]; then
+    echo "driver host: no \"Core Audio Driver ($DRIVER_BUNDLE)\" process found: the survival checks will fail"
+elif "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>&1 >/dev/null | grep -q 'hosted in coreaudiod'; then
+    echo "driver host: coreaudiod, pid $hp (this macOS runs no \"Core Audio Driver\" processes)"
+else
+    echo "driver host: \"Core Audio Driver ($DRIVER_BUNDLE)\", pid $hp"
+fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
+if [ $PHYSICAL = 1 ]; then
+    echo
+    physical_plan
+    echo "   Everything before them runs by itself; the run stops at a gate before step 1."
+fi
 echo
 
 # ---------------------------------------------------------------------------- 1. the mixer only
@@ -301,9 +364,10 @@ elif [ -z "$LOUT" ] || [ -z "$LIN" ]; then
 else
     # The route is through the mixer, not a cable: the mixer's own settings carry the signal, and the
     # driver can't see them, so they aren't checked (tools/latency/README.md).
-    echo "   (the loopback: out on $LOOP_OUT (USB channel $LOUT), through the mixer's channel it feeds (USB Deck n feeds"
-    echo "    the nth channel from the left: Deck 1 the leftmost, labelled Deck 3 on the Sixty-Four) set to its USB input, fader up,"
-    echo "    EQ flat, no effects, to the record bus, and back on $LOOP_IN (USB channel $LIN); nothing else up on the mixer)"
+    echo "   (the loopback: out on $LOOP_OUT (USB channel $LOUT), through the leftmost channel, its selector on the position"
+    echo "    that plays USB 1-2 (the USB symbol with 1, or A or B by this Mac's port on the Sixty-Two, 3A or 3B on the Sixty-Four),"
+    echo "    fader up, EQ flat, no effects, to the record bus, and back on $LOOP_IN (USB channel $LIN); nothing else up on the"
+    echo "    mixer: tools/latency/README.md)"
 
     # Three streams in a row, each starting cleanly and finding all its clicks.
     running "restarts (about 15 s)"
@@ -465,16 +529,22 @@ else
         record SKIP "fault hook: USB stall" "release build (make install DEBUG=1)"
         record SKIP "fault hook: errored capture packets" "release build (make install DEBUG=1)"
     fi
-    echo "   >>> The loopback is done: set the mixer channel back to its usual input."
+    # The mixer's channel goes back to its usual input: at the gate, if there are steps at the mixer.
+    [ $PHYSICAL = 0 ] && echo "   (the loopback is done: its mixer channel can go back to its usual input)"
 fi
 echo
 
 # ---------------------------------------------------------------------------- 3. physical steps
 
 echo "== 3. steps at the mixer"
+PHYSICAL_TESTS=("the mixer after the Mac sleeps" "unplug and replug, idle" "MIDI settings survive a replug" "unplug and replug, mid-stream")
+if [ $PHYSICAL = 1 ] && ! at_box_gate; then
+    echo "      nobody at the mixer within ${GATE_S} s: skipping its steps"
+    PHYSICAL=0; SKIP_WHY="nobody at the mixer within ${GATE_S} s"
+fi
 if [ $PHYSICAL = 0 ]; then
-    for t in "the mixer after the Mac sleeps" "unplug and replug, idle" "MIDI settings survive a replug" "unplug and replug, mid-stream"; do
-        record SKIP "$t" "--no-physical"
+    for t in "${PHYSICAL_TESTS[@]}"; do
+        record SKIP "$t" "${SKIP_WHY:---no-physical}"
     done
 else
     # The Mac sleeping and waking, with nothing playing: the mixer is suspended with the Mac and resumed
@@ -488,7 +558,7 @@ else
         pm_events() { pmset -g log | grep -E '^[0-9-]+ [0-9:]+ [+-][0-9]{4} (Sleep|Wake) {2,}' | cut -c27-31; }
         sleeps0=$(pm_events | grep -c Sleep)
         port0=$(field 'USB Port')
-        echo "   >>> Put the Mac to sleep (Apple menu > Sleep). Wait about 15 s, then wake it."
+        act phys.sleep "Put the Mac to sleep (Apple menu > Sleep). Wait about 15 s, then wake it."
         slept=0
         for i in $(seq 1 $((WAIT_S / 2))); do
             sleep 2; ev=$(pm_events)
@@ -517,9 +587,9 @@ else
         v=$(midi_get 'Clock Send'); mwant=$(other_onoff "$v"); mline='Clock Send'; mset="clock-send $mwant"; mback="clock-send $v"
     fi
     [ -n "$mset" ] && "$PANEL" midi $mset >/dev/null 2>&1
-    echo "   >>> Unplug the $MODEL's USB cable."
+    act phys.replug.idle.unplug "Unplug the $MODEL's USB cable."
     if wait_until "the mixer to go" not connected; then
-        echo "   >>> Plug it back in (into the same port on the mixer)."
+        act phys.replug.idle.plug "Plug it back in (into the same port on the mixer)."
         if wait_until "the mixer to return" connected; then
             record PASS "unplug and replug, idle"
             if [ -n "$mset" ]; then
@@ -539,27 +609,32 @@ else
     fi
     [ -n "$mback" ] && "$PANEL" midi $mback >/dev/null 2>&1
 
-    # Unplug while a stream runs (a silent, input-only one) and replug: coreaudiod survives, the driver
-    # ends the stream cleanly, and a new stream starts after the replug.
+    # Unplug while a stream runs (a silent, input-only one) and replug: the driver's host process and
+    # coreaudiod survive (the host is the one a crash in the driver restarts: tools/latency/driver-host.sh),
+    # the driver ends the stream cleanly, and a new stream starts after the replug.
     caud=$(pgrep -x coreaudiod)
+    host=$(host_pid)
     start=$(now)
-    "$B/chrec" "$DEV" 60 "${TMPDIR:-/tmp}/sixty-hwtest-chrec.wav" >/dev/null 2>&1 &
+    # The stream lasts as long as the prompt waits, so an unplug at any time within the wait is seen.
+    "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/sixty-hwtest-chrec.wav" >/dev/null 2>&1 &
     rec=$!
     sleep 2
-    echo "   >>> A stream is running: unplug the $MODEL's USB cable."
+    act phys.replug.stream.unplug "A stream is running: unplug the $MODEL's USB cable."
     if wait_until "the mixer to go" not connected; then
         kill $rec 2>/dev/null; wait $rec 2>/dev/null
-        echo "   >>> Plug it back in (into the same port on the mixer)."
+        act phys.replug.stream.plug "Plug it back in (into the same port on the mixer)."
         wait_until "the mixer to return" connected
         back=$?
         # A new stream after the replug.
         "$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/sixty-hwtest-chrec.wav" >/dev/null 2>&1
         ended=$(driver_log_since "$start" 'Streaming stopped \(box disconnected\)' | head -1)
         started=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
-        if [ $back = 0 ] && [ "$(pgrep -x coreaudiod)" = "$caud" ] && [ -n "$ended" ] && [ "$started" -ge 2 ]; then
-            record PASS "unplug and replug, mid-stream" "stream ended cleanly, a new one started after the replug"
+        host2=$(host_pid)
+        if [ $back = 0 ] && [ -n "$host" ] && [ "$host2" = "$host" ] && [ "$(pgrep -x coreaudiod)" = "$caud" ] &&
+           [ -n "$ended" ] && [ "$started" -ge 2 ]; then
+            record PASS "unplug and replug, mid-stream" "stream ended cleanly, a new one started after the replug; driver host pid $host kept"
         else
-            record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started"
+            record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), driver host pid ${host:-not found} -> ${host2:-not found}, coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started"
         fi
     else
         kill $rec 2>/dev/null; wait $rec 2>/dev/null

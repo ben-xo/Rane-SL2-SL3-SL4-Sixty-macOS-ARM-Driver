@@ -232,12 +232,8 @@ static NSString *read_line(void) {
 - (void)say:(NSString *)text { printf("%s\n", text.UTF8String); fflush(stdout); }
 
 - (NSString *)ask:(NSString *)key text:(NSString *)text kind:(KitAskKind)kind {
-    NSString *hint = kind == KitAskDo ? kit_l(@"[ENTER when done; x and ENTER if you can't do this]", @"[ENTER cuando termines; x y ENTER si no puedes hacerlo]")
-                   : kind == KitAskYesNo ? kit_l(@"[y or n, then ENTER; x if you can't tell]", @"[s o n, y ENTER; x si no lo sabes]")
-                                         : kit_l(@"[type your answer and ENTER; x if you can't do this]", @"[escribe tu respuesta y ENTER; x si no puedes hacerlo]");
     for (;;) {
-        printf("\n>>> %s\n    %s ", text.UTF8String, hint.UTF8String);
-        fflush(stdout);
+        kit_prompt_ask(key, text, kind);
         NSString *a = read_line();
         if (!a || [a.lowercaseString isEqual:@"x"]) return nil;
         if (kind == KitAskDo) return @"";
@@ -249,9 +245,7 @@ static NSString *read_line(void) {
 }
 
 - (BOOL)waitFor:(NSString *)key text:(NSString *)text until:(BOOL (^)(void))cond timeout:(double)seconds {
-    printf("\n>>> %s\n    %s\n", text.UTF8String, kit_l(@"[the kit carries on by itself when it sees it; x and ENTER to skip]",
-                                                         @"[el kit sigue solo cuando lo detecta; x y ENTER para saltarlo]").UTF8String);
-    fflush(stdout);
+    kit_prompt_wait(key, text, seconds);
     double end = [self now] + seconds;
     while ([self now] < end) {
         if (cond()) return YES;
@@ -265,7 +259,32 @@ static NSString *read_line(void) {
         }
     }
     printf("    %s\n", kit_l(@"(timed out)", @"(tiempo agotado)").UTF8String);
+    fflush(stdout);
     return NO;
+}
+
+- (KitGate)gate:(NSString *)key text:(NSString *)text timeout:(double)seconds readyFile:(NSString *)readyFile {
+    [[NSFileManager defaultManager] removeItemAtPath:readyFile error:nil];
+    kit_prompt_gate(key, text, seconds, readyFile);
+    double end = [self now] + seconds;
+    while ([self now] < end) {
+        if ([[NSFileManager defaultManager] fileExistsAtPath:readyFile]) {
+            [[NSFileManager defaultManager] removeItemAtPath:readyFile error:nil];
+            return KitGateGo;
+        }
+        fd_set fds;
+        FD_ZERO(&fds);
+        FD_SET(STDIN_FILENO, &fds);
+        struct timeval tv = { 0, 500000 };
+        if (select(STDIN_FILENO + 1, &fds, NULL, NULL, &tv) > 0) {
+            NSString *l = read_line();
+            if (!l) { usleep(500000); continue; }   /* no terminal: only the ready file can answer */
+            return [l.lowercaseString isEqual:@"x"] ? KitGateSkip : KitGateGo;
+        }
+    }
+    printf("    %s\n", kit_l(@"(timed out)", @"(tiempo agotado)").UTF8String);
+    fflush(stdout);
+    return KitGateNobody;
 }
 
 /* ---- The Mac ---- */

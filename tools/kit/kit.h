@@ -44,6 +44,24 @@ typedef struct {
 extern const KitModelName kKitModels[5];
 const KitModelName *kit_model_named(const char *key);
 
+/* ---- The mixer's own words (labels.m): every control a prompt names, by the text printed on the model's panel
+   (tools/sim/simdata.json's panel; review lens 36) ---- */
+
+/* A prompt's template with each {placeholder} filled for the model (labels.m lists them): ch is the channel a {ch...}
+   means (1 = the leftmost), port the USB port this Mac is on (1 = A, 2 = B, 0 = not known); es the language. */
+NSString *kit_fill(const KitModelName *m, int port, int ch, NSString *tmpl, BOOL es);
+/* A channel's place: "the leftmost channel". */
+NSString *kit_place(const KitModelName *m, int ch, BOOL es);
+/* Whether the model has the control ("fx.usb_insert_b"). */
+BOOL kit_has_control(const KitModelName *m, NSString *id);
+/* The labels no drawing shows that the kit names on the model (the panel's "?"): each {id, ids (its
+   docs/OPEN-QUESTIONS.md PANEL questions), guess (the manual's own name), tag, source}. */
+NSArray<NSDictionary *> *kit_unconfirmed(const KitModelName *m);
+/* Why the model has no such step, with its source, for a procedure the model doesn't have; nil if it has it. */
+NSString *kit_none(const KitModelName *m, NSString *procedure);
+/* The model whose labels the prompts' reminder uses: called once the model is known, before the plan. */
+void kit_prompts_for(const KitModelName *m);
+
 /* ---- Audio ---- */
 
 /* Fills the output buffer: nch channels interleaved, frames frames, the first at sampleTime. Runs on the
@@ -82,6 +100,28 @@ typedef enum {
     KitAskYesNo,      /* y/s or n */
 } KitAskKind;
 
+/* How long a prompt that waits on a condition gives the tester: at least KIT_WAIT_PERSON for anything a person
+   walks over to do, at the mixer or the Mac (review lens 36); KIT_WAIT_FETCH for an optional step that may
+   mean fetching another device (a hub, a second computer or mixer, an SL box). A typed answer waits without
+   limit. */
+#define KIT_WAIT_PERSON 300.0
+#define KIT_WAIT_FETCH  600.0
+
+/* Every prompt, whichever backend shows it, in the format shared by the kit and the hwtest scripts (AGENTS.md,
+   "Testing"): two lines, newline-terminated and flushed before the kit waits,
+       >>> [PROMPT <key> wait=<n>s] <text>        (wait=none: no limit)
+           <hint>
+   The marker is never translated; the text and the hint are in the tester's language, and the hint ends
+   with the reminder to keep the main and headphone levels down, named as the model prints them once
+   kit_prompts_for has been told the model. kit_prompt_ask is for an answer (it waits without limit);
+   kit_prompt_wait for a condition the kit watches for, up to seconds. */
+void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind);
+void kit_prompt_wait(NSString *key, NSString *text, double seconds);
+void kit_prompt_gate(NSString *key, NSString *text, double seconds, NSString *readyFile);
+
+/* How a gate was answered. */
+typedef enum { KitGateGo, KitGateSkip, KitGateNobody } KitGate;
+
 @protocol KitBackend <NSObject>
 - (BOOL)isSimulation;
 /* A debug driver's simulated mixer stands in for the mixer (its status says simulated: docs/SIMULATOR.md, which
@@ -100,6 +140,9 @@ typedef enum {
 - (BOOL)waitFor:(NSString *)key text:(NSString *)text until:(BOOL (^)(void))cond timeout:(double)seconds;
 /* Say something to the tester. */
 - (void)say:(NSString *)text;
+/* A gate before a group of guided steps: wait until the tester is there (ENTER, or readyFile created), skips the
+   group ("x"), or the timeout passes (nobody came). */
+- (KitGate)gate:(NSString *)key text:(NSString *)text timeout:(double)seconds readyFile:(NSString *)readyFile;
 
 /* The Mac: macos, arch ("Apple silicon" / "Intel"), process_arch, mac_model, rosetta (bool). */
 - (NSDictionary *)macInfo;
@@ -205,7 +248,7 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
 - (BOOL)mixerReady:(NSString **)why;
 - (BOOL)statusNow:(SixtyStatusPacket *)st;
 
-/* The tester. Every guided prompt reminds them to keep the faders and monitors down first. */
+/* The tester, through the backend (kit_prompt_ask, kit_prompt_wait). */
 - (NSString *)ask:(NSString *)key en:(NSString *)en es:(NSString *)es kind:(KitAskKind)kind;
 - (BOOL)waitFor:(NSString *)key en:(NSString *)en es:(NSString *)es until:(BOOL (^)(void))cond timeout:(double)s;
 - (void)sayEn:(NSString *)en es:(NSString *)es;
@@ -240,21 +283,46 @@ typedef struct {
     KitModels models;    /* the models it applies to */
     const char *reason;  /* why it isn't asked (unsafe and none) */
 } KitQuestion;
+/* The phases of a run, in the order they run (review lens 36: every automatic part first, then the tester's
+   steps, grouped by where the tester is). Each guided group starts at a gate. */
+typedef enum {
+    KitPhaseStart,       /* at the Mac, as the run starts: nothing else may use the mixer */
+    KitPhaseAuto,        /* automatic: nothing to do */
+    KitPhaseMac,         /* at the Mac: typed answers, Serato DJ Pro */
+    KitPhaseMixer,       /* at the mixer: controls, selectors, faders, listening to tones */
+    KitPhasePhysical,    /* unplug and replug, the jacks, sleep, a hub, a second computer or mixer */
+    KitPhaseFinish,      /* to finish, at the Mac: an install again, the whole run's analysis, uninstall */
+    KitNPhases
+} KitPhase;
+
 typedef struct {
     const char *key;
-    const char *section;
+    const char *section;  /* its section of docs/COMMUNITY-TESTING.md's test script (section 3), for the results */
     const char *ids;     /* the questions it answers, comma-separated */
     KitModels models;
     void (*run)(KitRun *k);
     const char *en, *es; /* its title, for the tester */
+    KitPhase phase;
+    char kind;           /* 'g' guided (it asks the tester something), 'a' automatic */
+    int est;             /* rough seconds: the tester's time for a guided step, the run's for an automatic one */
+    int wait;            /* its longest wait on a condition, in seconds; 0: its prompts only ask (wait=none) */
+    KitModels waitOnly;  /* the models that wait applies to (0: all of them; the others ask only) */
+    const char *after;   /* an automatic step in a guided group: the guided setup it measures, run just before */
+    const char *planEn, *planEs; /* what the tester does, for the plan, in one line (a guided step or one with after) */
 } KitStep;
 extern const KitQuestion kKitQuestions[];
 extern const size_t kKitNQuestions;
 extern const KitStep kKitSteps[];
 extern const size_t kKitNSteps;
 
-/* Run every step in order, resuming from the folder's state; then the records, the results file and the
-   zip. Returns the zip's path, or nil after a safety stop. */
+/* The plan, printed before the first prompt (sixtykit.m): every guided step for the model, by phase, each with
+   its key, a rough time, its wait and what the tester does, and the totals (review lens 36). */
+void kit_print_plan(const KitModelName *m);
+
+/* Run every step, phase by phase, resuming from the folder's state; then the records, the results file and the
+   zip. Each guided group starts at a gate (ENTER, or the ready file; SIXTYKIT_AT_MIXER=1 skips the gates,
+   SIXTYKIT_GATE_WAIT is how long each waits, default 900 s). If nobody comes, that group's steps and every
+   later guided step are skipped, not failed. Returns the zip's path, or nil after a safety stop. */
 NSString *kit_run_all(KitRun *k);
 /* The results file's records, from the parts recorded (kit.m). */
 NSDictionary *kit_records(KitRun *k);

@@ -72,7 +72,7 @@ ways and beat clock {send 0, receive 1}. Here the HAL plug-in keeps them per mod
 
 **The channels Serato DJ Pro 2.5.5 maps** [read: its descriptions, the `channel` attribute of every MIDI
 mapping]: the Sixty-One 1; the Sixty-Two 1 and 3–6; the Sixty-Four 1–4; the Sixty-Eight 1 both ways and 2 from
-the mixer only, where its four FlexFX on buttons are notes 80, 82, 84 and 86. With Rane's default settings the
+the mixer only, where its four channels' FLEXFX buttons are notes 80, 82, 84 and 86. With Rane's default settings the
 Sixty-Eight's channel-2 notes reach Serato on 2 and the rest on 1, as Serato maps them. So the Sixty-Eight
 sends its FlexFX buttons on channel 2, and both mixers send their other controls on a channel other than 2,
 most likely 1, the channel the Sixty-Two's and Sixty-Four's mixer controls arrive on unchanged [inferred].

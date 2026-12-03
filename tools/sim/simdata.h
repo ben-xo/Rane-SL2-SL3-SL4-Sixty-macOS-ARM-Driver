@@ -2,11 +2,14 @@
 /*
  * simdata.h — the simulated mixer's facts (tools/sim/simdata.json, generated into build/gen/SixtySimData.h),
  * read the same way by the debug driver's simulator (plugin/SixtySim.m), sixtysim (tools/sim/sixtysim.m) and
- * the test kit's simulation (tools/kit/backend_sim.m): the controls a model has, and what each sends.
+ * the test kit's simulation (tools/kit/backend_sim.m): the controls a model has, and what each sends. The test
+ * kit's prompts and sixtysim also read the panel from it: the text printed on each model's panel, by which a
+ * tester is told each control (review lens 36).
  *
  * A control whose name holds {n} is one per channel of the mixer, n = 1 for the leftmost: "fader{n}" gives
- * fader1 (the leftmost channel's fader) to fader4. A model's channels are its "Deck n Out" output pairs
- * (plugin/SixtyModels.h): two on the Sixty-One and Sixty-Two, four on the Sixty-Four and Sixty-Eight.
+ * fader1 (the leftmost channel's fader) to fader4. A model has as many channels as "Deck n Out" output pairs
+ * (plugin/SixtyModels.h): two on the Sixty-One and Sixty-Two, four on the Sixty-Four and Sixty-Eight. Which
+ * pair a channel plays is set by its selector (the panel's usb positions).
  */
 #ifndef SIXTY_SIMDATA_READ_H
 #define SIXTY_SIMDATA_READ_H
@@ -26,7 +29,7 @@ typedef struct {
     uint8_t status, number;
 } SimdataCtl;
 
-/* The model's channels: its "Deck n Out L" outputs. */
+/* The model's channels: as many as its "Deck n Out L" outputs. */
 static inline int simdata_channels(const SixtyModel *m) {
     int n = 0;
     for (int i = 0; i < m->nch_out; i++)
@@ -72,6 +75,64 @@ static inline bool simdata_find(const SixtyModel *m, const char *name, SimdataCt
     for (int i = 0; i < n; i++)
         if (!strcmp(all[i].name, name)) { *out = all[i]; return true; }
     return false;
+}
+
+/* ---- The panel ---- */
+
+/* Control id ("channel1.fader") of the model with this uid (the model table's: the Sixty-Two Z is a "sixty-two"), or
+   NULL if the data has no such control. A label of NULL means the model has none (desc_en says why). */
+static inline const SimdataLabel *panel_label(const char *uid, const char *id) {
+    for (int i = 0; i < SIMDATA_NPANEL; i++)
+        if (!strcmp(kSimdataPanel[i].model, uid) && !strcmp(kSimdataPanel[i].id, id)) return &kSimdataPanel[i];
+    return NULL;
+}
+
+/* What step id asks of the tester on the model, or NULL. */
+static inline const SimdataProcedure *panel_procedure(const char *uid, const char *id) {
+    for (int i = 0; i < SIMDATA_NPROCEDURES; i++)
+        if (!strcmp(kSimdataProcedures[i].model, uid) && !strcmp(kSimdataProcedures[i].id, id)) return &kSimdataProcedures[i];
+    return NULL;
+}
+
+/* A label as plain text, the USB symbol written "USB-symbol": "'USB-symbol 5 INSERT'". */
+static inline void panel_quote(const char *label, char *buf, size_t n) {
+    if (!strncmp(label, "<USB> ", 6)) snprintf(buf, n, "USB-symbol '%s'", label + 6);
+    else snprintf(buf, n, "'%s'", label);
+}
+
+/* What is printed for a control, for a list (sixtysim controls): "'DECK 3'", "'LEVEL' in 'PHONES'", "nothing printed,
+   under 'CUE / DECK 1'", a selector's positions, a crossfader's ends. */
+static inline void panel_text(const SimdataLabel *l, char *buf, size_t n) {
+    char q[64];
+    size_t k = 0;
+#define PANEL_ADD(...) do { if (k < n) k += (size_t)snprintf(buf + k, n - k, __VA_ARGS__); } while (0)
+    buf[0] = 0;
+    if (!l) { PANEL_ADD("-"); return; }
+    if (!l->label) { PANEL_ADD("none: %s", l->desc_en); return; }
+    if (!strcmp(l->label, "?")) PANEL_ADD("no drawing shows it ('%s'?)", l->guess);
+    else if (!l->label[0]) {
+        PANEL_ADD("nothing printed");
+        if (l->by[0]) { panel_quote(l->by, q, sizeof q); PANEL_ADD(", %s %s", l->rel, q); }
+    } else {
+        panel_quote(l->label, q, sizeof q);
+        PANEL_ADD("%s", q);
+        if (l->under[0]) { panel_quote(l->under, q, sizeof q); PANEL_ADD(" under %s", q); }
+        if (l->section[0]) { panel_quote(l->section, q, sizeof q); PANEL_ADD(" in %s", q); }
+    }
+    if (l->positions[0]) {
+        bool ends = !strcmp(l->kind, "crossfader") || !strcmp(l->kind, "slider");
+        PANEL_ADD("; %s", ends ? "its ends" : "positions");
+        for (const char *p = l->positions; *p;) {
+            const char *e = strchr(p, '|');
+            size_t len = e ? (size_t)(e - p) : strlen(p);
+            char one[48];
+            snprintf(one, sizeof one, "%.*s", (int)len, p);
+            panel_quote(one, q, sizeof q);
+            PANEL_ADD(" %s", q);
+            p += len + (e ? 1 : 0);
+        }
+    }
+#undef PANEL_ADD
 }
 
 #endif

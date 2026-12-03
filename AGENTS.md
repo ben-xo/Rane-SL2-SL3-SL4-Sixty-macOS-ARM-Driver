@@ -102,7 +102,8 @@ addresses). None is [measured].
 - **48 kHz only** [read]: a fixed clock, no rate command, no rate methods in Rane's kexts.
 - **No thru**, and **no driver-side volume**: the mixers have their own faders and master level (`PLAN.md`,
   decision 6).
-- **The channel order is [inferred]** from Serato's endpoint order: `PLAN.md`, section 2.
+- **The channel order is [read]** in Rane's owner's manuals' USB tables, and Serato's endpoint order agrees; which
+  channel a USB pair reaches is set on the mixer, differently per model: `PLAN.md`, section 2.
 - **Capture isn't bit-exact** [read]: on every other frame the DSP copies bit 0 of channel 2k into channel
   2k+1 (`docs/SIXTY-AUDIO-ENGINE.md`, "Capture samples"). Compare captured samples allowing the lowest
   mantissa bit (`tools/latency/common.h`).
@@ -284,5 +285,29 @@ three drivers", read the SL drivers and this one: the same rules hold here.
   monitor, moving the mixer's controls.
 - Client changes: `sixtyapitest 61|62|68` (both slices: `arch -x86_64` for the one Serato loads), and Serato DJ
   Pro 2.5.5 where possible, which loads the model's Api framework (or, for the Sixty-Four, connects over MIDI).
-- When testing with someone at the hardware, ask for each physical step explicitly (set up the loopback,
-  replug, sleep the Mac), and order the tests so they need the fewest of those steps.
+- **Physical test steps respect the tester's time** (review lens 36, Ben, 2026-12-03). Run every automatic part
+  first, and call the person only when the physical part is near. Give the whole sequence of physical actions
+  up front, with timings, not one prompt at a time. Nothing that needs a person to move waits less than 300 s;
+  a typed answer waits without limit. `make hwtest` and the test kit work this way: the steps for the person
+  come last, behind a gate (Enter, or `touch` the ready file it names), and are skipped, not failed, if
+  nobody comes (`docs/COMMUNITY-TESTING.md`, section 8).
+- **Every control, switch and port a prompt names is named by the text printed on the mixer** (review lens 36,
+  Ben, 2026-12-03), from Rane's manuals, never by this project's own names or Serato's endpoint names: the
+  test kit builds its prompts from the panel data in `tools/sim/simdata.json`, each label with its page, and a
+  label no drawing shows is given as the manual names it, marked unconfirmed, "(labelled 'PHONES'?)", and the
+  tester's reading of it is recorded (`docs/OPEN-QUESTIONS.md`, PANEL).
+- **The shared prompt format**, the same in the test kit and every `hwtest` of the four drivers (the SL 2,
+  SL 3 and SL 4 copy it from here). Every instruction that waits on a person is two lines, each
+  newline-terminated and flushed at once, before the tool blocks on input or on a condition:
+
+  ```
+  >>> [PROMPT <id> wait=<n>s] <text>
+      <answer hint>
+  ```
+
+  `wait=none` for a prompt that waits without limit. `<id>` is the step's stable key (`[a-z0-9._-]+`, e.g.
+  `phys.replug.idle.unplug`). The text and the hint are in the tester's language (English or Spanish,
+  `docs/LOCALISATION.md`); the marker, `>>> [PROMPT <id> wait=…]`, is never translated, so one pattern finds
+  every prompt in any language: `^>>> \[PROMPT [a-z0-9._-]+ wait=([0-9]+s|none)\] .+$`. Nothing else
+  starts a line with `>>>`. `tools/check-package.sh` (check 11) checks hwtest's prompts, and `make kittest`
+  the kit's, in every simulated model's run.

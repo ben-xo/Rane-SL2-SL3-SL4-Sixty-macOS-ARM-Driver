@@ -44,7 +44,7 @@ static void help(FILE *f) {
         "       sixtysim fader <channel> <0-127>    the fader of a channel, 1 = the leftmost\n"
         "       sixtysim xfader <0-127>             the crossfader\n"
         "       sixtysim knob <name> <0-127>        eq-hi<n>, eq-mid<n>, eq-low<n>, filter<n>\n"
-        "       sixtysim switch <name> <0-127>      input<n> (input selector), recsource, xfassign<n> (Sixty-Eight)\n"
+        "       sixtysim switch <name> <0-127>      input<n> (the channel's source selector), xfassign<n> (Sixty-Eight)\n"
         "       sixtysim button <name>              cue<n>, fx<n>, insert: pressed and released\n"
         "       sixtysim midi <hex bytes>           any MIDI from the mixer, 1-58 bytes: midi b0 53 7f\n"
         "       sixtysim port A|B                   move the simulated cable to the other USB port (the device goes\n"
@@ -125,14 +125,25 @@ static const char *class_name(uint8_t cls) {
     return "?";
 }
 
+/* The model's controls: each with what it sends, its evidence, and what is printed on the panel for it, from
+   Rane's owner's manual (the page given). */
 static void print_controls(const SixtyModel *m, uint8_t only) {
     SimdataCtl c[64];
     int n = simdata_controls(m, c, 64);
-    if (!only) printf("The %s's controls (%d channels, 1 = the leftmost), and what each sends [evidence]:\n", m->name, simdata_channels(m));
+    if (!only) printf("The %s's controls (%d channels, 1 = the leftmost), what each sends [evidence], and what is printed for it on the panel:\n",
+                      m->name, simdata_channels(m));
     for (int i = 0; i < n; i++) {
         if (only && c[i].c->cls != only) continue;
-        printf("  %-7s %-12s %s %3u on MIDI channel %u  [%s] %s\n", class_name(c[i].c->cls), c[i].name,
-               (c[i].status & 0xF0) == 0xB0 ? "CC  " : "note", c[i].number, (c[i].status & 0x0F) + 1, c[i].c->tag, c[i].c->ids);
+        /* Its label: the control's panel id, with its channel. */
+        char id[48], text[256];
+        const char *at = strstr(c[i].c->panel, "{n}");
+        if (at) snprintf(id, sizeof id, "%.*s%d%s", (int)(at - c[i].c->panel), c[i].c->panel, c[i].n, at + 3);
+        else snprintf(id, sizeof id, "%s", c[i].c->panel);
+        const SimdataLabel *l = c[i].c->panel[0] ? panel_label(m->uid, id) : NULL;
+        panel_text(l, text, sizeof text);
+        printf("  %-7s %-12s %s %3u on MIDI channel %u  [%s] %s\n          printed: %s%s%s%s\n", class_name(c[i].c->cls), c[i].name,
+               (c[i].status & 0xF0) == 0xB0 ? "CC  " : "note", c[i].number, (c[i].status & 0x0F) + 1, c[i].c->tag, c[i].c->ids, text,
+               l ? "  [" : "", l ? l->tag : "", l ? [[NSString stringWithFormat:@": %s]", l->src] UTF8String] : "");
     }
 }
 

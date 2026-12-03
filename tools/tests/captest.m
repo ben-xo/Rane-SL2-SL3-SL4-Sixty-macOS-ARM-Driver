@@ -16,12 +16,19 @@
  *     to silence;
  *   - the fill mark's limit, documented rather than failed: a last sample exactly equal to the mark is
  *     still never a wrong whole-frame count, and only a whole last frame of marks is counted a frame
- *     short (Early read in plugin/SixtyDevice.m: [inferred impossible] from the mixer).
+ *     short (Early read in plugin/SixtyDevice.m: [inferred impossible] from the mixer);
+ *   - non-finite samples are counted (g_cap_nonfinite of g_cap_samples, as cap_complete adds them up), and at
+ *     stream stop exactly one error line gives the counts in the drivers' shared template; a stream of finite
+ *     samples only logs nothing (review lens 39).
  * The two converters it checks, cap_frame_to_float and cap_frame_to_float_live, are the only way bytes
  * from the mixer reach the input ring; everything else written there is silence (cap_fill_silence), and
  * ReadInput hands the HAL silence for any position the ring doesn't hold.
  * Prints PASS or FAIL and exits 0 or 1.
  */
+/* The driver's error lines, read here: the count and the last one (cap_log_assumptions). */
+static int g_err_lines;
+static char g_err_last[256];
+#define LOG_ERR(fmt, ...) do { g_err_lines++; snprintf(g_err_last, sizeof g_err_last, fmt, ##__VA_ARGS__); } while (0)
 #include "../../plugin/SixtyDevice.m"
 #include <stdio.h>
 #include <stdlib.h>
@@ -131,6 +138,43 @@ int main(void) {
     }
     printf("captest: note: a whole last frame of samples equal to the fill mark is counted a frame short; "
            "the mixer can't send one [inferred]\n");
+    /* The count of non-finite samples, and the one line at stop. */
+    {
+        const SixtyModel *m = &kSixtyModels[3];
+        const int nch = m->nch_in, frames = 1000;
+        uint8_t fr[4 * SIXTY_NCH_IN_MAX];
+        float out[SIXTY_NCH_IN_MAX];
+        const uint32_t bad[] = { 0x7FC00000u, 0xFF800000u, 0x7F800000u, 0xFFA5A5A5u };
+        /* Finite samples only: counted, and nothing logged. */
+        g_cap_samples = g_cap_nonfinite = 0; g_err_lines = 0;
+        for (int f = 0; f < frames; f++) {
+            for (int c = 0; c < nch; c++) { float v = finite_sample(); memcpy(fr + 4 * c, &v, 4); }
+            g_cap_samples += (uint64_t)nch;
+            g_cap_nonfinite += (uint64_t)cap_frame_to_float(fr, out, nch);
+        }
+        cap_log_assumptions();
+        CHECK(g_cap_nonfinite == 0 && g_cap_samples == (uint64_t)frames * nch && g_err_lines == 0,
+              "finite samples only: %llu non-finite, %d error lines", g_cap_nonfinite, g_err_lines);
+        /* Some non-finite: counted exactly, and one line. */
+        g_cap_samples = g_cap_nonfinite = 0; g_err_lines = 0;
+        uint64_t want = 0;
+        for (int f = 0; f < frames; f++) {
+            for (int c = 0; c < nch; c++) {
+                if ((f * nch + c) % 97 == 0) { uint32_t u = bad[(f + c) % 4]; memcpy(fr + 4 * c, &u, 4); want++; }
+                else { float v = finite_sample(); memcpy(fr + 4 * c, &v, 4); }
+            }
+            g_cap_samples += (uint64_t)nch;
+            g_cap_nonfinite += (uint64_t)cap_frame_to_float(fr, out, nch);
+        }
+        cap_log_assumptions();
+        char expect[256];
+        snprintf(expect, sizeof expect, "capture: assumption broken: %llu of %llu samples were NaN or infinite (replaced with silence)",
+                 (unsigned long long)want, (unsigned long long)frames * nch);
+        CHECK(g_cap_nonfinite == want, "non-finite counted %llu, not %llu", g_cap_nonfinite, want);
+        CHECK(g_err_lines == 1 && !strcmp(g_err_last, expect), "stop logged %d lines, last \"%s\", not one \"%s\"",
+              g_err_lines, g_err_last, expect);
+    }
+
     printf(g_fails ? "captest: FAIL (%d)\n" : "captest: PASS (%d failures)\n", g_fails);
     return g_fails ? 1 : 0;
 }

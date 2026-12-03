@@ -23,27 +23,26 @@ SL_DEVICE=mixer SL_LOG_SUBSYSTEM=com.rane.sixty SL_LOOP_OUT="Deck 1 Out L" SL_LO
 - **The rate is 48 kHz, always.** The mixers' clock is fixed, they have no rate command, and the driver
   lists 48 kHz alone ([read]: `PLAN.md`, section 1). `setrate` only shows the rate, and checks that the
   driver refuses another.
-- **The channels**, per model ([inferred] from Serato DJ Pro 2.5.5's endpoint order: `PLAN.md`, section 2):
+- **The channels**, per model ([read] in Rane's owner's manuals' USB tables; Serato DJ Pro 2.5.5's endpoint order agrees: `PLAN.md`, section 2):
 
   | | Out (to the mixer) | In (from the mixer) |
   |---|---|---|
   | Sixty-One, Sixty-Two | 1–2 Deck 1, 3–4 Deck 2, 5–6 Aux, 7–8 USB Insert | 1–2 PGM 1, 3–4 PGM 2, 5–6 Deck 1, 7–8 Deck 2, 9–10 USB Insert, 11–12 Record |
   | Sixty-Four, Sixty-Eight | 1–8 Decks 1–4, 9–10 USB Insert | 1–8 Decks 1–4, 9–10 USB Insert, 11–12 Record |
 
-  "Deck *n*", Serato's name for a pair of USB channels each way, is the mixer's *n*th channel from the left,
-  whatever the channel's label says (`PLAN.md`, section 2). It is a name, not a Serato deck number: those are
-  the user's setting in Serato. On the Sixty-Four, whose channels Rane labels Deck 3, Deck 1, Deck 2 and Deck 4
-  from the left, "Deck 1" is the leftmost channel, labelled Deck 3:
+  "Deck *n*", Serato's name for a pair of USB channels each way, is a name, not a place and not a label on the
+  mixer, and not a Serato deck number either (those are the user's setting in Serato). Which channel a playback
+  pair reaches is set on the mixer, differently per model (`PLAN.md`, section 2, from Rane's owner's manuals):
 
-  | USB pairs | Sixty-One, Sixty-Two | Sixty-Four (Rane's label) | Sixty-Eight |
-  |---|---|---|---|
-  | Deck 1 Out, Deck 1 In | the left channel | the leftmost channel ("Deck 3") | the leftmost channel |
-  | Deck 2 Out, Deck 2 In | the right channel | the second ("Deck 1") | the second |
-  | Deck 3 Out, Deck 3 In | — | the third ("Deck 2") | the third |
-  | Deck 4 Out, Deck 4 In | — | the rightmost ("Deck 4") | the rightmost |
+  | USB playback pair | Sixty-One | Sixty-Two | Sixty-Four | Sixty-Eight |
+  |---|---|---|---|---|
+  | 1-2 (`Deck 1 Out`) | the channel whose `SOURCE` is on the USB symbol with `1` | `DECK 1`, `SOURCE` on the USB symbol with `A` or `B` (the Mac's port) | the leftmost (`DECK 3`), on the USB symbol with `3A` or `3B` | `PGM 1` or `PGM 2`, its `PGM n SOURCE` on the USB symbol with `1` |
+  | 3-4 (`Deck 2 Out`) | the channel whose `SOURCE` is on the USB symbol with `2` | `DECK 2`, on `A` or `B` | the second (`DECK 1`), on `1A` or `1B` | `PGM 1` or `PGM 2`, on the USB symbol with `2` |
+  | 5-6 | the USB `AUX` section (`Aux Out`) | the USB `AUX` section | the third (`DECK 2`), on `2A` or `2B` | `PGM 3` or `PGM 4`, on the USB symbol with `3` |
+  | 7-8 | the FlexFX insert return | the FlexFX insert return | the rightmost (`DECK 4`), on `4A` or `4B` | `PGM 3` or `PGM 4`, on the USB symbol with `4` |
 
-  [read] for the Sixty-Four's inputs, from Rane's control panel; [inferred] for its outputs, for the
-  Sixty-Eight (laid out as the Sixty-Four) and for the Sixty-One and Sixty-Two.
+  [read] from the manuals; none of it seen on a mixer. A tester names a channel by its place from the left and
+  its labels as printed, never by a Serato deck number alone.
 
 ## The loopback, through the mixer [inferred]
 
@@ -52,20 +51,22 @@ to its input jack does that. On a Sixty-series mixer the loopback goes **through
 no cable:
 
 ```
-USB out "Deck 1 Out L" (channel 1) → mixer channel 1 (the leftmost; labelled Deck 3 on the Sixty-Four),
-    its input set to USB → the program mix → the record bus → USB in "Record In L" (channel 11)
+USB out "Deck 1 Out L" (channel 1) → the leftmost channel, its selector on the position that plays USB 1-2
+    → the main mix → the record bus → USB in "Record In L" (channel 11)
 ```
 
-This is inferred from the channel names (Rane's control panels label the last input pair "Record"), not
-seen on a mixer. To confirm on a mixer, and to report:
+Rane's manuals give record pair 11-12 as the main mix (or a mic, as set) and the positions above [read]; that
+the route carries the tone is not seen on a mixer. To confirm on a mixer, and to report:
 
-1. Set the mixer's **leftmost channel** (the one `Deck 1 Out` feeds, as above: on the Sixty-Four the one
-   labelled Deck 3) to its USB source (the audio from the computer), with its channel fader up, its
-   EQ and filter centred and no effects on it. Leave the crossfader where it lets that channel through (or
-   the channel unassigned from it).
+1. Set the mixer's **leftmost channel** to play USB playback 1-2 (`Deck 1 Out`): its selector on the position
+   marked with the USB symbol and `1` (the Sixty-One's `SOURCE`, the Sixty-Eight's `PGM 1 SOURCE`), `A` or `B`
+   by the Mac's port (the Sixty-Two's `SOURCE` on `DECK 1`), or `3A` or `3B` (the Sixty-Four's, on the channel
+   labelled `DECK 3`), with its channel fader up, its `HIGH`, `MID`, `LOW` and `FILTER` centred and its `FLEXFX`
+   off. Leave the crossfader in the middle (the Sixty-One and Sixty-Two, and their fader's `REVERSE` off), or set
+   the channel's `CROSSFADER` switch to `POST` (the Sixty-Four and Sixty-Eight).
 2. Bring every other channel down and the microphone off, so the record bus carries that channel alone.
    If the tests then find no signal, play a tone to `Deck 1 Out` (`bin/chtone mixer 5 1 2`) and report which
-   channel plays it, by its place from the left and its label.
+   channel plays it, by its place from the left and its label as printed.
 3. Run `sixtypanel channels` to see the model's channel numbers. The defaults, `Deck 1 Out L` and
    `Record In L`, are on every model; set `SL_LOOP_OUT` and `SL_LOOP_IN` (names or numbers) for another
    route.
@@ -82,7 +83,8 @@ What the route means for the results:
   of 0. Any comparison of captured samples must allow that (`same_but_lsb` and `is_silence` in
   `common.h`); the tools that use thresholds are far above it.
 - **No feedback loop:** the mixers have no thru, so nothing has to be unplugged afterwards. Set the mixer
-  channel back to its usual input when the tests are done.
+  channel back to its usual input when the tests are done (hwtest says when: at its gate before the steps
+  at the mixer).
 
 ## Setup
 
@@ -113,8 +115,16 @@ runs them in the order that needs the fewest physical steps:
    heartbeat sent), IO buffer sizes, the level meters, and with a debug build `dptest.sh`, the capture
    packet sizes and the `sixtydbg` fault hooks (a USB stall, errored capture packets);
 3. steps for someone at the mixer: sleeping and waking the Mac, and unplugging and replugging while idle
-   (a MIDI setting must survive it) and while a (silent) stream runs. The script prints each step and
-   waits until it sees the change, so nothing needs typing. `ARGS="--no-physical"` skips them.
+   (a MIDI setting must survive it) and while a (silent) stream runs. They all come last, behind one gate.
+   The run prints the whole list of steps at the start and again at the gate, then waits there until
+   someone is at the mixer: press Enter, or `touch` the ready file it names. `HWTEST_AT_BOX=1` skips the
+   gate, and `HWTEST_GATE_WAIT` (default 900 s) is how long it waits there; if nobody comes, the steps are
+   skipped, not failed. After the gate, each step waits (`HWTEST_WAIT`, default 300 s) until it sees the
+   change, so nothing more needs typing. After a `--loopback` run, the gate is the moment to set the mixer
+   channel back to its usual input. `ARGS="--no-physical"` skips the steps at the mixer.
+   Each instruction is two lines, `>>> [PROMPT <id> wait=<n>s] <text>` and its hint, indented: the format
+   the SL and Sixty test scripts and the test kit share (`AGENTS.md`, "Testing"), so a watcher can grep for
+   it.
 
 Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that need
 the debug build's counters and hooks; run it again with a debug build to cover those. `dptest.sh` (and so
@@ -127,7 +137,8 @@ the debug build's counters and hooks; run it again with a debug build to cover t
 | `bin/rtlat <device> <out-ch> <in-ch> [clicks] [buffer]` | Round-trip latency. Plays clicks, finds them in the input, and reports the latency the HAL's timestamps don't account for ("hidden") and the estimated DVS round trip | every click found; hidden latency close to the driver's reported total |
 | `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second | "0 glitches, 0 level drops" |
 | `dptest.sh <seconds>` | `sinetest` idle, then with every core busy, plus the driver's counters from its log (debug build) | prints PASS |
-| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks | prints PASS |
+| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them | prints PASS |
+| `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SixtyDevice.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid |
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
 | `bin/sixtydbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF5` through the driver's `sixh` property, never sent to the mixer) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sixtypanel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |

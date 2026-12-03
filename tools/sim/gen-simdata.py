@@ -8,7 +8,10 @@ is parsed inside coreaudiod. The Makefile runs this at build time, into build/ge
 
 The file is checked strictly: every fact this script knows must be there with a value of its type, an
 evidence tag the file defines and at least one docs/OPEN-QUESTIONS.md ID; nothing it doesn't know may be.
-Exits 1, saying what is wrong, if it isn't so.
+The panel (the text printed on each model's panel, from Rane's owner's manuals) is checked as strictly: each
+label's keys, its evidence tag and page, one entry per channel where it has {n}, positions that the selector
+prints, the procedures' {placeholders} naming labels the model has, and each control's label on every model
+that has it. Exits 1, saying what is wrong, if it isn't so.
 """
 import hashlib
 import json
@@ -42,10 +45,20 @@ FACTS = {
     "button_ms": "ms",
     "button_press": ("bytes", 2),
 }
-CONTROL_KEYS = {"name", "class", "type", "number", "default", "step", "midi_channel", "models", "tag", "ids", "what"}
+CONTROL_KEYS = {"name", "class", "type", "number", "default", "step", "midi_channel", "models", "panel", "tag", "ids", "what"}
 CLASSES = ["fader", "xfader", "knob", "switch", "button"]
 MODELS = ["sixty-one", "sixty-two", "sixty-four", "sixty-eight"]
 ID_RE = re.compile(r"^[A-Z]+-[0-9]{2}$")
+# The panel: each model's channels, a label's keys, its kinds and evidence tags, and a procedure's keys.
+CHANNELS = {"sixty-one": 2, "sixty-two": 2, "sixty-four": 4, "sixty-eight": 4}
+LABEL_KEYS = {"label", "kind", "positions", "analogue", "usb", "by", "rel", "under", "section", "at", "guess", "desc_en",
+              "desc_es", "ids", "absent", "tag", "page", "src", "what"}
+PER_CHANNEL = {"label", "by", "desc_en", "desc_es", "positions", "analogue", "usb"}
+KINDS = ["heading", "fader", "crossfader", "knob", "selector", "switch", "button", "slider", "joystick", "meter", "display", "jack", "jacks"]
+RELS = ["above", "under", "beside"]
+PANEL_TAGS = {"read", "inferred", "unknown", "measured"}
+PROCEDURE_KEYS = {"en", "es", "none_en", "none_es", "tag", "page"}
+USB = "<USB> "
 
 
 def die(msg):
@@ -94,13 +107,96 @@ def check_tagged(where, d, tags):
         die(f"{where}: no 'what'")
 
 
+def panel_value(v, n, nested):
+    """A label's field for channel n (1-based): a list holds one per channel; nested says the field is itself a list."""
+    if isinstance(v, list) and v and (isinstance(v[0], list) if nested else True):
+        return v[n - 1]
+    return v
+
+
+def check_panel(panel, controls):
+    """Every label, procedure and control's label, as the docstring says. Returns {model: {id: label}} with {n} filled
+    in, and {model: {id: procedure}}."""
+    if set(panel) != {"about", "tags", "models"} or set(panel["tags"]) != PANEL_TAGS or set(panel["models"]) != set(MODELS):
+        die("panel: needs about, tags (read, inferred, unknown, measured) and models (one per model)")
+    labels, procs = {}, {}
+    for model, md in panel["models"].items():
+        if set(md) != {"manual", "labels", "procedures"} or not md["manual"].startswith("Rane's "):
+            die(f"panel {model}: needs manual (Rane's ... owner's manual), labels and procedures")
+        nch, out = CHANNELS[model], {}
+        for lid, e in md["labels"].items():
+            where = f"panel {model} {lid}"
+            if set(e) - LABEL_KEYS or e.get("tag") not in PANEL_TAGS or not (e.get("page") or e.get("src")):
+                die(f"{where}: keys must be some of {sorted(LABEL_KEYS)}, with a panel tag and a page")
+            per = "{n}" in lid
+            if not re.match(r"^[a-z0-9_]+(\{n\})?(\.[a-z0-9_]+)*$", lid) or (per and not lid.startswith("channel{n}.")):
+                die(f"{where}: bad id")
+            for k in PER_CHANNEL & set(e):
+                v, nested = e[k], k in ("positions", "analogue", "usb")
+                deep = isinstance(v, list) and v and isinstance(v[0], list) and (k != "usb" or isinstance(v[0][0], list))
+                if isinstance(v, list) and (deep if nested else True) and (not per or len(v) != nch):
+                    die(f"{where}: {k} gives one per channel: {nch} on the {model}, and only for a {{n}} id")
+            for n in range(1, nch + 1) if per else [0]:
+                cid = lid.replace("{n}", str(n))
+                f = {k: panel_value(v, n, k in ("positions", "analogue")) if k in PER_CHANNEL - {"usb"} else v for k, v in e.items()}
+                if "usb" in e:
+                    u = e["usb"]
+                    f["usb"] = u[n - 1] if per and isinstance(u[0][0], list) else u
+                if "absent" in f:
+                    if set(f) - {"absent", "tag", "page", "src"}:
+                        die(f"{where}: an absent control has only why (absent), tag and page")
+                    out[cid] = f
+                    continue
+                lab = f.get("label")
+                if not isinstance(lab, str) or f.get("kind") not in KINDS or f.get("rel", "above") not in RELS:
+                    die(f"{where}: needs a label (a string), a kind of {KINDS}, and rel one of {RELS}")
+                if lab == "?" and not (f.get("guess") and f.get("desc_en") and f.get("desc_es") and f.get("ids") and f["tag"] in ("unknown", "inferred")):
+                    die(f"{where}: a label no drawing shows (?) needs guess, desc_en, desc_es, ids and an unknown or inferred tag")
+                if lab != "?" and f["tag"] == "unknown":
+                    die(f"{where}: only a ? label is unknown")
+                if lab == "" and not (f.get("by") or f["kind"] in ("selector", "meter", "crossfader", "display")):
+                    die(f"{where}: an unlabelled control is named by what is printed beside it (by)")
+                for i in f.get("ids", []):
+                    if not ID_RE.match(i):
+                        die(f"{where}: ids must be docs/OPEN-QUESTIONS.md IDs")
+                texts = [lab, f.get("by", ""), f.get("under", ""), f.get("section", ""), f.get("guess", "")] + f.get("positions", [])
+                if any(USB.strip() in t and not (t.startswith(USB) and len(t) > len(USB)) for t in texts):
+                    die(f"{where}: the USB symbol is written \"{USB}\" at the start of a label")
+                pos = f.get("positions", [])
+                if not set(f.get("analogue", [])) <= set(pos) or any(p not in pos or not 1 <= pair <= 4 or port not in ("", "A", "B")
+                                                                     for p, pair, port in f.get("usb", [])):
+                    die(f"{where}: analogue and usb positions must be among its positions, usb as [position, pair 1-4, port A, B or \"\"]")
+                out[cid] = f
+        labels[model] = out
+        procs[model] = {}
+        for pid, pr in md["procedures"].items():
+            where = f"panel {model} procedure {pid}"
+            if set(pr) - PROCEDURE_KEYS or pr.get("tag") not in PANEL_TAGS or not pr.get("page") or \
+                    not ({"en", "es"} <= set(pr) or {"none_en", "none_es"} <= set(pr)):
+                die(f"{where}: needs en and es (or none_en and none_es: why the model has no such step), a tag and a page")
+            for text in (pr.get("en", ""), pr.get("es", "")):
+                for ref in re.findall(r"\{([^}]*)\}", text):
+                    ref = ref[2:] if ref.startswith("q:") else ref
+                    rid = ref.replace("ch.", "channel1.", 1) if ref.startswith("ch.") else ref
+                    if rid not in out or "absent" in out[rid]:
+                        die(f"{where}: {{{ref}}} names no label the {model} has")
+            procs[model][pid] = pr
+    for c in controls:
+        for m in c.get("models", MODELS):
+            if "panel" in c:
+                lid = c["panel"].replace("{n}", "1")
+                if lid not in labels[m] or "absent" in labels[m][lid]:
+                    die(f"control {c['name']}: its panel label {c['panel']} isn't the {m}'s")
+    return labels, procs
+
+
 def main():
     if len(sys.argv) != 3:
         die("usage: gen-simdata.py SIMDATA.json OUT.h")
     raw = open(sys.argv[1], "rb").read()
     data = json.loads(raw)
-    if set(data) != {"about", "schema_version", "tags", "facts", "controls"} or data["schema_version"] != 1:
-        die("the file's top level must be about, schema_version (1), tags, facts and controls")
+    if set(data) != {"about", "schema_version", "tags", "facts", "panel", "controls"} or data["schema_version"] != 1:
+        die("the file's top level must be about, schema_version (1), tags, facts, panel and controls")
     tags = data["tags"]
     if set(tags) != {"read", "inferred", "measured", "sim"}:
         die("tags must define read, inferred, measured and sim")
@@ -134,6 +230,7 @@ def main():
             if (m, c["name"]) in names:
                 die(f"{where}: two controls named {c['name']} on the {m}")
             names.add((m, c["name"]))
+    labels, procs = check_panel(data["panel"], data["controls"])
 
     sha = hashlib.sha256(raw).hexdigest()[:12]
     out = []
@@ -191,6 +288,7 @@ def main():
     w("    uint8_t def;            /* a CC's value at start, and in the state dump until it moves */")
     w("    uint8_t midi_channel;   /* 1-16; 0 = SIMDATA_MIDI_CHANNEL */")
     w("    const char *models;     /* \",sixty-one,sixty-two,\": the models that have it (the model table's uid) */")
+    w("    const char *panel;      /* its label's id in kSimdataPanel (\"channel{n}.fader\"), or \"\" for none */")
     w("    const char *tag, *ids, *what;")
     w("} SimdataControl;")
     w("static const SimdataControl kSimdataControls[] __attribute__((unused)) = {")
@@ -198,9 +296,62 @@ def main():
         ms = "," + ",".join(c.get("models", MODELS)) + ","
         status = "0xB0" if c["type"] == "cc" else "0x90"
         w(f"    {{ {c_str(c['name'])}, SIMDATA_{c['class'].upper()}, {status}, {c['number']}, {c.get('step', 1)}, {c.get('default', 0)}, "
-          f"{c.get('midi_channel', 0)}, {c_str(ms)}, {c_str(c['tag'])}, {c_str(', '.join(c['ids']))}, {c_str(c['what'])} }},")
+          f"{c.get('midi_channel', 0)}, {c_str(ms)}, {c_str(c.get('panel', ''))}, {c_str(c['tag'])}, {c_str(', '.join(c['ids']))}, "
+          f"{c_str(c['what'])} }},")
     w("};")
     w(f"#define SIMDATA_NCONTROLS {len(data['controls'])}")
+    w("")
+    w("/* ---- The panel: the text printed on each model's panel (docs/SIMULATOR.md, \"The facts\"), one entry per")
+    w("   control and channel. \"<USB> \" is Rane's printed USB symbol. ---- */")
+    w("typedef struct {")
+    w("    const char *model;              /* the model table's uid */")
+    w("    const char *id;                 /* \"channel1.fader\": channel n counts from the left */")
+    w("    const char *label;              /* as printed; \"\" nothing printed; \"?\" no drawing shows it; NULL: the model has none */")
+    w("    const char *kind;               /* fader, knob, selector, button, ... */")
+    w("    const char *positions;          /* a selector's or switch's positions as printed, \"|\" between them */")
+    w("    const char *analogue;           /* the positions that pick an analogue input */")
+    w("    const char *usb;                /* \"<position>=<pair>:<port>|...\": the position that plays USB playback pair <pair>")
+    w("                                       (1 = channels 1-2) from the computer on port A, B, or either (empty) */")
+    w("    const char *by, *rel;           /* what is printed beside it, and where it is from that: above, under, beside */")
+    w("    const char *under, *section;    /* the row heading it sits under; the section it is in */")
+    w("    const char *at;                 /* front or rear; \"\" for the top */")
+    w("    const char *guess;              /* for \"?\": the manual's own name for it */")
+    w("    const char *desc_en, *desc_es;  /* for \"?\": what it is; for NULL: why the model has none */")
+    w("    const char *ids;                /* the docs/OPEN-QUESTIONS.md questions that ask a tester for it */")
+    w("    const char *tag, *src;          /* its evidence: read, inferred, unknown, measured; \"Rane's ... owner's manual, p. 10\" */")
+    w("    const char *what;")
+    w("} SimdataLabel;")
+    w("static const SimdataLabel kSimdataPanel[] __attribute__((unused)) = {")
+    for model in MODELS:
+        manual = data["panel"]["models"][model]["manual"]
+        for lid, f in labels[model].items():
+            src = f.get("src") or f"{manual}, {f['page']}"
+            if "absent" in f:
+                w(f"    {{ {c_str(model)}, {c_str(lid)}, NULL, \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", {c_str(f['absent'])}, \"\", \"\", "
+                  f"{c_str(f['tag'])}, {c_str(src)}, \"\" }},")
+                continue
+            usb = "|".join(f"{p}={pair}:{port}" for p, pair, port in f.get("usb", []))
+            w(f"    {{ {c_str(model)}, {c_str(lid)}, {c_str(f['label'])}, {c_str(f['kind'])}, {c_str('|'.join(f.get('positions', [])))}, "
+              f"{c_str('|'.join(f.get('analogue', [])))}, {c_str(usb)}, {c_str(f.get('by', ''))}, {c_str(f.get('rel', 'above' if f.get('by') else ''))}, "
+              f"{c_str(f.get('under', ''))}, {c_str(f.get('section', ''))}, {c_str(f.get('at', ''))}, {c_str(f.get('guess', ''))}, "
+              f"{c_str(f.get('desc_en', ''))}, {c_str(f.get('desc_es', ''))}, {c_str(', '.join(f.get('ids', [])))}, {c_str(f['tag'])}, {c_str(src)}, "
+              f"{c_str(f.get('what', ''))} }},")
+    w("};")
+    w(f"#define SIMDATA_NPANEL {sum(len(v) for v in labels.values())}")
+    w("")
+    w("/* What a step asks of the tester on each model, its {placeholders} naming labels above ({ch.x}: the channel's");
+    w("   own); none_en and none_es (and en NULL): why the model has no such step. */")
+    w("typedef struct { const char *model, *id, *en, *es, *none_en, *none_es, *tag, *src; } SimdataProcedure;")
+    w("static const SimdataProcedure kSimdataProcedures[] __attribute__((unused)) = {")
+    for model in MODELS:
+        manual = data["panel"]["models"][model]["manual"]
+        for pid, pr in procs[model].items():
+            en = c_str(pr["en"]) if "en" in pr else "NULL"
+            es = c_str(pr["es"]) if "es" in pr else "NULL"
+            w(f"    {{ {c_str(model)}, {c_str(pid)}, {en}, {es}, {c_str(pr.get('none_en', ''))}, {c_str(pr.get('none_es', ''))}, "
+              f"{c_str(pr['tag'])}, {c_str(manual + ', ' + pr['page'])} }},")
+    w("};")
+    w(f"#define SIMDATA_NPROCEDURES {sum(len(v) for v in procs.values())}")
     w("")
     w("#endif")
     with open(sys.argv[2], "w") as fh:

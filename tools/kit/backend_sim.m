@@ -186,13 +186,20 @@
     if (kind == KitAskYesNo) return [key isEqual:@"serato.offer"] ? @"n" : @"y";
     /* Text: what a tester would type, given the layout the docs expect. */
     if ([key hasPrefix:@"out.pair"]) {
+        /* Pair p on the pth channel from the left, by its place and its label as printed (the panel data). */
         int p = [key substringFromIndex:8].intValue;
-        if (_sm->nch_out == 8) return p == 1 ? @"1 Deck 1" : p == 2 ? @"2 Deck 2" : @"none";
-        static const char *lab[] = { "1 Deck 3", "2 Deck 1", "3 Deck 2", "4 Deck 4", "none" };
-        return @(lab[MIN(p, 5) - 1]);
+        const SimdataLabel *f = panel_label(_sm->uid, [NSString stringWithFormat:@"channel%d.fader", p].UTF8String);
+        const SimdataLabel *n = panel_label(_sm->uid, [NSString stringWithFormat:@"channel%d.name", p].UTF8String);
+        const char *l = f && f->label && f->label[0] ? f->label : n && n->label ? n->label : NULL;
+        return l ? [NSString stringWithFormat:@"%d %s", p, l] : @"none";
+    }
+    if ([key hasPrefix:@"panel."]) {
+        /* A label no drawing shows: the simulated tester reads the manual's own name for it. */
+        const SimdataLabel *l = panel_label(_sm->uid, [key substringFromIndex:6].UTF8String);
+        return l && l->guess[0] ? @(l->guess) : @"none";
     }
     if ([key isEqual:@"serato.numbering"]) return @"b";
-    if ([key isEqual:@"serato.lamps"]) return @"the FX on lamp of the leftmost channel";
+    if ([key isEqual:@"serato.lamps"]) return @"the FLEXFX lamp of the leftmost channel";
     if ([key isEqual:@"phys.twomacs"]) return @"this";
     if ([key isEqual:@"out.aux"]) return @"the aux output only; no meter moves";
     return @"no";
@@ -212,10 +219,10 @@
     else if ([key isEqual:@"end.uninstall"]) _uninstalled = YES;
     else if ([key hasPrefix:@"midi.ctl."]) {
         /* The control the prompt names moves, as the facts say it sends: a CC swept up and down, or a button
-           pressed and released (each FlexFX on button in turn). */
+           pressed and released (each channel's FLEXFX button in turn). */
         NSString *c = [key substringFromIndex:9];
         NSDictionary *names = @{ @"crossfader": @"xfader", @"fader2": @"fader2", @"eq1": @"eq-hi1", @"filter1": @"filter1",
-                                 @"cue1": @"cue1", @"fx": @"fx1", @"recsource": @"recsource" };
+                                 @"cue1": @"cue1", @"fx": @"fx1" };
         NSMutableArray *moved = [NSMutableArray array];
         if ([c hasPrefix:@"selector"]) [moved addObject:[NSString stringWithFormat:@"input%d", [c substringFromIndex:8].intValue]];
         else if ([c isEqual:@"flexfx"]) for (int i = 1; i <= 4; i++) [moved addObject:[NSString stringWithFormat:@"fx%d", i]];
@@ -237,6 +244,7 @@
 }
 
 - (NSString *)ask:(NSString *)key text:(NSString *)text kind:(KitAskKind)kind {
+    kit_prompt_ask(key, text, kind);
     NSString *a = [self answerFor:key kind:kind];
     printf("  [simulated tester] %s -> %s\n", key.UTF8String, a ? (a.length ? a.UTF8String : "(done)") : "(can't do this)");
     if (a) [self act:key];
@@ -246,7 +254,18 @@
 
 - (void)say:(NSString *)text { printf("%s\n", text.UTF8String); }
 
+/* A gate: the tester is there, unless the answers say "x" (they skip the group) or "nobody" (nobody comes). */
+- (KitGate)gate:(NSString *)key text:(NSString *)text timeout:(double)seconds readyFile:(NSString *)readyFile {
+    kit_prompt_gate(key, text, seconds, readyFile);
+    id a = _answers[key];
+    KitGate g = [a isEqual:@"nobody"] ? KitGateNobody : (a == [NSNull null] || [a isEqual:@"x"]) ? KitGateSkip : KitGateGo;
+    printf("  [simulated tester] %s -> %s\n", key.UTF8String, g == KitGateGo ? "(here)" : g == KitGateSkip ? "(skips these steps)" : "(nobody comes)");
+    [self sleep:g == KitGateNobody ? seconds : 5.0];
+    return g;
+}
+
 - (BOOL)waitFor:(NSString *)key text:(NSString *)text until:(BOOL (^)(void))cond timeout:(double)seconds {
+    kit_prompt_wait(key, text, seconds);
     NSString *a = [self answerFor:key kind:KitAskDo];
     printf("  [simulated tester] %s -> %s\n", key.UTF8String, a ? "(done)" : "(can't do this)");
     if (!a) return NO;
@@ -256,8 +275,8 @@
         [self log:[NSString stringWithFormat:@"%s USB disconnected", _sm->product] at:_t];
         if (_spec) { [self log:@"Streaming stopped (box disconnected)" at:_t]; }
     } else if ([key hasSuffix:@".replug"] || [key isEqual:@"phys.swap.back"]) {
-        if ([key hasPrefix:@"phys.portB"]) _port = 1;
-        if ([key hasPrefix:@"phys.portA"]) _port = 0;
+        if ([key hasPrefix:@"phys.portb"]) _port = 1;
+        if ([key hasPrefix:@"phys.porta"]) _port = 0;
         _attached = YES; _midiOffline = NO;
         _connectedAt = _t + 1.0;
         [self log:[NSString stringWithFormat:@"%s opened on attempt 2", _sm->product] at:_t + 1.0];

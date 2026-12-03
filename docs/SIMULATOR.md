@@ -59,12 +59,12 @@ guesses; `sixtysim facts` lists which. What it can never show is listed under "W
 | `sixtysim off` | Switch it off: the device goes, as when a mixer is unplugged |
 | `sixtysim status` | On or off, as what, on which port; whether its reports are on; whether it streams; the reports sent and dropped; the unsafe commands refused |
 | `sixtysim facts` | Every fact, by evidence: still guesses, stand-ins, read, measured; and the model table's |
-| `sixtysim controls [61\|62\|64\|68]` | The model's controls and what each sends |
-| `sixtysim fader <channel> <0-127>` | The fader of a channel, 1 = the leftmost (CC 83-86) |
+| `sixtysim controls [61\|62\|64\|68]` | The model's controls, what each sends, and the text printed for each on the mixer, with its page in Rane's owner's manual |
+| `sixtysim fader <channel> <0-127>` | The fader of a channel, 1 = the leftmost (CC 83-86), whatever its label ('DECK 3' on the Sixty-Four, 'PGM 1' on the Sixty-Eight) |
 | `sixtysim xfader <0-127>` | The crossfader (CC 0) |
 | `sixtysim knob <name> <0-127>` | `eq-hi<n>`, `eq-mid<n>`, `eq-low<n>`, `filter<n>` |
-| `sixtysim switch <name> <0-127>` | `input<n>` (the input selector), `recsource`, `xfassign<n>` (Sixty-Eight) |
-| `sixtysim button <name>` | `cue<n>`, `fx<n>` (on the Sixty-Eight, the FlexFX on buttons, MIDI channel 2), `insert`: pressed, then released 100 ms later |
+| `sixtysim switch <name> <0-127>` | `input<n>` (the channel's source selector), `xfassign<n>` (the Sixty-Eight's crossfader assign) |
+| `sixtysim button <name>` | `cue<n>` (the channel's cue button), `fx<n>` (the channel's 'FLEXFX'; on the Sixty-Eight on MIDI channel 2), `insert` (the FlexFX section's button printed with the USB symbol and 'INSERT'): pressed, then released 100 ms later |
 | `sixtysim midi <hex bytes>` | Any MIDI from the mixer, 1-58 bytes, as one Hidi report: `sixtysim midi b0 53 7f` |
 | `sixtysim port A\|B` | Move the simulated cable to the other USB port: the device goes and comes back on it |
 | `sixtysim other-port on\|off` | A computer connects to the mixer's other USB port, or leaves it (the `0x49` and `0x46` reports) |
@@ -84,11 +84,25 @@ names, device names, USB ports, Rane's last firmware), and one data file, **`too
 - **the control map**: each control's name, class (`fader`, `xfader`, `knob`, `switch`, `button`), CC or note
   number, MIDI channel and value at start. A name with `{n}` is one control per channel of the model, `n` = 1 for
   the leftmost (`fader{n}` is `fader1` to `fader4`). The numbers are Serato DJ Pro 2.5.5's mappings, as
-  `docs/OPEN-QUESTIONS.md` MIDI-01 and MIDI-03 give them; where no mapping is recorded (the cue and FX on
+  `docs/OPEN-QUESTIONS.md` MIDI-01 and MIDI-03 give them; where no mapping is recorded (the cue and `FLEXFX`
   buttons on most models, which value of an input selector means USB) the value is a stand-in. The names are
-  this project's.
+  this project's, for typing; each control also names its entry in the panel (below), which is how the kit and
+  `sixtysim controls` show it;
+- **the panel**: the text printed on each model's panel, read from Rane's owner's-manual drawings, each label
+  with its page ("Rane's Sixty-Four owner's manual, p. 31"): each channel's heading, fader, `SOURCE` selector and
+  its positions as printed (which USB position plays which USB pair, from which port), `LEVEL`, the EQ,
+  `FILTER`, `CUE`, `FLEXFX`, the crossfader, the main and headphone levels, the mic's on button, the FlexFX
+  section's USB insert and on buttons, `SHIFT`, the USB jacks; `<USB>` stands for Rane's printed USB symbol (no
+  selector prints the word USB). A label no drawing shows (the front panels: the headphone jacks, the Sixty-Two's
+  fader REVERSE, the Sixty-Eight's FlexFX mix level) is `?`, with the manual's own name for it and the
+  `docs/OPEN-QUESTIONS.md` PANEL question that asks a tester to read it. Beside the labels, the panel's
+  procedures: what a step asks of the tester on each model, built from the labels (the record source menu, the
+  USB insert, turning the mic off), or why the model has no such step. The Sixty-Two Z uses the Sixty-Two's
+  (Rane's Sixty-Two Z data sheet, pp. 1-2). The test kit's prompts are built from these, never typed per
+  prompt, so a correction is one edit here.
 
-Each fact carries its **evidence tag** and the `docs/OPEN-QUESTIONS.md` questions it stands for:
+Each fact carries its **evidence tag** and the `docs/OPEN-QUESTIONS.md` questions it stands for (a panel label
+carries `read`, `inferred` or `unknown`, and its page):
 
 | Tag | Means |
 |---|---|
@@ -101,13 +115,15 @@ Each fact carries its **evidence tag** and the `docs/OPEN-QUESTIONS.md` question
 switches on (`log stream --predicate 'subsystem == "com.rane.sixty"'`, lines starting `SIMULATOR`).
 
 **One source.** `tools/sim/gen-simdata.py` checks the JSON strictly (every fact it knows, of its type, with a tag
-and question IDs; nothing it doesn't know) and writes `build/gen/SixtySimData.h` at build time; nothing parses
+and question IDs; nothing it doesn't know; every panel label with its tag and page, one per channel, and every
+procedure naming only labels the model has) and writes `build/gen/SixtySimData.h` at build time; nothing parses
 JSON in coreaudiod. `tools/sim/simdata.h` reads it. The debug driver's simulator, `sixtysim` and the test kit's own
 simulation (`sixtykit --simulate`, `make kittest`) are all built from it.
 
 **When testers' results answer a question**, change the fact's value in `simdata.json`, tag it `measured` and say
 on what in its `what` (as `docs/OPEN-QUESTIONS.md` asks of a [measured] fact), then rebuild: the driver's
-simulator, `sixtysim` and the kit's simulation all follow. A new kind of fact needs a line in
+simulator, `sixtysim` and the kit's simulation all follow. A tester's reading of a `?` label goes into its
+`label`, tagged `measured`, and every prompt naming it follows. A new kind of fact needs a line in
 `gen-simdata.py`'s `FACTS` and the code that uses it.
 
 ## What it can't show
@@ -191,24 +207,35 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    one USB port on the Sixty-One, the MIDI channels on the Sixty-One and Sixty-Eight, the beat clock on the
    Sixty-Two and Sixty-Four. `sixtysim controls` lists each model's controls.
 5. **The kit, end to end.** With `sixtysim on 68` (or any model), run `sixtykit` (or `Pruebas-Rane-Sixty.command`).
-   It says the run is SIMULATED and names its folder so. Answer its prompts from a second Terminal:
-   - *the mixer's controls* (`midi.controls`): `sixtysim xfader 0`, `xfader 127`, `xfader 64`; `fader 2 127`,
-     `fader 2 0`; `knob eq-hi1 0`, `knob eq-hi1 127`, `knob eq-hi1 64`; `knob filter1 0`, `knob filter1 64`;
-     `button cue1` twice; `button fx1` twice; `switch recsource 1`, `switch recsource 0`; for each channel's
-     input selector `switch input<n> 2`, `switch input<n> 1`; on the Sixty-Eight, `button fx1` to `button fx4`
-     (its FlexFX on buttons). Press ENTER in the kit after each;
+   It says the run is SIMULATED and names its folder so, and prints its plan: every step it will ask for, by
+   group, with times and waits. Press ENTER at `start.quit`; the automatic checks then run on their own. At
+   each group's gate (`mac.gate`, `mixer.gate`, `phys.gate`) press ENTER, or `touch` the ready file it names.
+   Answer its prompts from a second Terminal:
+   - *at the Mac* (`serato.open`): `x` (Serato is never run against the simulator), which skips the rest of
+     the group;
+   The kit names each control by the text printed on the Sixty-Eight (`sixtysim controls 68` lists them, with
+   the `sixtysim` name to type for each):
+   - *at the mixer*, first *the loopback* (`loop.setup`): the fader labelled 'PGM 1' up, `sixtysim fader 1 127`,
+     then ENTER. The loopback's measurements then run on their own, and measure the simulator's own latency; at
+     `loop.done`, ENTER;
+   - *the mixer's controls* (`midi.controls`): the crossfader, `sixtysim xfader 0`, `xfader 127`, `xfader 64`;
+     the fader 'PGM 2', `fader 2 127`, `fader 2 0`; the 'HIGH' knob of 'PGM 1', `knob eq-hi1 0`, `knob eq-hi1 127`,
+     `knob eq-hi1 64`; its 'FILTER', `knob filter1 0`, `knob filter1 64`; its 'CUE' twice, `button cue1`; its
+     'FLEXFX' twice, `button fx1`; each 'PGM n SOURCE' selector,
+     `switch input<n> 2`, `switch input<n> 1`; on the Sixty-Eight, every channel's 'FLEXFX', `button fx1` to
+     `button fx4`. Press ENTER in the kit after each;
+   - *the labels no drawing shows* (`panel.labels`): type what the panel data guesses ('HEADPHONES' for the
+     Sixty-Eight's headphone jacks, 'FLEXFX MIX LEVEL' for its FlexFX level knob), or `x`;
    - *audio out and in* (`out.pairs`, `out.aux_insert`, `in.channels`, `in.settings`, `in.clip`): the kit plays
      tones and asks what a meter shows; every input pair already carries its own tone, so answer as the panel's
      meters show, or type `x` to skip;
-   - *the loopback* (`loop.setup`): `sixtysim fader 1 127`, then ENTER. The loopback steps then run on their
-     own, and measure the simulator's own latency;
-   - *unplug and replug* (`phys.replug`, `phys.replug_stream`): `sixtysim off` for the unplug, `sixtysim on 68`
-     for the replug;
+   - *the physical steps*, *unplug and replug* (`phys.replug`, `phys.replug_stream`): `sixtysim off` for the
+     unplug, `sixtysim on 68` for the replug;
    - *the USB jacks A and B* (`phys.ports`): at each "unplug", `sixtysim off`; at the replug into jack A,
      `sixtysim on 68 A`, and into jack B, `sixtysim on 68 B`; *a computer on the other port*
      (`phys.other_computer`): `sixtysim other-port on`, then `off`;
-   - *sleep*, *a USB 1.1 hub*, *two Macs*, *another model*, *an SL box*, *Serato DJ Pro*, *install again*: `x`
-     (the simulator can't stand in for them, and Serato is never run against it).
+   - *sleep*, *a USB 1.1 hub*, *two Macs*, *another model*, *an SL box*, *install again*: `x` (the simulator
+     can't stand in for them).
 
    Some of its checks of what is built fail against the simulator, as they should: the early capture read is
    never judged (there is no USB), and the steps skipped above leave their questions open. At the end, check the

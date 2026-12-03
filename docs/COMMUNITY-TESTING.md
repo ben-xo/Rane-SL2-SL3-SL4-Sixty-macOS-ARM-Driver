@@ -57,7 +57,8 @@ English only: maintainers read them (`docs/LOCALISATION.md`, section 4).
 
 One page per model, in this order, so that each step needs only what the ones before it did. Every step
 says what it proves. The test kit (section 8) runs these steps, with the questions of
-`docs/OPEN-QUESTIONS.md` each answers placed in them.
+`docs/OPEN-QUESTIONS.md` each answers placed in them, in its own order: every automatic part first, then the
+steps that need the tester, grouped by where the tester is.
 
 1. **Install and plug in, nothing else cabled.** The control panel and `sixtypanel status` show the model,
    its firmware version, the USB port, and "running firmware". This proves the driver finds the mixer,
@@ -65,10 +66,13 @@ says what it proves. The test kit (section 8) runs these steps, with the questio
 2. **MIDI, still no audio cables.** In Audio MIDI Setup's MIDI Studio, the mixer's MIDI device appears under
    Rane's name, online. In a MIDI monitor app, faders, knobs and buttons send messages. This proves the
    mixer-to-host MIDI path and the device's name, which Serato needs.
-3. **Audio out.** Faders down, headphones or monitors at a low level. Play the test tone to each output
-   pair in turn (`chtone`, or Audio MIDI Setup's "Configure Speakers"), and note which channel (by its place
-   from the left, and its label) or bus plays it. This proves playback, the float sample format, and the
-   output channel order, which so far is [inferred] (CH-01, CH-02).
+3. **Audio out.** Faders down, headphones or monitors at a low level, each channel's selector on the
+   position that plays from the Mac: it differs by model (on the Sixty-One and Sixty-Eight the selector picks
+   the USB pair, on the Sixty-Two it is the port's letter, on the Sixty-Four each channel has its own pair:
+   `PLAN.md`, section 2). Play the test tone to each output pair in turn (`chtone`, or Audio MIDI Setup's
+   "Configure Speakers"), and note which channel (by its place from the left, and its label as printed) or bus
+   plays it. This proves playback, the float sample format, and the output channel order, which so far is
+   [read] from Rane's manuals and not seen on a mixer (CH-01, CH-02).
 4. **Audio in.** Feed one channel at a time a source (a turntable or a CD player), naming the channel by its
    place from the left and its label; watch the control panel's meters, and note which input pair moves. This
    proves capture and the input channel order.
@@ -82,7 +86,7 @@ says what it proves. The test kit (section 8) runs these steps, with the questio
      sets it: (a) 1-2 on the leftmost pair of channels and 3-4 on the rightmost, or (b) 1-2 on the centre pair
      and 3-4 on the outer pair. So the tests name a channel by its place and label, and record which
      numbering the tester uses.
-   - The mixer's controls work (FX, cue, the USB insert).
+   - The mixer's controls work (its `FLEXFX` buttons, cue, the FlexFX bus's USB insert).
    - On the Sixty-Four, Serato accepts the mixer within a minute (its MIDI handshake).
    - With two Macs only: the USB A/B changeover.
 
@@ -168,23 +172,60 @@ It has never been run on a mixer.
   step that answers it, placed where it belongs in section 3's order (the "Kit step" column there names
   it). Every `unsafe:` and `none:` question is recorded "not asked", with the reason, and stays open.
 
-**How it runs.**
-- It finds the mixer and asks for the model only where the product ID can't tell (a Sixty-Two or a Z).
-  Then: no cables; MIDI; audio out; audio in; the loopback through the mixer (no cable: the leftmost channel
-  on its USB input, to the record bus); sleep, wake and replug, the USB jacks A and B, and the optional
-  steps for testers with more gear (a USB 1.1 hub, a second computer or Mac, a second model, an SL box);
-  Serato DJ Pro 2.5.5; and to finish an optional reinstall, a diagnostic taken before installing (for
-  SYS-08), the whole run's MIDI, and an optional uninstall.
-- A guided step asks one short thing at a time: "move the fader of the second channel from the left all
-  the way up and down", "press FX on", "a quiet tone is playing on output pair 2: which of the mixer's
-  channels shows it on its meter? (its place from the left and its label)", "play something into the
-  leftmost channel". Every prompt reminds the tester to keep the master and monitors down. A channel is
-  always named by its place from the left and, where known, the mixer's label, never by a Serato deck
-  number; the kit asks which deck numbering the tester's Serato uses (four decks: 1-2 on the leftmost pair
-  of channels, or on the centre pair) and records it.
+**How it runs** (review lens 36, Ben, 2026-12-03: physical test steps respect the tester's time).
+- **The plan, first.** Before its first question, the kit prints the whole run for the model: every step
+  the tester will do, by group, each with its key (e.g. `phys.replug`), a rough time, how long it waits
+  (`wait=300s`, or `none` for a typed answer, which waits until it's given) and what to do, then the
+  totals: from 21 guided steps and about 38 minutes of the tester's time (the Sixty-One) to 25 steps and
+  about 46 minutes (the Sixty-Two and the Sixty-Eight), after about 2 minutes of automatic checks. It finds the mixer and asks for the model only where the product ID can't tell (a
+  Sixty-Two or a Z; the plan is the same for both).
+- **At the start, at the Mac:** quit Serato DJ Pro and any other app using the mixer. Nothing else is
+  asked until the automatic checks are done.
+- **The automatic checks: nothing to do** ("Automatic checks: nothing to do yet (about 2 min)"): no
+  cables, MIDI, a stream starting, the diagnostic taken before installing (for SYS-08). The tester can walk
+  away.
+- **Then the guided steps, in three groups, by where the tester is.** Each group starts at a gate: the
+  kit prints the group's steps again and waits until the tester presses ENTER (or a session relaying them
+  runs `touch` on the ready file it names; "x" skips the group). `SIXTYKIT_AT_MIXER=1` skips the gates;
+  `SIXTYKIT_GATE_WAIT` (default 900 s) is how long each waits. If nobody comes, the group and every guided
+  step after it are skipped, not failed, with the reason in their records; the run still finishes and
+  writes its zip.
+  1. **At the Mac:** Serato DJ Pro 2.5.5, with typed answers: does it offer a driver, its deck numbering,
+     timecode on each deck, the controls (on the Sixty-Two, then moving the USB cable to jack B), the BPM;
+     then quit Serato.
+  2. **At the mixer:** first the loopback's set-up (the leftmost channel's selector on the position that
+     plays USB 1-2 from this Mac, its fader up, to the record bus: no cable), and straight after it the
+     measurements that need it, about 2 minutes, automatic (levels, stale audio, a 30 s glitch test,
+     latency), then setting the channel back; then reading off the mixer the labels no drawing of Rane's shows
+     (the front panel's: `docs/OPEN-QUESTIONS.md`, PANEL), the controls, the output pairs' tones, the USB aux
+     and the FlexFX bus's USB insert, a source into each channel, the channel's settings, a channel at its
+     loudest.
+  3. **The physical steps:** unplug and replug, idle and while streaming (and on the Sixty-Four once more
+     for its handshake), sleep and wake, the USB jacks A and B, and the optional steps for testers with
+     more gear (a USB 1.1 hub, a second computer or Mac, a second model, an SL box).
+- **To finish, at the Mac:** an optional reinstall, the whole run's MIDI (automatic: it needs every
+  report of the run, so it comes last), and an optional uninstall.
+- A guided step asks one short thing at a time, and **names every control by the text printed on the mixer**
+  (review lens 36), quoted exactly and never translated: "move the fader labelled 'DECK 1' (for the second
+  channel from the left) all the way up and down" on a Sixty-Four, "press the button labelled 'FLEXFX' of the
+  leftmost channel (labelled 'PGM 1' under its fader)" on a Sixty-Eight, "a quiet tone is playing on the Mac's
+  USB output channels 3-4: which of the mixer's channels shows it on its meter? (its place from the left and
+  its label)". A selector position printed with Rane's USB symbol is "the position marked with the USB symbol
+  and '1'": no selector prints the word USB. The labels, each with its page in the model's owner's manual,
+  are the panel data in `tools/sim/simdata.json` (`docs/SIMULATOR.md`, "The facts"), and the prompts are built
+  from it, never typed per prompt. A label no drawing shows (the front panels') is given as the manual names
+  it, marked unconfirmed, "the headphone jacks on the front (labelled 'PHONES'?)", and the kit asks the tester
+  to read it off the mixer (`docs/OPEN-QUESTIONS.md`, PANEL). Every prompt is two lines in the format the kit shares with `hwtest`
+  (`AGENTS.md`, "Testing"): `>>> [PROMPT <id> wait=<n>s] <text>`, or `wait=none` for a typed answer, which
+  waits without limit, then its hint, which reminds the tester to keep the main and headphone levels down,
+  named as the model prints them. A step that waits for the tester to do something gives them 300 s, or
+  600 s where an optional step may mean fetching another device. A channel is always named by its place
+  from the left and its labels, never by a Serato deck number; the kit asks which deck numbering the
+  tester's Serato uses (four decks: 1-2 on the leftmost pair of channels, or on the centre pair) and
+  records it.
 - Every step can be skipped ("x": I can't do this), and the skip is recorded. A step that fails or is
   skipped never stops the run. It takes 30 to 60 minutes; a run stopped at any point carries on from
-  there when the kit is run again.
+  there when the kit is run again, at the gate of the group it stopped in.
 
 **What it writes.** One folder on the Desktop, zipped beside it: `rane-sixty-results-<model>-<date>.zip`,
 with `results.json` (one record per question ID, the test configuration, the checks), `summary.txt`, the raw
@@ -221,7 +262,11 @@ silent.
   (`tools/sim/simdata.json`, which the debug driver's simulator uses too: `docs/SIMULATOR.md`). `make kittest`
   runs it for each model, non-interactively, and
   checks every question's record against `docs/OPEN-QUESTIONS.md` (it fails when the document gains a
-  question the kit doesn't handle), the schema, the privacy rules and every send.
+  question the kit doesn't handle), the schema, the privacy rules and every send, and that what the tester
+  reads (every prompt, hint and plan line) names no channel or control by a Serato endpoint name or deck
+  number, and every control by the panel data: each quoted label is one the model prints, no word in
+  capitals is left unquoted, a label no drawing shows comes asked, and none of this project's own names for a
+  control ("gain", "clip", "input selector", "FX on", "monitors") appears.
 - `sixtykit --list-ids` gives each question and the steps that answer it; `--self-test` checks the safety
   gate.
 - Against a debug driver's simulated mixer (`sixtysim`, `docs/SIMULATOR.md`) the kit runs as with a mixer, and
