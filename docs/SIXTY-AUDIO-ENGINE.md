@@ -22,6 +22,7 @@ are in the images inside Rane's 2.0.0b3 Api frameworks (for example `SIXTY-EIGHT
 | Volume | none in the driver: the mixers have their own volume controls | Ben, 2026-12-03 |
 | Clock domain | `'RAN6'`, so a mixer and an SL box on one Mac aren't taken for one clock | bug catalogue entry 1 |
 | Early-read fill template | one exact signalling NaN per 4-byte slot, compared byte by byte | "Capture samples" below; the comment at "Early read" in the code |
+| Unsolicited reports | `'sixq'` also tells its listeners when reports arrive (`unsol_notify`): one notification per burst, sent from a queue of its own, never the USB queue | the MIDI driver passes the mixer's controls on as they move (`PLAN.md`, section 6); the Api frameworks still poll |
 
 ## Capture samples
 

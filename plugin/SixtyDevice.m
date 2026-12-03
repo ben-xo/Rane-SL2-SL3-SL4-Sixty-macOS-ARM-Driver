@@ -73,7 +73,8 @@
 /* Custom CoreAudio Property Selectors */
 #define kSixtyPropHIDCommand  'sixh'   /* CFDataRef (64B cmd in -> 64B reply out) */
 #define kSixtyPropStatus      'sixs'   /* CFDataRef (SixtyStatusPacket out) */
-#define kSixtyPropUnsolQueue  'sixq'   /* CFDataRef (this client's queued 64B reports, oldest first) */
+#define kSixtyPropUnsolQueue  'sixq'   /* CFDataRef (this client's queued 64B reports, oldest first); its
+                                          listeners are told when reports arrive (unsol_notify) */
 #define kSixtyPropMeters      'sixm'   /* CFDataRef (Float32 peak levels: the model's inputs, then its outputs:
                                           12 + 8 or 12 + 10) */
 #define kSixtyPropInSafety    'sixi'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
@@ -473,11 +474,30 @@ static io_iterator_t g_removed_iter = 0;
 /* Reports for clients ('sixq'): the box's unsolicited reports, kept in a ring with a running count. Every client process reading 'sixq' has its own read position,
    so each one gets every report (as Rane's driver delivers each report to every client); a client
    that falls more than UNSOL_Q_MAX behind skips to the oldest still kept. */
+static void unsol_notify(void);
 static void unsol_push(const uint8_t pkt[HID_REPORT_LEN]) {
     pthread_mutex_lock(&g_unsol_mtx);
     memcpy(g_unsol_q[g_unsol_w % UNSOL_Q_MAX], pkt, HID_REPORT_LEN);
     g_unsol_w++;
     pthread_mutex_unlock(&g_unsol_mtx);
+    unsol_notify();
+}
+
+/* Tell the HAL that 'sixq' has new reports, so a client listening to it (the MIDI driver, which passes
+   the mixer's controls on as they move) reads them at once instead of at its next poll. Reports come
+   in on the USB queue (hid_read), which also runs the audio completions, so the notification is sent
+   from a queue of its own, and a burst of reports shares one: a notification already on its way
+   covers every report queued before it is sent, because the flag is cleared before the HAL is told. */
+static dispatch_queue_t g_unsol_notify_q;   /* created in SIXTY_Initialize */
+static _Atomic bool g_unsol_notify_pending;
+static void unsol_notify(void) {
+    if (!g_host || !g_unsol_notify_q) return;
+    if (atomic_exchange(&g_unsol_notify_pending, true)) return;
+    dispatch_async(g_unsol_notify_q, ^{
+        atomic_store(&g_unsol_notify_pending, false);
+        AudioObjectPropertyAddress a = { kSixtyPropUnsolQueue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        g_host->PropertiesChanged(g_host, kObjDevice, 1, &a);
+    });
 }
 
 /* The read position of client process pid (registered at its first read, from now on). */
@@ -2454,6 +2474,7 @@ static ULONG SIXTY_Release(void *inDriver) { return g_ref_count > 0 ? --g_ref_co
 static OSStatus SIXTY_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPlugInHostRef inHost) {
     g_log = os_log_create("com.rane.sixty", "HAL");
     g_host = inHost;
+    g_unsol_notify_q = dispatch_queue_create("com.rane.sixty.notify", DISPATCH_QUEUE_SERIAL);
     in_safety_load();
     in_safety_apply();
     midi_settings_load();
