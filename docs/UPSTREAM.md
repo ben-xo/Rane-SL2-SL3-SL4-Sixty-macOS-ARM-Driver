@@ -26,7 +26,7 @@ the difference here. A fix made here goes back to the SL 4 through the same tabl
 | HAL property codes `'sl4h'`, `'sl4i'`, `'sl4m'`, `'sl4q'`, `'sl4s'` | `'sixh'`, `'sixi'`, `'sixm'`, `'sixq'`, `'sixs'` |
 | `find_sl4_service` | `find_sixty_service` |
 | the passthrough's functions `sl4h_…` | `sixh_…`, after the property they use |
-| log prefix `[SL4]` | `[SIXTY]` |
+| log prefix `[SL4]`, and in the scripts' patterns `\[SL4\]` | `[SIXTY]`, `\[SIXTY\]` |
 | `docs/SL4-…` | `docs/SIXTY-…` |
 | tools `sl4flash`, `sl4panel`, `sl4dump`, `sl4dbg`, `sl4apitest`, `install-sl4.sh` | `sixtyflash`, `sixtypanel`, `sixtydump`, `sixtydbg`, `sixtyapitest`, `install-sixty.sh` |
 | hwtest's log and recording, `sl4-hwtest-…` | `sixty-hwtest-…` |
