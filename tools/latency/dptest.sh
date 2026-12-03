@@ -7,7 +7,11 @@ S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
 DEV=${SL_DEVICE:-mixer}                      # the device: "mixer" (the attached Sixty-series mixer) or a name
 SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sixty}     # the driver's os_log subsystem
-LOOP=${SL_LOOP_CH:-1}                        # the looped-back channel: 1 = Deck 1 L, 9 = Aux L (Out to In)
+# The loopback: out on a USB channel to the mixer, back on one from it, by number or by name on the device
+# (tools/latency/README.md: through a mixer channel and the record bus). SL_LOOP_CH sets both, for a
+# device looped back jack to jack.
+LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-Deck 1 Out L}}
+LOOP_IN=${SL_LOOP_IN:-${SL_LOOP_CH:-Record In L}}
 SECS=${1:?usage: dptest.sh <seconds>}
 NCPU=$(sysctl -n hw.ncpu)
 fail=0
@@ -20,7 +24,7 @@ for load in idle loaded; do
     echo "=== $load, $SECS s"
 
     # The glitch test itself.
-    out=$("$B/sinetest" "$DEV" "$LOOP" "$LOOP" "$SECS" 128)
+    out=$("$B/sinetest" "$DEV" "$LOOP_OUT" "$LOOP_IN" "$SECS" 128)
     echo "$out" | grep -E 'RESULT|glitch at|level drop|not found' | head -8
     echo "$out" | grep -q 'RESULT: 0 glitches, 0 level drops' || fail=1
     [ ${#pids[@]} -gt 0 ] && { kill "${pids[@]}" 2>/dev/null; wait 2>/dev/null; }

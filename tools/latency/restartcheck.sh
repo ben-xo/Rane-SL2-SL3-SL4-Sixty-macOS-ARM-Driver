@@ -6,14 +6,18 @@ S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
 DEV=${SL_DEVICE:-mixer}                      # the device: "mixer" (the attached Sixty-series mixer) or a name
 SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sixty}     # the driver's os_log subsystem
-LOOP=${SL_LOOP_CH:-1}                        # the looped-back channel: 1 = Deck 1 L, 9 = Aux L (Out to In)
+# The loopback: out on a USB channel to the mixer, back on one from it, by number or by name on the device
+# (tools/latency/README.md: through a mixer channel and the record bus). SL_LOOP_CH sets both, for a
+# device looped back jack to jack.
+LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-Deck 1 Out L}}
+LOOP_IN=${SL_LOOP_IN:-${SL_LOOP_CH:-Record In L}}
 start=$(date '+%Y-%m-%d %H:%M:%S')
 fail=0
 
 # Three streams, each measuring round-trip latency with 4 clicks.
 for i in 1 2 3; do
     echo -n "stream $i: "
-    line=$("$B/rtlat" "$DEV" "$LOOP" "$LOOP" 4 128 | grep -E 'mean|not found' | head -1)
+    line=$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 4 128 | grep -E 'mean|not found' | head -1)
     echo "$line"
     echo "$line" | grep -q '(4/4 clicks)' || fail=1
 done
