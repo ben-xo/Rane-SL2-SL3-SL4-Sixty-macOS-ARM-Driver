@@ -36,8 +36,6 @@ Serato checks their values.
 
 Found while building this inventory; each is left as it is for a separate fix.
 
-- `docs/COMMUNITY-TESTING.md:61` calls the loopback test "optional: one cable", but `tools/latency/README.md:49-51`
-  says the loopback goes through the mixer, "with no cable".
 - `docs/SIXTY-MIDI.md:242-250` still lists MIDIServer loading the plug-in with interface version 3 as "not checked
   yet", which `PLAN.md:480` records as measured on a Mac without a mixer on 2026-12-03.
 - `docs/SIXTY-COMMANDS.md:106-107` puts the seven sections "at the same addresses in all four", but the table

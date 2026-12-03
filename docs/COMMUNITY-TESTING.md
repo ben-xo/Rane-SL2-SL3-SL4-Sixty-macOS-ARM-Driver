@@ -58,9 +58,9 @@ says what it proves.
    output channel order, which so far is [inferred] (CH-01, CH-02).
 4. **Audio in.** Feed a deck a source (a turntable or a CD player), watch the control panel's meters, and
    note which input pair moves. This proves capture and the input channel order.
-5. **The loopback test** (optional: one cable, as the test page shows). It runs the driver's own tests
-   through the mixer: glitches, levels, latency. This proves the engine on the real clock, and measures
-   latency.
+5. **The loopback test** (optional: no cable, only the mixer's settings, as the test page shows). It runs
+   the driver's own tests through the mixer: glitches, levels, latency. This proves the engine on the real
+   clock, and measures latency.
 6. **Sleep, wake and replug.** The mixer comes back each time. This proves the hot-plug and power paths.
 7. **Serato DJ Pro 2.5.5.**
    - Serato finds the mixer without offering to install Rane's driver.

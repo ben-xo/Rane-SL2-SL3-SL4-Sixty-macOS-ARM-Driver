@@ -1,6 +1,7 @@
 // rtlat <device> <out-ch> <in-ch> [clicks] [buffer-frames]   (device: "mixer", or a name; a channel by
 // number or by its name on the device, e.g. "Deck 1 Out L" and "Record In L")
-// Round-trip latency through a physical loopback cable (device output -> device input).
+// Round-trip latency through a loopback, device output -> device input (on a Sixty-series mixer, through
+// a channel and the record bus, with no cable: tools/latency/README.md).
 // Starts IO from cold, writes a short click on <out-ch> every 0.5 s, finds each click in <in-ch>,
 // and reports, using the HAL's own sample timestamps:
 //   hidden   = input sample where the click is found - output sample it was written at
@@ -104,8 +105,8 @@ int main(int argc, char **argv) {
     AudioDeviceDestroyIOProcID(d, id);
 
     /* noise floor from the stretch before the first click could have arrived, skipping the first
-       300 ms: the box needs ~100 ms to leave analog thru, and with a loopback cable whatever was
-       circulating through thru shows up there */
+       300 ms, where a device can still pass on what it carried before the stream (c.f. the SL boxes,
+       which take ~100 ms to leave analogue thru) */
     float noise = 0;
     size_t quiet_end = (g_written > 0 && g_click_out[0] > g_in0) ? (size_t)(g_click_out[0] - g_in0) : 0;
     for (size_t i = (size_t)(0.3 * g_sr); i < quiet_end && i < g_in_len; i++) if (fabsf(g_in[i]) > noise) noise = fabsf(g_in[i]);
