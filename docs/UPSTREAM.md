@@ -79,7 +79,7 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `tools/firmware/README.md`, `tools/firmware/.gitignore` | same | `35ad7ae` | — |
 | `tools/controlpanel/SixtyControlPanel.swift` | `tools/controlpanel/SL4ControlPanel.swift` | `35ad7ae` | — |
 | `tools/controlpanel/Info.plist`, `build-app.sh`, `make-icon.swift` | same | `35ad7ae` | — |
-| `Makefile` | `Makefile` | `35ad7ae` | only the `plugin`, `check-txlists`, `api`, `apitest`, `dump`, `flash`, `package` and `clean` targets so far |
+| `Makefile` | `Makefile` | `35ad7ae` | the SL 4's targets, each with the file it builds: `plugin`, `check-txlists`, `install`, `api`, `panel`, `dump`, `flash`, `controlpanel`, `package`, `apitest`, `latency`, `hwtest`, `clean`. The rest are this repository's own |
 
 Not ported, because the mixers don't have what they test:
 - `tools/latency/volctl.c`, which sets the driver's output volume and mute: the driver has none (`PLAN.md`,
@@ -97,8 +97,9 @@ SL 4 changes made or planned after `35ad7ae`, to port here when they land:
 - **SL 4 1.4.0's final commit:** it sets the CHANGELOG date only, so there's no code to port. The table above
   moves to the `v1.4.0` tag.
 - **The SL alignment's phase 1 ports to the SL 4:**
-  - `chrec` and `meters` without a fixed channel count;
-  - hwtest's early stops;
+  - `chrec` and `meters` without a fixed channel count (made here too, below: compare the two when the SL 4's
+    lands, and keep one);
+  - hwtest's early stops (also made here, below);
   - the uninstaller removing `SL4Device.firmware` (this repo's already removes `SixtyDevice.firmware`);
   - the rest of that phase.
 - **Buffer safety, after 1.4.0 (SL 4 issue #7):**
@@ -121,8 +122,29 @@ take them through the rename table, read right to left:
   failed `--save-table` is removed, with `strerror`.
 - **`check-firmware-tools.sh`:** the extractor and `--check IMAGE` checked on Rane's frameworks, without a
   box.
-- **`check-package.sh`:** no firmware image in the package or the zip.
+- **`check-package.sh`:** no firmware image in the package or the zip; the installer's background is in the
+  package.
 
+Changes to the ported panel, latency tools and hwtest that aren't about the Sixty-series hardware:
+
+- **`sixtypanel`:** `--help`; an unknown command is refused before anything is looked up.
+- **The latency tools:**
+  - `make latency` builds both slices, for macOS 12.0, with `-Wall` (and `sinetest`'s unused `g_in0`, which
+    `-Wall` reports, is gone);
+  - `common.h`'s helpers are `static inline`, so a tool that uses one doesn't warn about the others;
+  - `device_channels()` in `common.h` (`startcheck`'s own copy goes); `meters` and `chrec` take their channel
+    counts from the device, and `chrec` records every input channel;
+  - `channel_arg()`: a channel by number or by its name on the device; `rtlat`, `sinetest`, `chtone` and
+    `startcheck` refuse a channel the device doesn't have;
+  - `startcheck <device> <out-ch> <in-ch> [runs]`: the tone and the recording on separate channels;
+  - `dptest.sh` and `restartcheck.sh` take `SL_LOOP_OUT` and `SL_LOOP_IN`, with `SL_LOOP_CH` setting both.
+- **`hwtest.sh`:**
+  - `--help`; exit status 2 when the tests didn't run;
+  - a first section that needs no box (the tools built, check-txlists on the tree's driver and the installed
+    one, the Api's exports), then an early stop, with a summary, when no box is attached;
+  - its updater check: the SL 4's matches any `1CC5` device with bcdDevice `0x9900` in `ioreg`, so another
+    Rane box in its updater would stop the SL 4's tests; here it goes by the models' product IDs
+    (through `sixtypanel`).
 ## Until the Sixty-series docs are written
 
 `docs/SIXTY-AUDIO-ENGINE.md` gives what this engine does differently from the SL 4's, and points to the SL 4's
