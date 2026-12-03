@@ -65,6 +65,10 @@ api:
 	tools/check-api-exports.sh SixtyTwoApi tools/api-exports/SixtyTwoApi.txt
 	tools/check-api-exports.sh SIXTY-EIGHTApi tools/api-exports/SIXTY-EIGHTApi.txt
 
+# sixtypanel: the mixer's status and settings from the command line (sixtypanel --help)
+panel:
+	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Itools -Iplugin tools/sixtypanel.m tools/SixtyPassthrough.m -o sixtypanel
+
 dump:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/sixtydump.m tools/SixtyPassthrough.m -o sixtydump
 
@@ -98,7 +102,7 @@ apisettest:
 	tools/tests/apisettest
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtydump sixtyflash tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app"
 
-.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest dump flash controlpanel package clean
+.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest panel dump flash controlpanel package clean
