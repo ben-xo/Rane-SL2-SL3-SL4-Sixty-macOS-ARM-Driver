@@ -102,7 +102,8 @@ OPCION B (Con el asistente grafico RaneSixty-macOS-Universal.pkg):
 - Conecta tu mezclador por USB y abre Serato DJ Pro 2.5.5. Como el driver
   no se ha probado con hardware, no se sabe todavia si Serato lo
   detectara: si lo pruebas, cuenta lo que veas en la pagina del
-  proyecto en GitHub.
+  proyecto en GitHub:
+  https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
 5. COMO FUNCIONA EL DRIVER EN EL DIA A DIA
