@@ -26,7 +26,7 @@ chmod -R 755 "/Library/Extensions/SIXTY-EIGHT.10.9.kext"
 chown -R root:wheel "/Applications/Sixty Control Panel.app"
 chmod -R 755 "/Applications/Sixty Control Panel.app"
 
-for tool in sixtypanel sixtydump sixtyflash; do
+for tool in sixtypanel sixtydump sixtyflash sixtydiag sixtykit; do
     if [ -f "/usr/local/bin/$tool" ]; then
         chown root:wheel "/usr/local/bin/$tool"
         chmod 755 "/usr/local/bin/$tool"

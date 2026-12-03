@@ -13,16 +13,18 @@
 #   4. Each stub kext's CFBundleVersion passes Serato DJ Pro 2.5.5's check: at least 2.0.0b3, with each
 #      dotted part read as hex (PLAN.md, section 5).
 #   5. bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones).
-#   6. The tools: sixtypanel, sixtydump and sixtyflash are in /usr/local/bin, and the firmware tools say
-#      they have never been used on a mixer; the zip holds the Installer folder's files (the install,
-#      uninstall and control-panel commands among them) and tools/firmware's extractor, README and
-#      install script; and neither the package nor the zip holds a firmware image (a .bin file, or any
+#   6. The tools: sixtypanel, sixtydump, sixtyflash, sixtydiag and sixtykit are in /usr/local/bin, the
+#      firmware tools and the test kit say they have never been used on a mixer, and the diagnostic carries
+#      the version; the zip holds the Installer folder's files (the install, uninstall, control-panel,
+#      diagnostic and test-kit commands among them), tools/firmware's extractor, README and install script,
+#      and the diagnostic; and neither the package nor the zip holds a firmware image (a .bin file, or any
 #      file starting with Rane's image header, "Copyright 20").
 #   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
 #      title (DISTRIBUTION_TITLE in Localizable.strings).
 #   8. The end-user scripts' language: tools/ui-lang.sh, run with a stub for defaults, picks the first of the
 #      user's languages that is Spanish or English, as Installer does, and en if neither is listed; every .command in the zip holds it verbatim and prints every
-#      message through msg, in English and Spanish.
+#      message through msg, in English and Spanish; the diagnostic (in the package and the zip) holds it
+#      verbatim and gives every msg both languages (its report, which stays English, it writes with printf).
 #   9. The instructions: the zip holds LEEME-INSTRUCCIONES.txt and README-INSTRUCTIONS.txt, each naming the
 #      other and every command.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
@@ -154,15 +156,20 @@ done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
 
 # 6. The tools, the zip, and no firmware image anywhere.
 mark=$FAILS
-for t in sixtypanel sixtydump sixtyflash; do
+for t in sixtypanel sixtydump sixtyflash sixtydiag sixtykit; do
     [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
 done
+# grep reads all of strings' output (no -q), so strings never ends on a closed pipe under pipefail.
+strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep 'It has never been run on a mixer' >/dev/null || fail "sixtykit doesn't say it has never been run on a mixer"
+grep -q '^VERSION=@VERSION@$' "$P/usr/local/bin/sixtydiag" 2>/dev/null && fail "sixtydiag doesn't carry the version"
+grep -q "^VERSION=$VERSION\$" "$P/usr/local/bin/sixtydiag" 2>/dev/null || fail "sixtydiag isn't version $VERSION"
 strings "$P/usr/local/bin/sixtyflash" 2>/dev/null | grep -q 'IT HAS NEVER BEEN USED ON A MIXER' || fail "sixtyflash doesn't say it has never been used on a mixer"
 strings "$P/usr/local/bin/sixtydump" 2>/dev/null | grep -q 'It has never been run on a mixer' || fail "sixtydump doesn't say it has never been run on a mixer"
 if [ -f "$ZIP" ]; then
     mkdir -p "$WORK/zip"
     unzip -q "$ZIP" -d "$WORK/zip"
     for f in Installer/Instalar-Rane-Sixty.command Installer/Desinstalar-Rane-Sixty.command Installer/Panel-Control-Sixty.command \
+             Installer/Diagnostico-Rane-Sixty.command Installer/Pruebas-Rane-Sixty.command tools/sixtydiag.sh \
              Installer/LEEME-INSTRUCCIONES.txt \
              Installer/RaneSixty-macOS-Universal.pkg tools/firmware/extract-sixty-firmware.py tools/firmware/README.md \
              tools/firmware/sixty-firmware-install.sh; do
@@ -175,7 +182,7 @@ while IFS= read -r -d '' f; do
     case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
     [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
 done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
-[ "$FAILS" = "$mark" ] && pass "the tools are in /usr/local/bin and the firmware tools say they are untried; the zip holds the commands and tools/firmware; no firmware image"
+[ "$FAILS" = "$mark" ] && pass "the tools are in /usr/local/bin and the firmware tools and the kit say they are untried; the zip holds the commands, tools/firmware and the diagnostic; no firmware image"
 
 # 7. The installer's languages: en.lproj and es.lproj hold the same files, and each Localizable.strings gives
 # the title Distribution names by its key. installer -pkginfo reads the title as Installer shows it, in this
@@ -244,7 +251,19 @@ EOF
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
     [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder"
-    if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks the user's first language of es and en, as Installer does; the $n commands hold it and print every message in both"; fi
+    # The diagnostic, in the package and the zip: the snippet verbatim, and every msg in both languages.
+    for f in "$P/usr/local/bin/sixtydiag" "$WORK/zip/tools/sixtydiag.sh"; do
+        [ -f "$f" ] || continue
+        n=$((n + 1))
+        name=${f#"$WORK"/}
+        sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$f" | cmp -s - "$SNIP" || fail "$name doesn't hold tools/ui-lang.sh verbatim"
+        sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | grep -v '^[[:space:]]*#' \
+            | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
+        calls=$(grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" | wc -l | tr -d ' ')
+        ok=$(grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" | wc -l | tr -d ' ')
+        [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
+    done
+    if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks the user's first language of es and en, as Installer does; the $n commands and diagnostic copies hold it and give every message in both"; fi
 }
 check_ui_lang
 

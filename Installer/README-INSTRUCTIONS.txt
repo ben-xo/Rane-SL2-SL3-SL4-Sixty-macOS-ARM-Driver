@@ -9,6 +9,8 @@ The files in this folder have Spanish names. In English:
   Instalar-Rane-Sixty.command     -> Install
   Desinstalar-Rane-Sixty.command  -> Uninstall
   Panel-Control-Sixty.command     -> Control panel
+  Diagnostico-Rane-Sixty.command  -> Diagnostic
+  Pruebas-Rane-Sixty.command      -> Test kit
   LEEME-INSTRUCCIONES.txt         -> these instructions, in Spanish
 
 The commands and the installer speak English or Spanish, following your
@@ -60,8 +62,8 @@ Rane's original driver if your Mac supports it.
                                     libraries for Serato DJ Pro 2.5.5,
                                     the Sixty Control Panel app (in
                                     Applications) and the sixtypanel,
-                                    sixtydump and sixtyflash tools (in
-                                    /usr/local/bin).
+                                    sixtydump, sixtyflash, sixtydiag and
+                                    sixtykit tools (in /usr/local/bin).
 - Instalar-Rane-Sixty.command    -> (Install) One-click installer
                                     (removes Gatekeeper's quarantine
                                     and installs everything).
@@ -71,6 +73,15 @@ Rane's original driver if your Mac supports it.
                                     Control Panel app (or shows the
                                     mixer's status in Terminal, with
                                     sixtypanel).
+- Diagnostico-Rane-Sixty.command -> (Diagnostic) Writes one text file
+                                    on your Desktop with what the Mac,
+                                    the driver and the mixer report,
+                                    for a GitHub issue. It works before
+                                    installing too.
+- Pruebas-Rane-Sixty.command     -> (Test kit) Tests the driver with
+                                    your mixer, step by step, and
+                                    writes a results zip on your
+                                    Desktop (section 6).
 - README-INSTRUCTIONS.txt        -> These instructions.
 - LEEME-INSTRUCCIONES.txt        -> These instructions, in Spanish.
 - tools/firmware (beside this folder) -> Firmware tools: the extractor
@@ -78,6 +89,8 @@ Rane's original driver if your Mac supports it.
                                     copy of Rane's drivers, and its
                                     README. Rane's firmware isn't
                                     included.
+- tools/sixtydiag.sh             -> The diagnostic that
+                                    Diagnostico-Rane-Sixty.command runs.
 
 * sixtyflash (the firmware update over USB) HAS NEVER BEEN USED ON A
   MIXER: none has been available to try it on. If an update is
@@ -158,6 +171,26 @@ OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
 - With two USB ports (Sixty-Two, Sixty-Four, Sixty-Eight), each Mac
   sees the mixer through the port it is connected to. One mixer per
   Mac.
+
+
+6. TESTING AND REPORTING
+------------------------
+This driver has not been tested with a mixer yet: your results help.
+Never test before a gig. The test page, with every step and what it
+proves, is docs/COMMUNITY-TESTING.md in the project on GitHub.
+
+- "Pruebas-Rane-Sixty.command" (the test kit) checks the driver step by
+  step and asks you to do a few things: plug and unplug the mixer, move
+  its controls, play a source. It takes 30 to 60 minutes, every step can
+  be skipped, and it can be stopped and run again to carry on. It plays
+  only quiet test tones: keep the master, booth and headphone levels
+  down. It never updates the firmware. It writes
+  rane-sixty-results-<model>-<date>.zip on your Desktop.
+- "Diagnostico-Rane-Sixty.command" (the diagnostic) writes
+  rane-sixty-diagnostic-<date>-<time>.txt on your Desktop.
+- Neither keeps your name, your Mac's name, serial numbers or personal
+  files. Read what they wrote, then attach both to an issue on GitHub,
+  using the form for your mixer.
 
 ========================================================================
   Built on the Rane SL drivers: original idea and project by

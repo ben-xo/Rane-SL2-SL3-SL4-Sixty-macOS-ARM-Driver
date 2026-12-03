@@ -37,8 +37,8 @@ msg "SixtyOneApi, SixtyTwoApi and SIXTY-EIGHTApi.framework, the empty extensions
     "SixtyOneApi, SixtyTwoApi y SIXTY-EIGHTApi.framework, las extensiones vacias"
 msg "Serato DJ Pro 2.5.5 looks for in /Library/Extensions, the Sixty Control Panel app," \
     "que Serato DJ Pro 2.5.5 busca en /Library/Extensions, la app Sixty Control Panel,"
-msg "the sixtypanel, sixtydump and sixtyflash tools, and the firmware images" \
-    "las utilidades sixtypanel, sixtydump y sixtyflash, y las imagenes de firmware"
+msg "the sixtypanel, sixtydump, sixtyflash, sixtydiag and sixtykit tools, and the firmware images" \
+    "las utilidades sixtypanel, sixtydump, sixtyflash, sixtydiag y sixtykit, y las imagenes de firmware"
 msg "installed for sixtyflash." \
     "instaladas para sixtyflash."
 msg "(It will ask for your Mac's login password)" \
@@ -56,6 +56,7 @@ sudo rm -rf "/Library/Extensions/SixtyFour.10.9.kext"
 sudo rm -rf "/Library/Extensions/SIXTY-EIGHT.10.9.kext"
 sudo rm -rf "/Applications/Sixty Control Panel.app"
 sudo rm -f "/usr/local/bin/sixtypanel" "/usr/local/bin/sixtydump" "/usr/local/bin/sixtyflash"
+sudo rm -f "/usr/local/bin/sixtydiag" "/usr/local/bin/sixtykit"
 sudo rm -rf "/Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware"
 sudo pkgutil --forget io.github.ben-xo.ranesixty.driver >/dev/null 2>&1 || true
 sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod >/dev/null 2>&1 || sudo killall coreaudiod >/dev/null 2>&1 || true

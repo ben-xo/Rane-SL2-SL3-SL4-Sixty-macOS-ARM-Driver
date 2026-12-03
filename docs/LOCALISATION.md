@@ -65,8 +65,9 @@ file name or the folder.
   msg "Unzipped $name" "Descomprimido $name"
   ```
 - **The file names stay Spanish** (`Instalar-Rane-<X>.command`, `Desinstalar-Rane-<X>.command`,
-  `Panel-Control-<X>.command`, and the SL 2's and SL 3's `Firmware-<X>.command`): the SL READMEs' install
-  steps, the release notes, the docs and the tools name them. English users find them through
+  `Panel-Control-<X>.command`, the SL 2's and SL 3's `Firmware-<X>.command`, and the Sixty-series
+  driver's diagnostic and test kit, `Diagnostico-Rane-Sixty.command` and `Pruebas-Rane-Sixty.command`):
+  the SL READMEs' install steps, the release notes, the docs and the tools name them. English users find them through
   `README-INSTRUCTIONS.txt` (section 3), and English messages that name a command gloss it:
   "`Desinstalar-Rane-<X>.command` (uninstall)".
 
@@ -92,7 +93,9 @@ The diagnostic and the one-click test kit follow the same rule with the same cod
   field names, values and log lines, so reports from every user can be read and parsed the same way. Only
   what the user is told and asked is localised;
 - their commands are listed in both instruction files (check 9 fails otherwise), each with its meaning in
-  English in `README-INSTRUCTIONS.txt` if its name is Spanish.
+  English in `README-INSTRUCTIONS.txt` if its name is Spanish;
+- the GitHub issue forms that ask for their files (`.github/ISSUE_TEMPLATE`) are English only: maintainers
+  read them, and what they collect is English already.
 
 ## 5. The control panel app
 
@@ -116,5 +119,7 @@ Not localised; it is English. Doing it would be small but not trivial [read: the
 - 8: `tools/ui-lang.sh`, run with a stub for `defaults`, gives `es` for `es-ES, en-GB`, `es`, `es-419`,
   `de, es`, `fr, es-ES` and `es, en`, and `en` for `en-GB, es-ES`, `fr`, `de, fr`, `de, en-GB, es` and a
   failing `defaults`; every `.command` in the zip holds it verbatim; outside it, no `echo` of text, no
-  `printf`, `read -p` prompts from `msg`, and every `msg` has two non-empty strings.
+  `printf`, `read -p` prompts from `msg`, and every `msg` has two non-empty strings. A shell script that
+  writes an English report (the Sixty-series diagnostic) holds it verbatim too, and every `msg` in it has
+  both strings; its report it writes with `printf`.
 - 9: the zip holds both instruction files, each naming the other and every command.

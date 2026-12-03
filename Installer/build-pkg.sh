@@ -1,7 +1,8 @@
 #!/bin/bash
 # build-pkg.sh [version] — build the installer package and the download zip from this checkout:
 #   build/RaneSixty-macOS-Universal.pkg             what Instalar-Rane-Sixty.command installs
-#   build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip  the Installer folder and tools/firmware, as published
+#   build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip  the Installer folder, tools/firmware and the diagnostic, as
+#                                                   published
 # Nothing committed is touched: copy the results over Installer/RaneSixty-macOS-Universal.pkg and
 # Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip to publish them. Run by `make package` (VERSION=x.y.z).
 #
@@ -20,6 +21,8 @@
 #   /usr/local/bin/sixtydump, sixtyflash                the firmware tools (tools/sixtydump.m,
 #                                                       tools/firmware/sixtyflash.m); sixtyflash has never
 #                                                       been used on a mixer
+#   /usr/local/bin/sixtydiag, sixtykit                  the diagnostic (tools/sixtydiag.sh) and the test kit
+#                                                       (tools/kit/), docs/COMMUNITY-TESTING.md
 # The driver, the MIDI plug-in, the frameworks, the app and the tools are ad-hoc signed. The package runs
 # Installer/package/scripts as its pre- and post-install scripts (the preinstall removes Rane's own
 # drivers for all four mixers).
@@ -37,7 +40,7 @@ STAGE="$WORK/root"
 
 # Build everything from source (release driver, no debug code), with this version.
 cd "$ROOT"
-make VERSION="$VERSION" DEBUG= plugin api midi panel dump flash
+make VERSION="$VERSION" DEBUG= plugin api midi panel dump flash kit
 tools/controlpanel/build-app.sh "$WORK"
 
 # The driver bundle.
@@ -75,10 +78,13 @@ done
 # The control panel app and the command-line tools.
 mkdir -p "$STAGE/Applications" "$STAGE/usr/local/bin"
 ditto --noextattr --noqtn "$WORK/Sixty Control Panel.app" "$STAGE/Applications/Sixty Control Panel.app"
-for TOOL in sixtypanel sixtydump sixtyflash; do
+for TOOL in sixtypanel sixtydump sixtyflash sixtykit; do
     cp -X "$TOOL" "$STAGE/usr/local/bin/$TOOL"
     codesign --force --sign - "$STAGE/usr/local/bin/$TOOL"
 done
+# The diagnostic is a script, with this version stamped in.
+sed "s/@VERSION@/$VERSION/" tools/sixtydiag.sh > "$STAGE/usr/local/bin/sixtydiag"
+chmod 755 "$STAGE/usr/local/bin/sixtydiag"
 
 # The component package. Bundles install where listed: not relocated to a copy found elsewhere.
 pkgbuild --analyze --root "$STAGE" "$WORK/components.plist" >/dev/null
@@ -101,15 +107,18 @@ mkdir -p "$OUT"
 productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resources" \
     --package-path "$WORK/pkgs" "$OUT/RaneSixty-macOS-Universal.pkg"
 
-# The download zip: the Installer folder's user-facing files (the install, uninstall and control-panel
-# commands, and the instructions in Spanish and English, LEEME and README) with the new package, and
-# tools/firmware as committed (the extractor, its README and the install script; never an image, which git
-# ignores).
+# The download zip: the Installer folder's user-facing files (the install, uninstall, control-panel,
+# diagnostic and test-kit commands, and the instructions in Spanish and English, LEEME and README) with the
+# new package; tools/firmware as committed (the extractor, its README and the install script; never an
+# image, which git ignores); and the diagnostic, which Diagnostico-Rane-Sixty.command runs from the download,
+# so it works before the driver is installed.
 Z="$WORK/zip"
 mkdir -p "$Z/Installer" "$Z/tools"
 cp Installer/*.command Installer/LEEME-INSTRUCCIONES.txt Installer/README-INSTRUCTIONS.txt \
     "$OUT/RaneSixty-macOS-Universal.pkg" "$Z/Installer/"
 git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$Z" && tar xf -)
+sed "s/@VERSION@/$VERSION/" tools/sixtydiag.sh > "$Z/tools/sixtydiag.sh"
+chmod 755 "$Z/tools/sixtydiag.sh"
 rm -f "$OUT/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip"
 (cd "$Z" && zip -qry "$OUT/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip" Installer tools)
 
