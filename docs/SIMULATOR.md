@@ -71,11 +71,38 @@ guesses; `sixtysim facts` lists which. What it can never show is listed under "W
 | `sixtysim replay <zip> [--speed x] [--loop] [--audio <clip>\|all\|none]` | Play a tester's results back as their mixer (below, "Replay"): the device becomes "*model* (SIMULATED REPLAY)" |
 | `sixtysim replay status` | The replay's source (their config, scrubbed), which facts are theirs and which the facts file's, what was scrubbed or not kept, and how far it has played |
 | `sixtysim replay off` | Back to the plain simulator, as the same model on port A; the replay's cache is removed |
+| `sixtysim script <file>` | Run a script of these commands, one per line, with checks between them (below, "Scripts") |
 
 Each event is one report from the mixer. With the mixer's reports off (in the half second after
 `sixtysim on` while it "finishes starting up", or after a client sends `0x36` with anything but 1), it is dropped,
 as the mixer drops it, and `sixtysim` says so. Each command is one call of `command()` in `sixtysim.m`, so a
 script of commands is a list of argument lines.
+
+## Scripts
+
+A script is a text file of `sixtysim` commands, one per line, as their arguments: `sixtysim script FILE` runs
+them in order, prints each line as it runs it, and stops at the first that fails, naming its line. Blank lines
+and lines starting with `#` are skipped; arguments are split on spaces, so a path in a script can't hold one.
+Besides the commands, a script has:
+
+| Line | What it does |
+|---|---|
+| `wait <ms>` | Pause, up to 60000 ms: past the driver's settle check, for one (the mixer's reports come on again 2 s after the connect) |
+| `expect <key> <value>` | Within 5 s, the simulator's state (`'sixS'`, which `sixtysim status` reads) holds `key` = `value`: `true` or `false`, a number, or text. Keys: `on`, `pid` (decimal: 17 Sixty-One, 9 Sixty-Two, 23 Sixty-Four, 4 Sixty-Eight), `z`, `port` (0 A, 1 B), `other`, `reports`, `streaming`, `injected`, `dropped`, `refused`, `replay` |
+| `expect-change <key> <n> <command…>` | Run the command; the counter `key` goes up by exactly `n` (`expect-change injected 2 button cue1`: pressed and released) |
+| `expect-sixq <n> [<opcode>]` | The device's `'sixq'` has queued exactly `n` of the mixer's reports (of that opcode, hex: `40` MIDI, `49` and `46` the other port) for this process since the last `expect-sixq` or `forget-sixq`, or the script's start: what a client of the driver receives |
+| `forget-sixq` | Take what `'sixq'` holds until nothing more comes for 200 ms: the state dump the driver asks for at connect, for one |
+| `! <command…>` | The command fails (exits 1): a refusal the script expects (`! port B` on the one-port Sixty-One) |
+
+Exit status: 0, every line passed; 1, a line failed; 2, the script can't be read, a line is malformed, or it tries
+to run another script.
+
+The scripts in **`tools/sim/scripts/`** (the run-through zip carries them) switch each model on and off, move
+every kind of control and check that each reaches `'sixq'` as the mixer's report, connect and disconnect a
+computer on the other port, move the cable to port B, and check the refusals. On a Mac with the debug run-through
+package installed, `sixtysim script tools/sim/scripts/20-sixty-eight.sim` runs one against the installed driver;
+`make simtest` runs them all with nothing installed (below, "Tests"). They test the simulator and the driver's
+paths, never a mixer.
 
 ## The facts
 
@@ -244,8 +271,10 @@ The simulator stands in at the USB pipe, so it shows the driver's own code and i
 - its installer title and Welcome pages, in English and Spanish, say **"DEBUG / SIMULATOR BUILD: not for
   testers"**;
 - its zip is `Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip`;
+- its zip also holds `tools/sim/scripts`, the simulator's scripts (above, "Scripts"), which the release zip never
+  does;
 - `tools/check-package.sh --sim` checks it: the release checks, with the simulator in the driver alone,
-  `sixtysim` there, and the marking in the title and both Welcome pages.
+  `sixtysim` there, the zip's scripts the committed ones, and the marking in the title and both Welcome pages.
 
 The same uninstaller removes it, `sixtysim` included, and installing the release package over it removes
 `sixtysim` too. Never publish it, and never give it to a tester.
@@ -260,7 +289,8 @@ The same uninstaller removes it, `sixtysim` included, and installing the release
   the kit's simulated results zips (`sixtykit --simulate`), the Sixty-Eight's with its facts changed, loaded by
   `sixtysim`'s loader into a temporary cache and handed over as `sixtysim` does. It checks the zip's model and
   facts in the status and the answers, the summary's account of which facts are the results', the SIMULATED
-  REPLAY marking, every report reaching `'sixq'` in order within 25 ms of its relative time (at 40x), the capture
+  REPLAY marking, every report reaching `'sixq'` in order, at most 1% of them more than 25 ms off their relative
+  times (at 40x; one stall of a busy machine moves a few, a player that coalesces its waits moves many), the capture
   frame for frame from the clips, a zip with a planted home path and names scrubbed, zips with a planted serial
   number, MIDI unique ID or link, a schema break, or a run against a replay refused, the kit's own config kept
   whole, and replay off bringing back the facts file's facts and removing the cache. Then a release build of the same source must have no `sim_` symbol and no marker.
@@ -268,6 +298,12 @@ The same uninstaller removes it, `sixtysim` included, and installing the release
   the driver's simulator, and checks the SIMULATED stamping and that `ingest.py` refuses the zip; then
   `--driver-replay`, standing in for a replay, and checks the SIMULATED REPLAY stamping and that `ingest.py`
   refuses that zip even with `--allow-simulated`.
+- `make simtest` (`tools/tests/simtest.m`): every script in `tools/sim/scripts`, end to end with no mixer, no
+  install and no coreaudiod. Each goes through `sixtysim`'s own command code (`tools/sim/sixtysim.m`, built with
+  `SIXTYSIM_EMBED`) to the debug driver's source in the same process, through a transport that reads and writes
+  `'sixS'` and `'sixq'` as CoreAudio would for a client, with a stand-in host. First it checks that the runner
+  fails: a wrong `expect`, a `!` command that succeeds, a wrong `expect-sixq`, a malformed line and a script that
+  runs another. A new behaviour of the simulator, or a fixed bug in it, gets a script line here.
 - `make package-sim` and `make package` check both packages, each against its own rules.
 
 ## Run-through walkthrough

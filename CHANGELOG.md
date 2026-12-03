@@ -69,7 +69,9 @@ arm64 and x86_64 and checked without a mixer (the host-side tests, `make package
   client can be run with no mixer; `sixtysim` drives it. It is marked simulated everywhere (the device and
   MIDI names, the panels, the kit's results, which `ingest.py` refuses), comes only in the debug run-through
   package (`make package-sim`, "DEBUG / SIMULATOR BUILD: not for testers"), and `make package` checks none of
-  it ships. `make sixstest` checks it with no coreaudiod.
+  it ships. `make sixstest` checks it with no coreaudiod. `sixtysim replay` plays a tester's results back as
+  their mixer, marked SIMULATED REPLAY. `sixtysim script` runs a script of its commands with checks between them
+  (`tools/sim/scripts/`), and `make simtest` runs every script with nothing installed.
 - **Docs:** `PLAN.md`, `AGENTS.md`, `docs/SIXTY-AUDIO-ENGINE.md` (what the engine does differently from the
   SL 4's, and the bug catalogue), `docs/SIXTY-COMMANDS.md`, `docs/SIXTY-MIDI.md`, `docs/UPSTREAM.md`,
   `docs/RELEASING.md`, `docs/COMMUNITY-TESTING.md`, `docs/OPEN-QUESTIONS.md`, `docs/KIT-RESULTS.md`,
