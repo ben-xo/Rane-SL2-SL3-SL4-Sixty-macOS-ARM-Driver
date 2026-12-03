@@ -1,6 +1,8 @@
 // common.h — shared by the latency tools.
 #pragma once
 #include <CoreAudio/CoreAudio.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include "SixtyModels.h"   // the models, for the driver's device UIDs (plugin/; the Makefile passes -Iplugin)
@@ -74,4 +76,21 @@ static inline UInt32 channel_arg(AudioObjectID d, AudioObjectPropertyScope scope
         if (!strcmp(buf, arg)) return c;
     }
     return 0;
+}
+
+// Two samples equal but for the lowest bit of the mantissa. Capture from a Sixty-series mixer isn't
+// bit-exact: on every other frame its DSP copies bit 0 of channel 2k into channel 2k+1
+// (docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"), so a sample can differ from what was sent in that
+// bit alone, and a silent channel can arrive as the smallest denormal instead of 0. Compare captured
+// samples with this, never with ==.
+static inline bool same_but_lsb(float a, float b) {
+    uint32_t x, y;
+    memcpy(&x, &a, sizeof x);
+    memcpy(&y, &b, sizeof y);
+    return (x ^ y) <= 1;
+}
+
+// A captured sample that is silence (+0 or -0), allowing the lowest mantissa bit (same_but_lsb).
+static inline bool is_silence(float v) {
+    return same_but_lsb(v, 0.0f) || same_but_lsb(v, -0.0f);
 }

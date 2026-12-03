@@ -1,6 +1,7 @@
 // chrec <device> <seconds> <out.wav>   (device: "mixer" for the attached Sixty-series mixer, or a name)
 // Start IO on a device from cold, capture every input channel, write a float WAV, and report when signal
-// first appears and any dropouts (runs of >= 32 consecutive all-zero frames) after that.
+// first appears and any dropouts (runs of >= 32 consecutive silent frames, allowing the lowest mantissa
+// bit: is_silence in common.h) after that.
 #include <CoreAudio/CoreAudio.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,10 +58,11 @@ int main(int argc, char **argv) {
         size_t first = n; float peak = 0;
         for (size_t i = 0; i < n; i++) { float v = g_buf[i * nch + c]; if (v < 0) v = -v; if (v > peak) peak = v; if (first == n && v > 1e-4f) first = i; }
         if (first == n) { printf("  ch%u: silent\n", c + 1); continue; }
-        // A dropout is a run of at least 32 all-zero frames.
+        // A dropout is a run of at least 32 silent frames (zero but for the lowest mantissa bit, which the
+        // mixer's DSP may set on a silent channel).
         int drops = 0; size_t run = 0, longest = 0;
         for (size_t i = first; i < n; i++) {
-            if (g_buf[i * nch + c] == 0.0f) { run++; } else { if (run >= 32) { drops++; if (run > longest) longest = run; } run = 0; }
+            if (is_silence(g_buf[i * nch + c])) { run++; } else { if (run >= 32) { drops++; if (run > longest) longest = run; } run = 0; }
         }
         printf("  ch%u: peak %.3f, signal from frame %zu (%.1f ms), dropouts after that: %d (longest %zu frames)\n",
                c + 1, peak, first, 1000.0 * first / sr, drops, longest);
