@@ -112,7 +112,7 @@ The parts, and where each comes from:
 
 | Part | From the SL 4 | New for the Sixties |
 |---|---|---|
-| HAL engine (`plugin/`) | The whole engine: deep-scheduled late-write playback, early-read capture, the clock, hot-plug, meters, volume, the passthrough, the page-aligned `TxList` with its `_Static_assert`s, and `make check-txlists` on both slices | A model table, float32, per-model channel counts and names, fixed 48 kHz (section 4) |
+| HAL engine (`plugin/`) | The whole engine: deep-scheduled late-write playback, early-read capture, the clock, hot-plug, meters, the passthrough, the page-aligned `TxList` with its `_Static_assert`s, and `make check-txlists` on both slices | A model table, float32, per-model channel counts and names, fixed 48 kHz, no driver-side volume (section 4) |
 | Api frameworks (`tools/SixtyApi.m`) | The SL4Api's `RH_*` core: handle model, callbacks, the `0x37` challenge through the passthrough, port status, Hidi, bridge packets, firmware update | One source built three times, with Rane's names and prefixes, beat clock and MIDI-channel calls (section 5) |
 | MIDI driver (`midi/`) | — | A CoreMIDI driver plug-in that carries Hidi to and from CoreMIDI (section 6) |
 | Firmware tools (`tools/firmware/`) | `sl4flash`, `sl4dump`, the extractor and its method (SHA-256 key check, header search, pure Python) | A per-model table: PIDs, test bytes, seven sections |
@@ -155,7 +155,7 @@ The SL 4's `SL4Device.m` changes as follows. [read] from the Sixty kexts and the
 - `FRAME_BYTES` 32 or 40 out, 48 in;
 - `PKT_MAX` 224 or 280 out, 336 in, with packet frames capped at 7;
 - the capture check: a packet carries 5 to 7 whole 48-byte frames;
-- the device name, the volume-control names, the meter count and the status packet (which gains the model and
+- the device name, the channel names, the meter count and the status packet (which gains the model and
   its channel counts);
 - the latency figures, which are re-measured on a mixer.
 
@@ -167,7 +167,10 @@ The SL 4's `SL4Device.m` changes as follows. [read] from the Sixty kexts and the
 
 **Removed:**
 - 48/96 kHz rate following and its storage (`0x4A`, `0x4B`, `rate_follow`, `rate_load`/`rate_save`);
-- thru: notes `0x5C`–`0x5F`, note `0x60`, `set_thru`, the phono fields.
+- thru: notes `0x5C`–`0x5F`, note `0x60`, `set_thru`, the phono fields;
+- driver-side output volume and mute. A device with its own physical volume control gets none from the
+  driver, and every Sixty has faders and a master level (Ben, 2026-12-03). The SL 4 keeps its own, because
+  it has no volume knob. The code says why where the controls were.
 
 **Stream start** stays the SL 4's:
 - `36 FF FF FF FF 01` at connect;
@@ -380,6 +383,10 @@ The layout mirrors the SL 4's, with the device name changed and model-specific f
   so a diff against `SL4Device.m` shows only what the hardware needs.
 - Rane's names stay where Serato or users see them: the framework paths and prefixes, the stub kext paths, and
   the audio and MIDI device names.
+- Bundle and package IDs are on the GitHub account this repo lives on: `io.github.ben-xo.sixtydevice`,
+  `io.github.ben-xo.sixtycontrolpanel`, the package `io.github.ben-xo.ranesixty.driver` (Ben, 2026-12-03).
+- The log subsystem follows the SL repos' current pattern, `com.rane.slN`: here `com.rane.sixty`. It moves only
+  when the SL repos' planned move off `com.rane.*` happens.
 
 **Provenance.** Ported files keep their `SPDX-License-Identifier: GPL-3.0-or-later` header. `docs/UPSTREAM.md`
 records the source repo and commit for each, not code comments, so that fixes can be synced both ways. A fix to
@@ -413,8 +420,8 @@ each phase, "without a mixer" lists what the phase can still prove.
 | **2. The Sixty engine** | The model table; float32; per-model channels, packet sizes and names; fixed 48 kHz; thru and rate following removed; the capture check; the fill template; the status packet | Builds and `check-txlists`; host-side tests of the pure parts (model lookup, float clamp and copy, the packet-frame check, the fill template against every float pattern); the plug-in loads in `coreaudiod` and publishes no device with nothing attached |
 | **3. Api frameworks** | `SixtyApi.m` built as `SixtyOneApi`, `SixtyTwoApi` and `SIXTY-EIGHTApi`; `sixtyapitest` | Export sets compared by `nm` with a committed list of Rane's names; both slices; Serato's call patterns with no mixer: `open` returns a handle, a second handle opens and closes, NULL callbacks are accepted, `driver_timer` reports no device |
 | **4. MIDI** | The sandbox check first, then `SixtyMidiDriver.plugin`: device and endpoint names, Hidi packing and unpacking, channel rewriting and real-time gating per model, MIDI-channel and beat-clock settings | The plug-in loads in MIDIServer on both architectures and can reach the HAL; host-side tests of the Hidi packer (the 58-byte cut, sysex splitting, channel rewriting, real-time gating) |
-| **5. Installer** | The package; preinstall removing Rane's Sixty components (kexts, frameworks, MIDI plug-ins, control panels, settings daemons, preferences, per Rane's own preinstalls); the four stub kexts; the uninstaller | The package builds; its payload matches a listing; installing and uninstalling on a Mac with no mixer leaves nothing behind (this restarts `coreaudiod` and MIDIServer, so it is done only when Ben says) |
-| **6. Firmware tools** | `sixtydump` (read-only); the extractor; `sixtyflash` with the per-model table | The extractor finds and checks the images in a user's copy of Rane's frameworks (headers, CRCs, versions 1.20/2.53/1.11/1.40); `sixtyflash --check` on those images. Nothing is written to a mixer |
+| **5. Installer** | The package, with `sixtyflash`; preinstall removing Rane's Sixty components (kexts, frameworks, MIDI plug-ins, control panels, settings daemons, preferences, per Rane's own preinstalls); the four stub kexts; the uninstaller | The package builds; its payload matches a listing; installing and uninstalling on a Mac with no mixer leaves nothing behind (this restarts `coreaudiod` and MIDIServer, so it is done only when Ben says) |
+| **6. Firmware tools** | `sixtydump` (read-only); the extractor; `sixtyflash` with the per-model table and every flasher safety check from the SL 4 and SL 2 #38: a typed yes, known-image hashes, the header ID check, `--check`, verifying the whole image before finishing, distinct failure messages. It ships in the package, and its docs say plainly that it hasn't been used on a mixer | The extractor finds and checks the images in a user's copy of Rane's frameworks (headers, CRCs, versions 1.20/2.53/1.11/1.40); `sixtyflash --check` on those images. Nothing is written to a mixer |
 | **7. Control panel and tests** | The Sixty Control Panel; `hwtest.sh` and the latency tools for a loopback through the mixer | The app builds and shows "no mixer"; `hwtest.sh` runs its no-hardware checks |
 | **8. Community testing** | Placeholder: see below | — |
 
@@ -460,23 +467,21 @@ phase designs how to make that easy. The detailed design comes later. The obviou
 
 ---
 
-## 10. Open questions for Ben
+## 10. Decisions
 
-1. **One HAL plug-in for all four models** (section 3), rather than one per model? Recommended: one.
-2. **One package for all four models?** Recommended: one.
-   - It installs the three frameworks and four stub kexts whichever mixer you own.
-   - Serato consults only the attached mixer's [inferred].
-   - Users don't have to pick a download.
-3. **Bundle IDs and log subsystem.**
-   - Option 1: the family's `io.github.pepeleedj.*`, ready for the merge (and the SL plan's move of the log
-     subsystem off `com.rane.*`).
-   - Option 2: a prefix of this repo's own.
-   - Recommended: `io.github.pepeleedj.sixty*`, if pepelee agrees.
-4. **Not building `SixtyFourApi`,** because nothing that remains after installing loads it. Agree?
-5. **Shipping `sixtyflash`.** Recommended: build it and document it, but leave it out of the package until a
-   mixer has been updated and recovered with it. That mirrors the SL plan's rule for a firmware command.
-6. **Driver-side output volume,** which the SL 4 has because the SL 4 has no volume control. Keep it as ported,
-   since the mixers have their own faders? Recommended: keep it, for alignment.
-7. **The engine split:** port the single SL 4 file now and follow the SL repos' `engine.m`/`device_*.m` split
-   when it lands. Recommended: yes.
-8. **The MP25 and MP26** (same platform, [read]) stay out until you say. The model table leaves room for them.
+Ben answered the plan's open questions on 2026-12-03:
+
+1. **One HAL plug-in for all four models** (section 3): yes.
+2. **One package for all four models:** yes. It installs the three frameworks and four stub kexts whichever
+   mixer you own. Serato consults only the attached mixer's [inferred].
+3. **Bundle and package IDs:** on the GitHub account the repo lives on, `io.github.ben-xo.*`, following the SL
+   repos' pattern otherwise. The log subsystem follows the SL repos' current `com.rane.slN`, so
+   `com.rane.sixty`; the planned move off `com.rane.*` isn't made early (section 7).
+4. **`SixtyFourApi` isn't built:** agreed.
+5. **`sixtyflash` ships in the package,** with every flasher safety check from the SL 4 and SL 2 #38 (phase 6).
+   Its docs say plainly that it hasn't been used on a mixer.
+6. **No driver-side output volume:** a device with a physical volume control gets none from the driver. The
+   Sixties have none; the SL 4 keeps its own (section 4).
+7. **The engine split:** port the single SL 4 file now, and follow the SL repos' `engine.m`/`device_*.m` split
+   when it lands.
+8. **The MP25 and MP26** stay out. The model table leaves room for them.
