@@ -1,10 +1,16 @@
 #!/bin/bash
-# build-pkg.sh [version] — build the installer package and the download zip from this checkout:
+# build-pkg.sh [--sim] [version] — build the installer package and the download zip from this checkout:
 #   build/RaneSixty-macOS-Universal.pkg             what Instalar-Rane-Sixty.command installs
 #   build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip  the Installer folder, tools/firmware and the diagnostic, as
 #                                                   published
 # Nothing committed is touched: copy the results over Installer/RaneSixty-macOS-Universal.pkg and
 # Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip to publish them. Run by `make package` (VERSION=x.y.z).
+#
+# --sim builds the debug run-through package instead (`make package-sim`; docs/SIMULATOR.md), for the
+# project's developers, never published or given to testers: the same payload with a debug driver, which has
+# the simulated mixer, and /usr/local/bin/sixtysim to drive it; its installer title and Welcome pages, in both
+# languages, say "DEBUG / SIMULATOR BUILD: not for testers". Into build/sim/: RaneSixty-macOS-Universal.pkg
+# (the name the zip's install command expects) and Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip.
 #
 # The package installs one driver for all four mixers:
 #   /Library/Audio/Plug-Ins/HAL/SixtyDevice.driver      the CoreAudio driver (plugin/)
@@ -28,19 +34,31 @@
 # drivers for all four mixers).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+SIM=0
+if [ "${1:-}" = --sim ]; then SIM=1; shift; fi
 # The version: the argument, else VERSION (the one place it is kept).
 DEFAULT_VER=$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)
 VERSION=${1:-$DEFAULT_VER}
 [ -n "$VERSION" ] || { echo "build-pkg.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
 PKGSRC="$ROOT/Installer/package"
 OUT="$ROOT/build"
+ZIPNAME=Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
+# The run-through package's marking, in its title and Welcome pages (tools/check-package.sh --sim checks it).
+SIM_MARK="DEBUG / SIMULATOR BUILD: not for testers"
+if [ $SIM = 1 ]; then OUT="$ROOT/build/sim"; ZIPNAME=Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip; fi
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 STAGE="$WORK/root"
 
-# Build everything from source (release driver, no debug code), with this version.
+# Build everything from source (release driver, no debug code; for --sim, the debug driver and sixtysim), with
+# this version.
 cd "$ROOT"
-make VERSION="$VERSION" DEBUG= plugin api midi panel dump flash kit
+if [ $SIM = 1 ]; then
+    make VERSION="$VERSION" DEBUG=1 plugin
+    make VERSION="$VERSION" DEBUG= api midi panel dump flash kit sixtysim
+else
+    make VERSION="$VERSION" DEBUG= plugin api midi panel dump flash kit
+fi
 tools/controlpanel/build-app.sh "$WORK"
 
 # The driver bundle.
@@ -78,7 +96,9 @@ done
 # The control panel app and the command-line tools.
 mkdir -p "$STAGE/Applications" "$STAGE/usr/local/bin"
 ditto --noextattr --noqtn "$WORK/Sixty Control Panel.app" "$STAGE/Applications/Sixty Control Panel.app"
-for TOOL in sixtypanel sixtydump sixtyflash sixtykit; do
+TOOLS="sixtypanel sixtydump sixtyflash sixtykit"
+[ $SIM = 1 ] && TOOLS="$TOOLS sixtysim"
+for TOOL in $TOOLS; do
     cp -X "$TOOL" "$STAGE/usr/local/bin/$TOOL"
     codesign --force --sign - "$STAGE/usr/local/bin/$TOOL"
 done
@@ -101,13 +121,31 @@ pkgbuild --root "$STAGE" --component-plist "$WORK/components.plist" --scripts "$
 sed "s/@VERSION@/$VERSION/" "$PKGSRC/Distribution.xml" > "$WORK/Distribution.xml"
 cp -R "$PKGSRC/resources" "$WORK/resources"
 for f in "$WORK"/resources/*.lproj/*.html; do sed -i '' "s/@VERSION@/$VERSION/g" "$f"; done
+# The run-through package says what it is, before anything else, in its title and its Welcome pages, in
+# both languages (the marking in English in both, so it reads the same wherever it is seen).
+if [ $SIM = 1 ]; then
+    for lp in en es; do
+        if [ $lp = es ]; then
+            GLOSS=" (compilaci&oacute;n de depuraci&oacute;n con simulador: no es para testers)"
+            TITLE_GLOSS=" (compilación de depuración con simulador: no es para testers)"
+            TEXT="Este paquete instala un driver de depuraci&oacute;n con un mezclador simulado (<code>sixtysim</code>) para los desarrolladores del proyecto. No es una versi&oacute;n publicada, y lo que muestra nunca es un resultado de pruebas. Si pruebas el driver con tu mezclador, usa el paquete publicado."
+        else
+            GLOSS=""
+            TITLE_GLOSS=""
+            TEXT="This package installs a debug driver with a simulated mixer (<code>sixtysim</code>) for the project's developers. It isn't a release, and nothing it shows is a test result. If you are testing the driver with your mixer, use the released package."
+        fi
+        TITLE="$SIM_MARK$TITLE_GLOSS — " perl -pi -e 's/^("DISTRIBUTION_TITLE" = ")/$1$ENV{TITLE}/' "$WORK/resources/$lp.lproj/Localizable.strings"
+        BANNER="<div class=\"warn\" style=\"border-left-color: #ff3b30; background: rgba(255, 59, 48, 0.18)\"><strong>$SIM_MARK.</strong>$GLOSS $TEXT</div>" \
+            perl -pi -e 's/<body>/<body>\n  $ENV{BANNER}/' "$WORK/resources/$lp.lproj/Welcome.html"
+    done
+fi
 swiftc -O tools/controlpanel/make-icon.swift -o "$WORK/make-icon"
 "$WORK/make-icon" --installer-background "$WORK/resources/background.png"
 mkdir -p "$OUT"
 productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resources" \
     --package-path "$WORK/pkgs" "$OUT/RaneSixty-macOS-Universal.pkg"
 
-# The download zip: the Installer folder's user-facing files (the install, uninstall, control-panel,
+# The download zip (for --sim, named so: never published): the Installer folder's user-facing files (the install, uninstall, control-panel,
 # diagnostic and test-kit commands, and the instructions in Spanish and English, LEEME and README) with the
 # new package; tools/firmware as committed (the extractor, its README and the install script; never an
 # image, which git ignores); and the diagnostic, which Diagnostico-Rane-Sixty.command runs from the download,
@@ -119,7 +157,7 @@ cp Installer/*.command Installer/LEEME-INSTRUCCIONES.txt Installer/README-INSTRU
 git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$Z" && tar xf -)
 sed "s/@VERSION@/$VERSION/" tools/sixtydiag.sh > "$Z/tools/sixtydiag.sh"
 chmod 755 "$Z/tools/sixtydiag.sh"
-rm -f "$OUT/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip"
-(cd "$Z" && zip -qry "$OUT/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip" Installer tools)
+rm -f "$OUT/$ZIPNAME"
+(cd "$Z" && zip -qry "$OUT/$ZIPNAME" Installer tools)
 
-echo "built $OUT/RaneSixty-macOS-Universal.pkg ($VERSION) and $OUT/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip"
+echo "built $OUT/RaneSixty-macOS-Universal.pkg ($VERSION$([ $SIM = 1 ] && echo ", $SIM_MARK")) and $OUT/$ZIPNAME"

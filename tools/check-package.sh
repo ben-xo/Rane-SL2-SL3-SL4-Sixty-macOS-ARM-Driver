@@ -1,6 +1,9 @@
 #!/bin/bash
-# check-package.sh <package> [version] [zip] — static checks of a built installer package and its download
-# zip (default: Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip beside the package), run by `make package`.
+# check-package.sh [--sim] <package> [version] [zip] — static checks of a built installer package and its
+# download zip (default: Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip beside the package), run by `make package`.
+# --sim checks the debug run-through package instead (`make package-sim`, docs/SIMULATOR.md; its zip by default
+# Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip): the same checks, except that its payload has sixtysim too and
+# its driver is a debug build, and check 10 the other way round.
 # Nothing is installed or run: the package is only listed and expanded, and the zip listed and unpacked,
 # into a temporary folder.
 #   1. Its payload, as pkgutil --payload-files lists it, is exactly Installer/package/payload.txt.
@@ -28,13 +31,21 @@
 #   9. The instructions: the zip holds LEEME-INSTRUCCIONES.txt and README-INSTRUCTIONS.txt, each naming the
 #      other and every command.
 #  10. The simulated mixer (plugin/SixtySim.m, docs/SIMULATOR.md): no Mach-O file in the package holds any of it
-#      (tools/check-sim.sh absent: no sim_ symbol and no 'sixS' marker, on any slice), and sixtysim isn't in it.
+#      (tools/check-sim.sh absent: no sim_ symbol and no 'sixS' marker, on any slice), sixtysim isn't in it,
+#      and neither the title nor a Welcome page says "DEBUG / SIMULATOR BUILD: not for testers". With --sim:
+#      the driver holds it (check-sim.sh present) and nothing else does, sixtysim is in /usr/local/bin, and the
+#      installer's title and both Welcome pages, English and Spanish, say so.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-PKG=${1:?usage: check-package.sh <package> [version] [zip]}
+SIM=0
+if [ "${1:-}" = --sim ]; then SIM=1; shift; fi
+PKG=${1:?usage: check-package.sh [--sim] <package> [version] [zip]}
 VERSION=${2:-$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)}
-ZIP=${3:-$(dirname "$PKG")/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip}
+ZIPNAME=Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
+[ $SIM = 1 ] && ZIPNAME=Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip
+ZIP=${3:-$(dirname "$PKG")/$ZIPNAME}
+SIM_MARK="DEBUG / SIMULATOR BUILD: not for testers"   # Installer/build-pkg.sh --sim
 [ -n "$VERSION" ] || { echo "check-package.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
 EXPECTED="$ROOT/Installer/package/payload.txt"
 PKG_ID=io.github.ben-xo.ranesixty.driver
@@ -50,10 +61,14 @@ COMP=$(find "$WORK/x" -maxdepth 1 -name '*.pkg' -type d)
 [ "$(printf '%s\n' "$COMP" | wc -l | tr -d ' ')" = 1 ] && [ -n "$COMP" ] || { fail "the package holds one component package (found: ${COMP:-none})"; exit 1; }
 P="$COMP/Payload"
 
-# 1. The payload listing against the expected one.
+# 1. The payload listing against the expected one (with --sim, sixtysim too).
 pkgutil --payload-files "$PKG" | LC_ALL=C sort > "$WORK/payload.txt"
+if [ $SIM = 1 ]; then
+    { cat "$EXPECTED"; echo ./usr/local/bin/sixtysim; } | LC_ALL=C sort > "$WORK/expected.txt"
+    EXPECTED="$WORK/expected.txt"
+fi
 if diff -u "$EXPECTED" "$WORK/payload.txt" > "$WORK/payload.diff"; then
-    pass "payload matches Installer/package/payload.txt ($(wc -l < "$WORK/payload.txt" | tr -d ' ') entries)"
+    pass "payload matches Installer/package/payload.txt$([ $SIM = 1 ] && echo ' and sixtysim') ($(wc -l < "$WORK/payload.txt" | tr -d ' ') entries)"
 else
     fail "payload differs from Installer/package/payload.txt (- expected, + built):"
     tail -n +3 "$WORK/payload.diff" | grep '^[-+]' | sed 's/^/    /'
@@ -97,14 +112,18 @@ while IFS= read -r -d '' f; do
     codesign --verify --strict "$f" 2>/dev/null || fail "$rel: no valid signature"
 done < <(find "$P" -type f -print0)
 DRV_BIN="$P/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/MacOS/SixtyDevice"
-[ -f "$DRV_BIN" ] && [ "$(strings "$DRV_BIN" | grep -c 'DBG ' || true)" = 0 ] || fail "the driver isn't a release build (debug log lines in it)"
+if [ $SIM = 1 ]; then
+    [ -f "$DRV_BIN" ] && [ "$(strings "$DRV_BIN" | grep -c 'DBG ' || true)" != 0 ] || fail "the run-through package's driver isn't a debug build (no debug log lines in it)"
+else
+    [ -f "$DRV_BIN" ] && [ "$(strings "$DRV_BIN" | grep -c 'DBG ' || true)" = 0 ] || fail "the driver isn't a release build (debug log lines in it)"
+fi
 for b in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" "Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin" \
          "Library/Frameworks/SixtyOneApi.framework" "Library/Frameworks/SixtyTwoApi.framework" \
          "Library/Frameworks/SIXTY-EIGHTApi.framework" "$APP"; do
     codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
 done
 [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
-[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, signed; the driver is a release build"
+[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, signed; the driver is a $([ $SIM = 1 ] && echo debug || echo release) build"
 
 # 4. The stub kexts' CFBundleVersion, by Serato's rule: split on '.', each part read as hex (its leading hex
 # digits; none reads as 0), up to four parts, compared in order with 2.0.0b3 = (2, 0, 0xb3, 0). Serato also
@@ -158,7 +177,7 @@ done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
 
 # 6. The tools, the zip, and no firmware image anywhere.
 mark=$FAILS
-for t in sixtypanel sixtydump sixtyflash sixtydiag sixtykit; do
+for t in sixtypanel sixtydump sixtyflash sixtydiag sixtykit $([ $SIM = 1 ] && echo sixtysim); do
     [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
 done
 # grep reads all of strings' output (no -q), so strings never ends on a closed pipe under pipefail.
@@ -288,15 +307,30 @@ check_instructions() {
 }
 check_instructions
 
-# 10. The simulated mixer: none of it in anything the package ships.
+# 10. The simulated mixer: none of it in anything the package ships, no sixtysim and no run-through marking;
+# with --sim, in the driver alone, with sixtysim and the marking in the title and both Welcome pages.
 check_sim() {
-    local mark=$FAILS f machos=()
+    local mark=$FAILS f machos=() R="$WORK/x/Resources" lp t
     while IFS= read -r -d '' f; do
+        [ $SIM = 1 ] && [ "$f" = "$DRV_BIN" ] && continue
         file -b "$f" | grep -q 'Mach-O' && machos+=("$f")
     done < <(find "$P" -type f -print0)
     "$ROOT/tools/check-sim.sh" absent "${machos[@]}" > "$WORK/sim.txt" || fail "the simulated mixer is in the package: $(grep '^FAIL' "$WORK/sim.txt" | sed "s#$P/##" | tr '\n' ' ')"
-    [ -e "$P/usr/local/bin/sixtysim" ] && fail "sixtysim is in the package"
-    if [ "$FAILS" = "$mark" ]; then pass "none of the simulated mixer in the package's ${#machos[@]} Mach-O files (no sim_ symbol, no 'sixS' marker, either slice), and no sixtysim"; fi
+    t=$(installer -pkginfo -pkg "$PKG" 2>/dev/null | head -n 1 || true)
+    if [ $SIM = 1 ]; then
+        "$ROOT/tools/check-sim.sh" present "$DRV_BIN" > "$WORK/sim.txt" || fail "the run-through package's driver has no simulated mixer: $(grep '^FAIL' "$WORK/sim.txt" | sed "s#$P/##")"
+        [ -f "$P/usr/local/bin/sixtysim" ] || fail "sixtysim isn't in /usr/local/bin"
+        for lp in en es; do
+            grep -qF "\"DISTRIBUTION_TITLE\" = \"$SIM_MARK" "$R/$lp.lproj/Localizable.strings" 2>/dev/null || fail "$lp.lproj's title doesn't start '$SIM_MARK'"
+            grep -qF "<strong>$SIM_MARK.</strong>" "$R/$lp.lproj/Welcome.html" 2>/dev/null || fail "$lp.lproj's Welcome page doesn't say '$SIM_MARK'"
+        done
+        case "$t" in "$SIM_MARK"*) ;; *) fail "installer -pkginfo shows the title as '$t', not starting '$SIM_MARK'" ;; esac
+        if [ "$FAILS" = "$mark" ]; then pass "the simulated mixer in the driver alone (${#machos[@]} other Mach-O files without it), sixtysim in /usr/local/bin, and '$SIM_MARK' in the title and both Welcome pages"; fi
+    else
+        [ -e "$P/usr/local/bin/sixtysim" ] && fail "sixtysim is in the package"
+        grep -rlF "$SIM_MARK" "$R" >/dev/null 2>&1 && fail "the release package's pages say '$SIM_MARK'"
+        if [ "$FAILS" = "$mark" ]; then pass "none of the simulated mixer in the package's ${#machos[@]} Mach-O files (no sim_ symbol, no 'sixS' marker, either slice), no sixtysim, no run-through marking"; fi
+    fi
 }
 check_sim
 

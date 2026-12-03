@@ -18,6 +18,9 @@
 # Every path is written out in full: nothing removed here is computed.
 rm -rf "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
 rm -rf "/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
+# sixtysim, which only the debug run-through package installs (docs/SIMULATOR.md): it goes whichever package is
+# installed now, and comes back only with that one.
+rm -f "/usr/local/bin/sixtysim"
 # The daemons first: they link Rane's Api frameworks, which can keep a kext in use.
 launchctl bootout system/com.rane.sixtyone.daemon >/dev/null 2>&1 || launchctl unload "/Library/LaunchDaemons/com.rane.sixtyone.daemon.plist" >/dev/null 2>&1 || true
 launchctl bootout system/com.rane.sixtytwo.daemon >/dev/null 2>&1 || launchctl unload "/Library/LaunchDaemons/com.rane.sixtytwo.daemon.plist" >/dev/null 2>&1 || true

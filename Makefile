@@ -98,6 +98,15 @@ package:
 	Installer/build-pkg.sh $(VERSION)
 	tools/check-package.sh build/RaneSixty-macOS-Universal.pkg $(VERSION)
 
+# the debug run-through package (docs/SIMULATOR.md): the same payload with the debug driver, which has the
+# simulated mixer, and sixtysim in /usr/local/bin; marked "DEBUG / SIMULATOR BUILD: not for testers"; into
+# build/sim/, its zip named Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip. Never published. Then
+# check-package.sh --sim: the same checks, with the marking, the simulator in the driver only, and sixtysim.
+# Installs nothing.
+package-sim:
+	Installer/build-pkg.sh --sim $(VERSION)
+	tools/check-package.sh --sim build/sim/RaneSixty-macOS-Universal.pkg $(VERSION) build/sim/Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip
+
 # Sixty Control Panel.app (SwiftUI, universal, macOS 12+), in the repository root (tools/controlpanel/build-app.sh)
 controlpanel:
 	tools/controlpanel/build-app.sh
@@ -167,4 +176,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package kit kittest sixtysim clean
+.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim clean
