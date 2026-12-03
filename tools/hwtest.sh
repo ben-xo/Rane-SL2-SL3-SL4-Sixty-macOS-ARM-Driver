@@ -106,23 +106,28 @@ physical_plan() {
     [ $LOOPBACK = 1 ] && echo "     0. On reaching the mixer: set the loopback's channel back to its usual input (nothing waits for it)."
     echo "     1. Put the Mac to sleep (Apple menu > Sleep), wait about 15 s, then wake it."
     echo "     2. Unplug the mixer's USB cable; when asked, plug it back into the same port."
-    echo "     3. Again while a stream runs (for a minute: unplug within it): unplug the USB cable; when asked, plug it back in."
+    echo "     3. Again while a stream runs: unplug the USB cable; when asked, plug it back in."
 }
 
 # Wait until someone is at the mixer: Enter on this terminal, or the ready file. 0 = go, 1 = nobody came.
-at_box_gate() {
-    [ "${HWTEST_AT_BOX:-0}" = 1 ] && return 0
+# <id> <instruction> <seconds>: an instruction the run can't see done, answered by Enter on this terminal
+# or by touching the ready file. 0 = answered, 1 = no answer within the wait.
+ack_wait() {
     rm -f "$READY_FILE"
-    physical_plan
-    act phys.gate "Ready at the mixer? The steps above follow, one at a time." "$GATE_S" \
-        "(answer: press Enter here, or run: touch $READY_FILE)"
+    act "$1" "$2" "$3" "(answer: press Enter here, or run: touch $READY_FILE)"
     local t=0
-    while [ $t -lt "$GATE_S" ]; do
+    while [ $t -lt "$3" ]; do
         [ -e "$READY_FILE" ] && { rm -f "$READY_FILE"; return 0; }
         if [ -t 0 ]; then read -r -t 1 && return 0; else sleep 1; fi
         t=$((t + 1))
     done
     return 1
+}
+
+at_box_gate() {
+    [ "${HWTEST_AT_BOX:-0}" = 1 ] && return 0
+    physical_plan
+    ack_wait phys.gate "Ready at the mixer? The steps above follow, one at a time." "$GATE_S"
 }
 
 driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then
@@ -595,10 +600,11 @@ else
     # ends the stream cleanly, and a new stream starts after the replug.
     caud=$(pgrep -x coreaudiod)
     start=$(now)
-    "$B/chrec" "$DEV" 60 "${TMPDIR:-/tmp}/sixty-hwtest-chrec.wav" >/dev/null 2>&1 &
+    # The stream lasts as long as the prompt waits, so an unplug at any time within the wait is seen.
+    "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/sixty-hwtest-chrec.wav" >/dev/null 2>&1 &
     rec=$!
     sleep 2
-    act phys.replug.stream.unplug "A stream is running, for a minute: unplug the $MODEL's USB cable within it."
+    act phys.replug.stream.unplug "A stream is running: unplug the $MODEL's USB cable."
     if wait_until "the mixer to go" not connected; then
         kill $rec 2>/dev/null; wait $rec 2>/dev/null
         act phys.replug.stream.plug "Plug it back in (into the same port on the mixer)."
