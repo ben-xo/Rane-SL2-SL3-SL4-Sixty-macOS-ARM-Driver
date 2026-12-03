@@ -28,6 +28,7 @@ captest:
 # the Api frameworks Serato DJ Pro 2.5.5 loads (PLAN.md, section 5): tools/SixtyApi.m built once per
 # mixer, each with Rane's install name, into the repository root as SixtyOneApi, SixtyTwoApi and
 # SIXTY-EIGHTApi; each slice's exports are then checked against Rane's (tools/api-exports/)
+API_TEST_FLAGS = $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin
 API_FLAGS = -dynamiclib $(CFLAGS) -fvisibility=hidden -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin
 api:
 	$(CC) $(ARCH) $(API_FLAGS) -DSIXTY_API_MODEL=61 -install_name /Library/Frameworks/SixtyOneApi.framework/Versions/A/SixtyOneApi tools/SixtyApi.m -o SixtyOneApi
@@ -47,7 +48,12 @@ sixctest:
 	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/sixctest.m -o tools/tests/sixctest
 	tools/tests/sixctest
 
-clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest tools/tests/captest tools/tests/sixctest
+# apisettest: host-side checks of how the Api frameworks call the MIDI-setting callbacks (tools/tests/apisettest.m)
+apisettest:
+	$(CC) $(ARCH) $(API_TEST_FLAGS) tools/tests/apisettest.m -o tools/tests/apisettest
+	tools/tests/apisettest
 
-.PHONY: all plugin check-txlists captest sixctest api apitest clean
+clean:
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest tools/tests/captest tools/tests/sixctest tools/tests/apisettest
+
+.PHONY: all plugin check-txlists captest sixctest apisettest api apitest clean

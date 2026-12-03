@@ -10,7 +10,9 @@
  *     threads, both keep their changes;
  *   - a write for another model, one naming no field or an unknown one, and one of the wrong size are
  *     refused and change nothing;
- *   - every accepted write is stored under its model's key and announced (PropertiesChanged);
+ *   - every accepted write is stored under its model's key and announced (PropertiesChanged), and
+ *     counted as a set of its kind (channels or beat clock), even when it sets the value already there;
+ *     a refused write isn't counted;
  *   - settings stored earlier are loaded back, per model.
  * Prints PASS or FAIL and exits 0 or 1.
  */
@@ -112,6 +114,26 @@ int main(void) {
     SixtyMidiSettings old = def;
     CHECK(write_raw(&old, sizeof old) != 0, "a write of the wrong size was accepted");
     CHECK(read_block(&b) && same(b.s, was.s) && g_changed == before, "a refused write changed something");
+
+    /* Every write counts as a set of its kind, the same value included; refused ones don't count. */
+    SixtyMidiSettingsBlock c0, c1;
+    read_block(&c0);
+    write_fields(m62->pid, SIXTY_MIDI_FIELD_IN_CHANNEL, c0.s);                     /* the value already there */
+    read_block(&c1);
+    CHECK(c1.channel_sets == c0.channel_sets + 1 && c1.clock_sets == c0.clock_sets, "a same-value channel set wasn't counted once");
+    write_fields(m62->pid, SIXTY_MIDI_FIELD_CLOCK_RECEIVE, c1.s);
+    write_fields(m62->pid, SIXTY_MIDI_FIELD_CLOCK_RECEIVE, c1.s);
+    read_block(&c0);
+    CHECK(c0.clock_sets == c1.clock_sets + 2 && c0.channel_sets == c1.channel_sets, "two beat-clock sets weren't counted twice");
+    write_fields(m62->pid, SIXTY_MIDI_FIELDS_ALL, c0.s);
+    read_block(&c1);
+    CHECK(c1.channel_sets == c0.channel_sets + 1 && c1.clock_sets == c0.clock_sets + 1, "a write of both kinds wasn't counted as one of each");
+    write_fields(m68->pid, SIXTY_MIDI_FIELD_IN_CHANNEL, c1.s);                     /* refused: another model */
+    read_block(&c0);
+    CHECK(c0.channel_sets == c1.channel_sets && c0.clock_sets == c1.clock_sets, "a refused write was counted");
+    usb_set_model(m68);
+    CHECK(read_block(&c0) && c0.channel_sets == 0 && c0.clock_sets == 0, "the Sixty-Two's sets were counted for the Sixty-Eight");
+    usb_set_model(m62);
 
     /* Two writers of different fields at once: both keep their last change. */
     pthread_t t0, t1;
