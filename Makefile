@@ -37,7 +37,8 @@ api:
 	tools/check-api-exports.sh SixtyTwoApi tools/api-exports/SixtyTwoApi.txt
 	tools/check-api-exports.sh SIXTY-EIGHTApi tools/api-exports/SIXTY-EIGHTApi.txt
 
-# sixtyapitest: checks the Api frameworks as Serato DJ Pro 2.5.5 uses them (run the x86_64 slice with arch -x86_64)
+# sixtyapitest: checks an Api framework as Serato DJ Pro 2.5.5 uses it, with or without its mixer:
+#   ./sixtyapitest 61|62|68 [path], and arch -x86_64 ./sixtyapitest ... for the slice Serato loads
 apitest:
 	$(CC) $(ARCH) -O2 tools/sixtyapitest.c -o sixtyapitest
 
