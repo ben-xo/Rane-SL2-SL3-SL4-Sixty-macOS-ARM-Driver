@@ -65,6 +65,10 @@ api:
 	tools/check-api-exports.sh SixtyTwoApi tools/api-exports/SixtyTwoApi.txt
 	tools/check-api-exports.sh SIXTY-EIGHTApi tools/api-exports/SIXTY-EIGHTApi.txt
 
+# the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION)
+package:
+	Installer/build-pkg.sh $(VERSION)
+
 # sixtyapitest: checks an Api framework as Serato DJ Pro 2.5.5 uses it, with or without its mixer:
 #   ./sixtyapitest 61|62|68 [path], and arch -x86_64 ./sixtyapitest ... for the slice Serato loads
 apitest:
@@ -82,6 +86,6 @@ apisettest:
 
 clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
-	rm -rf SixtyMidiDriver.plugin
+	rm -rf SixtyMidiDriver.plugin build
 
-.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest clean
+.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest package clean
