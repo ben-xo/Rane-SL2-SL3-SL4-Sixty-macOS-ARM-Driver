@@ -131,9 +131,10 @@ static os_log_t g_log;
 #define LOG(fmt, ...) os_log(g_log, "[SIXTY] " fmt, ##__VA_ARGS__)
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
-   "DBG" log lines) and the 'sixh' debug commands 0xF3-0xF5 (test hooks,
-   handled by the driver and never sent to the box; see dbg_command). A release build compiles
-   none of it, and refuses every 'sixh' command from 0xF0 up. */
+   "DBG" log lines), the 'sixh' debug commands 0xF3-0xF5 (test hooks,
+   handled by the driver and never sent to the box; see dbg_command), and the simulated mixer
+   (SixtySim.m, switched on by sixtysim). A release build compiles none of it, and refuses every 'sixh'
+   command from 0xF0 up. */
 #ifndef SIXTY_DEBUG
 #define SIXTY_DEBUG 0
 #endif
@@ -189,6 +190,22 @@ static bool dbg_take_err_pkt(void) {
     while (n > 0 && !atomic_compare_exchange_weak(&dbg_err_pkts, &n, n - 1)) {}
     return n > 0;
 }
+
+/* The simulated mixer (plugin/SixtySim.m, docs/SIMULATOR.md), included further down in a debug build only.
+   The engine meets it at a few places, each marked "the simulator": the HID pipe under hid_cmd, the USB open,
+   a real mixer's arrival, the device's listing, name and status, the stream's start and stop, the HAL's IO
+   calls, and its switch, the plug-in object's 'sixS'. */
+#define kSixtyPropSim 'sixS'   /* the plug-in object's: a CFDictionary written and read (SixtySim.m, "'sixS'") */
+static _Atomic bool g_sim_on;     /* the simulator stands in for a mixer */
+static _Atomic bool g_sim_io;     /* its stream runs: the HAL's IO calls go to sim_do_io */
+static bool sim_on(void);
+static bool sim_hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_out, const uint8_t *client_tag);
+static bool sim_io_start(void);
+static void sim_io_stop(bool box_attached);
+static bool sim_holds_usb(io_iterator_t iter);
+static OSStatus sim_do_io(UInt32 op, AudioObjectID sid, UInt32 frames, const AudioServerPlugInIOCycleInfo *ci, float *buf);
+static CFDictionaryRef sim_status_copy(void);
+static OSStatus sim_command(CFPropertyListRef plist);
 #endif
 
 static AudioServerPlugInHostRef g_host = NULL;
@@ -552,9 +569,25 @@ static bool reply_refused(uint8_t op) { return op >= 0xFD; }
  * USB & HID Engine
  * ============================================================================ */
 
+/* An unsolicited report from the box: note what it says about the box, and queue it for clients. */
+static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
+    if (b[0] == SIXTY_REPORT_HIDI) {
+        /* The mixer's MIDI-style messages, [5] bytes long: for clients only. */
+        unsol_push(b);
+    } else if (b[0] == SIXTY_REPORT_OTHER_GONE || b[0] == SIXTY_REPORT_OTHER_CAME) {
+        /* A computer on the box's other USB port went away or connected: [5] is that port's
+           index (0 = A, 1 = B). */
+        ST_LOCK(); g_st.port_b = b[0] == SIXTY_REPORT_OTHER_CAME ? (b[5] ? 2 : 1) : 0; ST_UNLOCK();
+        unsol_push(b);
+    } else if (b[0] == SIXTY_REPORT_BRIDGE) {
+        /* A packet from the computer on the other port, for this computer's clients. */
+        unsol_push(b);
+    }
+    /* Anything else is a reply that came after hid_cmd gave up: not for clients. */
+}
+
 /* Keep one read queued on the HID IN pipe (runs on g_q). Each report is either the reply hid_cmd
-   is waiting for, or an unsolicited report from the box,
-   which updates the status and is queued for clients. */
+   is waiting for, or an unsolicited report from the box (hid_report). */
 static void hid_read(void);
 static IOReturn g_hid_read_err;   /* the last HID read error logged, so a repeating one logs once (logging only) */
 /* Queue the next read after ms, if the pipe is still the one it was for (not closed or replaced). */
@@ -588,20 +621,8 @@ static void hid_read(void) {
             }
             pthread_mutex_unlock(&g_reply_mtx);
 
-            /* An unsolicited report: note what it says about the box, and queue it for clients. */
-            if (!reply && b[0] == SIXTY_REPORT_HIDI) {
-                /* The mixer's MIDI-style messages, [5] bytes long: for clients only. */
-                unsol_push(b);
-            } else if (!reply && (b[0] == SIXTY_REPORT_OTHER_GONE || b[0] == SIXTY_REPORT_OTHER_CAME)) {
-                /* A computer on the box's other USB port went away or connected: [5] is that port's
-                   index (0 = A, 1 = B). */
-                ST_LOCK(); g_st.port_b = b[0] == SIXTY_REPORT_OTHER_CAME ? (b[5] ? 2 : 1) : 0; ST_UNLOCK();
-                unsol_push(b);
-            } else if (!reply && b[0] == SIXTY_REPORT_BRIDGE) {
-                /* A packet from the computer on the other port, for this computer's clients. */
-                unsol_push(b);
-            }
-            /* Anything else is a reply that came after hid_cmd gave up: not for clients. */
+            /* An unsolicited report. */
+            if (!reply) hid_report(b);
         }
         /* Queue the next read, unless the pipe was aborted or released (the box is closing). After
            an error, clear the endpoint's halt and wait a little first, so a pipe that keeps failing
@@ -629,6 +650,10 @@ static void hid_read(void) {
    the reply returned. True if the box answered and accepted the command; reply_out then holds the
    reply, and holds the refusal (0xFF, 0xFE, 0xFD) if it refused it. */
 static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_out, const uint8_t *client_tag) {
+#if SIXTY_DEBUG
+    /* The simulator answers in place of the HID pipe. */
+    if (sim_on()) return sim_hid_cmd(cmd, pl, plen, reply_out, client_tag);
+#endif
     if (!g_hpipe_out || !g_hid_sem) return false;
     /* One command at a time; clear any signal left by a reply to an earlier, abandoned command. */
     pthread_mutex_lock(&g_hid_mtx);
@@ -1971,6 +1996,10 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
    is opened once and kept: if its HID interface isn't registered yet (interfaces appear
    asynchronously after the device is configured), a later call only looks for it again. */
 static bool usb_ensure_hid(void) {
+#if SIXTY_DEBUG
+    /* The simulator has no USB device to open: its commands go to sim_hid_cmd. */
+    if (sim_on()) return true;
+#endif
     if (g_dev && g_hid && g_hpipe_in && g_hpipe_out) return true;
     NSError *e = nil;
     /* The USB queue and hid_cmd's reply semaphore, created once and kept. */
@@ -2075,6 +2104,10 @@ static void usb_release_audio(void) {
    transfers (playback starts from the capture handler). On any failure, everything opened so far is
    released again. */
 static bool usb_open_all(void) {
+#if SIXTY_DEBUG
+    /* The simulator streams on a timer of its own, with no USB. */
+    if (sim_on()) return sim_io_start();
+#endif
     if (!usb_ensure_hid()) return false;
     NSError *e = nil;
 
@@ -2152,6 +2185,10 @@ static bool usb_open_all(void) {
 
 /* Stop streaming. box_attached false means the box is gone (for the log). */
 static void usb_stop_streaming(bool box_attached) {
+#if SIXTY_DEBUG
+    /* The simulator's stream. */
+    if (atomic_load(&g_sim_io)) { sim_io_stop(box_attached); return; }
+#endif
     dp_stop();   /* WriteMix stops touching the schedule */
     /* Nothing more to do if no stream is running. */
     if (!atomic_exchange(&g_io_running, false)) return;
@@ -2209,6 +2246,10 @@ static void usb_close_all(void) {
 static _Atomic bool g_unlisted;   /* briefly out of the list, to be set up again (relist_device) */
 static bool device_published(void) {
     if (atomic_load(&g_unlisted)) return false;
+#if SIXTY_DEBUG
+    /* The simulator's device, while it stands in for a mixer. */
+    if (sim_on()) return true;
+#endif
     return atomic_load(&g_box_present) || atomic_load(&g_boot_mode);
 }
 
@@ -2331,6 +2372,10 @@ static void connect_box(int attempt) {
 
 /* Hot-plug: Rane USB devices appeared (on the hot-plug queue). */
 static void on_usb_added(void *refcon, io_iterator_t iter) {
+#if SIXTY_DEBUG
+    /* While the simulator stands in for a mixer, a real one is left alone until it goes off. */
+    if (sim_holds_usb(iter)) return;
+#endif
     /* Which kinds arrived: running firmware and/or firmware updater, of the device's model (draining
        also re-arms the iterator). With no mixer attached, the first to arrive sets the model; a mixer
        of another model arriving while one is attached is left alone. */
@@ -2476,6 +2521,10 @@ static void start_hotplug_monitor(void) {
     });
 }
 
+#if SIXTY_DEBUG
+#include "SixtySim.m"
+#endif
+
 /* ============================================================================
  * CoreAudio AudioServerPlugIn Interface
  * ============================================================================ */
@@ -2544,6 +2593,11 @@ static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid
             case kAudioPlugInPropertyDeviceList:
             case kAudioPlugInPropertyTranslateUIDToDevice:
             case kAudioPlugInPropertyResourceBundle:
+#if SIXTY_DEBUG
+            /* The simulator's switch */
+            case kAudioObjectPropertyCustomPropertyInfoList:
+            case kSixtyPropSim:
+#endif
                 return true;
         }
         return false;
@@ -2615,6 +2669,9 @@ static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid
 
 static OSStatus SIXTY_IsPropertySettable(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr, Boolean *outSettable) {
     *outSettable = false;
+#if SIXTY_DEBUG
+    if (oid == kObjPlugIn && addr->mSelector == kSixtyPropSim) *outSettable = true;   /* the simulator's switch */
+#endif
     if (oid == kObjDevice && (addr->mSelector == kAudioDevicePropertyNominalSampleRate || addr->mSelector == kSixtyPropHIDCommand ||
                               addr->mSelector == kSixtyPropInSafety || addr->mSelector == kSixtyPropMidiSettings)) {
         *outSettable = true;
@@ -2651,6 +2708,15 @@ static UInt32 device_owned_objects(AudioObjectPropertyScope sc, UInt32 qsz, cons
    have different channels. */
 static CFStringRef device_uid_copy(void) {
     return CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), sixty_model()->uid);
+}
+
+/* The device's name or model name: the model's, with " (SIMULATED)" while the simulator stands in for the
+   mixer, so every app shows it (the caller releases it). */
+static CFStringRef device_name_copy(const char *name) {
+#if SIXTY_DEBUG
+    if (sim_on()) return CFStringCreateWithFormat(NULL, NULL, CFSTR("%s (SIMULATED)"), name);
+#endif
+    return CFStringCreateWithCString(NULL, name, kCFStringEncodingUTF8);
 }
 
 /* The model's channels in a direction: a stream's, or a scope's (the output's for the global scope). */
@@ -2691,6 +2757,11 @@ static OSStatus SIXTY_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObj
                 return 0;
             case kAudioPlugInPropertyDeviceList: *outSize = device_published() ? sizeof(AudioObjectID) : 0; return 0;
             case kAudioPlugInPropertyTranslateUIDToDevice: *outSize = sizeof(AudioObjectID); return 0;
+#if SIXTY_DEBUG
+            /* The simulator's switch */
+            case kAudioObjectPropertyCustomPropertyInfoList: *outSize = sizeof(AudioServerPlugInCustomPropertyInfo); return 0;
+            case kSixtyPropSim: *outSize = sizeof(CFPropertyListRef); return 0;
+#endif
         }
     }
     /* The device, including the driver's custom properties */
@@ -2793,6 +2864,22 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *outSize = sizeof(AudioObjectID);
                 return 0;
             }
+#if SIXTY_DEBUG
+            /* The simulator's switch, declared so the HAL marshals it to sixtysim, and its state. */
+            case kAudioObjectPropertyCustomPropertyInfoList: {
+                static const AudioServerPlugInCustomPropertyInfo sim = {
+                    kSixtyPropSim, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone
+                };
+                UInt32 n = inSize >= sizeof sim ? 1 : 0;
+                memcpy(outData, &sim, n * sizeof sim);
+                *outSize = n * sizeof sim;
+                return 0;
+            }
+            case kSixtyPropSim:
+                *(CFPropertyListRef*)outData = sim_status_copy();
+                *outSize = sizeof(CFPropertyListRef);
+                return 0;
+#endif
         }
     }
 
@@ -2803,11 +2890,11 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioObjectPropertyClass: *(AudioClassID*)outData = kAudioDeviceClassID; *outSize = sizeof(AudioClassID); return 0;
             case kAudioObjectPropertyOwner: *(AudioObjectID*)outData = kObjPlugIn; *outSize = sizeof(AudioObjectID); return 0;
             case kAudioObjectPropertyName:
-                *(CFStringRef*)outData = CFStringCreateWithCString(NULL, sixty_model()->name, kCFStringEncodingUTF8);
+                *(CFStringRef*)outData = device_name_copy(sixty_model()->name);
                 *outSize = sizeof(CFStringRef); return 0;
             case kAudioObjectPropertyManufacturer: *(CFStringRef*)outData = CFSTR("Rane Corporation"); *outSize = sizeof(CFStringRef); return 0;
             case kAudioObjectPropertyModelName:
-                *(CFStringRef*)outData = CFStringCreateWithCString(NULL, sixty_model()->product, kCFStringEncodingUTF8);
+                *(CFStringRef*)outData = device_name_copy(sixty_model()->product);
                 *outSize = sizeof(CFStringRef); return 0;
             case kAudioDevicePropertyDeviceUID: *(CFStringRef*)outData = device_uid_copy(); *outSize = sizeof(CFStringRef); return 0;
             case kAudioDevicePropertyModelUID:
@@ -2932,6 +3019,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.early_read = atomic_load(&g_early_state);
                 g_st.hub_depth = atomic_load(&g_hub_depth);
                 g_st.in_dropouts = atomic_load(&g_in_dropouts);
+#if SIXTY_DEBUG
+                g_st.simulated = sim_on() ? 1 : 0;
+#endif
                 SixtyStatusPacket copy = g_st;
                 ST_UNLOCK();
                 pthread_mutex_unlock(&g_mutex);
@@ -3095,6 +3185,13 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
 #endif
 
 static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr, UInt32 qsz, const void *qd, UInt32 inSize, const void *inData) {
+#if SIXTY_DEBUG
+    /* 'sixS': the simulator's switch and its events (SixtySim.m). */
+    if (oid == kObjPlugIn && addr->mSelector == kSixtyPropSim) {
+        if (inSize != sizeof(CFPropertyListRef) || !inData) return kAudioHardwareBadPropertySizeError;
+        return sim_command(*(const CFPropertyListRef *)inData);
+    }
+#endif
     /* 'sixi': the input safety offset setting, in us (IN_SAFETY_MIN_US to IN_SAFETY_MAX_US). The HAL
        reads safety offsets only when it sets the device up, so it changes only with nothing
        streaming: refused otherwise. The setting is kept, and the device set up again with it; the next
@@ -3265,6 +3362,10 @@ static OSStatus SIXTY_BeginIOOperation(AudioServerPlugInDriverRef d, AudioObject
 
 static OSStatus SIXTY_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID oid, AudioObjectID sid, UInt32 cid, UInt32 op, UInt32 frames, const AudioServerPlugInIOCycleInfo *ci, void *ioMain, void *ioSec) {
     float *buf = (float*)ioMain;
+#if SIXTY_DEBUG
+    /* The simulator's stream: its own IO, never the USB engine's. */
+    if (atomic_load_explicit(&g_sim_io, memory_order_acquire)) return sim_do_io(op, sid, frames, ci, buf);
+#endif
     /* ReadInput: from the capture ring, at the HAL's input sample time. */
     if (op == kAudioServerPlugInIOOperationReadInput) {
         /* Copy each frame from the capture ring, or silence where capture has not written yet (it

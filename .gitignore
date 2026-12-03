@@ -16,6 +16,8 @@
 /tools/tests/midipushtest
 /tools/tests/sixctest
 /tools/tests/apisettest
+/tools/tests/sixstest
+/tools/tests/sixstest-release
 /tools/latency/bin/
 /build/
 *.o

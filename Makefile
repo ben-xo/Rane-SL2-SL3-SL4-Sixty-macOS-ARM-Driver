@@ -5,8 +5,9 @@ ifeq ($(VERSION),)
 $(error no version: VERSION is missing or empty)
 endif
 CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -DSIXTY_VERSION=\"$(VERSION)\"
-# make plugin DEBUG=1 builds the driver with its streaming diagnostics and its debug commands
-PLUGIN_DEFS = $(if $(DEBUG),-DSIXTY_DEBUG=1)
+# make plugin DEBUG=1 builds the driver with its streaming diagnostics, its debug commands and the simulated
+# mixer (plugin/SixtySim.m, docs/SIMULATOR.md), which a release build has none of
+PLUGIN_DEFS = $(if $(DEBUG),-DSIXTY_DEBUG=1 $(SIMDATA_INC))
 
 all: plugin
 
@@ -18,7 +19,7 @@ $(SIMDATA_H): tools/sim/simdata.json tools/sim/gen-simdata.py
 	@mkdir -p build/gen
 	python3 -I tools/sim/gen-simdata.py tools/sim/simdata.json $@
 
-plugin:
+plugin: $(if $(DEBUG),$(SIMDATA_H))
 	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o SixtyDevice
 	tools/check-txlists.sh SixtyDevice
 
@@ -125,6 +126,16 @@ sixctest:
 	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/sixctest.m -o tools/tests/sixctest
 	tools/tests/sixctest
 
+# sixstest: host-side checks of the debug driver's simulated mixer (tools/tests/sixstest.m: the driver's source with
+# SIXTY_DEBUG and a stand-in host); then a release build of the same source must have none of it, on either
+# slice (tools/check-sim.sh: no sim_ symbol, no 'sixS' marker)
+SIXSTEST_RELEASE = tools/tests/sixstest-release
+sixstest: $(SIMDATA_H)
+	$(CC) $(ARCH) $(CFLAGS) -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/sixstest.m -o tools/tests/sixstest
+	tools/tests/sixstest
+	$(CC) $(ARCH) -bundle $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o $(SIXSTEST_RELEASE)
+	tools/check-sim.sh absent $(SIXSTEST_RELEASE)
+
 # apisettest: host-side checks of how the Api frameworks call the MIDI-setting callbacks (tools/tests/apisettest.m)
 apisettest:
 	$(CC) $(ARCH) $(API_TEST_FLAGS) tools/tests/apisettest.m -o tools/tests/apisettest
@@ -148,7 +159,7 @@ hwtest: plugin api panel apitest latency
 	tools/hwtest.sh $(ARGS)
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest midi api apitest panel dump flash controlpanel latency hwtest package kit kittest clean
+.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package kit kittest clean
