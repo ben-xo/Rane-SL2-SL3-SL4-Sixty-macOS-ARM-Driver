@@ -26,14 +26,14 @@
     </div>
   </div>
   <div class="warn">
-    <strong>Not yet tested on hardware.</strong> No Sixty-series mixer has been available to test this driver on, so it may not work yet. What it knows about the mixers comes from Rane's own drivers and firmware. If it doesn't work, <code>Desinstalar-Rane-Sixty.command</code> removes it.
+    <strong>Not yet tested on hardware.</strong> No Sixty-series mixer has been available to test this driver on, so it may not work yet. What it knows about the mixers comes from Rane's own drivers and firmware. If it doesn't work, the uninstaller removes it: <code>Desinstalar-Rane-Sixty.command</code>, in the download's Installer folder, where <code>README-INSTRUCTIONS.txt</code> explains each file.
   </div>
   <p>This installer sets up a driver for the <strong>Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and Sixty-Eight</strong> mixers on your Mac, on macOS Monterey (12), Ventura (13), Sonoma (14), Sequoia (15), Tahoe (26) &amp; Golden Gate (27):</p>
   <ul>
     <li><strong>Audio:</strong> the mixer as a CoreAudio device at 48 kHz, with Rane's device name: 8 outputs and 12 inputs on the Sixty-One and Sixty-Two, 10 outputs and 12 inputs on the Sixty-Four and Sixty-Eight.</li>
     <li><strong>MIDI:</strong> the mixer's controls as a MIDI device, with Rane's name.</li>
     <li><strong>Serato DJ Pro 2.5.5:</strong> includes <code>SixtyOneApi</code>, <code>SixtyTwoApi</code> and <code>SIXTY-EIGHTApi.framework</code>, which Serato loads for those mixers; it finds the Sixty-Four over MIDI. Serato DJ Pro versions after 2.5.5 don't support these mixers for DVS.</li>
-    <li><strong>Sixty Control Panel</strong> (in Applications, macOS 13 or later) and <code>sixtypanel</code> in Terminal: the attached mixer, its firmware, its USB port, the level of each channel, and its MIDI channel and beat-clock settings.</li>
+    <li><strong>Sixty Control Panel</strong> (in Applications, macOS 12 or later) and <code>sixtypanel</code> in Terminal: the attached mixer, its firmware, its USB port, the level of each channel, and its MIDI channel and beat-clock settings.</li>
     <li><strong>Replaces Rane's own drivers</strong> for the four mixers, if they are installed: their kernel extensions, control panels, settings services, Api frameworks and MIDI drivers are removed.</li>
     <li><strong>No need to turn off System Integrity Protection (SIP),</strong> and no restart, unless Rane's old driver is still loaded on an Intel Mac.</li>
   </ul>

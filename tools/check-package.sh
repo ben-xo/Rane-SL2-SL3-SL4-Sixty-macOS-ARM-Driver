@@ -8,8 +8,8 @@
 #      plug-in and the control panel app carry the version (default: VERSION); no page is left with
 #      @VERSION@; the installer's background (drawn from the app's icon) is a PNG in its resources.
 #   3. Every Mach-O file has an arm64 and an x86_64 slice, each built for macOS 12.0 (the Makefile's
-#      -mmacosx-version-min; the control panel app, SwiftUI, for 13.0, as build-app.sh builds it), and a
-#      valid signature; the driver is a release build (no debug log lines).
+#      -mmacosx-version-min, and build-app.sh's -target for the control panel app), and a valid
+#      signature; the driver is a release build (no debug log lines).
 #   4. Each stub kext's CFBundleVersion passes Serato DJ Pro 2.5.5's check: at least 2.0.0b3, with each
 #      dotted part read as hex (PLAN.md, section 5).
 #   5. bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones).
@@ -18,6 +18,13 @@
 #      uninstall and control-panel commands among them) and tools/firmware's extractor, README and
 #      install script; and neither the package nor the zip holds a firmware image (a .bin file, or any
 #      file starting with Rane's image header, "Copyright 20").
+#   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
+#      title (DISTRIBUTION_TITLE in Localizable.strings).
+#   8. The end-user scripts' language: tools/ui-lang.sh, run with a stub for defaults, picks es for a
+#      Spanish first language and en otherwise; every .command in the zip holds it verbatim and prints every
+#      message through msg, in English and Spanish.
+#   9. The instructions: the zip holds LEEME-INSTRUCCIONES.txt and README-INSTRUCTIONS.txt, each naming the
+#      other and every command.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -68,7 +75,7 @@ fi
 file -b "$WORK/x/Resources/background.png" 2>/dev/null | grep -q '^PNG image' || fail "no installer background (Resources/background.png)"
 [ "$FAILS" = "$mark" ] && pass "version $VERSION in the package, the driver, the MIDI plug-in, the app and the pages; the background is there"
 
-# 3. Every Mach-O file: both architectures, macOS 12.0 (the app 13.0), a valid signature.
+# 3. Every Mach-O file: both architectures, macOS 12.0, a valid signature.
 mark=$FAILS
 n=0
 APP="Applications/Sixty Control Panel.app"
@@ -81,7 +88,6 @@ while IFS= read -r -d '' f; do
         case " $archs " in *" $a "*) ;; *) fail "$rel: no $a slice (has: ${archs:-none})" ;; esac
     done
     want=12.0
-    case "$rel" in "$APP"/*) want=13.0 ;; esac
     minos=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2}' | sort -u | tr '\n' ' ')
     [ "$minos" = "$want " ] || fail "$rel: built for macOS ${minos:-unknown}, not $want"
     codesign --verify --strict "$f" 2>/dev/null || fail "$rel: no valid signature"
@@ -94,7 +100,7 @@ for b in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" "Library/Audio/MIDI Dri
     codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
 done
 [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
-[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0 (the app 13.0), signed; the driver is a release build"
+[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, signed; the driver is a release build"
 
 # 4. The stub kexts' CFBundleVersion, by Serato's rule: split on '.', each part read as hex (its leading hex
 # digits; none reads as 0), up to four parts, compared in order with 2.0.0b3 = (2, 0, 0xb3, 0). Serato also
@@ -170,5 +176,90 @@ while IFS= read -r -d '' f; do
     [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
 done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
 [ "$FAILS" = "$mark" ] && pass "the tools are in /usr/local/bin and the firmware tools say they are untried; the zip holds the commands and tools/firmware; no firmware image"
+
+# 7. The installer's languages: en.lproj and es.lproj hold the same files, and each Localizable.strings gives
+# the title Distribution names by its key. installer -pkginfo reads the title as Installer shows it, in this
+# Mac's language; it installs nothing and runs no script.
+check_lproj() {
+    local mark=$FAILS R="$WORK/x/Resources" key lp t
+    if [ -d "$R/en.lproj" ] && [ -d "$R/es.lproj" ]; then
+        diff <(cd "$R/en.lproj" && find . -type f | LC_ALL=C sort) <(cd "$R/es.lproj" && find . -type f | LC_ALL=C sort) \
+            > "$WORK/lproj.diff" || fail "en.lproj and es.lproj hold different files (< en, > es): $(grep '^[<>]' "$WORK/lproj.diff" | tr '\n' ' ')"
+    else
+        fail "the package has no Resources/en.lproj or no Resources/es.lproj"
+    fi
+    key=$(xmllint --xpath 'string(/installer-gui-script/title)' "$WORK/x/Distribution" 2>/dev/null || true)
+    [ "$key" = DISTRIBUTION_TITLE ] || fail "Distribution's title is '$key', not the key DISTRIBUTION_TITLE"
+    for lp in en es; do
+        t=$(plutil -convert json -o - "$R/$lp.lproj/Localizable.strings" 2>/dev/null | plutil -extract DISTRIBUTION_TITLE raw -o - - 2>/dev/null || true)
+        [ -n "$t" ] || fail "$lp.lproj/Localizable.strings doesn't give DISTRIBUTION_TITLE"
+    done
+    t=$(installer -pkginfo -pkg "$PKG" 2>/dev/null | head -n 1 || true)
+    [ -n "$t" ] && [ "$t" != DISTRIBUTION_TITLE ] || fail "installer -pkginfo shows the title as '$t'"
+    if [ "$FAILS" = "$mark" ]; then pass "en.lproj and es.lproj hold the same files, each with the title; installer shows '$t'"; fi
+}
+check_lproj
+
+# 8. The end-user scripts' language. tools/ui-lang.sh picks es or en, run here with a stub for defaults (what
+# `defaults read -g AppleLanguages` prints, and its exit status). Every .command in the zip holds it
+# verbatim and prints only through msg, each message in English and Spanish. The scripts aren't run.
+check_ui_lang() {
+    local mark=$FAILS SNIP="$ROOT/tools/ui-lang.sh" stub="$WORK/stub" out rc want got f name n=0 bad calls ok
+    # The snippet with each stubbed language list, under set -euo pipefail.
+    mkdir -p "$stub"
+    printf '%s\n' '#!/bin/bash' 'printf "%b" "$STUB_OUT"; exit "${STUB_RC:-0}"' > "$stub/defaults"
+    chmod +x "$stub/defaults"
+    while IFS='|' read -r out rc want; do
+        got=$(STUB_OUT="$out" STUB_RC="$rc" PATH="$stub:$PATH" \
+              bash -c 'set -euo pipefail; . "$1"; echo "$UI_LANG $(msg en es)"' _ "$SNIP" 2>&1 || true)
+        [ "$got" = "$want $want" ] || fail "tools/ui-lang.sh: AppleLanguages '$out' (exit $rc) gives '$got', not '$want $want'"
+    done <<'EOF'
+(\n    "es-ES",\n    "en-GB"\n)\n|0|es
+(\n    es\n)\n|0|es
+(\n    "es-419"\n)\n|0|es
+(\n    "en-GB",\n    "es-ES"\n)\n|0|en
+(\n    fr\n)\n|0|en
+|1|en
+EOF
+    # Each script: the snippet verbatim; outside it (comments dropped, continuation lines joined), echo only
+    # for blank and ruled lines, no printf, read -p prompts from msg, and two non-empty strings to each msg.
+    for f in "$WORK"/zip/Installer/*.command; do
+        [ -f "$f" ] || continue
+        n=$((n + 1))
+        name=${f##*/}
+        sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$f" | cmp -s - "$SNIP" || fail "$name doesn't hold tools/ui-lang.sh verbatim"
+        sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | grep -v '^[[:space:]]*#' \
+            | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
+        bad=$(grep -nE '^[[:space:]]*(echo|printf)([[:space:]]|$)' "$WORK/logical" \
+              | grep -vE '^[0-9]+:[[:space:]]*echo([[:space:]]+"[=[:space:]]*")?[[:space:]]*$' || true)
+        bad+=$(grep -nE '(^|[[:space:]])read[[:space:]].*-p[[:space:]]' "$WORK/logical" | grep -v '"\$(msg ' || true)
+        [ -z "$bad" ] || fail "$name prints text not through msg: $(printf '%s' "$bad" | tr '\n' ' ')"
+        calls=$(grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" | wc -l | tr -d ' ')
+        ok=$(grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" | wc -l | tr -d ' ')
+        [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
+    done
+    [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder"
+    if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks es or en from the user's first language; the $n commands hold it and print every message in both"; fi
+}
+check_ui_lang
+
+# 9. The instructions: the zip holds them in Spanish (LEEME-INSTRUCCIONES.txt) and English
+# (README-INSTRUCTIONS.txt), and each names the other and every command in the zip, so a reader of either
+# finds the Spanish-named commands.
+check_instructions() {
+    local mark=$FAILS I="$WORK/zip/Installer" doc f
+    for doc in LEEME-INSTRUCCIONES.txt README-INSTRUCTIONS.txt; do
+        if [ ! -s "$I/$doc" ]; then
+            fail "the zip has no Installer/$doc"
+            continue
+        fi
+        for f in "$I"/*.command "$I/LEEME-INSTRUCCIONES.txt" "$I/README-INSTRUCTIONS.txt"; do
+            [ -f "$f" ] || continue
+            [ "${f##*/}" = "$doc" ] || grep -qF "${f##*/}" "$I/$doc" || fail "$doc doesn't name ${f##*/}"
+        done
+    done
+    if [ "$FAILS" = "$mark" ]; then pass "the zip holds the instructions in Spanish and English, each naming the other and every command"; fi
+}
+check_instructions
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi

@@ -123,8 +123,10 @@ we're prepared to risk.
 2. **Packaged tests:** the loopback test (step 5) runs from a source checkout today. Should the download
    carry a double-click `.command` that runs it with the installed tools, so testers needn't build
    anything?
-3. **Language:** the installer's commands and LEEME are in Spanish, following the SL drivers. Should the
-   test pages, the forms and the diagnostic be in English only, or both?
+3. **Language:** the installer, its commands and the instructions follow the OS language, in English and
+   Spanish (Ben, 2026-12-03; `docs/LOCALISATION.md`), and so does everything the diagnostic and the test
+   kit tell and ask the user. The files they write stay English, so every report reads the same. Should
+   the test pages and the forms be in both too?
 4. **Debug builds:** offer a debug build for testers whose first run fails, or always ask for the release
    build plus the diagnostic? Recommended: the release build; a debug build only when a maintainer asks.
 5. **First version number** for the first pre-release, e.g. `0.1.0`.

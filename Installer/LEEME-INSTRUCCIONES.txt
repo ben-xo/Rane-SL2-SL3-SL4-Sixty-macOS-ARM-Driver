@@ -4,6 +4,11 @@
        Basado en los drivers Rane SL de pepelee (PPLEE), @pepeleedj
 ========================================================================
 
+English: see README-INSTRUCTIONS.txt, in this folder.
+
+Los comandos y el instalador estan en espanol o en ingles, segun el
+idioma del Mac (Ajustes del Sistema -> General -> Idioma y region).
+
 AVISO: TODAVIA NO SE HA PROBADO CON HARDWARE
 --------------------------------------------
 No ha habido ningun mezclador de la serie Sixty con el que probar este
@@ -60,6 +65,8 @@ si tu Mac lo admite.
 - Panel-Control-Sixty.command    -> Abre la app Sixty Control Panel (o
                                     muestra el estado del mezclador en
                                     Terminal, con sixtypanel).
+- LEEME-INSTRUCCIONES.txt        -> Estas instrucciones.
+- README-INSTRUCTIONS.txt        -> Estas instrucciones, en ingles.
 - tools/firmware (junto a esta carpeta) -> Herramientas de firmware: el
                                     extractor que saca el firmware de tu
                                     copia de los drivers de Rane, y su
@@ -137,12 +144,12 @@ OPCION B (Con el asistente grafico RaneSixty-macOS-Universal.pkg):
   el nombre de Rane, en "Configuracion de Audio MIDI" y en tus apps.
 - Volumen: el driver no anade control de volumen; usa los faders y el
   nivel master del propio mezclador.
-- App Sixty Control Panel (en Aplicaciones, macOS 13 o posterior) y
+- App Sixty Control Panel (en Aplicaciones, macOS 12 o posterior) y
   "sixtypanel" en Terminal: el modelo conectado, su firmware, el puerto
   USB, los niveles de cada canal y, segun el modelo, los canales MIDI
-  (Sixty-One, Sixty-Two, Sixty-Eight) y el beat clock (Sixty-Two,
-  Sixty-Four). Sin controles de volumen, thru ni frecuencia: los
-  mezcladores no los necesitan.
+  (Sixty-One, Sixty-Eight) y el beat clock (Sixty-Two, Sixty-Four).
+  Sin controles de volumen, thru ni frecuencia: los mezcladores no los
+  necesitan.
 - Con dos puertos USB (Sixty-Two, Sixty-Four, Sixty-Eight), cada Mac ve
   el mezclador por el puerto al que esta conectado. Un solo mezclador
   por Mac.

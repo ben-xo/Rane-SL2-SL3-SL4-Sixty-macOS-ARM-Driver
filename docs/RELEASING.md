@@ -52,12 +52,17 @@ PASS`. It checks, without installing anything:
   changes what the package installs);
 - the receipt ID and the version of the package, the driver, the MIDI plug-in, the control panel app and
   the pages, and that the installer's background is there;
-- that every binary has both architectures, is built for macOS 12.0 (the control panel app for 13.0) and is
+- that every binary has both architectures, is built for macOS 12.0 and is
   signed, and that the driver is a release build;
 - that each stub kext's version passes Serato's check;
 - every script's syntax;
 - that `sixtypanel`, `sixtydump` and `sixtyflash` are in `/usr/local/bin`, that the zip holds the three
   commands and `tools/firmware`, and that there is no firmware image anywhere.
+- that the installer's `en.lproj` and `es.lproj` hold the same files, each with the installer's title.
+- that `tools/ui-lang.sh` picks Spanish or English from the user's first preferred language, and that every
+  command in the zip holds it verbatim and prints each message in both languages.
+- that the zip holds the instructions in Spanish and English, `LEEME-INSTRUCCIONES.txt` and
+  `README-INSTRUCTIONS.txt`, each naming the other and every command.
 
 Then look at what it doesn't check:
 
@@ -119,7 +124,7 @@ published as a pre-release (`--prerelease`):
 D=$(mktemp -d)
 git show $C:Installer/RaneSixty-macOS-Universal.pkg > $D/RaneSixty-macOS-Universal.pkg
 git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
-{ echo '**Install:** download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and run `Installer/Instalar-Rane-Sixty.command`, or open `RaneSixty-macOS-Universal.pkg` directly. Universal (Apple Silicon and Intel).'
+{ echo '**Install:** download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and run `Installer/Instalar-Rane-Sixty.command`, or open `RaneSixty-macOS-Universal.pkg` directly. Universal (Apple Silicon and Intel). Instructions: `Installer/README-INSTRUCTIONS.txt` (English), `Installer/LEEME-INSTRUCCIONES.txt` (Spanish).'
   echo
   echo '**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on.'
   echo

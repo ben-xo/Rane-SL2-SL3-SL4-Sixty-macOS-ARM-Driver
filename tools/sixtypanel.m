@@ -141,7 +141,8 @@ static void print_channel(const char *label, int32_t ch) {
     else         printf("  %-14s: %d\n", label, ch);
 }
 
-/* The MIDI settings the model has, as status lines. */
+/* The MIDI settings the model has, as status lines: the ones the model table offers, which are the ones
+   that change its MIDI (no channels on the Sixty-Two, whose MIDI keeps the mixer's: SixtyModels.h). */
 static void print_midi(AudioObjectID dev, const SixtyModel *model) {
     SixtyMidiSettings ms;
     if (!(model->offers & (SIXTY_OFFERS_MIDI_CHANNELS | SIXTY_OFFERS_BEAT_CLOCK))) return;
@@ -218,7 +219,20 @@ static void print_channels(const SixtyModel *m) {
     for (unsigned c = 0; c < m->nch_out; c++) printf("  out %2u: %s\n", c + 1, m->out_names[c]);
 }
 
+/* The models whose table entry offers a MIDI setting (SIXTY_OFFERS_*), for the help: "Sixty-Two,
+   Sixty-Four". */
+static const char *models_offering(uint8_t setting, char *t, size_t n) {
+    t[0] = 0;
+    for (size_t i = 0; i < SIXTY_NMODELS; i++) {
+        if (!(kSixtyModels[i].offers & setting)) continue;
+        if (t[0]) strlcat(t, ", ", n);
+        strlcat(t, model_title(&kSixtyModels[i]), n);
+    }
+    return t;
+}
+
 static void help(FILE *f) {
+    char channels[128], clock[128];
     fprintf(f,
         "sixtypanel %s — a Rane Sixty-series mixer's status and settings, through this project's driver\n"
         "(not yet tested on hardware: no Sixty-series mixer has been available to test it with)\n"
@@ -227,16 +241,18 @@ static void help(FILE *f) {
         "       sixtypanel channels                    the model's input and output channels, numbered\n"
         "       sixtypanel midi                        the MIDI settings the model has\n"
         "       sixtypanel midi in|out <off|1-16>      the MIDI channel to the mixer (in) or from it (out):\n"
-        "                                              Sixty-One, Sixty-Two, Sixty-Eight\n"
+        "                                              %s\n"
         "       sixtypanel midi clock-send|clock-receive on|off\n"
         "                                              beat clock from the mixer to the computer (send) or\n"
-        "                                              from the computer to the mixer (receive): Sixty-Two,\n"
-        "                                              Sixty-Four\n"
+        "                                              from the computer to the mixer (receive):\n"
+        "                                              %s\n"
         "       sixtypanel safety [ms]                 the input safety offset setting (0.5 to 20 ms, set\n"
         "                                              with nothing streaming)\n"
         "       sixtypanel --version | --help\n"
         "\n"
-        "The mixers run at 48 kHz only and have no thru; their volume is set on the mixer.\n", SIXTY_VERSION);
+        "The mixers run at 48 kHz only and have no thru; their volume is set on the mixer.\n", SIXTY_VERSION,
+        models_offering(SIXTY_OFFERS_MIDI_CHANNELS, channels, sizeof channels),
+        models_offering(SIXTY_OFFERS_BEAT_CLOCK, clock, sizeof clock));
 }
 
 static int usage(void) {
@@ -269,7 +285,13 @@ static int midi_command(AudioObjectID dev, const SixtyModel *m, int argc, const 
     uint32_t field;
     int32_t value;
     if (strcmp(what, "in") == 0 || strcmp(what, "out") == 0) {
-        if (!channels) { printf("The %s has no MIDI channel setting.\n", model_title(m)); return 1; }
+        /* Refused where the model table doesn't offer the channels: on the Sixty-Two, for one, the MIDI
+           keeps the channels the mixer sends on, whatever the setting (SixtyModels.h). */
+        if (!channels) {
+            printf("Refused: the %s has no MIDI channel setting%s.\n", model_title(m),
+                   m->midi_settings & SIXTY_MIDI_CHANNELS ? "" : ": its MIDI keeps the channels the mixer sends on");
+            return 1;
+        }
         field = what[0] == 'i' ? SIXTY_MIDI_FIELD_IN_CHANNEL : SIXTY_MIDI_FIELD_OUT_CHANNEL;
         value = channel_arg(val);
         if (value < 0) return usage();

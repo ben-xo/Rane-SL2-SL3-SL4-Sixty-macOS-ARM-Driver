@@ -89,7 +89,7 @@ package:
 	Installer/build-pkg.sh $(VERSION)
 	tools/check-package.sh build/RaneSixty-macOS-Universal.pkg $(VERSION)
 
-# Sixty Control Panel.app (SwiftUI, universal, macOS 13+), in the repository root (tools/controlpanel/build-app.sh)
+# Sixty Control Panel.app (SwiftUI, universal, macOS 12+), in the repository root (tools/controlpanel/build-app.sh)
 controlpanel:
 	tools/controlpanel/build-app.sh
 

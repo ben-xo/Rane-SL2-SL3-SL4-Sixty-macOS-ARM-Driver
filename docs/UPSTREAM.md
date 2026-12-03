@@ -125,9 +125,38 @@ take them through the rename table, read right to left:
 - **`check-package.sh`:** no firmware image in the package or the zip; the installer's background is in the
   package.
 
+- **Localisation** (`docs/LOCALISATION.md`, the same in all four drivers; Ben, 2026-12-03), for the SL 2,
+  SL 3 and SL 4 alike:
+  - the package's title as `DISTRIBUTION_TITLE`, with `Localizable.strings` in `en.lproj` and `es.lproj`;
+  - `tools/ui-lang.sh`, copied verbatim into every `.command` (the SL 2's and SL 3's `Firmware-<X>.command`
+    too), and every message through `msg`;
+  - `Installer/README-INSTRUCTIONS.txt`, translated from each SL driver's own LEEME, in the zip beside
+    LEEME, which gets the pointer to it under its title and both files in its contents list;
+  - `check-package.sh`'s checks 7, 8 and 9 (the SL drivers have no `check-package.sh` yet: they take it
+    whole, through the rename table).
+
 Changes to the ported panel, latency tools and hwtest that aren't about the Sixty-series hardware:
 
 - **`sixtypanel`:** `--help`; an unknown command is refused before anything is looked up.
+- **The control panel runs on macOS 12,** as the driver does. The SL 2, SL 3 and SL 4 panels need macOS 13;
+  to bring theirs down, port these:
+  - `tools/controlpanel/`: `build-app.sh` builds both slices with `-target <arch>-apple-macos12.0`, and
+    `Info.plist`'s `LSMinimumSystemVersion` is 12.0;
+  - every macOS 13 API is behind `if #available(macOS 13, *)`, with a macOS 12 fallback and a comment
+    saying what the gate is for. Building with the 12.0 target reports each one as an error. In this
+    panel there are three:
+    - `LabeledRow`, a form row, wraps `LabeledContent` (on macOS 12: the label, a spacer and the value in
+      an `HStack`), and every `LabeledContent(` becomes `LabeledRow(`, with the same arguments;
+    - `column()`: `.formStyle(.grouped)`, `.scrollDisabled(true)` and `.scrollIndicators(.never)` (on
+      macOS 12: a padded `Form`, which doesn't scroll);
+    - the app: a scene can't be chosen by `#available` in an app's body on macOS 12, so `@main` is
+      `SixtyControlPanelMain`, which starts `SixtyControlPanelApp` (`Window`,
+      `.windowResizability(.contentSize)`, marked `@available(macOS 13, *)`) or `SixtyControlPanelApp12`
+      (a `WindowGroup` without the New Window command);
+  - `tools/check-package.sh` expects macOS 12.0 for the app as for every other binary;
+  - the docs say macOS 12 for the app: the README, `AGENTS.md`, the `CHANGELOG.md` entry, the `Makefile`,
+    `build-pkg.sh`, the installer's Welcome pages and `LEEME-INSTRUCCIONES.txt`; `docs/RELEASING.md`'s
+    check list gives the app no minimum of its own.
 - **The latency tools:**
   - `make latency` builds both slices, for macOS 12.0, with `-Wall` (and `sinetest`'s unused `g_in0`, which
     `-Wall` reports, is gone);
