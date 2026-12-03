@@ -4,6 +4,8 @@
 first to run this driver on one. This is how to make their testing safe, quick, and useful to us. Open
 questions are at the end.
 
+What the testing has to answer, one question per ID, is in `docs/OPEN-QUESTIONS.md`, the test kit's specification.
+
 ## 1. The diagnostic: one command, one file
 
 A tester runs one command, `sixtydiag`, or double-clicks `Diagnostic-Rane-Sixty.command` from the download.

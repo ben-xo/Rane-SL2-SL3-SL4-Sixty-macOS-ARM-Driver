@@ -464,6 +464,8 @@ Ben will ask Sixty-series owners to test and report back. The design is a propos
 
 ## 9. Facts that need a real mixer
 
+Every open question, from this table, the docs and the code, with how a tester's run answers it: `docs/OPEN-QUESTIONS.md`.
+
 | Fact | Why it matters | Best evidence so far |
 |---|---|---|
 | The samples are float32 little-endian, ±1.0, both ways | The engine's sample path | [read] descriptors and Rane's kext code |
