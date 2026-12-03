@@ -32,12 +32,6 @@ section 6, and the HAL holding the MIDI settings), and facts measured on a Mac w
 answer or firmware byte appears here, and the kit holds none: it checks the shape of the mixer's answers, and
 Serato checks their values.
 
-## Where the docs disagree now
-
-Found while building this inventory; each is left as it is for a separate fix.
-
-- `tools/hwtest.sh:363-364` tags the 5/6/7-frame packet pattern [inferred]; `PLAN.md:509` tags it [read] (CAP-01).
-
 ## USB: enumeration and descriptors
 
 | ID | Question | Current belief | Used in | How a tester's run answers it | Models |
@@ -94,7 +88,7 @@ Found while building this inventory; each is left as it is for a separate fix.
 
 | ID | Question | Current belief | Used in | How a tester's run answers it | Models |
 |---|---|---|---|---|---|
-| CAP-01 | Does each capture packet carry 5 to 7 whole frames: 6, with the odd 5 or 7 on under 1% of packets? | The window [read: Rane's `DoInputCopy` takes 240–383 bytes]; the pattern is the SL 4's [measured on the SL 4], taken for the Sixties ([read] in `PLAN.md`, [inferred] in hwtest) | `PLAN.md:191`, `PLAN.md:509`, `plugin/SixtyDevice.m:1582-1596`, `tools/hwtest.sh:361-383` | unsafe: only a debug build logs the packet sizes; a release run shows only input dropouts (CAP-02) | all |
+| CAP-01 | Does each capture packet carry 5 to 7 whole frames: 6, with the odd 5 or 7 on under 1% of packets? | The window [read: Rane's `DoInputCopy` takes 240–383 bytes]; the pattern is the SL 4's [measured on the SL 4], taken for the Sixties [inferred] | `PLAN.md:191`, `PLAN.md:509`, `plugin/SixtyDevice.m:1582-1596`, `tools/hwtest.sh:361-383` | unsafe: only a debug build logs the packet sizes; a release run shows only input dropouts (CAP-02) | all |
 | CAP-02 | Does the early capture read work on the mixer's float data: no real sample taken for the fill template, no frame placed differently from the completion? | Yes: a real sample can't match the template; a whole frame of it at a packet's end is [inferred impossible] | `PLAN.md:199-200`, `PLAN.md:510`, `docs/SIXTY-AUDIO-ENGINE.md:24`, `plugin/SixtyDevice.m:1296-1330`, `plugin/SixtyDevice.m:1361-1366`, `tools/hwtest.sh:265-277`, `tools/tests/captest.m:19`, `tools/tests/captest.m:133` | auto: the status's early-read judgement after a few seconds of capture, and the input dropout count before and after | all |
 
 ## PLAY: playback

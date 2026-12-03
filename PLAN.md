@@ -506,7 +506,7 @@ Every open question, from this table, the docs and the code, with how a tester's
 | The samples are float32 little-endian, ±1.0, both ways | The engine's sample path | [read] descriptors and Rane's kext code |
 | The channel order, per model | Every channel name, and Serato's routing | [inferred] from Serato's endpoint order |
 | Streaming starts with `0x36` and alt 1 alone | Stream start | [read] Rane's kexts do only that |
-| The 5/6/7-frame packet pattern, and the two stale capture packets | The capture check and the first-millisecond discard | [read] FX2 code; SL 4 [measured] |
+| The 5/6/7-frame packet pattern, and the two stale capture packets | The capture check and the first-millisecond discard | The two stale packets [read] in the FX2 code; the 5–7-frame window [read] in Rane's kext (`DoInputCopy` takes 240–383 bytes); the pattern, 6 with the odd 5 or 7, [inferred] from the SL 4, where it is [measured] |
 | Whether the early read works on float data | Capture latency | [inferred] |
 | Port status, A/B indexes, and changeover with two computers | Dual-USB models | [read] the port-status code |
 | Which MIDI messages the mixer sends and accepts, on which channel before rewriting | The MIDI driver, and Serato's mappings | [read] Serato's mappings and Rane's plug-ins |
