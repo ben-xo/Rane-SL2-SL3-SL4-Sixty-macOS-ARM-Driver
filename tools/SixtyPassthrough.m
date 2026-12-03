@@ -6,17 +6,25 @@
 
 #define kSixtyPropHIDCommand  'sixh'
 
-AudioObjectID sixh_find_device(void) {
+AudioObjectID sixh_find_device(const SixtyModel **model) {
     AudioObjectPropertyAddress a = {
         kAudioHardwarePropertyTranslateUIDToDevice,
         kAudioObjectPropertyScopeGlobal,
         kAudioObjectPropertyElementMain
     };
-    CFStringRef uid = CFSTR("com.rane.sixty.hal.device");
-    AudioObjectID dev = kAudioObjectUnknown;
-    UInt32 sz = sizeof(dev);
-    OSStatus st = AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof(uid), &uid, &sz, &dev);
-    return (st == noErr) ? dev : kAudioObjectUnknown;
+    /* Each model's device UID in turn, as the driver forms it (plugin/SixtyDevice.m, device_uid_copy). */
+    for (size_t i = 0; i < SIXTY_NMODELS; i++) {
+        CFStringRef uid = CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), kSixtyModels[i].uid);
+        AudioObjectID dev = kAudioObjectUnknown;
+        UInt32 sz = sizeof(dev);
+        OSStatus st = AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof(uid), &uid, &sz, &dev);
+        CFRelease(uid);
+        if (st == noErr && dev != kAudioObjectUnknown) {
+            if (model) *model = &kSixtyModels[i];
+            return dev;
+        }
+    }
+    return kAudioObjectUnknown;
 }
 
 bool sixh_command(AudioObjectID dev, uint8_t req[SIXTY_REPORT], uint8_t reply[SIXTY_REPORT]) {
@@ -46,13 +54,6 @@ bool sixh_version(AudioObjectID dev, uint8_t *major, uint8_t *minor) {
     if (!sixh_command(dev, req, reply)) return false;
     *major = reply[5];
     *minor = reply[6];
-    return true;
-}
-
-bool sixh_rate(AudioObjectID dev, uint32_t *rate) {
-    uint8_t req[SIXTY_REPORT] = { SIXTY_CMD_GET_RATE }, reply[SIXTY_REPORT];
-    if (!sixh_command(dev, req, reply)) return false;
-    *rate = (uint32_t)reply[5] << 16 | (uint32_t)reply[6] << 8 | reply[7];
     return true;
 }
 

@@ -8,7 +8,7 @@
  *     --firmware PATH  the firmware image, or a directory holding it (*.bin, recognised by its
  *                      header); default: /Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware
  *     --check          check the image and the box and say what would be done; change nothing.
- *                      A running box is only asked 0x01, 0x13, 0x45, 0x0a and 0x4A; a box already
+ *                      A running box is only asked 0x01, 0x13, 0x45 and 0x0a; a box already
  *                      in its updater is also read its summary table (0x15)
  *     --force          write an image that is not newer than the firmware the box runs, or that
  *                      is not Rane's known 1.02 build (it must still pass every check Rane makes)
@@ -562,9 +562,9 @@ static void save_table_backup(const devtable_t *t) {
 
 /* ---- the running box, through the driver ---- */
 
-typedef struct { uint8_t maj, min, boot, port, other, usb; uint32_t rate; bool have_ports, have_usb, have_rate; } running_t;
+typedef struct { uint8_t maj, min, boot, port, other, usb; bool have_ports, have_usb; } running_t;
 
-/* Read-only queries: version, updater flag, USB port status, USB state, sample rate. */
+/* Read-only queries: version, updater flag, USB port status, USB state. */
 static bool query_running(AudioObjectID hal, running_t *r) {
     uint8_t req[SIXTY_REPORT], reply[SIXTY_REPORT];
     memset(r, 0, sizeof *r);
@@ -576,14 +576,13 @@ static bool query_running(AudioObjectID hal, running_t *r) {
     if ((r->have_ports = sixh_command(hal, req, reply))) { r->port = reply[5]; r->other = reply[6]; }
     memset(req, 0, sizeof req); req[0] = SIXTY_CMD_USB_STATE;
     if ((r->have_usb = sixh_command(hal, req, reply))) r->usb = reply[5];
-    r->have_rate = sixh_rate(hal, &r->rate);
     return true;
 }
 
 /* Poll until the driver lists a box that answers 0x01. */
 static AudioObjectID wait_for_driver(double seconds, uint8_t *maj, uint8_t *min) {
     for (int i = 0; i < (int)(seconds * 4); i++) {
-        AudioObjectID hal = sixh_find_device();
+        AudioObjectID hal = sixh_find_device(NULL);
         if (hal != kAudioObjectUnknown && sixh_version(hal, maj, min)) return hal;
         usleep(250000);
     }
@@ -782,7 +781,7 @@ int main(int argc, char **argv) {
         if (n == 1 && b[0].bcd == BCD_UPDATER) break;
         if (n == 1 && b[0].bcd != BCD_RUNNING) { printf("the SL 4 reports bcdDevice 0x%04x, neither running firmware (0x0100) nor its updater (0x9900); not touching it\n", b[0].bcd); release_boxes(b, n); return 1; }
         uint8_t maj, min;
-        hal = sixh_find_device();
+        hal = sixh_find_device(NULL);
         if (n == 1 && hal != kAudioObjectUnknown && sixh_version(hal, &maj, &min)) break;
         int seen = n;
         release_boxes(b, n);
@@ -810,7 +809,6 @@ int main(int argc, char **argv) {
         printf("SL 4 running firmware %u.%02u", r.maj, r.min);
         if (r.have_ports) printf(", on its USB port %c, %s on the other", r.port ? 'B' : 'A', r.other ? "a computer" : "nothing");
         if (r.have_usb) printf(", %s", r.usb == 2 ? "high speed" : r.usb == 1 ? "full speed" : "USB not configured");
-        if (r.have_rate) printf(", %u Hz", r.rate);
         printf("\n");
         if (r.boot) { printf("but it answers 0x13 as if it were in its updater (0x%02x): not touching it\n", r.boot); return 1; }
 
@@ -850,7 +848,7 @@ int main(int argc, char **argv) {
         else if (!ok) printf("0x17: %s; waiting to see whether the box restarts\n", reply_meaning(reply[0]));
         else printf("0x17 acknowledged: the box is restarting in its updater\n");
         if (wait_for_reenumeration(box_id, BCD_UPDATER, 45, &updater_svc, &box_id) < 0) {
-            AudioObjectID h = sixh_find_device();
+            AudioObjectID h = sixh_find_device(NULL);
             uint8_t maj, min;
             if (h != kAudioObjectUnknown && sixh_version(h, &maj, &min))
                 printf("the box did not enter its updater and is still running %u.%02u; nothing was written\n", maj, min);

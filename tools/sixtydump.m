@@ -17,8 +17,8 @@
  *
  *   - a running box (bcdDevice 0x0100), through the HAL driver's 'sixh' passthrough
  *     (tools/SixtyPassthrough.h): the firmware version and build stamp (0x01), the updater flag
- *     (0x13), its USB port and the other port's state (0x45), its USB state (0x0a) and its sample
- *     rate (0x4A). A box that runs at all has passed its boot program's check of every flash section
+ *     (0x13), its USB port and the other port's state (0x45) and its USB state (0x0a); no sample
+ *     rate, which no Sixty-series mixer reports (no 0x4A). A box that runs at all has passed its boot program's check of every flash section
  *     against its table at its last reset, so the version is what there is to compare;
  *   - a box in its firmware updater (bcdDevice 0x9900), opened directly (the driver leaves it
  *     alone): the updater flag (0x13), the updater's version (0x01), and the summary table (0x15),
@@ -36,7 +36,7 @@
 
 /* A running box, through the driver: the read-only queries, printed. */
 static int dump_running(const image_t *im) {
-    AudioObjectID hal = sixh_find_device();
+    AudioObjectID hal = sixh_find_device(NULL);
     if (hal == kAudioObjectUnknown) { printf("the SL 4 driver has no device for the box (is it installed and loaded?)\n"); return 1; }
     uint8_t req[SIXTY_REPORT] = { SIXTY_CMD_VERSION }, reply[SIXTY_REPORT];
     if (!sixh_command(hal, req, reply)) { printf("the box doesn't answer its version (0x01) through the driver\n"); return 1; }
@@ -49,8 +49,6 @@ static int dump_running(const image_t *im) {
     else printf("USB ports         no answer to 0x45\n");
     if (r.have_usb) printf("USB state         %u (%s)\n", r.usb, r.usb == 2 ? "high speed" : r.usb == 1 ? "full speed: no audio" : "not configured");
     else printf("USB state         no answer to 0x0a\n");
-    if (r.have_rate) printf("sample rate       %u Hz (set on the box)\n", r.rate);
-    else printf("sample rate       no answer to 0x4A\n");
     printf("audio             %s\n", sixh_is_streaming(hal) ? "in use" : "idle");
 
     if (!im) return 0;
