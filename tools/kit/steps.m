@@ -337,7 +337,7 @@ static KitCapture *play(KitRun *k, KitGenerator g, double s, UInt32 buffer, NSSt
     spec.generator = g;
     spec.bufferFrames = buffer;
     spec.maxSeconds = s + 1;
-    NSString *e = [k.be audioStart:spec];
+    NSString *e = [k audioStart:spec];
     if (e) { if (err) *err = e; return nil; }
     [k.be sleep:s];
     return [k.be audioStop];
@@ -999,7 +999,7 @@ static void step_out_pairs(KitRun *k) {
         KitAudioSpec *spec = [KitAudioSpec new];
         spec.generator = tone(3u << (2 * p), 440.0, k.level);
         spec.maxSeconds = 600;
-        NSString *err = [k.be audioStart:spec];
+        NSString *err = [k audioStart:spec];
         if (err) { v[pn] = @{ @"error": err }; continue; }
         NSString *ans = ask_t(k, [NSString stringWithFormat:@"out.pair%d", p + 1], 1,
                               [NSString stringWithFormat:@"A quiet tone is playing on the Mac's USB output channels %d-%d. Which of the mixer's channels "
@@ -1035,7 +1035,7 @@ static void step_aux_insert(KitRun *k) {
         spec.generator = tone(3u << aux, 440.0, k.level);
         spec.maxSeconds = 600;
         NSString *ans = nil;
-        if (![k.be audioStart:spec]) {
+        if (![k audioStart:spec]) {
             ans = ask_t(k, @"out.aux", 1, @"A quiet tone is playing on the Mac's USB output channels 5-6. Turn {aux.level} up a little: where is the tone "
                         "seen or heard (a meter, headphones in {front.phones_jacks}, an output)? Type it, or \"none\".",
                         @"Suena un tono suave en los canales de salida USB 5-6 del Mac. Sube un poco {aux.level}: donde se ve o se oye el tono "
@@ -1081,7 +1081,7 @@ static void step_aux_insert(KitRun *k) {
 static KitCapture *record_while(KitRun *k, NSString *key, NSString *en, NSString *es, NSString **answer) {
     KitAudioSpec *spec = [KitAudioSpec new];
     spec.maxSeconds = 600;
-    if ([k.be audioStart:spec]) return nil;
+    if ([k audioStart:spec]) return nil;
     NSString *a = [k ask:key en:en es:es kind:KitAskDo];
     [k.be sleep:1.0];
     KitCapture *cap = [k.be audioStop];
@@ -1218,7 +1218,7 @@ static void step_loop_start(KitRun *k) {
     [k statusNow:&s0];
     KitAudioSpec *spec = [KitAudioSpec new];
     spec.maxSeconds = 5;
-    NSString *err = [k.be audioStart:spec];
+    NSString *err = [k audioStart:spec];
     if (err) { [k part:@"START-01" name:@"start" status:FLD value:nil evidence:nil notes:err]; return; }
     double t0 = [k.be now], rose = -1;
     while ([k.be now] - t0 < 1.0) {
@@ -1476,7 +1476,7 @@ static void step_replug_stream(KitRun *k) {
     double t0 = [k.be now];
     KitAudioSpec *spec = [KitAudioSpec new];
     spec.maxSeconds = 400;
-    NSString *err = [k.be audioStart:spec];
+    NSString *err = [k audioStart:spec];
     if (err) { [k part:@"SYS-05" name:@"streaming" status:FLD value:nil evidence:nil notes:err]; return; }
     [k.be sleep:1.0];
     double tBack = 0;
@@ -1656,7 +1656,7 @@ static void step_two_macs(KitRun *k) {
     spec.generator = tone(3u << loop_out(k), 440.0, k.level);
     spec.maxSeconds = 600;
     NSString *ans = nil, *serato = nil;
-    if (![k.be audioStart:spec]) {
+    if (![k audioStart:spec]) {
         ans = ask_t(k, @"phys.twomacs", 1, @"Optional: with a second Mac, with this driver, on the mixer's other USB jack. This Mac plays a quiet tone to "
                     "{ch1} now ({ch1.source} on {ch1.source.usb}); start audio on the other Mac too. Which do you hear, in headphones in {front.phones_jacks}: this, other, both or neither? "
                     "(Type x if you have no second Mac.)",
@@ -1682,7 +1682,7 @@ static void step_swap_models(KitRun *k) {
     KitAudioSpec *spec = [KitAudioSpec new];
     spec.generator = tone(3u << loop_out(k), 440.0, k.level);
     spec.maxSeconds = 600;
-    if ([k.be audioStart:spec]) { [k part:@"SYS-06" name:@"swap" status:FLD value:nil evidence:nil notes:@"IO didn't start"]; return; }
+    if ([k audioStart:spec]) { [k part:@"SYS-06" name:@"swap" status:FLD value:nil evidence:nil notes:@"IO didn't start"]; return; }
     __weak KitRun *w = k;
     uint16_t mine = k.sm->pid;
     BOOL swapped = [k waitFor:@"phys.swap" en:@"Optional: if you have a Sixty-series mixer of another model, unplug this one while the tone plays and plug the other in. Otherwise type x."
@@ -1859,6 +1859,67 @@ static void step_reinstall(KitRun *k) {
       notes:@"a safety-net line means the MIDI driver's 'sixq' listener didn't survive the coreaudiod restart"];
 }
 
+/* FMT-03 from the driver's log, over every capture stream of the run. The driver checks in every build that the
+   mixer's capture samples are finite, and at each stream's stop, only if any weren't, logs one error line
+   (review lens 39; cap_log_assumptions in plugin/SixtyDevice.m):
+       capture: assumption broken: <n> of <m> samples were NaN or infinite (replaced with silence)
+   Every stream captures [read: the driver streams both ways at once], so each such line gives a stream's n and m,
+   and no line across the run's streams means none had a non-finite sample. The log covers the run when it shows a
+   stream start for each stream the kit started, and a stop after the last one; and only a driver of the kit's own
+   version is known to log the line. */
+static void step_nonfinite(KitRun *k) {
+    NSString *log = [k scrub:[k.be driverLogSince:k.runStart]];
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@"capture: assumption broken: ([0-9]+) of ([0-9]+) samples were NaN or infinite"
+                                                                        options:0 error:nil];
+    NSMutableArray *found = [NSMutableArray array], *streamLines = [NSMutableArray array];
+    NSUInteger starts = 0;
+    unsigned long long bad = 0, seen = 0;
+    BOOL lastStopped = NO;
+    /* Each stream's start and stop, and each assumption line, in order. */
+    for (NSString *line in [log componentsSeparatedByString:@"\n"]) {
+        NSTextCheckingResult *m = [re firstMatchInString:line options:0 range:NSMakeRange(0, line.length)];
+        if (m) {
+            bad += strtoull([line substringWithRange:[m rangeAtIndex:1]].UTF8String, NULL, 10);
+            seen += strtoull([line substringWithRange:[m rangeAtIndex:2]].UTF8String, NULL, 10);
+            [found addObject:line];
+        } else if ([line containsString:@"Streaming started"]) {
+            starts++;
+            lastStopped = NO;
+        } else if ([line containsString:@"Streaming stopped"]) {
+            lastStopped = YES;
+        } else {
+            continue;
+        }
+        [streamLines addObject:line];
+    }
+    /* Whether the log covers the run, and if not, why. */
+    int ran = [k.scratch[@"streams_run"] intValue];
+    NSMutableArray *gaps = [NSMutableArray array];
+    if (!log.length) [gaps addObject:@"the driver's log couldn't be read"];
+    else if (starts < (NSUInteger)ran)
+        [gaps addObject:[NSString stringWithFormat:@"the driver's log from the run's start shows %lu stream starts, fewer than the %d streams the kit started: it doesn't cover the run",
+                         (unsigned long)starts, ran]];
+    else if (!lastStopped) [gaps addObject:@"the driver's log has no stop after the last stream's start, so that stream's line may be missing"];
+    if (![k.config[@"driver_version"] isEqual:k.config[@"kit_version"]])
+        [gaps addObject:[NSString stringWithFormat:@"the driver (%@) isn't the kit's version (%@): whether it logs the line isn't known",
+                         k.config[@"driver_version"], k.config[@"kit_version"]]];
+    /* The evidence: the stream lines and the assumption lines, or a note that there were none. */
+    NSString *none = [NSString stringWithFormat:@"# No \"capture: assumption broken\" line in the %lu streams the log shows.\n", (unsigned long)starts];
+    NSString *ev = [k writeText:[NSString stringWithFormat:@"# The driver's log from the run's start (FMT-03): each stream's start and stop, and each "
+                                 "\"capture: assumption broken\" line, which the driver logs at a stream's stop only if a capture sample wasn't finite.\n%@%@%@",
+                                 found.count ? @"" : none, [streamLines componentsJoinedByString:@"\n"], streamLines.count ? @"\n" : @""]
+                           name:@"captures/driver-log-capture.txt"];
+    NSString *what = found.count ? [NSString stringWithFormat:@"%lu of %lu streams had non-finite samples, made silence by the driver: %llu of the %llu samples those streams captured",
+                                    (unsigned long)found.count, (unsigned long)starts, bad, seen]
+                                 : [NSString stringWithFormat:@"no non-finite sample in the %lu capture streams: the driver logs a line at a stream's stop only if it had one",
+                                    (unsigned long)starts];
+    [gaps addObject:what];
+    [k part:@"FMT-03" name:@"driver_log" status:gaps.count == 1 ? ANS : PAR
+      value:@{ @"streams": @(starts), @"streams_the_kit_started": @(ran), @"streams_with_nonfinite": @(found.count), @"nonfinite_samples": @(bad),
+               @"samples_seen": found.count ? @(seen) : [NSNull null], @"lines": found }
+   evidence:@[ ev ] notes:[gaps componentsJoinedByString:@"; "]];
+}
+
 /* SYS-08 from a diagnostic taken before installing, with Rane's driver still there, on Apple silicon. */
 static void step_pre_install(KitRun *k) {
     for (NSString *d in [k.be diagnostics]) {
@@ -2011,13 +2072,6 @@ const KitQuestion kKitQuestions[] = {
 };
 const size_t kKitNQuestions = sizeof kKitQuestions / sizeof kKitQuestions[0];
 
-/* FMT-03: the driver's status keeps no count of the non-finite samples it made silent. */
-static void step_nonfinite(KitRun *k) {
-    [k part:@"FMT-03" name:@"client_side" status:ANS value:@{ @"note": @"cap_sample makes any non-finite sample silence before a client sees it" } evidence:nil notes:nil];
-    [k part:@"FMT-03" name:@"driver_count" status:NAK value:nil evidence:nil
-      notes:@"the release driver's status keeps no count of the samples cap_sample replaced: one has to be added before the kit can answer this"];
-}
-
 #define S1 "1. Plugged in, nothing else cabled"
 #define S2 "2. MIDI, still no audio cables"
 #define S3 "3. Audio out"
@@ -2051,7 +2105,6 @@ const KitStep kKitSteps[] = {
     { "nocable.hid_queries", S1, "HID-01,FW-01,FW-02,USB-05,PORT-01,PORT-02", KMALL, step_hid_queries, "The read-only queries", "Las consultas de solo lectura", AUTO(1) },
     { "nocable.hid_timing", S1, "HID-02", KMALL, step_hid_timing, "How fast the mixer answers", "Lo rapido que responde el mezclador", AUTO(5) },
     { "nocable.audio_device", S1, "FMT-05", KMALL, step_audio_device, "The audio device", "El dispositivo de audio", AUTO(1) },
-    { "nocable.nonfinite", S1, "FMT-03", KMALL, step_nonfinite, "Non-finite samples", "Muestras no finitas", AUTO(0) },
     { "midi.device", S2, "SYS-01,SYS-02", KMALL, step_midi_device, "The MIDI device", "El dispositivo MIDI", AUTO(1) },
     { "midi.hidi_ack", S2, "HID-04,START-03,MIDI-01", KMALL, step_hidi_ack, "The state request", "La peticion de estado", AUTO(4) },
     { "midi.init_each", S2, "MIDI-05,PORT-06,HS-05", KMALL, step_init_each, "Serato's connect MIDI, message by message", "El MIDI de conexion de Serato, mensaje a mensaje", AUTO(20) },
@@ -2164,6 +2217,10 @@ const KitStep kKitSteps[] = {
     { "end.reinstall", S8, "SYS-03", KMALL, step_reinstall, "Optional: install again", "Opcional: instalar otra vez", GUIDED(KitPhaseFinish, 120, 0),
       PLAN("Optional (x if not): run Instalar-Rane-Sixty.command (install) again, which restarts the Mac's audio and MIDI; ENTER when it has finished.",
            "Opcional (x si no): ejecuta otra vez Instalar-Rane-Sixty.command, que reinicia el audio y el MIDI del Mac; ENTER cuando termine.") },
+    { "end.nonfinite", S8, "FMT-03", KMALL, step_nonfinite, "Non-finite samples in the whole run's capture", "Muestras no finitas en la captura de toda la prueba",
+      .phase = KitPhaseFinish, .kind = 'a', .est = 2,
+      PLAN("Automatic: the driver's log for every capture stream of the run, so it comes at the end. Nothing to do.",
+           "Automatico: el registro del driver de cada stream de captura de la prueba, asi que va al final. Nada que hacer.") },
     { "end.analysis", S8, "HID-03,MIDI-02,MIDI-04,MIDI-07,MIDI-09,HS-05,SYS-01", KMALL, step_end_analysis, "What the whole run's MIDI says", "Lo que dice el MIDI de toda la prueba",
       .phase = KitPhaseFinish, .kind = 'a', .est = 10,
       PLAN("Automatic: the whole run's MIDI, which needs every report of the run, so it comes last. Nothing to do.",

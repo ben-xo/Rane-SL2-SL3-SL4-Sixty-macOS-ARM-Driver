@@ -233,6 +233,8 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
                                               but the results and the summary is named and headed SIMULATED, and
                                               so is every record */
 @property BOOL stopped;                    /* a safety stop: no more steps */
+@property double runStart;                 /* when the run started, on this session's clock (before 0 in a run carried
+                                              on from an earlier session): where a log read over the whole run starts */
 
 /* Record one part of a question's answer. status: answered, partial, skipped, not-asked, failed. */
 - (void)part:(NSString *)qid name:(NSString *)part status:(NSString *)status value:(id)value
@@ -244,6 +246,10 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
 - (BOOL)query:(uint8_t)op reply:(uint8_t *)reply;
 - (BOOL)hidi:(NSData *)midi reply:(uint8_t *)reply;
 - (BOOL)midiSend:(NSData *)midi;
+
+/* Audio on the mixer's device, through the backend (audioStart:), counting the streams the run started
+   (scratch streams_run, kept over a resume), which FMT-03 needs the driver's log to show. */
+- (NSString *)audioStart:(KitAudioSpec *)spec;
 
 /* The reports read from 'sixq', and the MIDI received from CoreMIDI, between two times: arrays of
    {t, bytes}. */

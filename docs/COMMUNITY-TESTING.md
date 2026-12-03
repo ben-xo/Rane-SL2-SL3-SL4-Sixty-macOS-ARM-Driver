@@ -203,8 +203,9 @@ It has never been run on a mixer.
   3. **The physical steps:** unplug and replug, idle and while streaming (and on the Sixty-Four once more
      for its handshake), sleep and wake, the USB jacks A and B, and the optional steps for testers with
      more gear (a USB 1.1 hub, a second computer or Mac, a second model, an SL box).
-- **To finish, at the Mac:** an optional reinstall, the whole run's MIDI (automatic: it needs every
-  report of the run, so it comes last), and an optional uninstall.
+- **To finish, at the Mac:** an optional reinstall; then, automatic, since each needs the whole run: the
+  capture streams' non-finite samples, from the driver's log (FMT-03), and the whole run's MIDI; and an
+  optional uninstall.
 - A guided step asks one short thing at a time, and **names every control by the text printed on the mixer**
   (review lens 36), quoted exactly and never translated: "move the fader labelled 'DECK 1' (for the second
   channel from the left) all the way up and down" on a Sixty-Four, "press the button labelled 'FLEXFX' of the
@@ -253,8 +254,7 @@ reads `summary.txt` before attaching the zip to the model's issue form.
 question that need a debug build (START-05's packet sizes, PLAY-01 under load, LAT-02's margin; CAP-01
 whole), a send the kit doesn't make (HID-01's and FMT-05's `0x4A`, MIDI-08's lamp notes, MIDI-09's clock to
 the mixer, PORT-04's `0x42`, API-01's and API-02's `0x37`, which Serato's own challenge answers when DVS runs),
-the endpoints' own descriptors (USB-01), and FMT-03, until the driver's status counts the samples it makes
-silent.
+and the endpoints' own descriptors (USB-01).
 
 **For maintainers.**
 - `sixtykit --simulate MODEL` runs the whole kit against a simulation of the mixer, the driver, CoreAudio,

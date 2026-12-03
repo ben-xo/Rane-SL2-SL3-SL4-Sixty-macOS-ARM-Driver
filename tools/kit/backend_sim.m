@@ -312,7 +312,7 @@
 - (NSDictionary *)installed {
     NSMutableDictionary *paths = [NSMutableDictionary dictionary];
     for (NSString *p in @[ @"/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver", @"/usr/local/bin/sixtykit" ]) paths[p] = @(!_uninstalled);
-    return @{ @"driver_version": @"0.0.0", @"kit_paths": paths, @"serato_version": @"2.5.5", @"rane_midi_plugins": @{}, @"midiserver_archs": @"arm64e" };
+    return @{ @"driver_version": @(SIXTY_VERSION), @"kit_paths": paths, @"serato_version": @"2.5.5", @"rane_midi_plugins": @{}, @"midiserver_archs": @"arm64e" };
 }
 
 - (NSArray<NSString *> *)privateStrings { return kit_user_strings(); }
@@ -421,7 +421,15 @@
     if (!spec) return nil;
     _spec = nil;
     _streams++;
-    if (_attached) [self log:@"Streaming stopped" at:_t];
+    if (_attached) {
+        /* On demand (the answer sim.nonfinite: n), n of the first stream's capture samples weren't finite: the
+           driver's line at that stream's stop (FMT-03). */
+        int bad = [_answers[@"sim.nonfinite"] intValue];
+        if (_streams == 1 && bad > 0)
+            [self log:[NSString stringWithFormat:@"capture: assumption broken: %d of %zu samples were NaN or infinite (replaced with silence)", bad,
+                       (size_t)(fmax(0, _t - _audioStart) * KIT_RATE) * _sm->nch_in] at:_t];
+        [self log:@"Streaming stopped" at:_t];
+    }
     UInt32 buf = spec.bufferFrames ? spec.bufferFrames : 512, nin = _sm->nch_in, nout = _sm->nch_out;
     size_t frames = (size_t)(fmax(0, _t - _audioStart) * KIT_RATE);
     frames -= frames % buf;

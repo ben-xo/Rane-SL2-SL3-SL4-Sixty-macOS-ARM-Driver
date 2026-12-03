@@ -37,6 +37,11 @@
      those the plan names (the loopback's measurements after its set-up, the whole run's analysis), and
      no automatic step prompts; every step after the automatic checks is in the plan; each guided group
      starts at its gate; and no prompt waits longer than the plan says for its step.
+   - FMT-03, from the driver's log over the run's capture streams: answered, 0 non-finite samples (the
+     simulation logs no "capture: assumption broken" line), and its evidence says there was none.
+   Then a run whose simulated driver logs that line at the first stream's stop (sim.nonfinite: 3): FMT-03 is
+   answered with 3 non-finite samples in one stream, the samples it captured, and the line in the record and its
+   evidence.
    Then a run where the tester skips the mixer group at its gate ("x") and nobody comes to the physical
    steps' gate: those steps are skipped, not failed, with the reason; nothing guided runs after; the
    whole run's analysis still runs and the zip is written.
@@ -363,6 +368,12 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
     check(cfg.get("driver_host") == "own" and cfg.get("driver_host_name") == "Core Audio Driver (SixtyDevice.driver)"
           and recs["SYS-09"]["status"] == "answered" and recs["SYS-09"]["value"]["host"]["host"] == "own",
           f"{tag} the driver's host is in the config and answers SYS-09 ({cfg.get('driver_host')}: {cfg.get('driver_host_name')})")
+    # FMT-03 from the driver's log: no assumption line in the simulation, so 0 non-finite samples, answered.
+    fmt = (recs["FMT-03"]["value"] or {}).get("driver_log") or {}
+    check(recs["FMT-03"]["status"] == "answered" and fmt.get("nonfinite_samples") == 0 and fmt.get("lines") == []
+          and fmt.get("streams", 0) >= fmt.get("streams_the_kit_started", 0) > 0 and fmt.get("samples_seen") is None
+          and "No \"capture: assumption broken\" line" in z.read(f"{top}/captures/driver-log-capture.txt").decode(),
+          f"{tag} FMT-03 answered from the driver's log: 0 non-finite samples in {fmt.get('streams')} streams, and the evidence says no line")
     # The mid-stream replug always runs in the simulation; the model swap only with a second model.
     watched = {q: recs[q]["value"][p] for q, p in (("SYS-05", "streaming"), ("SYS-06", "swap")) if (recs[q]["value"] or {}).get(p)}
     check("SYS-05" in watched and all(w.get("driver_host") == "own" and w.get("driver_host_survived") is True
@@ -509,6 +520,25 @@ def main():
                   f"{tag} the steps after the gates not run, the Mac's group and the whole run's analysis done")
             failed = [q for q, rec in recs.items() if rec["status"] == "failed"] + [c["name"] for c in res["validation"] if c["result"] == "fail"]
             check(not failed, f"{tag} nothing failed" + (f" ({failed[:3]})" if failed else ""))
+        else:
+            print(r.stdout[-2000:], r.stderr[-2000:])
+    # 3c. FMT-03 with the driver's line: the simulation logs it at the first stream's stop (sim.nonfinite).
+    with tempfile.TemporaryDirectory() as tmp:
+        ans = pathlib.Path(tmp) / "answers.json"
+        ans.write_text(json.dumps({"sim.nonfinite": "3"}))
+        r = subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-two-{date}.zip"
+        if check(r.returncode == 0 and zpath.exists(), "FMT-03 with the driver's line: the run finishes, its zip written"):
+            z, top = zipfile.ZipFile(zpath), zpath.stem
+            rec = json.loads(z.read(f"{top}/results.json"))["records"]["FMT-03"]
+            fmt = (rec["value"] or {}).get("driver_log") or {}
+            ev = z.read(f"{top}/captures/driver-log-capture.txt").decode()
+            check(rec["status"] == "answered" and fmt.get("nonfinite_samples") == 3 and fmt.get("streams_with_nonfinite") == 1
+                  and (fmt.get("samples_seen") or 0) > 3 and len(fmt.get("lines", [])) == 1
+                  and "capture: assumption broken: 3 of " in fmt["lines"][0] and fmt["lines"][0] in ev,
+                  f"FMT-03 with the driver's line: answered, 3 non-finite of {fmt.get('samples_seen')} samples in 1 of {fmt.get('streams')} streams, "
+                  "the line in the record and its evidence")
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
     # 4. The ingest helper on a simulated zip: every question shown, a [measured] tag drafted, nothing changed.

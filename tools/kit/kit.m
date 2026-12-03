@@ -245,6 +245,14 @@ static NSString *hex(const uint8_t *b, size_t n) {
     return [self.be midiSend:midi];
 }
 
+/* ---- Audio ---- */
+
+- (NSString *)audioStart:(KitAudioSpec *)spec {
+    NSString *err = [self.be audioStart:spec];
+    if (!err) self.scratch[@"streams_run"] = @([self.scratch[@"streams_run"] intValue] + 1);
+    return err;
+}
+
 /* ---- What comes from it ---- */
 
 - (void)openLogs {
@@ -688,6 +696,11 @@ NSString *kit_run_all(KitRun *k) {
     k.simulatedMixer = k.simulatedMixer || [k.be simulatedMixer];
     if (k.simulatedMixer) printf("\n%s\n", kSimulatedStamp.UTF8String);
     [[NSFileManager defaultManager] createDirectoryAtPath:k.outDir withIntermediateDirectories:YES attributes:nil error:nil];
+    /* When the run started, on this session's clock: the wall clock's start of the first session, kept for a
+       resume, against this session's. */
+    double wall = [[NSDate date] timeIntervalSince1970];
+    if (!k.scratch[@"run_started"]) k.scratch[@"run_started"] = @(wall);
+    k.runStart = [k.be now] - (wall - [k.scratch[@"run_started"] doubleValue]);
     [k openLogs];
     [k startListening];
     NSString *ready = [[NSTemporaryDirectory() stringByAppendingPathComponent:@"sixtykit-ready"] stringByStandardizingPath];
