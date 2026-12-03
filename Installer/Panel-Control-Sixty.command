@@ -1,9 +1,13 @@
 #!/bin/bash
 clear
 echo "=========================================================="
-echo "   PANEL DE CONTROL RANE SL4 — by pepelee (@pepeleedj)    "
+echo "   PANEL DE CONTROL RANE SERIE SIXTY                      "
+echo "   Sixty-One, Sixty-Two, Sixty-Four, Sixty-Eight          "
+echo "   Basado en los drivers Rane SL de pepelee (PPLEE)       "
 echo "   Instagram: https://www.instagram.com/pepeleedj/        "
 echo "=========================================================="
+echo ""
+echo "AVISO: este driver todavia no se ha probado con hardware."
 echo ""
 # La app Sixty Control Panel si esta instalada; si no, el estado en Terminal.
 if [ -d "/Applications/Sixty Control Panel.app" ]; then
