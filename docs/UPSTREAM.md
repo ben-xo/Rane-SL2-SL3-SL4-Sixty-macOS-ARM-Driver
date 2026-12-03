@@ -63,6 +63,7 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `docs/RELEASING.md` | same | `35ad7ae` | — |
 | `tools/SixtyPassthrough.h`, `tools/SixtyPassthrough.m` | `tools/SL4Passthrough.h`, `tools/SL4Passthrough.m` | `35ad7ae` | — |
 | `tools/sixtydump.m` | `tools/sl4dump.m` | `35ad7ae` | — |
+| `tools/sixtypanel.m` | `tools/sl4panel.m` | `35ad7ae` | — |
 | `tools/firmware/sixtyflash.m` | `tools/firmware/sl4flash.m` | `35ad7ae` | — |
 | `tools/firmware/extract-sixty-firmware.py` | `tools/firmware/extract-sl4-firmware.py` | `35ad7ae` | — |
 | `tools/firmware/sixty-firmware-install.sh` | `tools/firmware/sl4-firmware-install.sh` | `35ad7ae` | — |
