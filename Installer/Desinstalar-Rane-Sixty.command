@@ -3,22 +3,31 @@ set -e
 
 clear
 echo "=========================================================="
-echo "   DESINSTALADOR DRIVER RANE SL4                          "
+echo "   DESINSTALADOR DRIVER RANE SERIE SIXTY                  "
 echo "=========================================================="
 echo ""
-echo "Se eliminaran el driver SixtyDevice.driver, SixtyApi.framework, la app SL 4 Control Panel y las utilidades de Terminal."
+echo "Se eliminaran el driver SixtyDevice.driver, el driver MIDI SixtyMidiDriver.plugin,"
+echo "SixtyOneApi, SixtyTwoApi y SIXTY-EIGHTApi.framework, y las extensiones vacias"
+echo "que Serato DJ Pro 2.5.5 busca en /Library/Extensions."
 echo "(Te pedira la contrasena de inicio de sesion de tu Mac)"
 echo ""
 
 sudo rm -rf "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
-sudo rm -rf "/Library/Frameworks/SixtyApi.framework"
-sudo rm -rf "/Applications/SL 4 Control Panel.app"
-sudo rm -rf "/Library/PreferencePanes/SL 4 Audio Control Panel.prefPane"   # instalado por versiones anteriores
-sudo rm -rf "/Library/Extensions/SL4.10.9.kext"
-sudo rm -f "/usr/local/bin/sixtypanel" "/usr/local/bin/sixtydump" "/usr/local/bin/sixtyflash"
+sudo rm -rf "/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
+sudo rm -rf "/Library/Frameworks/SixtyOneApi.framework"
+sudo rm -rf "/Library/Frameworks/SixtyTwoApi.framework"
+sudo rm -rf "/Library/Frameworks/SIXTY-EIGHTApi.framework"
+sudo rm -rf "/Library/Extensions/SixtyOne.10.9.kext"
+sudo rm -rf "/Library/Extensions/SixtyTwo.10.9.kext"
+sudo rm -rf "/Library/Extensions/SixtyFour.10.9.kext"
+sudo rm -rf "/Library/Extensions/SIXTY-EIGHT.10.9.kext"
+sudo pkgutil --forget io.github.ben-xo.ranesixty.driver >/dev/null 2>&1 || true
 sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod >/dev/null 2>&1 || sudo killall coreaudiod >/dev/null 2>&1 || true
+# MIDIServer runs once for each logged-in user; as root, this stops every user's, so none keeps the MIDI
+# driver loaded. launchd starts it again when an app next uses MIDI.
+sudo killall MIDIServer >/dev/null 2>&1 || true
 
 echo ""
-echo "Driver Rane SL4 desinstalado correctamente."
+echo "Driver Rane serie Sixty desinstalado correctamente."
 echo ""
 read -p "Pulsa ENTER para cerrar esta ventana..."
