@@ -1,0 +1,174 @@
+# Rane Sixty-series mixers — USB command protocol
+
+> ⚠ **`0x17` makes the mixer start in its firmware updater, at once and at every power-up after.** In the
+> SL 4's firmware, which the Sixties share, the application adds 1 to a byte of the flash summary table's
+> own CRC, rewrites the sector and has the mixer restart; the boot program then refuses to start the
+> firmware until it is written again. `0x14` writes flash (erasing a whole sector at its first page),
+> `0x16` ends an update and restarts the mixer, and `0x1a` reconnects it under another product ID, which
+> Rane's driver doesn't match, until it is power-cycled or sent `0x1b`. Only `tools/firmware/sixtyflash`
+> sends `0x14`, `0x15`, `0x16` and `0x17`; the driver never sends them itself (its `'sixh'` passthrough
+> forwards what a client writes, unfiltered, as Rane's driver did), `sixtydump` never does, and nothing in
+> this project sends `0x1a` or `0x1b`. **`sixtyflash` has never been used on a mixer.**
+
+This document is started with what the firmware tools need: the commands they send, the firmware image
+format and Rane's update sequence. The rest of the protocol (Hidi, the unsolicited reports, the USB
+ports, the `0x37` challenge, streaming) follows with later work; until then the SL 4's
+`docs/SL4-COMMANDS.md` at the commit `docs/UPSTREAM.md` records is the reference for what the mixers share
+with it, and `PLAN.md` gives what differs.
+
+Each fact is marked:
+
+- **[read]**: taken from Rane's binaries or firmware: the four mixers' 2.0.0b3 driver packages
+  (`RaneSixtyOne_2.0.0b3.pkg`, `RaneSixtyTwo_…`, `RaneSixtyFour_…`, `RaneSixtyEight_…`), their Api
+  frameworks (x86_64 slices), their kexts, and the firmware image inside each framework. Where a fact was
+  read in the SL 4's binaries and the Sixties' are the same code, both are said.
+- **[measured]**: checked on a mixer. Nothing here is.
+- **[inferred]**: reasoning from what was read.
+
+## Transport
+
+- Commands and replies are 64-byte reports on the HID interface: commands on EP1 OUT `0x01`, replies and
+  unsolicited reports on EP1 IN `0x81` [read: the FX2 descriptors in each image]. Byte 0 is the opcode,
+  bytes 1–4 a tag the reply carries back, bytes 5… the arguments [read: the SL 4's FX2 and kext; the
+  Sixties' FX2 command handling has the same shape].
+- A reply's byte 0 echoes the opcode, or is `0xFF` (no handler), `0xFE` (refused by the ARM) or `0xFD`
+  (the updater: the update belongs to the other USB port) [read: SL 4; the Sixties' Api frameworks treat
+  any other byte 0 as an error, as the SL 4's does].
+- While the HAL driver (`plugin/SixtyDevice.m`) runs it owns the interface, and tools reach a running mixer
+  through its `'sixh'` property (`tools/SixtyPassthrough.h`), on the driver's device for the mixer's model
+  (`com.rane.sixty.hal.device.<model>`). The driver doesn't open a mixer in its firmware updater (bcdDevice
+  `0x9900`); `sixtyflash` and `sixtydump` open that one directly.
+
+## Commands on the firmware path
+
+Which opcodes each model's FX2 firmware handles [read: the FX2 HID dispatch table in each image]:
+
+| Model | Opcodes |
+|---|---|
+| Sixty-One | `00 01 06 0A 13 14 15 16 17 1A 1B 36 37 41 42 45` |
+| Sixty-Two | the Sixty-One's |
+| Sixty-Four | `00 01 06 0A 13 14 15 16 17 36 37 41 42 45`: **no `1A` or `1B`** |
+| Sixty-Eight | `00 01 06 0A 13 14 15 16 17 1A 1B 36 37 41 42 44 45` |
+
+c.f. the SL 4's, which also has `4A`. No Sixty has `0x4A`, so none reports a sample rate: they run at
+48 kHz only. Any other opcode is answered `0xFF`.
+
+| Op | Sent by | Request (bytes 5…) | Reply / effect | Tools |
+|---|---|---|---|---|
+| `0x01` | `RH_get_firmware_version` [read: `SIXTY-EIGHTApi` `0x1FD6`] | — | `[5]` major, `[6]` minor, `[7..10]` a build stamp, big-endian. The updater answers its own version [inferred: SL 4] | `sixtydump`, `sixtyflash` |
+| `0x0a` | `RH_get_port_speed` [read: `0x1C2C`] | — | `[5]` USB state: 0 unconfigured, 1 full speed, 2 high speed [inferred: SL 4] | `sixtydump`, `sixtyflash` |
+| `0x13` | `RH_is_boot_device` [read: `0x2C1B`] | — | `[5]` 0 = running firmware, non-zero = the updater [read: SL 4; inferred for the Sixties] | `sixtydump`, `sixtyflash` |
+| `0x45` | `RH_get_usb_port_status` [read: `0x1B05`] | — | `[5]` this port's index (0 = A, 1 = B), `[6]` 1 = a computer on the other port [read] | `sixtydump`, `sixtyflash` |
+| ⚠ `0x15` | `ReadFlashBlock` [read: all four Apis] | `[5..8]` flash address, big-endian, `[9]` count ≤ 54 | updater only: `[5..8]` address, `[9]` count, `[10..]` the bytes; only within 0x4000–0x4FFF, the table sector, else `0xFE` [read: SL 4's boot program; inferred for the Sixties] | `sixtyflash` only |
+| ⚠ `0x14` | `WriteFlashIfNecessary` [read: all four Apis] | `[5..8]` flash address (32-aligned), `[9..40]` 32 bytes | updater only: eight blocks make a 256-byte page, programmed when the eighth (address …`E0`) arrives, which is the only one answered (`0x14` and the address, `0xFE` refused, `0xFD` the other port owns the update). The first page written to a sector erases it; pages below 0x4000 are refused [read: SL 4's boot program; inferred for the Sixties] | `sixtyflash` only |
+| ⚠ `0x16` | `UpdateFirmware` [read: all four Apis] | — | updater only: `0x16`, then the mixer restarts and its boot program checks every section [read: SL 4; inferred for the Sixties] | `sixtyflash` only |
+| ⚠ `0x17` | `UpdateFirmware` [read: all four Apis] | — | running firmware only: `0x17` (`0xFE` if the flash operation failed), then the mixer restarts in its updater [read: SL 4's application; inferred for the Sixties] | `sixtyflash` only |
+| ⚠ `0x1a` / `0x1b` | `RH_set_alt_product_id` sends `0x1a` [read: `0x2B2B`; also in `SixtyFourApi`, whose FX2 answers `0xFF`] | — | the mixer disconnects and comes back under its alternate product ID (`0x1a`) or its own (`0x1b`): Sixty-One `0012`, Sixty-Two `000A`, Sixty-Eight `0005`; the Sixty-Four has none [read: the FX2 tables and descriptors] | none: nothing on the Mac calls it [read: no caller in Rane's software] |
+
+Addresses are `SIXTY-EIGHTApi` 2.0.0b3's; the other frameworks send the same opcodes from the same
+functions [read].
+
+## Firmware images
+
+Each mixer's firmware is one image, embedded in its Api framework (`SixtyOneApi`, `SixtyTwoApi`,
+`SixtyFourApi`, `SIXTY-EIGHTApi`) and obfuscated with a repeating 256-byte XOR key, the same key as the
+SL 2's, SL 3's and SL 4's (its SHA-256 is in `tools/firmware/extract-sixty-firmware.py`) [read].
+`extract-sixty-firmware.py` finds the key by that hash and the image by its de-obfuscated header, so no
+fixed offset is needed.
+
+The format is the SL 4's [read: each image checked with the extractor; Rane's `IsValidFirmwareImage`, the
+SL 4's code, in each framework]:
+
+| Offset | Size | Content |
+|---|---|---|
+| `0x00` | 32 | `"Copyright 20?? Rane Corporation\0"`; the year's two digits aren't compared |
+| `0x20` | 7 | the test bytes: type `02`, VID `1C C5`, the model's product ID (big-endian), `01 00` |
+| `0x27` | 2 | the firmware version, major and minor |
+| `0x38` | 4 | the body's length, big-endian; it plus `0x40` is the file's size |
+| `0x3C` | 4 | the body's CRC-32 (zlib's), big-endian |
+| `0x40` | | the body: the flash sections, in the summary table's order |
+
+The summary table is the body's first section, programmed at flash 0x4000: 12-byte entries
+`{flash address, length, CRC}`, little-endian, ending at the first with address 0. Entry 0 describes the
+table itself, and its CRC covers the table after itself; each other entry's covers its section. The
+table's CRCs are the CRC-32 register with no final reflection or xor (Rane's `CalcChecksum(…, false)`).
+
+The images in Rane's 2.0.0b3 drivers [read: the extractor's output]:
+
+| Model | Test bytes | Version | Size | SHA-256 |
+|---|---|---|---|---|
+| Sixty-One | `02 1C C5 00 11 01 00` | 1.20 | 0x2BF40 | `1120d018…eedd0511` |
+| Sixty-Two | `02 1C C5 00 09 01 00` | 2.53 | 0x4B540 | `79ed3bf6…c96ba6fb` |
+| Sixty-Four | `02 1C C5 00 17 01 00` | 1.11 | 0x4F740 | `48193a1b…b330c6c8` |
+| Sixty-Eight | `02 1C C5 00 04 01 00` | 1.40 | 0x3D240 | `f2df3664…fc8d1b59` |
+
+The full hashes are in `tools/firmware/sixtyflash.m` and the extractor. Every image has seven sections, at
+the same addresses in all four [read]:
+
+| # | Flash | Contents |
+|---|---|---|
+| 0 | `0x04000`, `0x100` bytes | the summary table |
+| 1 | `0x05000`, `0x3000` bytes | a copy of the boot program [inferred: the SL 4's section at this address, the same length] |
+| 2 | `0x08000` | the ARM application (`0xB000` to `0x1DA00` bytes by model) |
+| 3 | `0x38000` (`0x30000` on the Sixty-Four) | not identified |
+| 4 | `0x60000` (`0x50000` on the Sixty-Four) | not identified |
+| 5 | `0x68000` | the FPGA bitstream: `0x11C00` bytes with the Xilinx sync word on the Sixty-Two, Sixty-Four and Sixty-Eight [read]; the Sixty-One's (`0xD600` bytes) has no sync word and isn't identified |
+| 6 | `0x7A000`, `0x1C00` bytes | the FX2 firmware, ending at `0x7BC00` |
+
+c.f. the SL 4's five sections. All lie within 0x4000–0x7CFFF, the flash the updater writes on the SL 4's
+ARM [inferred: the same ARM].
+
+## Firmware update
+
+### Rane's sequence
+
+`UpdateFirmware` in each Api framework is the SL 4's [read: the same functions and opcodes]:
+
+1. The image must pass `IsValidFirmwareImage`: the header, the test bytes, the length, the body's CRC-32
+   and every table entry's CRC.
+2. `0x13`: is the mixer already in its updater?
+3. If not, `0x17`; then wait for the mixer to come back in its updater (bcdDevice `0x9900`, the same
+   product ID) [read: the kexts' `-bootdev` personality matches bcdDevice `0x9900` on each model's product
+   ID].
+4. `0x15` reads the mixer's table from 0x4000.
+5. Each section is written in table order, the table first, in 256-byte pages of eight `0x14` blocks.
+   A section is skipped only if the mixer was running before and its table gives the section the image's
+   CRC.
+6. `0x16`; then wait for the mixer to come back.
+
+Rane checks nothing after step 6, and reads nothing back. `sixtyflash` adds the checks that the image is
+for the mixer's model and is Rane's known build, the downgrade check, the refusals while the mixer streams
+audio or a computer is on its other port, a backup of the mixer's table, a read-back of the written table
+before `0x16`, and a check of the version the mixer runs afterwards (`tools/firmware/README.md`).
+
+### The boot program and the updater [inferred for the Sixties]
+
+These were read in the SL 4's firmware (`docs/SL4-COMMANDS.md`, "Firmware storage and update"). On the
+Sixties they are taken to be the same from the identical Api code, FX2 command tables and image layout;
+the Sixties' boot program and application handlers haven't been disassembled.
+
+- At every reset the boot program checks the table's own CRC and every section's CRC, and starts the
+  application only if all match. Otherwise it stays in its updater (bcdDevice `0x9900`), whose ARM
+  handles only `0x01`, `0x14`, `0x15` and `0x16` of the host's commands (the SL 4's also `0x4A`); its FX2
+  answers `0x13`.
+- `0x17`, in the running application, adds 1 to the table's byte `0x0A` (a byte of entry 0's CRC) and
+  rewrites flash sector 4, so the boot program stays in its updater at every power-up until the table and
+  sections are valid again. `sixtyflash --leave-updater` (untested) relies on this mark.
+- The updater refuses to write below 0x4000, where the boot program and its own USB firmware are, so an
+  update interrupted at any point after `0x17` leaves the mixer in its updater, where it can be written
+  again. **This recovery depends on the updater staying intact, and has never been tried on a
+  Sixty-series mixer.**
+- The first `0x14` claims the update for its USB port; the other port then gets `0xFD`.
+- Nothing but the table sector can be read back: `0x15` reads only 0x4000–0x4FFF, and only in the updater.
+
+### Safety
+
+| Mixer | Opcode | Classification |
+|---|---|---|
+| running | `0x01`, `0x13`, `0x45`, `0x0a` | safe: reads |
+| running | `0x17` | **dangerous**: the mixer stays in its updater until it is written |
+| running | `0x1a`, `0x1b` | changes the USB identity; Rane's driver and this one don't match the alternate ID |
+| updater | `0x01`, `0x13` | safe |
+| updater | `0x15` | safe, but only within 0x4000–0x4FFF; sent only by `sixtyflash` |
+| updater | `0x14` | **dangerous**: erases a whole sector at its first page |
+| updater | `0x16` | restarts the mixer |
