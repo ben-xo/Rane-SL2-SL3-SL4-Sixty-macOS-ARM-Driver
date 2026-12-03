@@ -63,6 +63,7 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `Installer/LEEME-INSTRUCCIONES.txt` | same | `35ad7ae` | — |
 | `Installer/build-pkg.sh` | same | `35ad7ae` | — |
 | `docs/RELEASING.md` | same | `35ad7ae` | — |
+| `AGENTS.md`, `CLAUDE.md` | same | `35ad7ae` | — |
 | `tools/SixtyPassthrough.h`, `tools/SixtyPassthrough.m` | `tools/SL4Passthrough.h`, `tools/SL4Passthrough.m` | `35ad7ae` | — |
 | `tools/sixtydump.m` | `tools/sl4dump.m` | `35ad7ae` | — |
 | `tools/sixtypanel.m` | `tools/sl4panel.m` | `35ad7ae` | — |
