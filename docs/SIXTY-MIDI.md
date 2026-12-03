@@ -1,0 +1,240 @@
+# The Sixty-series mixers' MIDI: Hidi, the driver plug-in and the Sixty-Four handshake
+
+Every Sixty-series mixer sends its controls as MIDI, and Serato DJ Pro reads them as MIDI, even on the mixers it
+also reaches through an Api framework. This doc gives what is known about that MIDI, and how
+`SixtyMidiDriver.plugin` (`midi/`) carries it.
+
+**Nothing here has been checked on a mixer.** Facts are marked:
+- **[read]**: from Rane's 2.0.0b3 Sixty drivers or Serato DJ Pro 2.5.5, with the binary and address. Rane's MIDI
+  plug-ins are `<model>MidiDriver.plugin` (for example `SixtyTwoMidiDriver`); addresses are in their x86_64
+  code. Serato's are VM addresses in its x86_64 binary.
+- **[measured]**: checked on a Mac, with the configuration named. None was measured on a mixer.
+- **[inferred]**: reasoned from what was read.
+
+## What Serato DJ Pro needs [read]
+
+- **Port names.** Serato's RtMidi names a port by its endpoint's name, or its entity's, with the device's name
+  before it unless the name already starts with it (`0x100b9c00b`). It maps the result through a table
+  (`0x100b96d4d`) from Rane's MIDI device names to the mixers' USB product strings, case-exact:
+  `SixtyOne` → `Rane SIXTY-ONE`, `SixtyTwo` → `Rane SIXTY-TWO`, `SixtyFour` → `Rane Sixty-Four`,
+  `SIXTY-EIGHT` → `Rane SIXTY-EIGHT`. A name already equal to a product string is used as it is.
+- **The mixer's description.** It looks the product string up as an IORegistry name (`IOServiceNameMatching`,
+  `0x100b9aaf0`), reads `idVendor` and `idProduct` there, and picks the device description with that
+  `vendor_id` and `product_id` (`0x100301bf0`). The IORegistry entry is the USB device's own [inferred], so
+  this needs nothing from the driver beyond the name.
+- **Input and output together.** It groups ports by the unique ID of the MIDI device that owns them
+  (`0x100b9ac57`), so the source and the destination must belong to one driver-owned device.
+
+## Rane's MIDI plug-ins [read]
+
+- One per model, x86_64 only, Apple's sample USB MIDI driver framework with a Rane subclass. MIDIServer on Apple
+  silicon is arm64e, so it can't load them [inferred].
+- **What they create** (`CreateDevice`, `SixtyTwoMidiDriver` `0x5090`): one device per mixer, with
+  `MIDIDeviceCreate(name, "Rane", model = name)`, and one entity of that name, not embedded, with one source and
+  one destination. The names are `SixtyOne`, `SixtyTwo`, `Rane Sixty-Four` and `SIXTY-EIGHT`. Endpoint names
+  aren't set, so the endpoints take the entity's. The sample framework also sets `USBVendorProduct`,
+  `USBLocationID` and `SerialNumber` on the device, and marks a device whose mixer is unplugged offline
+  (`kMIDIPropertyOffline`, `0x3fbe`–`0x3ff1`).
+- **How they reach the mixer:** through the model's Api framework (`RH*_send_hidimsg` out, the Hidi callback
+  in), whose kext sends HID `0x41` and receives the mixer's `0x40` reports. The USB pipes the sample framework
+  opens carry nothing.
+
+### Hidi
+
+A Hidi message is a length byte and up to 58 raw MIDI bytes (Rane's `RH_hidimsg_data_t`). One travels in one
+64-byte HID report: `[0]` opcode (`0x41` to the mixer, `0x40` from it), `[1..4]` tag, `[5]` length, `[6..63]`
+the bytes. So 58 bytes is the most a report holds. Rane's kexts refuse a longer message (`SixtyTwo.10.9`
+`0x5de3`, `cmpl $0x39`).
+
+### What the plug-ins do to the bytes
+
+- **Mixer to host** (`HandleHidiMessageCallback` `0x5600`, `ConvertToMidi` `0x5940`, `USBMIDIHandleInput`
+  `0x51f0`): copy the bytes, apply the real-time filter and the channel rewrite (below), then cut them into
+  packets by a length table per status nibble (`0x6d90`): sysex goes one byte per packet, and a data byte with
+  no status before it becomes a packet of its own.
+- **Host to mixer** (`PrepareOutput` `0x53b0`, `USBMIDIPrepareOutput` `0x5480`, `ConvertFromMidi` `0x5ac0`):
+  pack bytes by the same lengths into a buffer that allows up to 61 bytes, apply the real-time filter, and send.
+  `ConvertFromMidi` copies every byte whatever the channel: nothing is rewritten this way (`0x5ba5`–`0x5bca`).
+- **The real-time filter** drops `F8 FA FB FC FE FF` (bit `b − 0xF8` of `0xDD`); `F9` and `FD` pass.
+- **Sysex is never parsed.** The Hidi parsing helpers in the plug-ins are never called.
+
+### Per model
+
+| | Sixty-One, Sixty-Eight | Sixty-Two, Sixty-Four |
+|---|---|---|
+| Channel, mixer to host | set to the MIDI out channel (`outChannel − 1` as the low nibble of `80`–`EF`) (`SixtyOneMidiDriver` `0x566d`) | left as it is (Rane's "leave it" value `0x63`, `SixtyTwoMidiDriver` `0x5660`) |
+| MIDI off | channel 0 drops everything that way (`0x5675` from the mixer, `0x5457` to it) | — |
+| Real-time bytes | always dropped, both ways (`0x53a3`) | gated by the beat-clock setting: send gates mixer to host, receive gates host to mixer (`0x537b`–`0x5387`) |
+
+The settings belong to the host, not the mixer. Rane's kexts keep them per model and default to channel 1 both
+ways and beat clock {send 0, receive 1}. Here the HAL plug-in keeps them per model, as the `'sixc'` property.
+
+### Serato's `init_midi_string` [read: Serato's device descriptions]
+
+| Model | Messages |
+|---|---|
+| Sixty-Two, Sixty-Eight | `B0 2E 7F`, `F0 17 04 F7`, `F0 17 20 01 F7`, `F0 17 55 00 F7` |
+| Sixty-One | the three sysex only |
+| Sixty-Four | `B0 2E 7F`, `F0 17 04 F7` |
+
+`F0 17 04 F7` asks the mixer for every control's state (Rane's `RH_SYSEX_COMMAND_GET_ALL`). The other three mean
+something to the firmware alone; what they do needs a mixer to find out. The driver passes them through as they
+are, in one Hidi message.
+
+## The Sixty-Four's handshake
+
+Serato connects to the Sixty-Four by a MIDI handshake, not an Api framework (`MIDIDeviceVerifier`) [read]:
+
+- **It sends** a 26-byte sysex: `F0 00 20 7F 01 02 01 01`, a random byte, an 8-byte random challenge as 16
+  nibbles, `F7` (built at `0x100178206`).
+- **It accepts** the first sysex that comes back while it waits, and compares 16 nibbles at data offset 9 with
+  an XXTEA encryption of the challenge under the description's 16-byte key (`0x1001762b6`, `0x100923864`).
+- **It resends** every 5 s or more, up to 12 times. After that the device stays unverified and its mapping isn't
+  used.
+- **The mixer's firmware answers it.** The key and the XXTEA constant are in the Sixty-Four's ARM application and
+  in no other Sixty's [read: the firmware inside Rane's `SixtyFourApi`]. No host-side Rane binary contains
+  either, and Rane's MIDI plug-in never parses sysex [read]. The same key serves the TTM57mkII, which has no Rane
+  MIDI driver at all [read]. The ARM reply routine itself hasn't been disassembled, so that last link is
+  [inferred].
+
+So the driver has to carry sysex both ways unchanged, in one Hidi message each way (26 ≤ 58), within the 5 s.
+It holds no key and computes nothing.
+
+## The driver plug-in
+
+`SixtyMidiDriver.plugin`: `make midi` builds it, arm64 and x86_64, into the repository root. It is a
+`MIDIDriverInterface` CFPlugIn for all four models, bundle `io.github.ben-xo.sixtymididriver`, factory
+`94691F7B-7D54-4012-A9C0-F1A116FAB470`, CoreMIDI's MIDI-driver type. Its place is `/Library/Audio/MIDI Drivers/`,
+where the installer (phase 5) puts it.
+
+| File | What it is |
+|---|---|
+| `midi/SixtyMidiDriver.c` | The CFPlugIn, the devices, and MIDI to and from CoreMIDI |
+| `midi/transport.h`, `midi/transport_hal.c` | The way to the mixer: the HAL plug-in's properties |
+| `midi/hidi.h`, `midi/hidi.c` | Hidi to and from MIDI 1.0 bytes, per model (pure C) |
+| `midi/ump.h`, `midi/ump.c` | MIDI 1.0 to and from Universal MIDI Packets (pure C) |
+| `midi/Info.plist` | The bundle's `Info.plist` |
+
+### Devices
+
+- Per mixer, one device as Rane's: Rane's name (`plugin/SixtyModels.h`, `midi_name`), model the same,
+  manufacturer `Rane`, one entity of that name holding one source and one destination, which take its name. So
+  Serato's port names are Rane's names, which its table maps.
+- The device carries `USBVendorProduct` (`0x1CC5 << 16 | product ID`), as Rane's do. `USBLocationID` and the
+  serial number aren't set: the serial is the constant `RH.01.00` on every mixer, nothing reads either, and
+  without the location a mixer on another USB port stays the same MIDI device.
+- **Lifecycle.** The device is made with `MIDIDeviceCreate` and `MIDIDeviceNewEntity`, and added with
+  `MIDISetupAddDevice`, the first time its mixer appears. At Start the driver takes its devices back from the
+  list MIDIServer passes, by `USBVendorProduct`, and marks them offline. When a mixer comes or goes its device
+  goes online or offline (`kMIDIPropertyOffline`); it isn't removed, so its unique ID, which Serato pairs by, and
+  any settings a user gave it stay. This is what `MIDISetup.h` asks of drivers and what Rane's plug-ins did.
+  - A device added with `MIDISetupAddDevice` from a version 2 driver's Start appears to clients; one added only
+    to Start's list doesn't [measured: a probe plug-in in MIDIServer, macOS 27.0.1, Apple silicon, no mixer].
+  - The probe used `MIDIDeviceAddEntity`; this driver uses `MIDIDeviceNewEntity`, which takes the protocol
+    (MIDI 1.0). Whether that makes any difference in MIDIServer is untested.
+- **Interface:** version 3 (`kMIDIDriverInterface3ID`, macOS 12), whose MIDI is Universal MIDI Packets
+  (`SendPackets` out, `MIDIReceivedEventList` in). Version 2 (`Send`, byte packets) is accepted too, from the
+  same table, in case MIDIServer asks for it; version 1 is refused. Which version MIDIServer takes is logged at
+  Start.
+- **Threads**, as `MIDIDriver.h` requires: device changes are made on MIDIServer's main thread (the run loop
+  Start runs on). The mixer's MIDI goes to `MIDIReceivedEventList` from the transport's queue. `Send` only
+  queues bytes. A queue of the driver's own sends them, because a write to the HAL plug-in waits for the
+  mixer's answer.
+
+### The bytes (`midi/hidi.c`, `midi/ump.c`)
+
+The same filtering and rewriting as Rane's, per model and setting (the table above), and the same rule for sysex:
+it passes unchanged. Where this differs from Rane's, it is because CoreMIDI's event lists carry whole MIDI 1.0
+messages as Universal MIDI Packets, not raw bytes:
+
+- **Mixer to host:** messages are split by status as Rane's are. Sysex goes as type 3 packets of up to 6 bytes,
+  each Hidi message's part passed on before the next report comes, rather than one byte per packet. A data byte
+  with no status before it takes the last channel status (running status). Rane's give it a packet of its own,
+  but a packet can't carry a lone data byte. With no status to run on it is dropped. Whether the mixers send
+  running status at all needs a mixer.
+- **Host to mixer:** packed into Hidi messages of **at most 58 bytes**, cut only between messages. Rane's packer
+  allows 61, which doesn't fit a report and which Rane's kext refuses. A sysex that fits in 58 bytes is kept
+  whole in one Hidi message, starting a new one if need be. Serato's 26-byte handshake is one of these. Whether
+  the firmware joins a sysex cut across two Hidi messages is unknown, so a sysex is cut only when it is longer
+  than 58 bytes. Such a sysex starts a Hidi message of its own and is cut at 58.
+- A channel setting above 16 leaves the channel as it is [inferred: the conservative choice]. What Rane's
+  plug-ins do with one wasn't traced.
+
+### Transport (`midi/transport_hal.c`)
+
+The HAL plug-in owns the mixer's HID interface, so the MIDI driver goes through it, as a CoreAudio client of its
+custom properties:
+
+| Property | Use |
+|---|---|
+| `'sixh'` | Each Hidi message for the mixer, written as a `0x41` report. The plug-in sends it and waits for the mixer's answer |
+| `'sixq'` | The mixer's `0x40` reports, read from this process's queue. The plug-in tells listeners when reports arrive |
+| `'sixs'` | Whether the mixer is open, which model it is, and whether it is in its firmware updater |
+| `'sixc'` | The attached model's MIDI settings, read when the mixer comes and whenever they change |
+
+It finds the mixer as `tools/SixtyApi.m` does: the HAL's device list, and the per-model device UID
+`com.rane.sixty.hal.device.<uid>`. Everything the driver uses of it is in `midi/transport.h`, so another transport
+can replace this file without touching the driver.
+
+**The sandbox.** MIDIServer runs driver plug-ins in its sandbox.
+- A probe plug-in in MIDIServer read the HAL's device list, device names and plug-in list. Its Mach lookups of
+  `com.apple.audio.audiohald` and `com.apple.audio.coreaudiod` succeeded, and no sandbox denial was logged
+  [measured: a probe plug-in in MIDIServer, macOS 27.0.1, Apple silicon, no mixer].
+- Custom device properties, `AudioObjectSetPropertyData` and property-change notifications there go over the
+  same channel, so they're expected to work [inferred]. With no mixer, no Sixty device is published to try them
+  on. That is the first thing to check once the driver is installed.
+
+**Push, not poll.** Serato's faders, jog wheels and crossfader ride on the mixer's `0x40` reports. A poll, as
+the Api frameworks make every 15 ms, would add up to 15 ms and its jitter to every move. So the mixer's MIDI
+comes by push:
+- the engine calls `PropertiesChanged` for `'sixq'` as reports arrive (`unsol_notify` in `plugin/SixtyDevice.m`),
+  from a queue of its own, never the USB queue or the IO thread, with one notification per burst;
+- the transport listens (`AudioObjectAddPropertyListenerBlock`) and reads the queue in the listener;
+- the driver passes the messages to `MIDIReceivedEventList` straight away, stamped with the time of the read.
+
+A read every 250 ms also takes anything a lost notification left queued. It says so in the log, once per
+connection. It is a safety net, not the path the MIDI takes.
+
+**How long the push takes** [measured: `make midipushtest`, this project's code with the HAL stubbed, Apple
+silicon, macOS 27; four runs of the arm64 slice, two of the x86_64]: from the engine's `unsol_push` to
+`MIDIReceivedEventList`, through the notification queue, the listener's queue, the `'sixq'` read, the parser and
+the event list:
+
+| Pattern | arm64: median, 99th percentile, max | x86_64 under Rosetta: median, 99th percentile, max |
+|---|---|---|
+| single reports, 5 ms apart | 19 µs, 48–59 µs, under 100 µs | 30–35 µs, 89–114 µs, up to 1.6 ms |
+| one report every 1 ms | 14–15 µs, 29–33 µs, under 100 µs | 26 µs, 49–50 µs, up to 0.5 ms |
+| bursts of 8 every 10 ms | 18–19 µs, 40–44 µs, 70 µs or less | 31–33 µs, 100–114 µs, up to 0.6 ms |
+
+What it doesn't measure: the HAL's delivery of the notification from coreaudiod to MIDIServer, and the `'sixq'`
+read's round trip to coreaudiod. Each is a cross-process message, and they need the driver installed to measure.
+They come on top of the figures above.
+
+## Tests
+
+| Test | What it checks |
+|---|---|
+| `make miditest` | The byte handling: the 58-byte cut, sysex across messages both ways, running status, the channel rewrite and MIDI off per model, real-time gating per model and setting, the handshake both ways byte for byte (through the packets too), each model's `init_midi_string` in one Hidi message, and the packet conversion |
+| `make midipushtest` | The mixer's MIDI from the engine to `MIDIReceivedEventList` by push alone, every report in order, and its latency |
+| `make midi` | Both slices build, and each exports the factory |
+
+## Not checked yet
+
+**Needs the driver installed** (it restarts MIDIServer, so it waits for Ben's OK):
+- MIDIServer loads `SixtyMidiDriver.plugin` and takes interface version 3.
+- Its devices appear, go offline with no mixer, and keep their unique IDs across a restart of MIDIServer.
+- Inside MIDIServer's sandbox: reading `'sixq'`, `'sixs'` and `'sixc'`, writing `'sixh'`, and receiving the
+  `'sixq'` notifications.
+- Whether a restart of coreaudiod leaves the transport's device listeners in place. If not, the safety-net read
+  says so in the log.
+- The cross-process part of the push latency.
+
+**Needs a mixer:**
+- The IORegistry name of each mixer's USB device is its product string, so Serato's lookup finds it.
+- The Sixty-Four answers the handshake: on its own, in one report, how fast, and whether it needs
+  `init_midi_string` first.
+- What `F0 17 20 01 F7`, `F0 17 55 00 F7` and `B0 2E 7F` do.
+- Which channel the Sixty-One and Sixty-Eight send on before the rewrite, and whether the mixers use running
+  status.
+- Whether the firmware joins a sysex cut across two Hidi messages, and how it sends one longer than 58 bytes.
+- How Serato picks the Sixty-Four's audio device (its description's `mac_audio_device_name` is empty).
