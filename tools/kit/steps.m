@@ -1785,7 +1785,8 @@ static void step_pre_install(KitRun *k) {
         BOOL before = [d containsString:@"driver_installed: no"], present = [block containsString:@"MidiDriver.plugin: "];
         if (!before || !present) continue;
         NSString *ev = [k writeText:block name:@"captures/pre-install-diagnostic-sys08.txt"];
-        [k part:@"SYS-08" name:@"pre_install" status:[block containsString:@"coremidi_lists_rane_device:"] ? ANS : PAR
+        BOOL listed = [block containsString:@"coremidi_lists_rane_device: yes"] || [block containsString:@"coremidi_lists_rane_device: no"];
+        [k part:@"SYS-08" name:@"pre_install" status:listed ? ANS : PAR
           value:@{ @"apple_silicon": @([d containsString:@"arch: Apple silicon"]) } evidence:@[ ev ]
           notes:@"from the diagnostic run before installing, with Rane's driver installed"];
         return;

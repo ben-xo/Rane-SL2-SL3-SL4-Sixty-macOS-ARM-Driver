@@ -16,7 +16,9 @@
    - everything the kit sent (captures/sent.txt) is, by this file's own reading, what the kit may send:
      the queries 0x01, 0x0a, 0x13, 0x45 alone, and the model's init_midi_string, its messages, the halves
      of F0 17 04 F7, and on the Sixty-Four the handshake request's format.
-Nothing here opens a device: the simulation stands in for the mixer, the driver, CoreAudio and CoreMIDI.
+4. sixtydiag --simulate, for each model: the report has every section, and the home path, user and host
+   names planted in its simulated log are scrubbed.
+Nothing here opens a device: the simulations stand in for the mixer, the driver, CoreAudio and CoreMIDI.
 Prints PASS or FAIL for each check and exits 1 if any failed.
 """
 import datetime
@@ -220,6 +222,27 @@ def main():
                   f"; checks {sum(c['result'] == 'pass' for c in v)} pass, {sum(c['result'] == 'fail' for c in v)} fail, "
                   f"{sum(c['result'] == 'skip' for c in v)} skip")
             check(not any(c["result"] == "fail" for c in v), f"{model}: every check of what is built passes in the simulation")
+    # 4. The diagnostic, simulated: its sections, and nothing private.
+    home, users, serials = private
+    with tempfile.TemporaryDirectory() as tmp:
+        for model in ["sixty-one", "sixty-two", "sixty-four", "sixty-eight"]:
+            out = pathlib.Path(tmp) / model
+            r = subprocess.run(["bash", str(ROOT / "tools" / "sixtydiag.sh"), "--simulate", model, "--out", str(out)],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+            files = list(out.glob("rane-sixty-diagnostic-*.txt")) if out.exists() else []
+            if not check(r.returncode == 0 and len(files) == 1, f"sixtydiag {model}: writes one rane-sixty-diagnostic-<date>-<time>.txt"):
+                print(r.stdout[-1000:], r.stderr[-1000:])
+                continue
+            text = files[0].read_text()
+            heads = ["== The Mac", "== Installed", "== Sixty-series USB devices (registry)", "== sixtypanel", "== sixtydump",
+                     "== The driver's audio and MIDI devices", "== Serato DJ Pro", "== Rane's MIDI plug-ins (SYS-08)",
+                     "== The driver's log, last 30 minutes", "== end"]
+            check(all(h in text for h in heads) and "SIMULATED" in text, f"sixtydiag {model}: every section, marked simulated")
+            leaks = [x for x in [home, "/Users/"] if x in text]
+            leaks += [u for u in users if re.search(r"(?<![A-Za-z0-9])" + re.escape(u) + r"(?![A-Za-z0-9])", text)]
+            leaks += ["serial" for x in serials if x in text]
+            check(not leaks and "<private>" in text and "~/Library" in text,
+                  f"sixtydiag {model}: the planted home path, user and host name are scrubbed" + (f" (found {len(leaks)})" if leaks else ""))
     print("kittest: " + ("PASS" if not FAILS else f"FAIL ({len(FAILS)})"))
     return 1 if FAILS else 0
 
