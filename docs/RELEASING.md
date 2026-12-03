@@ -58,6 +58,7 @@ PASS`. It checks, without installing anything:
 - every script's syntax;
 - that `sixtypanel`, `sixtydump` and `sixtyflash` are in `/usr/local/bin`, that the zip holds the three
   commands and `tools/firmware`, and that there is no firmware image anywhere.
+- that the installer's `en.lproj` and `es.lproj` hold the same files, each with the installer's title.
 
 Then look at what it doesn't check:
 

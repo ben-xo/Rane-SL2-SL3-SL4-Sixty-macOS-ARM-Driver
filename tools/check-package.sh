@@ -18,6 +18,8 @@
 #      uninstall and control-panel commands among them) and tools/firmware's extractor, README and
 #      install script; and neither the package nor the zip holds a firmware image (a .bin file, or any
 #      file starting with Rane's image header, "Copyright 20").
+#   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
+#      title (DISTRIBUTION_TITLE in Localizable.strings).
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -169,5 +171,28 @@ while IFS= read -r -d '' f; do
     [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
 done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
 [ "$FAILS" = "$mark" ] && pass "the tools are in /usr/local/bin and the firmware tools say they are untried; the zip holds the commands and tools/firmware; no firmware image"
+
+# 7. The installer's languages: en.lproj and es.lproj hold the same files, and each Localizable.strings gives
+# the title Distribution names by its key. installer -pkginfo reads the title as Installer shows it, in this
+# Mac's language; it installs nothing and runs no script.
+check_lproj() {
+    local mark=$FAILS R="$WORK/x/Resources" key lp t
+    if [ -d "$R/en.lproj" ] && [ -d "$R/es.lproj" ]; then
+        diff <(cd "$R/en.lproj" && find . -type f | LC_ALL=C sort) <(cd "$R/es.lproj" && find . -type f | LC_ALL=C sort) \
+            > "$WORK/lproj.diff" || fail "en.lproj and es.lproj hold different files (< en, > es): $(grep '^[<>]' "$WORK/lproj.diff" | tr '\n' ' ')"
+    else
+        fail "the package has no Resources/en.lproj or no Resources/es.lproj"
+    fi
+    key=$(xmllint --xpath 'string(/installer-gui-script/title)' "$WORK/x/Distribution" 2>/dev/null || true)
+    [ "$key" = DISTRIBUTION_TITLE ] || fail "Distribution's title is '$key', not the key DISTRIBUTION_TITLE"
+    for lp in en es; do
+        t=$(plutil -convert json -o - "$R/$lp.lproj/Localizable.strings" 2>/dev/null | plutil -extract DISTRIBUTION_TITLE raw -o - - 2>/dev/null || true)
+        [ -n "$t" ] || fail "$lp.lproj/Localizable.strings doesn't give DISTRIBUTION_TITLE"
+    done
+    t=$(installer -pkginfo -pkg "$PKG" 2>/dev/null | head -n 1 || true)
+    [ -n "$t" ] && [ "$t" != DISTRIBUTION_TITLE ] || fail "installer -pkginfo shows the title as '$t'"
+    if [ "$FAILS" = "$mark" ]; then pass "en.lproj and es.lproj hold the same files, each with the title; installer shows '$t'"; fi
+}
+check_lproj
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi
