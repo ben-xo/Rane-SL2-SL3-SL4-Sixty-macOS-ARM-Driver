@@ -1,12 +1,12 @@
-// setrate <device-name-substring> [rate | try <rate>]  — show a CoreAudio device's sample rate
+// setrate <device> [rate | try <rate>]  — show a CoreAudio device's sample rate (device: "mixer" for the
+// attached Sixty-series mixer, or a name)
 //
-// The SL 4 chooses its sample rate itself, 48 or 96 kHz, with the rate control on the box, and the
-// driver publishes whatever rate the box is at: the host cannot change it. So this tool only shows
-// the rate (and the rates the device lists). Given a rate, it says whether the device is already at
-// it and, if not, refuses: flip the box's 48/96 kHz control instead.
-//   setrate "SL 4"              prints "<name>: 48000 Hz (available: 48000)"
-//   setrate "SL 4" 96000        exit 0 if the device is at 96000 Hz, otherwise explains and exits 1
-//   setrate "SL 4" try 96000    asks the device to switch anyway, to check that it refuses: exit 0 if
+// The Sixty-series mixers run at 48 kHz only: their clock is fixed, they have no rate command, and the
+// driver lists 48 kHz alone. So this tool only shows the rate (and the rates the device lists). Given a
+// rate, it says whether the device is already at it and, if not, refuses.
+//   setrate mixer               prints "<name>: 48000 Hz (available: 48000)"
+//   setrate mixer 48000         exit 0 if the device is at 48000 Hz, otherwise explains and exits 1
+//   setrate mixer try 44100     asks the device to switch anyway, to check that it refuses: exit 0 if
 //                               the rate stayed as it was (or the device is already at that rate)
 #include <CoreAudio/CoreAudio.h>
 #include <stdio.h>
@@ -16,7 +16,7 @@
 #include "common.h"
 
 static int usage(void) {
-    fprintf(stderr, "usage: setrate <name-substring> [rate | try <rate>]\n");
+    fprintf(stderr, "usage: setrate <device> [rate | try <rate>]\n");
     return 2;
 }
 
@@ -55,8 +55,8 @@ int main(int argc, char **argv) {
     // Already at the rate asked for.
     if (want == r) { printf("%s: %.0f Hz already\n", name, r); return 0; }
 
-    // try: ask the driver anyway; it must refuse, since the box chooses the rate. The HAL may refuse
-    // the request itself (the device lists only its current rate), so what counts is the rate after.
+    // try: ask the driver anyway; it must refuse, since the mixer has one rate. The HAL may refuse the
+    // request itself (the device lists only that rate), so what counts is the rate after.
     if (try) {
         Float64 before = r;
         OSStatus e = AudioObjectSetPropertyData(d, &ra, 0, NULL, sizeof want, &want);
@@ -67,8 +67,8 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    // Any other rate: refuse, and say how to change it.
-    printf("%s: %.0f Hz, not %.0f Hz. The SL 4's rate is chosen on the box, not by the computer: set\n"
-           "the box's SAMPLE RATE switch (on its back) to the rate you want and the driver follows it.\n", name, r, want);
+    // Any other rate: refuse, and say why.
+    printf("%s: %.0f Hz, not %.0f Hz. The Sixty-series mixers run at 48 kHz only: no computer can change\n"
+           "their rate.\n", name, r, want);
     return 1;
 }
