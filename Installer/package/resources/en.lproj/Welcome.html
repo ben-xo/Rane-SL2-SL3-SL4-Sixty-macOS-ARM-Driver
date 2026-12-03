@@ -8,6 +8,7 @@
   h1 { font-size: 20px; margin: 0 0 4px 0; font-weight: 700; }
   .sub { font-size: 13px; opacity: 0.85; margin: 0; }
   .credits { border-left: 4px solid #ffd600; padding: 10px 14px; margin: 14px 0; border-radius: 6px; background: rgba(255, 214, 0, 0.12); }
+  .warn { border-left: 4px solid #ff9500; padding: 10px 14px; margin: 14px 0; border-radius: 6px; background: rgba(255, 149, 0, 0.14); }
   a { color: #007aff; text-decoration: none; font-weight: 600; }
   @media (prefers-color-scheme: dark) {
     body { color: #f5f5f7; }
@@ -20,21 +21,23 @@
 <body>
   <div class="header">
     <div>
-      <h1>Rane SL 4 CoreAudio Driver</h1>
+      <h1>Rane Sixty-series CoreAudio &amp; MIDI Driver</h1>
       <p class="sub">Version @VERSION@ &bull; Native for Apple Silicon (M1 / M2 / M3 / M4) &amp; Intel</p>
     </div>
   </div>
-  <div class="credits">
-    <strong>Original idea and project by:</strong> pepelee (PPLEE)<br/>
-    <strong>Instagram:</strong> <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a> &mdash; <code>instagram.com/pepeleedj/</code>
+  <div class="warn">
+    <strong>Not yet tested on hardware.</strong> No Sixty-series mixer has been available to test this driver on, so it may not work yet. What it knows about the mixers comes from Rane's own drivers and firmware. If it doesn't work, <code>Desinstalar-Rane-Sixty.command</code> removes it.
   </div>
-  <p>This installer sets up the low-latency driver for the <strong>Rane SL 4</strong> audio interface on your Mac:</p>
+  <p>This installer sets up a driver for the <strong>Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and Sixty-Eight</strong> mixers on your Mac, on macOS Monterey (12), Ventura (13), Sonoma (14), Sequoia (15), Tahoe (26) &amp; Golden Gate (27):</p>
   <ul>
-    <li><strong>10 inputs and 10 outputs</strong> (Decks 1-4 and Aux) at 24-bit / 48 or 96 kHz, with a low-latency audio engine. The sample rate is chosen on the SL 4 itself, with the SAMPLE RATE switch on its back, and the driver follows it. Channels 1-2 are Deck 1 &hellip; 7-8 Deck 4, and 9-10 Aux.</li>
-    <li><strong>Automatic USB / Thru switching</strong> of decks 1-4 when you open and close your audio software (Ableton Live, Traktor, Mixxx, Serato, Logic Pro, etc.).</li>
-    <li><strong>SL 4 Control Panel app</strong> (in Applications) and the <code>sixtypanel</code> utility: Thru on each deck, output volume and levels, and the box's sample rate and USB port. (The SL 4 does not report its Phono/Line switches, so they are not shown.)</li>
-    <li><strong>Serato DJ Pro 2.5.5</strong>: includes <code>SixtyApi.framework</code> (DVS modes ABS / REL / INT and THRU).</li>
-    <li><strong>Works straight away:</strong> no restart needed, and no need to turn off System Integrity Protection (SIP).</li>
+    <li><strong>Audio:</strong> the mixer as a CoreAudio device at 48 kHz, with Rane's device name: 8 outputs and 12 inputs on the Sixty-One and Sixty-Two, 10 outputs and 12 inputs on the Sixty-Four and Sixty-Eight.</li>
+    <li><strong>MIDI:</strong> the mixer's controls as a MIDI device, with Rane's name.</li>
+    <li><strong>Serato DJ Pro 2.5.5:</strong> includes <code>SixtyOneApi</code>, <code>SixtyTwoApi</code> and <code>SIXTY-EIGHTApi.framework</code>, which Serato loads for those mixers; it finds the Sixty-Four over MIDI. Serato DJ Pro versions after 2.5.5 don't support these mixers for DVS.</li>
+    <li><strong>Replaces Rane's own drivers</strong> for the four mixers, if they are installed: their kernel extensions, control panels, settings services, Api frameworks and MIDI drivers are removed.</li>
+    <li><strong>No need to turn off System Integrity Protection (SIP),</strong> and no restart, unless Rane's old driver is still loaded on an Intel Mac.</li>
   </ul>
+  <div class="credits">
+    Built on the Rane SL drivers: <strong>original idea and project by pepelee (PPLEE)</strong>, Instagram <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a>; audio engine and CoreAudio architecture by <strong>Ben XO</strong>.
+  </div>
 </body>
 </html>

@@ -7,6 +7,7 @@
   .header { display: flex; align-items: center; margin-bottom: 14px; }
   h1 { font-size: 20px; margin: 0 0 4px 0; font-weight: 700; }
   .credits { border-left: 4px solid #ffd600; padding: 10px 14px; margin: 14px 0; border-radius: 6px; background: rgba(255, 214, 0, 0.12); }
+  .warn { border-left: 4px solid #ff9500; padding: 10px 14px; margin: 14px 0; border-radius: 6px; background: rgba(255, 149, 0, 0.14); }
   a { color: #007aff; text-decoration: none; font-weight: 600; }
   @media (prefers-color-scheme: dark) {
     body { color: #f5f5f7; }
@@ -17,15 +18,17 @@
 <body>
   <div class="header">
     <div>
-      <h1>¡Rane SL 4 lista para sonar!</h1>
-      <p style="margin:0; opacity:0.85;">El motor CoreAudio se ha recargado automáticamente.</p>
+      <h1>El driver para Rane serie Sixty está instalado</h1>
+      <p style="margin:0; opacity:0.85;">CoreAudio y MIDI se han recargado automáticamente.</p>
     </div>
   </div>
-  <p>Ya puedes conectar tu <strong>Rane SL 4</strong> por USB y seleccionarla en <em>Ajustes del Sistema &rarr; Sonido</em> o directamente en las preferencias de audio de <strong>Ableton Live</strong>, Traktor o tu programa favorito.</p>
-  <p><em>Recuerda conectar siempre las salidas RCA (Outputs) de la Rane SL 4 a entradas de <strong>LÍNEA (LINE / CD)</strong> en tu mesa de mezclas.</em></p>
+  <p>Ya puedes conectar tu <strong>Sixty-One, Sixty-Two, Sixty-Four o Sixty-Eight</strong> por USB y seleccionarlo en <em>Ajustes del Sistema &rarr; Sonido</em> o directamente en las preferencias de audio de <strong>Serato DJ Pro 2.5.5</strong>, Traktor, Mixxx, Ableton Live o tu programa favorito. Su dispositivo MIDI aparece en <em>Configuración de Audio MIDI</em>.</p>
+  <div class="warn">
+    <strong>Todavía no se ha probado con hardware:</strong> no ha habido ningún mezclador de la serie Sixty con el que probar este driver, así que puede que aún no funcione. Si el mezclador no aparece o no suena, <code>Desinstalar-Rane-Sixty.command</code> elimina el driver.
+  </div>
   <div class="credits">
-    <strong>Proyecto impulsado por pepelee (PPLEE)</strong><br/>
-    Síguenos en Instagram: <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a> (<code>https://www.instagram.com/pepeleedj/</code>)
+    Basado en los drivers Rane SL de pepelee (PPLEE)<br/>
+    Síguelo en Instagram: <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a> (<code>https://www.instagram.com/pepeleedj/</code>)
   </div>
 </body>
 </html>
