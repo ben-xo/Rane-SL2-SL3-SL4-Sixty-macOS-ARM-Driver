@@ -14,7 +14,9 @@ It only reads: the zip, the document and the schema (tools/kit/results.schema.js
 changes no file: the maintainer makes each change, citing the issue (docs/COMMUNITY-TESTING.md, section 5).
 A simulated run is refused unless --allow-simulated, which make kittest uses: the kit's own simulation
 (sixtykit --simulate), and a run against a debug driver's simulated mixer (sixtysim, docs/SIMULATOR.md), whose
-results say "simulated": true and name the simulator in their config.
+results say "simulated": true and name the simulator in their config. A run against a replay of another run's
+results in that simulator (sixtysim replay, its config's simulator stamped SIMULATED REPLAY) is always refused,
+--allow-simulated or not: its config holds the replayed run's facts, and must never be drafted into a tag.
 Exit status: 0 shown; 1 the zip can't be read or doesn't match the schema; 2 bad arguments.
 """
 import argparse
@@ -105,6 +107,10 @@ def main():
     errors = load_schema_checker()(res, schema)
     if errors:
         print("ingest: results.json doesn't match the schema:\n  " + "\n  ".join(errors[:20]))
+        return 1
+    if "REPLAY" in str(res["config"].get("simulator", "")):
+        print("ingest: this is a run against a replay of another run's results in the simulator (sixtysim replay): "
+              "never ingestible, with or without --allow-simulated")
         return 1
     if res["simulated"] and not args.allow_simulated:
         print(f"ingest: this is a simulated run ({res['config'].get('simulator') or 'sixtykit --simulate'}): its results are canned, not measured")

@@ -685,8 +685,10 @@ static void step_midi_device(KitRun *k) {
     [kept removeObjectForKey:@"unique_id"];
     NSString *ev = [k writeJSON:kept name:@"captures/midi-device.json"];
     BOOL found = [m[@"found"] boolValue], online = found && ![m[@"offline"] boolValue];
-    /* Rane's name; against a debug driver's simulator, with the MIDI driver's " (SIMULATED)" after it. */
-    NSString *want = k.simulatedMixer ? [NSString stringWithFormat:@"%s (SIMULATED)", k.sm->midi_name] : @(k.sm->midi_name);
+    /* Rane's name; against a debug driver's simulator, with the MIDI driver's " (SIMULATED)" after it, or
+       " (SIMULATED REPLAY)" against a replay. */
+    NSString *want = k.replayMixer ? [NSString stringWithFormat:@"%s (SIMULATED REPLAY)", k.sm->midi_name]
+                   : k.simulatedMixer ? [NSString stringWithFormat:@"%s (SIMULATED)", k.sm->midi_name] : @(k.sm->midi_name);
     BOOL named = [m[@"name"] isEqual:want] && [m[@"manufacturer"] isEqual:@"Rane"];
     [k check:@"the MIDI device: Rane's name, online" result:found && online && named ? @"pass" : @"fail"
       detail:[NSString stringWithFormat:@"%@ by %@, %@", m[@"name"] ?: @"none", m[@"manufacturer"] ?: @"?", online ? @"online" : @"offline"]];

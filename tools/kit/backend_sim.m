@@ -39,7 +39,7 @@
     NSDictionary *_answers;
     double _t;
     BOOL _attached, _loopback, _insert, _otherComputer, _uninstalled, _midiOffline;
-    BOOL _driverSim;                /* standing in for a debug driver's simulator too (kit_sim_backend) */
+    uint32_t _driverSim;            /* standing in for a debug driver's simulator too: its status's simulated (kit_sim_backend) */
     int _port;                      /* 0 = A, 1 = B */
     int _source;                    /* the channel a source plays into (1-4), 0 = none */
     double _sourceAmp;
@@ -55,7 +55,7 @@
     int _streams;
 }
 
-- (instancetype)initWithModel:(const KitModelName *)m answers:(NSDictionary *)answers driverSim:(BOOL)driverSim {
+- (instancetype)initWithModel:(const KitModelName *)m answers:(NSDictionary *)answers driverSim:(uint32_t)driverSim {
     if ((self = [super init])) {
         _m = m;
         _driverSim = driverSim;
@@ -76,10 +76,14 @@
 }
 
 - (BOOL)isSimulation { return YES; }
-- (BOOL)simulatedMixer { return _driverSim; }
+- (BOOL)simulatedMixer { return _driverSim != 0; }
+- (BOOL)replayMixer { return _driverSim == SIXTY_SIMULATED_REPLAY; }
 
-/* A name as the driver gives it: with " (SIMULATED)" when standing in for its simulator. */
-- (NSString *)named:(const char *)name { return [NSString stringWithFormat:@"%s%@", name, _driverSim ? @" (SIMULATED)" : @""]; }
+/* A name as the driver gives it: with " (SIMULATED)" when standing in for its simulator, " (SIMULATED REPLAY)"
+   for a replay. */
+- (NSString *)named:(const char *)name {
+    return [NSString stringWithFormat:@"%s%@", name, _driverSim == SIXTY_SIMULATED_REPLAY ? @" (SIMULATED REPLAY)" : _driverSim ? @" (SIMULATED)" : @""];
+}
 - (double)now { return _t; }
 
 - (void)log:(NSString *)line at:(double)t {
@@ -525,7 +529,7 @@
 
 @end
 
-id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers, BOOL driverSim) {
+id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers, uint32_t driverSim) {
     return [[KitSim alloc] initWithModel:model answers:answers driverSim:driverSim];
 }
 

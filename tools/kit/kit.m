@@ -292,7 +292,7 @@ NSString *kit_run_program(NSString *path, NSArray<NSString *> *args, NSString *c
     [[NSFileManager defaultManager] createDirectoryAtPath:cap withIntermediateDirectories:YES attributes:nil error:nil];
     NSFileHandle *(^open)(NSString *, NSString *) = ^NSFileHandle *(NSString *name, NSString *head) {
         NSString *p = [self.outDir stringByAppendingPathComponent:[self capture:name]];
-        if (self.simulatedMixer) head = [NSString stringWithFormat:@"# %@\n%@", kSimulatedStamp, head];
+        if (self.simulatedMixer) head = [NSString stringWithFormat:@"# %@\n%@", [self stamp], head];
         if (![[NSFileManager defaultManager] fileExistsAtPath:p])
             [head writeToFile:p atomically:NO encoding:NSUTF8StringEncoding error:nil];
         NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:p];
@@ -399,17 +399,23 @@ static NSArray *between(NSArray *list, NSLock *lock, double t0, double t1) {
 
 /* ---- Files ---- */
 
-/* What a run against the driver's simulator says in every file and record. */
+/* What a run against the driver's simulator says in every file and record; against a replay of another run's
+   results, both words. ingest.py refuses either, and a replay always. */
 static NSString *const kSimulatedStamp = @"SIMULATED: a debug driver's simulated mixer (sixtysim) stood in for the mixer; "
                                           "nothing here was measured (docs/SIMULATOR.md)";
+static NSString *const kReplayStamp = @"SIMULATED REPLAY: a debug driver's simulated mixer replayed another run's results "
+                                       "(sixtysim replay); nothing here was measured, and none of it is a tester's results "
+                                       "(docs/SIMULATOR.md)";
+
+- (NSString *)stamp { return self.replayMixer ? kReplayStamp : kSimulatedStamp; }
 
 /* A file's path in the folder, stamped in a run against the driver's simulator: every file but the results
-   and the summary takes SIMULATED- before its name. */
+   and the summary takes SIMULATED- before its name, or SIMULATED-REPLAY- against a replay. */
 - (NSString *)stamped:(NSString *)name {
     if (!self.simulatedMixer || [name isEqual:@"results.json"] || [name isEqual:@"summary.txt"] ||
         [name.lastPathComponent hasPrefix:@"SIMULATED-"]) return name;
     NSString *dir = name.stringByDeletingLastPathComponent;
-    NSString *file = [@"SIMULATED-" stringByAppendingString:name.lastPathComponent];
+    NSString *file = [(self.replayMixer ? @"SIMULATED-REPLAY-" : @"SIMULATED-") stringByAppendingString:name.lastPathComponent];
     return dir.length ? [dir stringByAppendingPathComponent:file] : file;
 }
 
@@ -442,7 +448,7 @@ static NSString *const kSimulatedStamp = @"SIMULATED: a debug driver's simulated
     /* Stamped, name and first line, in a run against the driver's simulator. */
     NSString *was = name;
     name = [self stamped:name];
-    if (![name isEqual:was] && ![was hasSuffix:@".json"]) text = [NSString stringWithFormat:@"# %@\n%@", kSimulatedStamp, text];
+    if (![name isEqual:was] && ![was hasSuffix:@".json"]) text = [NSString stringWithFormat:@"# %@\n%@", [self stamp], text];
     NSString *path = [self.outDir stringByAppendingPathComponent:name];
     [[NSFileManager defaultManager] createDirectoryAtPath:path.stringByDeletingLastPathComponent
                               withIntermediateDirectories:YES attributes:nil error:nil];
@@ -460,7 +466,7 @@ static NSString *json_text(id obj) {
 - (NSString *)writeJSON:(id)obj name:(NSString *)name {
     /* A capture in a run against the driver's simulator: wrapped, its first key saying so. */
     if (![[self stamped:name] isEqual:name])
-        return [self writeText:[NSString stringWithFormat:@"{\n  \"SIMULATED\" : \"%@\",\n  \"capture\" : %@\n}\n", kSimulatedStamp, json_text(obj)] name:name];
+        return [self writeText:[NSString stringWithFormat:@"{\n  \"SIMULATED\" : \"%@\",\n  \"capture\" : %@\n}\n", [self stamp], json_text(obj)] name:name];
     return [self writeText:[json_text(obj) stringByAppendingString:@"\n"] name:name];
 }
 
@@ -472,7 +478,7 @@ static NSString *json_text(id obj) {
     uint32_t nch = cap.nch, rate = (uint32_t)(cap.rate ? cap.rate : KIT_RATE), bytes = (uint32_t)(n * nch * 4);
     NSMutableData *info = [NSMutableData data];
     if (self.simulatedMixer) {
-        NSMutableData *cmt = [[kSimulatedStamp dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
+        NSMutableData *cmt = [[[self stamp] dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
         [cmt appendBytes:"\0" length:1];
         if (cmt.length & 1) [cmt appendBytes:"\0" length:1];
         uint32_t clen = (uint32_t)cmt.length, llen = 4 + 8 + clen;
@@ -585,7 +591,7 @@ NSDictionary *kit_records(KitRun *k) {
             r[@"notes"] = [firstNotes componentsJoinedByString:@"\n"];
         }
         /* Against the driver's simulator, every record says so first. */
-        if (k.simulatedMixer) r[@"notes"] = [r[@"notes"] length] ? [NSString stringWithFormat:@"%@\n%@", kSimulatedStamp, r[@"notes"]] : kSimulatedStamp;
+        if (k.simulatedMixer) r[@"notes"] = [r[@"notes"] length] ? [NSString stringWithFormat:@"%@\n%@", [k stamp], r[@"notes"]] : [k stamp];
         out[qid] = r;
     }
     return out;
@@ -605,9 +611,10 @@ static NSArray *folder_files(NSString *dir) {
 }
 
 - (void)writeResults {
-    /* Once the driver's simulator is seen, the whole run is stamped (the config says so too). */
+    /* Once the driver's simulator is seen, the whole run is stamped (the config says so too); a replay, both ways. */
     if ([self.be simulatedMixer]) self.simulatedMixer = YES;
-    if (self.simulatedMixer) self.config[@"simulator"] = kSimulatedStamp;
+    if ([self.be replayMixer]) self.simulatedMixer = self.replayMixer = YES;
+    if (self.simulatedMixer) self.config[@"simulator"] = [self stamp];
     NSDictionary *records = kit_records(self);
     NSMutableArray *steps = [NSMutableArray array];
     for (size_t i = 0; i < kKitNSteps; i++) {
@@ -626,7 +633,7 @@ static NSArray *folder_files(NSString *dir) {
 
     /* summary.txt: the same, for a person to read before attaching the zip. */
     NSMutableString *t = [NSMutableString string];
-    [t appendFormat:@"Rane Sixty-series test kit results%@\n\n", self.simulatedMixer ? [NSString stringWithFormat:@" (%@)", kSimulatedStamp] :
+    [t appendFormat:@"Rane Sixty-series test kit results%@\n\n", self.simulatedMixer ? [NSString stringWithFormat:@" (%@)", [self stamp]] :
                                                                   [self.be isSimulation] ? @" (SIMULATED: no mixer)" : @""];
     for (NSString *key in [self.config.allKeys sortedArrayUsingSelector:@selector(compare:)])
         [t appendFormat:@"  %-16@ %@\n", key, self.config[key]];
@@ -727,9 +734,10 @@ static void skip_step(KitRun *k, const KitStep *s, NSString *why) {
 /* ---- The run, phase by phase ---- */
 
 NSString *kit_run_all(KitRun *k) {
-    /* Against the driver's simulator: stamped from the first file on. */
+    /* Against the driver's simulator: stamped from the first file on; against a replay, both ways. */
     k.simulatedMixer = k.simulatedMixer || [k.be simulatedMixer];
-    if (k.simulatedMixer) printf("\n%s\n", kSimulatedStamp.UTF8String);
+    k.replayMixer = k.replayMixer || [k.be replayMixer];
+    if (k.simulatedMixer) printf("\n%s\n", [k stamp].UTF8String);
     [[NSFileManager defaultManager] createDirectoryAtPath:k.outDir withIntermediateDirectories:YES attributes:nil error:nil];
     /* When the run started, on this session's clock: the wall clock's start of the first session, kept for a
        resume, against this session's. */

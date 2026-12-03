@@ -177,6 +177,7 @@ static NSString *strprop(AudioObjectID d, AudioObjectPropertySelector sel) {
     IONotificationPortRef _pmPort;
     io_object_t _pmNotifier;
     BOOL _simMixer;                 /* the driver's status has said simulated (simulatedMixer) */
+    BOOL _replayMixer;              /* ... and SIXTY_SIMULATED_REPLAY (replayMixer) */
 }
 
 - (instancetype)init {
@@ -197,6 +198,13 @@ static NSString *strprop(AudioObjectID d, AudioObjectPropertySelector sel) {
     SixtyStatusPacket st;
     if (!_simMixer) [self status:&st];
     return _simMixer;
+}
+
+/* ... replaying another run's results (sixtysim replay), now or earlier in the run. */
+- (BOOL)replayMixer {
+    SixtyStatusPacket st;
+    if (!_replayMixer) [self status:&st];
+    return _replayMixer;
 }
 
 static double host_seconds(uint64_t t, uint64_t t0) {
@@ -433,6 +441,7 @@ static BOOL sixty_pid(int pid) {
     memcpy(st, CFDataGetBytePtr(d), (size_t)(n < (CFIndex)sizeof *st ? n : (CFIndex)sizeof *st));
     CFRelease(d);
     if (st->simulated) _simMixer = YES;
+    if (st->simulated == SIXTY_SIMULATED_REPLAY) _replayMixer = YES;
     return YES;
 }
 
@@ -533,7 +542,8 @@ static BOOL sixty_pid(int pid) {
 
 /* ---- CoreMIDI ---- */
 
-/* The mixer's MIDI device: the MIDI driver's, with Rane's name and manufacturer (and " (SIMULATED)" after the
+/* The mixer's MIDI device: the MIDI driver's, with Rane's name and manufacturer (and " (SIMULATED)" or
+   " (SIMULATED REPLAY)" after the
    name while a debug driver's simulator stands in for the mixer). */
 static MIDIDeviceRef midi_device(const SixtyModel **model, int *others) {
     MIDIDeviceRef found = 0;
@@ -548,7 +558,8 @@ static MIDIDeviceRef midi_device(const SixtyModel **model, int *others) {
         if (name && maker && [(__bridge NSString *)maker isEqual:@"Rane"])
             for (size_t m = 0; m < SIXTY_NMODELS; m++)
                 if ([(__bridge NSString *)name isEqual:@(kSixtyModels[m].midi_name)] ||
-                    [(__bridge NSString *)name isEqual:[NSString stringWithFormat:@"%s (SIMULATED)", kSixtyModels[m].midi_name]]) {
+                    [(__bridge NSString *)name isEqual:[NSString stringWithFormat:@"%s (SIMULATED)", kSixtyModels[m].midi_name]] ||
+                    [(__bridge NSString *)name isEqual:[NSString stringWithFormat:@"%s (SIMULATED REPLAY)", kSixtyModels[m].midi_name]]) {
                     ours = YES;
                     if (model) *model = &kSixtyModels[m];
                 }

@@ -128,6 +128,9 @@ typedef enum { KitGateGo, KitGateSkip, KitGateNobody } KitGate;
    sixtysim drives): the run goes on, with nothing measured, and is stamped SIMULATED throughout (kit.m). Once
    seen, for the rest of the run. */
 - (BOOL)simulatedMixer;
+/* ... replaying another run's results (its status says SIXTY_SIMULATED_REPLAY: sixtysim replay): the run is
+   stamped SIMULATED REPLAY throughout instead. Once seen, for the rest of the run. */
+- (BOOL)replayMixer;
 /* Seconds since the run started, on the clock every timestamp below uses. */
 - (double)now;
 - (void)sleep:(double)seconds;
@@ -209,8 +212,9 @@ typedef enum { KitGateGo, KitGateSkip, KitGateNobody } KitGate;
 
 id<KitBackend> kit_real_backend(void);
 /* driverSim: the kit's simulation stands in for a debug driver's simulated mixer as well (for make kittest's
-   check of the stamping): its status says simulated, and its names carry " (SIMULATED)". */
-id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers, BOOL driverSim);
+   check of the stamping): the status's simulated it gives, 0 for none, SIXTY_SIMULATED (its names carry
+   " (SIMULATED)") or SIXTY_SIMULATED_REPLAY (" (SIMULATED REPLAY)"). */
+id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers, uint32_t driverSim);
 /* The USB registry's view of a simulated mixer of model sm on port (0 = A), marked simulated: the kit's
    simulation's, and the real backend's for a debug driver's simulator, which has no USB device. */
 NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, NSString *serial);
@@ -232,6 +236,8 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
 @property BOOL simulatedMixer;             /* the backend's simulatedMixer, from the start of the run: every file
                                               but the results and the summary is named and headed SIMULATED, and
                                               so is every record */
+@property BOOL replayMixer;                /* ... and the backend's replayMixer: stamped SIMULATED REPLAY, and its
+                                              files' names start SIMULATED-REPLAY- */
 @property BOOL stopped;                    /* a safety stop: no more steps */
 @property double runStart;                 /* when the run started, on this session's clock (before 0 in a run carried
                                               on from an earlier session): where a log read over the whole run starts */
@@ -268,6 +274,9 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
 /* A capture file's path within the folder: captures/<name>, its name stamped SIMULATED- in a run against
    the driver's simulator. */
 - (NSString *)capture:(NSString *)name;
+/* What a run against the driver's simulator says in every file and record: SIMULATED, or SIMULATED REPLAY
+   against a replay. */
+- (NSString *)stamp;
 /* Files in the results folder, scrubbed of anything private: the path within the folder (stamped too, as
    capture: says). */
 - (NSString *)writeText:(NSString *)text name:(NSString *)name;

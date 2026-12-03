@@ -9,7 +9,7 @@
  * (docs/KIT-RESULTS.md), summary.txt, the captures and the driver's log.
  *
  *   sixtykit [--out DIR] [--level DBFS] [--fresh]      a run with the mixer attached
- *   sixtykit --simulate MODEL [--answers FILE] [--driver-simulator] [--out DIR] [--fresh]
+ *   sixtykit --simulate MODEL [--answers FILE] [--driver-simulator | --driver-replay] [--out DIR] [--fresh]
  *                                                      a run with everything simulated: no device is opened
  *   sixtykit --list-ids                                every question and the steps that answer it
  *   sixtykit --self-test                               the safety gate's checks
@@ -62,6 +62,8 @@ static void help(FILE *f) {
         "  --driver-simulator\n"
         "                   with --simulate: stand in for a debug driver's simulated mixer too, whose runs are\n"
         "                   stamped SIMULATED throughout (for make kittest)\n"
+        "  --driver-replay  with --simulate: stand in for that simulator replaying another run's results\n"
+        "                   (sixtysim replay), whose runs are stamped SIMULATED REPLAY throughout (for make kittest)\n"
         "  --list-ids       every question in docs/OPEN-QUESTIONS.md as the kit treats it, with its steps\n"
         "  --self-test      check the safety gate: what the kit may and may not send\n"
         "  --probe          print the driver's audio and MIDI devices (sends nothing to the mixer)\n"
@@ -263,8 +265,9 @@ static NSString *date_today(void) {
 
 /* The folder for this model: an unfinished one to carry on with (unless fresh), or a new one. */
 static NSString *results_folder(NSString *dir, const KitModelName *m, BOOL fresh, id<KitBackend> be, BOOL *resume) {
-    /* A run against a debug driver's simulator says so in its name. */
-    NSString *base = [NSString stringWithFormat:@"rane-sixty-results-%s%s-", [be simulatedMixer] ? "SIMULATED-" : "", m->key];
+    /* A run against a debug driver's simulator says so in its name; against a replay, both ways. */
+    NSString *base = [NSString stringWithFormat:@"rane-sixty-results-%s%s-",
+                      [be replayMixer] ? "SIMULATED-REPLAY-" : [be simulatedMixer] ? "SIMULATED-" : "", m->key];
     NSFileManager *fm = [NSFileManager defaultManager];
     *resume = NO;
     if (!fresh) {
@@ -319,7 +322,8 @@ int main(int argc, char **argv) {
     }
     const char *simulate = NULL, *answers = NULL, *out = NULL;
     double level = -30;
-    BOOL fresh = NO, driverSim = NO;
+    BOOL fresh = NO;
+    uint32_t driverSim = 0;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         BOOL more = i + 1 < argc;
@@ -338,10 +342,11 @@ int main(int argc, char **argv) {
             if (!end || *end || level < -60 || level > -20) { fprintf(stderr, "sixtykit: --level takes -60 to -20 (dBFS)\n"); return 2; }
         }
         else if (!strcmp(a, "--fresh")) fresh = YES;
-        else if (!strcmp(a, "--driver-simulator")) driverSim = YES;
+        else if (!strcmp(a, "--driver-simulator")) driverSim = SIXTY_SIMULATED;
+        else if (!strcmp(a, "--driver-replay")) driverSim = SIXTY_SIMULATED_REPLAY;
         else { help(stderr); return 2; }
     }
-    if ((answers || driverSim) && !simulate) { fprintf(stderr, "sixtykit: --answers and --driver-simulator need --simulate\n"); return 2; }
+    if ((answers || driverSim) && !simulate) { fprintf(stderr, "sixtykit: --answers, --driver-simulator and --driver-replay need --simulate\n"); return 2; }
 
     /* A simulated run: everything stands in, nothing is opened. */
     if (simulate) {

@@ -58,7 +58,9 @@
    --driver-simulator, as the kit sees sixtysim's): its zip is named SIMULATED; results.json says simulated and
    names the simulator in its config; every record's notes start SIMULATED; every other file's name starts
    SIMULATED- and its header says so (a text file's first line, a JSON file's first key, a WAV file's comment);
-   and ingest refuses it, naming the simulator.
+   and ingest refuses it, naming the simulator. And a run standing in for a replay in that simulator
+   (--driver-replay, as the kit sees sixtysim replay's): the same, stamped SIMULATED REPLAY and SIMULATED-REPLAY-,
+   and ingest refuses it even with --allow-simulated.
 5. sixtydiag --simulate, for each model: the report has every section, and the home path, user and host
    names planted in its simulated log are scrubbed.
 Nothing here opens a device: the simulations stand in for the mixer, the driver, CoreAudio and CoreMIDI.
@@ -720,43 +722,51 @@ def main():
                 zout.writestr(n, data)
         r = subprocess.run(ingest + [str(bad), "--allow-simulated"], capture_output=True, text=True)
         check(r.returncode == 1 and "schema" in r.stdout, "ingest refuses a results.json that doesn't match the schema")
-    # A run against a debug driver's simulator: SIMULATED everywhere, and refused by ingest.
-    with tempfile.TemporaryDirectory() as tmp:
-        ans = pathlib.Path(tmp) / "answers.json"
-        ans.write_text("{}")
-        r = subprocess.run([str(KIT), "--simulate", "sixty-eight", "--driver-simulator", "--answers", str(ans), "--out", tmp],
-                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
-        zpath = pathlib.Path(tmp) / f"rane-sixty-results-SIMULATED-sixty-eight-{date}.zip"
-        if check(r.returncode == 0 and zpath.exists(), f"the driver's simulator: the run finishes and writes {zpath.name}"):
+    # A run against a debug driver's simulator: SIMULATED everywhere, and refused by ingest. A run against a replay
+    # in it: SIMULATED REPLAY everywhere, and refused by ingest even with --allow-simulated.
+    for flag, prefix, stamp, what in (("--driver-simulator", "SIMULATED-", "SIMULATED", "the driver's simulator"),
+                                      ("--driver-replay", "SIMULATED-REPLAY-", "SIMULATED REPLAY", "a replay in the driver's simulator")):
+        with tempfile.TemporaryDirectory() as tmp:
+            ans = pathlib.Path(tmp) / "answers.json"
+            ans.write_text("{}")
+            r = subprocess.run([str(KIT), "--simulate", "sixty-eight", flag, "--answers", str(ans), "--out", tmp],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+            zpath = pathlib.Path(tmp) / f"rane-sixty-results-{prefix}sixty-eight-{date}.zip"
+            if not check(r.returncode == 0 and zpath.exists(), f"{what}: the run finishes and writes {zpath.name}"):
+                print(r.stdout[-2000:], r.stderr[-2000:])
+                continue
             z = zipfile.ZipFile(zpath)
             top = zpath.stem
             res = json.loads(z.read(f"{top}/results.json"))
             errors = load("kitschema").validate(res, schema)
-            check(not errors and res["simulated"] is True and "SIMULATED" in res["config"].get("simulator", ""),
-                  "the driver's simulator: results.json matches the schema, says simulated, and names the simulator")
-            check(all(rec["notes"].startswith("SIMULATED") for rec in res["records"].values()),
-                  "the driver's simulator: every record's notes start SIMULATED")
-            check(z.read(f"{top}/summary.txt").split(b"\n")[0].find(b"SIMULATED") > 0, "the driver's simulator: the summary's first line says SIMULATED")
+            check(not errors and res["simulated"] is True and res["config"].get("simulator", "").startswith(stamp + ":"),
+                  f"{what}: results.json matches the schema, says simulated, and its config's simulator is stamped {stamp}")
+            check(all(rec["notes"].startswith(stamp + ":") for rec in res["records"].values()),
+                  f"{what}: every record's notes start {stamp}")
+            check(z.read(f"{top}/summary.txt").split(b"\n")[0].find(stamp.encode() + b":") > 0, f"{what}: the summary's first line says {stamp}")
             others = [n[len(top) + 1:] for n in z.namelist() if not n.endswith("/") and n[len(top) + 1:] not in ("results.json", "summary.txt")]
 
             def headed(n):
                 data = z.read(f"{top}/{n}")
                 if n.endswith(".wav"):
-                    return data[36:40] == b"LIST" and b"SIMULATED" in data[:400]
+                    return data[36:40] == b"LIST" and stamp.encode() + b":" in data[:400]
                 if n.endswith(".json"):
-                    return data.startswith(b'{\n  "SIMULATED" : "SIMULATED') and bool(json.loads(data))
-                return data.startswith(b"# SIMULATED")
-            misnamed = [n for n in others if not os.path.basename(n).startswith("SIMULATED-")]
+                    return data.startswith(b'{\n  "SIMULATED" : "' + stamp.encode() + b":") and bool(json.loads(data))
+                return data.startswith(b"# " + stamp.encode() + b":")
+            misnamed = [n for n in others if not os.path.basename(n).startswith(prefix)]
             unheaded = [n for n in others if not headed(n)]
-            check(others and not misnamed and not unheaded, f"the driver's simulator: every other file ({len(others)}) is named and headed SIMULATED"
+            check(others and not misnamed and not unheaded, f"{what}: every other file ({len(others)}) is named {prefix} and headed {stamp}"
                   + (f" (not: {(misnamed + unheaded)[:4]})" if misnamed or unheaded else ""))
             failed = [q for q, rec in res["records"].items() if rec["status"] == "failed"] + [c["name"] for c in res["validation"] if c["result"] == "fail"]
-            check(not failed, "the driver's simulator: the run is otherwise as the kit's simulation's: nothing failed" + (f" ({failed})" if failed else ""))
+            check(not failed, f"{what}: the run is otherwise as the kit's simulation's: nothing failed" + (f" ({failed})" if failed else ""))
             refused = subprocess.run(ingest + [str(zpath)], capture_output=True, text=True)
-            check(refused.returncode == 1 and "simulated run" in refused.stdout and "sixtysim" in refused.stdout,
-                  "ingest refuses a run against the driver's simulator, naming it")
-        else:
-            print(r.stdout[-2000:], r.stderr[-2000:])
+            if flag == "--driver-simulator":
+                check(refused.returncode == 1 and "simulated run" in refused.stdout and "sixtysim" in refused.stdout,
+                      "ingest refuses a run against the driver's simulator, naming it")
+            else:
+                allowed = subprocess.run(ingest + [str(zpath), "--allow-simulated"], capture_output=True, text=True)
+                check(refused.returncode == 1 and allowed.returncode == 1 and "replay" in allowed.stdout and "[measured" not in allowed.stdout,
+                      "ingest refuses a run against a replay, even with --allow-simulated, and drafts no tag")
 
     # 5. The diagnostic, simulated: its sections, and nothing private.
     home, users, serials = private

@@ -34,7 +34,8 @@
  *   - the capture is the zip's clips, frame for frame;
  *   - a zip with a home path, a user name and a computer's name planted is taken with them scrubbed or not
  *     kept (none of them in the cache); one with a planted serial number, MIDI unique ID or link is refused,
- *     and so is one that breaks the schema, each leaving no cache;
+ *     and so is one that breaks the schema, and a run against a replay (sixtykit --driver-replay), each
+ *     leaving no cache;
  *   - replay-off brings back the plain simulator, with the facts file's facts, and the cache is removed.
  * The Makefile also checks that a release build of the same source has no sim_ symbols and no 'sixS'.
  * Prints PASS or FAIL and exits 0 or 1.
@@ -245,13 +246,14 @@ static bool run_in(NSString *dir, NSString *tool, NSArray *args) {
     return t.terminationStatus == 0;
 }
 
-/* The kit's simulated run of a model: its results zip. */
-static NSString *kit_zip(NSString *model) {
-    NSString *out = [g_tmp stringByAppendingPathComponent:model], *ans = [g_tmp stringByAppendingPathComponent:@"answers.json"];
+/* The kit's simulated run of a model (with more of its arguments, if any): its results zip. */
+static NSString *kit_zip(NSString *model, NSArray *more) {
+    NSString *out = [g_tmp stringByAppendingPathComponent:[model stringByAppendingString:more.count ? @"-more" : @""]];
+    NSString *ans = [g_tmp stringByAppendingPathComponent:@"answers.json"];
     [[NSFileManager defaultManager] createDirectoryAtPath:out withIntermediateDirectories:YES attributes:nil error:nil];
     [@"{}" writeToFile:ans atomically:YES encoding:NSUTF8StringEncoding error:nil];
     if (!run_in(nil, [[NSFileManager defaultManager].currentDirectoryPath stringByAppendingPathComponent:@"sixtykit"],
-                @[ @"--simulate", model, @"--answers", ans, @"--out", out ])) return nil;
+                [@[ @"--simulate", model, @"--answers", ans, @"--out", out ] arrayByAddingObjectsFromArray:more ?: @[]])) return nil;
     for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:out error:nil])
         if ([f.pathExtension isEqual:@"zip"]) return [out stringByAppendingPathComponent:f];
     return nil;
@@ -296,7 +298,7 @@ static void check_replay(void) {
     [fm createDirectoryAtPath:g_tmp withIntermediateDirectories:YES attributes:nil error:nil];
     CHECK([replay_cache_dir() hasPrefix:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Caches/"]] &&
           [replay_cache_dir() hasSuffix:@"/replay"], "sixtysim's replay cache isn't under the user's Library/Caches: %s", replay_cache_dir().UTF8String);
-    NSString *z68 = kit_zip(@"sixty-eight"), *z61 = kit_zip(@"sixty-one");
+    NSString *z68 = kit_zip(@"sixty-eight", nil), *z61 = kit_zip(@"sixty-one", nil);
     CHECK(z68 && z61, "the kit's simulated runs made no results zips (make kit)");
     if (!z68 || !z61) return;
 
@@ -447,6 +449,12 @@ static void check_replay(void) {
         CHECK(![what isEqual:@"schema"] || [why containsString:@"schema"], "the schema-breaking zip was refused for another reason: %s", why.UTF8String);
         CHECK(![what isEqual:@"link"] || [why containsString:@"link"], "the zip with a link was refused for another reason: %s", why.UTF8String);
     }
+    /* Refused: a run against a replay (the kit's stand-in for one, stamped SIMULATED REPLAY), which holds no
+       tester's mixer. */
+    NSString *zr = kit_zip(@"sixty-eight", @[ @"--driver-replay" ]);
+    why = nil;
+    CHECK(zr && [zr.lastPathComponent hasPrefix:@"rane-sixty-results-SIMULATED-REPLAY-"] && !replay_load(zr, cache_dir(), @"all", &why) &&
+          [why containsString:@"replay"] && ![fm fileExistsAtPath:cache_dir()], "a run against a replay wasn't refused (%s)", why.UTF8String);
     [fm removeItemAtPath:g_tmp error:nil];
 }
 
