@@ -106,7 +106,8 @@ Which signal a deck or PGM input carries (phono/line, PGM post-fader, Aux) is ch
 
 ### Which channel each deck pair is
 
-"Deck *n*" is the mixer's channel *n*, counted from the left, whatever the channel's label says:
+USB "Deck *n*", Serato's name for a pair of USB channels, is the mixer's *n*th channel from the left, whatever
+the channel's label says:
 
 | USB pairs | Sixty-One, Sixty-Two | Sixty-Four (Rane's label) | Sixty-Eight |
 |---|---|---|---|
@@ -130,13 +131,21 @@ Which signal a deck or PGM input carries (phono/line, PGM post-fader, Aux) is ch
   its faders would follow another deck]. On the Sixty-Eight the input selectors and crossfader assigns
   (CC 116–123) map to decks 3, 1, 2, 4 in either set-up, which suggests it is labelled 3-1-2-4 too
   [inferred].
+- **Serato's deck numbers are a user setting, not places.** With four decks, Serato DJ Pro numbers them
+  (a) 1-2 for the leftmost pair of channels and 3-4 for the rightmost, or (b) 1-2 for the centre pair and
+  3-4 for the outer pair; on screen 1-2 are the top row and 3-4 the bottom (Ben, 2026-12-03). The two
+  `audio_channel_setup` set-ups above are taken to be these [inferred]. So the leftmost channel is Serato's
+  deck 1 in (a) and deck 3 in (b); the second from the left deck 2 in (a), deck 1 in (b); the third deck 3
+  in (a), deck 2 in (b); the rightmost deck 4 in both.
 - **The rest is [inferred]:** USB out pair *n* feeds the same channel as in pair *n*; the Sixty-Eight, with
   the same channels, endpoint list and record sources as the Sixty-Four, is laid out the same (Rane's
   Sixty-Eight panel numbers its channels 1–4 and names no decks); the Sixty-One's and Sixty-Two's Deck 1 is
   their left channel.
 
-The driver keeps Serato's names, "Deck 1" to "Deck 4", for the pairs. A tester is told the channel by its place
-from the left (`tools/latency/README.md`).
+The driver keeps Serato's names, "Deck 1" to "Deck 4", for the USB pairs: they are names, not places. A tester is
+told a channel by its place from the left and, where it is known, its label ("the leftmost channel, labelled
+Deck 3" on the Sixty-Four), never by a Serato deck number alone; where Serato's deck matters, it is given under
+both numberings (`tools/latency/README.md`, `docs/COMMUNITY-TESTING.md`).
 
 ---
 

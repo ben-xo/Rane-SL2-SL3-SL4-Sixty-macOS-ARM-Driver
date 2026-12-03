@@ -56,15 +56,19 @@ says what it proves.
    pair in turn (`chtone`, or Audio MIDI Setup's "Configure Speakers"), and note which channel (by its place
    from the left, and its label) or bus plays it. This proves playback, the float sample format, and the
    output channel order, which so far is [inferred] (CH-01, CH-02).
-4. **Audio in.** Feed a deck a source (a turntable or a CD player), watch the control panel's meters, and
-   note which input pair moves. This proves capture and the input channel order.
+4. **Audio in.** Feed one channel at a time a source (a turntable or a CD player), naming the channel by its
+   place from the left and its label; watch the control panel's meters, and note which input pair moves. This
+   proves capture and the input channel order.
 5. **The loopback test** (optional: no cable, only the mixer's settings, as the test page shows). It runs
    the driver's own tests through the mixer: glitches, levels, latency. This proves the engine on the real
    clock, and measures latency.
 6. **Sleep, wake and replug.** The mixer comes back each time. This proves the hot-plug and power paths.
 7. **Serato DJ Pro 2.5.5.**
    - Serato finds the mixer without offering to install Rane's driver.
-   - Timecode control works on each deck.
+   - Timecode control works on the Serato deck each channel feeds. Serato numbers four decks as the user
+     sets it: (a) 1-2 on the leftmost pair of channels and 3-4 on the rightmost, or (b) 1-2 on the centre pair
+     and 3-4 on the outer pair. So the tests name a channel by its place and label, and record which
+     numbering the tester uses.
    - The mixer's controls work (FX, cue, the USB insert).
    - On the Sixty-Four, Serato accepts the mixer within a minute (its MIDI handshake).
    - With two Macs only: the USB A/B changeover.

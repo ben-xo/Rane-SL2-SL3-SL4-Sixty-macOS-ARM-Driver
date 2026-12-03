@@ -30,9 +30,10 @@ SL_DEVICE=mixer SL_LOG_SUBSYSTEM=com.rane.sixty SL_LOOP_OUT="Deck 1 Out L" SL_LO
   | Sixty-One, Sixty-Two | 1–2 Deck 1, 3–4 Deck 2, 5–6 Aux, 7–8 USB Insert | 1–2 PGM 1, 3–4 PGM 2, 5–6 Deck 1, 7–8 Deck 2, 9–10 USB Insert, 11–12 Record |
   | Sixty-Four, Sixty-Eight | 1–8 Decks 1–4, 9–10 USB Insert | 1–8 Decks 1–4, 9–10 USB Insert, 11–12 Record |
 
-  "Deck *n*", Serato's name for a USB pair each way, is the mixer's channel *n*, counted from the left,
-  whatever the channel's label says (`PLAN.md`, section 2). On the Sixty-Four, whose channels Rane labels Deck 3,
-  Deck 1, Deck 2 and Deck 4 from the left, "Deck 1" is the channel labelled Deck 3:
+  "Deck *n*", Serato's name for a pair of USB channels each way, is the mixer's *n*th channel from the left,
+  whatever the channel's label says (`PLAN.md`, section 2). It is a name, not a Serato deck number: those are
+  the user's setting in Serato. On the Sixty-Four, whose channels Rane labels Deck 3, Deck 1, Deck 2 and Deck 4
+  from the left, "Deck 1" is the leftmost channel, labelled Deck 3:
 
   | USB pairs | Sixty-One, Sixty-Two | Sixty-Four (Rane's label) | Sixty-Eight |
   |---|---|---|---|
@@ -59,7 +60,7 @@ This is inferred from the channel names (Rane's control panels label the last in
 seen on a mixer. To confirm on a mixer, and to report:
 
 1. Set the mixer's **leftmost channel** (the one `Deck 1 Out` feeds, as above: on the Sixty-Four the one
-   labelled Deck 3) to its USB source (the deck's audio from the computer), with its channel fader up, its
+   labelled Deck 3) to its USB source (the audio from the computer), with its channel fader up, its
    EQ and filter centred and no effects on it. Leave the crossfader where it lets that channel through (or
    the channel unassigned from it).
 2. Bring every other channel down and the microphone off, so the record bus carries that channel alone.
