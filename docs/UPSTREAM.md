@@ -125,6 +125,16 @@ take them through the rename table, read right to left:
 - **`check-package.sh`:** no firmware image in the package or the zip; the installer's background is in the
   package.
 
+- **Localisation** (`docs/LOCALISATION.md`, the same in all four drivers; Ben, 2026-12-03), for the SL 2,
+  SL 3 and SL 4 alike:
+  - the package's title as `DISTRIBUTION_TITLE`, with `Localizable.strings` in `en.lproj` and `es.lproj`;
+  - `tools/ui-lang.sh`, copied verbatim into every `.command` (the SL 2's and SL 3's `Firmware-<X>.command`
+    too), and every message through `msg`;
+  - `Installer/README-INSTRUCTIONS.txt`, translated from each SL driver's own LEEME, in the zip beside
+    LEEME, which gets the pointer to it under its title and both files in its contents list;
+  - `check-package.sh`'s checks 7, 8 and 9 (the SL drivers have no `check-package.sh` yet: they take it
+    whole, through the rename table).
+
 Changes to the ported panel, latency tools and hwtest that aren't about the Sixty-series hardware:
 
 - **`sixtypanel`:** `--help`; an unknown command is refused before anything is looked up.

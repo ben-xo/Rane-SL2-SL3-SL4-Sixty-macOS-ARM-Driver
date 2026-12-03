@@ -10,6 +10,8 @@ follows and the lessons that cost real time to learn, so that later work stays c
 - `docs/SIXTY-COMMANDS.md` is the mixers' HID protocol so far (the firmware and updater commands);
   `docs/SIXTY-MIDI.md` is their MIDI, the MIDI driver and the Sixty-Four's handshake.
 - `docs/UPSTREAM.md` says where each ported file comes from, the rename map, and how to carry a fix across.
+- `docs/LOCALISATION.md` says how the installer, the end-user commands and their instructions choose English
+  or Spanish, the same way in all four drivers.
 
 Read the plan and the engine doc before changing the driver. The driver shares its engine with the Rane SL 2,
 SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver),
@@ -42,7 +44,7 @@ been checked on a mixer, and say in the docs when it has, with the test configur
 | `tools/check-txlists.sh`, `tools/check-package.sh` | Build checks: the transaction lists' alignment, and the built package |
 | `tools/install-sixty.sh`, `tools/restart-audio.sh` | Install a local build over an installed package; restart coreaudiod and what goes stale |
 | `Installer/` | The package builder, its scripts and pages, Rane's metadata plists, and the end-user commands (English and Spanish, by the user's language) |
-| `tools/ui-lang.sh` | The end-user scripts' choice of English or Spanish, copied verbatim into each script (`check-package.sh` compares the copies) |
+| `tools/ui-lang.sh` | The end-user scripts' choice of English or Spanish, copied verbatim into each script (`check-package.sh` compares the copies; `docs/LOCALISATION.md`) |
 
 `make plugin` is the release driver and `make plugin DEBUG=1` adds the diagnostics and debug commands; each
 target in the `Makefile` says what it builds.
