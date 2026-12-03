@@ -5,7 +5,7 @@ and Intel. Rane's own drivers are Intel-only kernel extensions, last supported o
 10.15 Catalina, depending on the mixer.
 
 > ⚠️ **In development, not yet tested on hardware.** Nothing here works yet. What is known about the mixers
-> comes from Rane's drivers and firmware, not from a mixer. See [`PLAN.md`](PLAN.md) once it lands.
+> comes from Rane's drivers and firmware, not from a mixer. See [`PLAN.md`](PLAN.md).
 
 ## Supported mixers
 
