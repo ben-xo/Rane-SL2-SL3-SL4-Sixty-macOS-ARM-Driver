@@ -53,9 +53,9 @@ says what it proves.
    Rane's name, online. In a MIDI monitor app, faders, knobs and buttons send messages. This proves the
    mixer-to-host MIDI path and the device's name, which Serato needs.
 3. **Audio out.** Faders down, headphones or monitors at a low level. Play the test tone to each output
-   pair in turn (`chtone`, or Audio MIDI Setup's "Configure Speakers"), and note which deck or bus plays
-   it. This proves playback, the float sample format, and the output channel order, which so far is
-   [inferred].
+   pair in turn (`chtone`, or Audio MIDI Setup's "Configure Speakers"), and note which channel (by its place
+   from the left, and its label) or bus plays it. This proves playback, the float sample format, and the
+   output channel order, which so far is [inferred] (CH-01, CH-02).
 4. **Audio in.** Feed a deck a source (a turntable or a CD player), watch the control panel's meters, and
    note which input pair moves. This proves capture and the input channel order.
 5. **The loopback test** (optional: one cable, as the test page shows). It runs the driver's own tests

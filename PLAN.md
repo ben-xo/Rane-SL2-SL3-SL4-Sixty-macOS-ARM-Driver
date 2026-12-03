@@ -104,6 +104,40 @@ taken as USB channels 2*n*−1 and 2*n*:
 
 Which signal a deck or PGM input carries (phono/line, PGM post-fader, Aux) is chosen on the mixer.
 
+### Which channel each deck pair is
+
+"Deck *n*" is the mixer's channel *n*, counted from the left, whatever the channel's label says:
+
+| USB pairs | Sixty-One, Sixty-Two | Sixty-Four (Rane's label) | Sixty-Eight |
+|---|---|---|---|
+| Deck 1 Out, Deck 1 In | the left channel | the leftmost ("Deck 3") | the leftmost |
+| Deck 2 Out, Deck 2 In | the right channel | the second ("Deck 1") | the second |
+| Deck 3 Out, Deck 3 In | — | the third ("Deck 2") | the third |
+| Deck 4 Out, Deck 4 In | — | the rightmost ("Deck 4") | the rightmost |
+
+- **The Sixty-Four's inputs** [read]: Rane's Sixty-Four control panel titles its four channel columns, from
+  the left, "Deck 3", "Deck 1", "Deck 2", "Deck 4", and puts under them "USB 1-2 Record", "USB 3-4 Record",
+  "USB 5-6 Record" and "USB 7-8 Record", each offering its own column's "PH / CD *n*" and "Deck *n* POST"
+  (`Sixty-Four Audio Control Panel.prefPane`, `-[SixtyFourAudioControlPanelPref setupControlsForSixtyOneTwo]`:
+  the titles `0x5840`–`0x591d`, the record choices `0x6cc1`–`0x703f`; the columns' places from its nib). So
+  USB in pair *n* records the *n*th channel from the left, and the panel's labels are 3-1-2-4, the usual
+  four-deck battle layout, which the mixer's own labels are taken to follow [inferred].
+- **Serato DJ Pro 2.5.5 agrees** [read: its Sixty-Four and Sixty-Eight descriptions]: record source "CH1"
+  is `Deck1In`, and so on to `Deck4In`. Its `audio_channel_setup` maps the per-channel CCs (faders 83–86,
+  EQ, filters, input selectors 116–119, in that order) to decks 1, 2, 3, 4 ("Primary 1 and 2") or decks
+  3, 1, 2, 4 ("Primary 2 and 3"), which is Rane's labels if the CCs run from the left [inferred]. Serato's
+  deck numbers are its own, so with "Primary 2 and 3" it plays deck 1 to `Deck2Out` [inferred: otherwise
+  its faders would follow another deck]. On the Sixty-Eight the input selectors and crossfader assigns
+  (CC 116–123) map to decks 3, 1, 2, 4 in either set-up, which suggests it is labelled 3-1-2-4 too
+  [inferred].
+- **The rest is [inferred]:** USB out pair *n* feeds the same channel as in pair *n*; the Sixty-Eight, with
+  the same channels, endpoint list and record sources as the Sixty-Four, is laid out the same (Rane's
+  Sixty-Eight panel numbers its channels 1–4 and names no decks); the Sixty-One's and Sixty-Two's Deck 1 is
+  their left channel.
+
+The driver keeps Serato's names, "Deck 1" to "Deck 4", for the pairs. A tester is told the channel by its place
+from the left (`tools/latency/README.md`).
+
 ---
 
 ## 3. Architecture

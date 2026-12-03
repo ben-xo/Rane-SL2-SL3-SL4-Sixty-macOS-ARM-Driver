@@ -292,7 +292,8 @@ elif [ -z "$LOUT" ] || [ -z "$LIN" ]; then
 else
     # The route is through the mixer, not a cable: the mixer's own settings carry the signal, and the
     # driver can't see them, so they aren't checked (tools/latency/README.md).
-    echo "   (the loopback: out on $LOOP_OUT (channel $LOUT), through a mixer channel set to its USB input, fader up,"
+    echo "   (the loopback: out on $LOOP_OUT (channel $LOUT), through the mixer channel it feeds (Deck n: the nth from"
+    echo "    the left, so Deck 1 is the leftmost, labelled Deck 3 on the Sixty-Four) set to its USB input, fader up,"
     echo "    EQ flat, no effects, to the record bus, and back on $LOOP_IN (channel $LIN); nothing else up on the mixer)"
 
     # Three streams in a row, each starting cleanly and finding all its clicks.

@@ -67,7 +67,9 @@ enum { SIXTY_OFFERS_MIDI_CHANNELS = 1, SIXTY_OFFERS_BEAT_CLOCK = 2 };
 /* The channels [inferred]: pair n of Serato DJ Pro's endpoint list for the model is taken as USB
    channels 2n-1 and 2n, as Serato's lists for the SL 3 and SL 4 match their measured channel orders
    (PLAN.md, section 2). What a deck or PGM input carries (phono or line, post-fader, aux) is chosen on
-   the mixer. */
+   the mixer. "Deck n" is the mixer's channel n from the left, whatever its label: on the Sixty-Four,
+   labelled 3-1-2-4, Deck 1 is the channel labelled Deck 3 (PLAN.md, section 2, "Which channel each deck
+   pair is"). */
 static const char *const kSixty2DeckOut[8] = {
     "Deck 1 Out L", "Deck 1 Out R", "Deck 2 Out L", "Deck 2 Out R",
     "Aux Out L", "Aux Out R", "USB Insert Out L", "USB Insert Out R"
