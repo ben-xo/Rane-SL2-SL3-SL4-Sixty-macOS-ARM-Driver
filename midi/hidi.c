@@ -90,9 +90,7 @@ static uint8_t rewrite(const HidiPolicy *pol, uint8_t b) {
     return b;
 }
 
-/* The length of the message a status byte starts, status included (MIDI 1.0). Sysex is handled apart;
-   the undefined F4 F5 F9 FD count as one byte. */
-static uint8_t msg_length(uint8_t status) {
+uint8_t hidi_msg_length(uint8_t status) {
     switch (status & 0xF0) {
         case 0x80: case 0x90: case 0xA0: case 0xB0: case 0xE0: return 3;
         case 0xC0: case 0xD0: return 2;
@@ -165,7 +163,7 @@ void hidi_in_feed(HidiIn *st, const HidiPolicy *pol, const uint8_t *data, size_t
             st->running = b < MIDI_SYSTEM ? b : 0;
             st->msg[0] = b;
             st->msg_len = 1;
-            st->msg_need = msg_length(b);
+            st->msg_need = hidi_msg_length(b);
             if (st->msg_need == 1) { emit_message(st->msg, 1, emit, ctx); st->msg_len = 0; }
             continue;
         }
@@ -181,7 +179,7 @@ void hidi_in_feed(HidiIn *st, const HidiPolicy *pol, const uint8_t *data, size_t
             if (!st->running) continue;
             st->msg[0] = st->running;
             st->msg_len = 1;
-            st->msg_need = msg_length(st->running);
+            st->msg_need = hidi_msg_length(st->running);
         }
         /* Add it to the message, and pass the message on when it is whole. */
         st->msg[st->msg_len++] = b;
@@ -255,7 +253,7 @@ void hidi_pack(const HidiPolicy *pol, const uint8_t *bytes, size_t n, hidi_send_
         /* Any other message is kept whole: its status and the data bytes after it, up to its length.
            A data byte with no status before it is a unit on its own, as in Rane's packer. */
         uint8_t u[3];
-        size_t k = 0, need = b >= MIDI_STATUS ? msg_length(b) : 1;
+        size_t k = 0, need = b >= MIDI_STATUS ? hidi_msg_length(b) : 1;
         u[k++] = rewrite(pol, b);
         i++;
         while (k < need && i < n && bytes[i] < MIDI_STATUS) u[k++] = bytes[i++];

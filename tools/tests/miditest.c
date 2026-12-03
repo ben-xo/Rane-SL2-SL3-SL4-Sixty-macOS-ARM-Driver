@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * miditest: host-side checks of the MIDI driver's byte handling, with no mixer and nothing installed
- * (make miditest). It builds the driver's own sources (midi/hidi.c) and checks, for every model:
+ * (make miditest). It builds the driver's own sources (midi/hidi.c, midi/ump.c) and checks, for every
+ * model:
  *   - host to mixer, Hidi messages are at most 58 bytes, cut only between messages, and carry every
  *     byte in order;
  *   - sysex goes through unchanged both ways, across Hidi messages: a long one from the host is cut
@@ -12,10 +13,15 @@
  *   - real-time bytes, dropped both ways on the Sixty-One and Sixty-Eight, gated by the beat-clock
  *     settings on the Sixty-Two and Sixty-Four;
  *   - Serato DJ Pro's 26-byte Sixty-Four handshake sysex, both ways, byte for byte, in one Hidi message;
- *   - Serato's init_midi_string for each model, packed into one Hidi message unchanged.
+ *   - Serato's init_midi_string for each model, packed into one Hidi message unchanged;
+ *   - the Universal MIDI Packets CoreMIDI's event lists carry: every kind of message and sysex run to
+ *     packets and back unchanged, sysex packet statuses, packets of other types skipped by their size,
+ *     and the handshake through the whole path each way (Hidi report -> packets -> bytes, and
+ *     packets -> bytes -> Hidi message).
  * Prints PASS or FAIL and exits 0 or 1.
  */
 #include "../../midi/hidi.c"
+#include "../../midi/ump.c"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -327,6 +333,102 @@ static void test_init_string(void) {
     }
 }
 
+/* ---- Universal MIDI Packets ---- */
+
+/* Packets from ump_from_event, one after another */
+typedef struct { int npk; size_t nwords; uint32_t w[4096]; int size[2048]; } Words;
+static void on_words(const uint32_t *w, int n, void *ctx) {
+    Words *u = ctx;
+    if (u->nwords + (size_t)n <= 4096 && u->npk < 2048) { memcpy(u->w + u->nwords, w, sizeof(uint32_t) * (size_t)n); u->size[u->npk] = n; }
+    u->nwords += (size_t)n;
+    u->npk++;
+}
+/* The mixer's bytes, in reports of `cut`, through the parser and into packets. */
+static void to_words(const HidiPolicy *pol, const uint8_t *b, size_t n, size_t cut, Words *u) {
+    Got g;
+    feed(pol, b, n, cut, &g);
+    memset(u, 0, sizeof *u);
+    for (int i = 0; i < g.n; i++) ump_from_event(&g.ev[i], on_words, u);
+}
+
+static void test_ump(void) {
+    HidiPolicy pol = { 0 };
+    Words u;
+    uint8_t out[8192];
+    /* Every kind of message, to packets and back. */
+    static const uint8_t msgs[] = { 0x80, 0x01, 0x02, 0x9F, 0x7F, 0x7F, 0xA3, 0x10, 0x20, 0xB0, 0x2E, 0x7F, 0xC5, 0x09,
+                                    0xD6, 0x44, 0xE7, 0x00, 0x40, 0xF1, 0x12, 0xF2, 0x34, 0x56, 0xF3, 0x07, 0xF6,
+                                    0xF8, 0xFA, 0xFB, 0xFC, 0xFE, 0xFF };
+    to_words(&pol, msgs, sizeof msgs, 58, &u);
+    size_t n = ump_to_bytes(u.w, u.nwords, out);
+    CHECK(n == sizeof msgs && memcmp(out, msgs, n) == 0, "messages to packets and back: %zu bytes", n);
+    CHECK(u.w[0] == 0x20800102u && u.w[7] == 0x10F11200u, "packet layout: %08x %08x", u.w[0], u.w[7]);
+    /* Sysex runs of every length, in reports of every size: back unchanged, with the right statuses. */
+    for (int len = 0; len <= 130; len++) {
+        uint8_t sx[140];
+        sx[0] = 0xF0;
+        for (int i = 0; i < len; i++) sx[1 + i] = (uint8_t)arc4random_uniform(0x80);
+        sx[len + 1] = 0xF7;
+        for (size_t cut = 1; cut <= HIDI_MAX_LEN; cut += 7) {
+            to_words(&pol, sx, (size_t)len + 2, cut, &u);
+            n = ump_to_bytes(u.w, u.nwords, out);
+            CHECK(n == (size_t)len + 2 && memcmp(out, sx, n) == 0, "a %d-byte sysex in %zu-byte reports changed", len, cut);
+            /* One start (or one complete) first, one end (or the complete) last, continuations between. */
+            size_t at = 0;
+            for (int p = 0; p < u.npk; p++) {
+                uint32_t st = (u.w[at] >> 20) & 0xF, cnt = (u.w[at] >> 16) & 0xF;
+                CHECK(u.size[p] == 2 && (u.w[at] >> 28) == 3 && cnt <= 6, "a %d-byte sysex: packet %d isn't type 3", len, p);
+                uint32_t want = u.npk == 1 ? 0 : p == 0 ? 1 : p == u.npk - 1 ? 3 : 2;
+                CHECK(st == want, "a %d-byte sysex in %zu-byte reports: packet %d of %d has status %u", len, cut, p, u.npk, st);
+                at += 2;
+            }
+        }
+    }
+    /* Packets of other types are skipped by their size; a packet cut off at the end is dropped. */
+    uint32_t mixed[] = { 0x40904000u, 0x12345678u,                         /* type 4, 2 words (MIDI 2.0) */
+                         0x20904064u,                                       /* note-on */
+                         0x50000000u, 0, 0, 0,                              /* type 5, 4 words */
+                         0x00000000u,                                       /* type 0, 1 word (utility) */
+                         0x10F80000u,                                       /* clock */
+                         0xD0000000u, 0, 0, 0,                              /* type D, 4 words */
+                         0x30060102u, 0x03040506u,                          /* a whole 6-byte sysex */
+                         0x30000000u };                                     /* a cut-off sysex packet */
+    n = ump_to_bytes(mixed, sizeof mixed / sizeof mixed[0], out);
+    static const uint8_t want[] = { 0x90, 0x40, 0x64, 0xF8, 0xF0, 1, 2, 3, 4, 5, 6, 0xF7 };
+    CHECK(n == sizeof want && memcmp(out, want, n) == 0, "mixed packet types: %zu bytes", n);
+}
+
+/* Serato's handshake through the whole path each way, for every model and setting that lets it pass. */
+static void test_handshake_ump(void) {
+    SixtyMidiSettings set[64];
+    int nset = settings_list(set);
+    for (int t = 0; t < 100; t++) {
+        uint8_t hs[26], out[256];
+        handshake(hs);
+        for (size_t mi = 0; mi < SIXTY_NMODELS; mi++) {
+            const SixtyModel *m = &kSixtyModels[mi];
+            for (int k = 0; k < nset; k++) {
+                bool chans = m->midi_settings == SIXTY_MIDI_CHANNELS;
+                HidiPolicy pin = hidi_policy_in(m->pid, &set[k]), pout = hidi_policy_out(m->pid, &set[k]);
+                /* Mixer to host: a 0x40 report's bytes -> packets -> the bytes a client reads. */
+                Words u;
+                to_words(&pin, hs, 26, 1 + arc4random_uniform(58), &u);
+                size_t n = ump_to_bytes(u.w, u.nwords, out);
+                if (!(chans && set[k].out_channel == 0))
+                    CHECK(n == 26 && memcmp(out, hs, 26) == 0, "%s: the reply through packets changed", m->name);
+                /* Host to mixer: Serato's packets -> bytes -> one Hidi message. */
+                HidiPolicy none = { 0 };
+                to_words(&none, hs, 26, 58, &u);
+                n = ump_to_bytes(u.w, u.nwords, out);
+                Sent s;
+                pack(&pout, out, n, &s);
+                if (!(chans && set[k].in_channel == 0))
+                    CHECK(s.n == 1 && s.len[0] == 26 && memcmp(s.msg[0], hs, 26) == 0, "%s: the handshake through packets changed", m->name);
+            }
+        }
+    }
+}
+
 int main(void) {
     test_cut();
     test_sysex();
@@ -335,6 +437,8 @@ int main(void) {
     test_realtime();
     test_handshake();
     test_init_string();
+    test_ump();
+    test_handshake_ump();
     printf(g_fails ? "miditest: FAIL (%d)\n" : "miditest: PASS (%d failures)\n", g_fails);
     return g_fails ? 1 : 0;
 }

@@ -37,6 +37,10 @@ HidiPolicy hidi_policy_out(int pid, const SixtyMidiSettings *s);
 /* True for the real-time bytes Rane's filter drops: F8, FA, FB, FC, FE, FF. */
 bool hidi_is_filtered_realtime(uint8_t b);
 
+/* The length of the message a status byte starts, status included (MIDI 1.0): 3, 2 or 1. Sysex is
+   handled apart; the undefined F4 F5 F9 FD count as one byte. */
+uint8_t hidi_msg_length(uint8_t status);
+
 /* ---- Mixer to host ---- */
 
 /* One thing the mixer sent, in MIDI 1.0 terms:
