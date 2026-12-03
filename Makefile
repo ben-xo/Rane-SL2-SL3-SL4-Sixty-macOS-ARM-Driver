@@ -181,8 +181,15 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h plugin/SixtyModels
 hwtest: plugin api panel apitest latency
 	tools/hwtest.sh $(ARGS)
 
+# flashargstest: sixtyflash's argument rules (exactly one action, and the options that go with it), on a
+# build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sixtyflash-args.sh);
+# and the lens-40 guard against an attached Rane device, against a stand-in ioreg (tools/firmware/test-rane-attached.sh)
+flashargstest:
+	tools/firmware/test-sixtyflash-args.sh
+	tools/firmware/test-rane-attached.sh
+
 clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim clean
+.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim clean flashargstest
