@@ -516,7 +516,7 @@ struct PairMeters: View {
     let first: Int        // index into meters.levels of its first channel: 0 for inputs, after them outputs
     var body: some View {
         ForEach(0..<names.count / 2, id: \.self) { pair in
-            LabeledContent(Self.pairName(names, pair)) {
+            LabeledRow(Self.pairName(names, pair)) {
                 StereoMeter(left: level(first + 2 * pair), right: level(first + 2 * pair + 1))
             }
         }
@@ -532,6 +532,36 @@ struct PairMeters: View {
 }
 
 // MARK: - The window
+
+/// A form row: a label, and its value or control at the trailing edge.
+struct LabeledRow<Content: View>: View {
+    let title: String
+    let content: Content
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+    var body: some View {
+        // LabeledContent, which lays the row out in the form's style: macOS 13 and later. On macOS 12,
+        // the label and the value in a row.
+        if #available(macOS 13, *) {
+            LabeledContent { content } label: { Text(title) }
+        } else {
+            HStack {
+                Text(title)
+                Spacer()
+                content
+            }
+        }
+    }
+}
+
+extension LabeledRow where Content == Text {
+    /// A row whose value is text.
+    init(_ title: String, value: String) {
+        self.init(title) { Text(value) }
+    }
+}
 
 /// Says that the driver hasn't been tried on a mixer, and where to report what happens.
 struct UntestedNote: View {
@@ -584,12 +614,21 @@ struct PanelView: View {
 
     /// One column of the connected view: a grouped form sized to its sections, so it never scrolls.
     private func column<Content: View>(@ViewBuilder _ sections: () -> Content) -> some View {
-        Form { sections() }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .scrollIndicators(.never)
-            .frame(width: Self.columnWidth)
-            .fixedSize(horizontal: false, vertical: true)
+        Group {
+            // The grouped form style, which puts the form in a scroll view, and turning that scrolling
+            // off: macOS 13 and later. On macOS 12 a form has neither: it is laid out as it is, padded.
+            if #available(macOS 13, *) {
+                Form { sections() }
+                    .formStyle(.grouped)
+                    .scrollDisabled(true)
+                    .scrollIndicators(.never)
+            } else {
+                Form { sections() }
+                    .padding()
+            }
+        }
+        .frame(width: Self.columnWidth)
+        .fixedSize(horizontal: false, vertical: true)
     }
     static let columnWidth: CGFloat = 440
 
@@ -605,9 +644,9 @@ struct PanelView: View {
     @ViewBuilder
     private func mixerSections(_ mixer: MixerState) -> some View {
         Section {
-            LabeledContent("Status", value: mixer.streaming ? "Connected, streaming audio" : "Connected")
+            LabeledRow("Status", value: mixer.streaming ? "Connected, streaming audio" : "Connected")
             // The firmware in red if it's older than the newest Rane released, which is shown beside it.
-            LabeledContent("Firmware") {
+            LabeledRow("Firmware") {
                 if mixer.firmwareOutdated {
                     (Text(mixer.firmware).foregroundColor(.red) +
                      Text(String(format: " (latest: %d.%02d)", mixer.model.latestFirmware[0], mixer.model.latestFirmware[1])))
@@ -615,11 +654,11 @@ struct PanelView: View {
                     Text(mixer.firmware)
                 }
             }
-            LabeledContent("Serial number", value: mixer.serial)
-            LabeledContent("Driver", value: model.driverVersion ?? "—")
+            LabeledRow("Serial number", value: mixer.serial)
+            LabeledRow("Driver", value: model.driverVersion ?? "—")
             if let input = mixer.input {
-                LabeledContent("USB", value: input.hubs == 0 ? "Connected directly" :
-                                             input.hubs == 1 ? "Through 1 hub" : "Through \(input.hubs) hubs")
+                LabeledRow("USB", value: input.hubs == 0 ? "Connected directly" :
+                                         input.hubs == 1 ? "Through 1 hub" : "Through \(input.hubs) hubs")
             }
         } header: {
             Text("Rane \(mixer.model.name)")
@@ -628,11 +667,11 @@ struct PanelView: View {
         }
         Section {
             if mixer.model.usbPorts == 2 {
-                LabeledContent("This Mac", value: mixer.port == 0 ? "—" : "Port \(portName(mixer.port))")
-                LabeledContent("Other port", value: mixer.otherPort == 0 ? "No computer" :
-                                                    "A computer is connected (port \(portName(mixer.otherPort)))")
+                LabeledRow("This Mac", value: mixer.port == 0 ? "—" : "Port \(portName(mixer.port))")
+                LabeledRow("Other port", value: mixer.otherPort == 0 ? "No computer" :
+                                                "A computer is connected (port \(portName(mixer.otherPort)))")
             } else {
-                LabeledContent("This Mac", value: "Its one USB port")
+                LabeledRow("This Mac", value: "Its one USB port")
             }
         } header: {
             Text("USB ports")
@@ -643,10 +682,10 @@ struct PanelView: View {
             }
         }
         Section {
-            LabeledContent("Sample rate", value: rateName(mixer.sampleRate))
-            LabeledContent("Channels", value: "\(mixer.model.inNames.count) in, \(mixer.model.outNames.count) out")
-            LabeledContent("Output latency", value: String(format: "%.1f ms", mixer.outputLatencyMs))
-            LabeledContent("Input latency", value: String(format: "%.1f ms", mixer.inputLatencyMs))
+            LabeledRow("Sample rate", value: rateName(mixer.sampleRate))
+            LabeledRow("Channels", value: "\(mixer.model.inNames.count) in, \(mixer.model.outNames.count) out")
+            LabeledRow("Output latency", value: String(format: "%.1f ms", mixer.outputLatencyMs))
+            LabeledRow("Input latency", value: String(format: "%.1f ms", mixer.inputLatencyMs))
             if let input = mixer.input {
                 Picker("Input safety offset", selection: Binding(get: { input.safetyUs },
                                                                  set: { model.setInputSafety($0, mixer.model) })) {
@@ -656,7 +695,7 @@ struct PanelView: View {
                 }
                 .disabled(mixer.streaming)
             }
-            LabeledContent("Audio MIDI Setup") {
+            LabeledRow("Audio MIDI Setup") {
                 Button("Open") { NSWorkspace.shared.open(SixtyDriver.audioMIDISetup) }
             }
         } header: {
@@ -833,7 +872,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
+/// Starts the app for the macOS it runs on. A scene can't be chosen by `#available` inside an app's body
+/// on macOS 12, so there is one app for each.
 @main
+enum SixtyControlPanelMain {
+    static func main() {
+        // Window, a single window, sized to its content (windowResizability): macOS 13 and later.
+        if #available(macOS 13, *) {
+            SixtyControlPanelApp.main()
+        } else {
+            SixtyControlPanelApp12.main()
+        }
+    }
+}
+
+@available(macOS 13, *)
 struct SixtyControlPanelApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = PanelModel()
@@ -843,5 +896,19 @@ struct SixtyControlPanelApp: App {
             PanelView(model: model)
         }
         .windowResizability(.contentSize)
+    }
+}
+
+/// On macOS 12: a window group with no New Window command, so the panel stays one window. Its window can
+/// be made larger than the panel.
+struct SixtyControlPanelApp12: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var model = PanelModel()
+
+    var body: some Scene {
+        WindowGroup("Sixty Control Panel") {
+            PanelView(model: model)
+        }
+        .commands { CommandGroup(replacing: .newItem) {} }
     }
 }

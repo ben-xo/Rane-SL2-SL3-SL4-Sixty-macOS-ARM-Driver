@@ -8,8 +8,8 @@
 #      plug-in and the control panel app carry the version (default: VERSION); no page is left with
 #      @VERSION@; the installer's background (drawn from the app's icon) is a PNG in its resources.
 #   3. Every Mach-O file has an arm64 and an x86_64 slice, each built for macOS 12.0 (the Makefile's
-#      -mmacosx-version-min; the control panel app, SwiftUI, for 13.0, as build-app.sh builds it), and a
-#      valid signature; the driver is a release build (no debug log lines).
+#      -mmacosx-version-min, and build-app.sh's -target for the control panel app), and a valid
+#      signature; the driver is a release build (no debug log lines).
 #   4. Each stub kext's CFBundleVersion passes Serato DJ Pro 2.5.5's check: at least 2.0.0b3, with each
 #      dotted part read as hex (PLAN.md, section 5).
 #   5. bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones).
@@ -68,7 +68,7 @@ fi
 file -b "$WORK/x/Resources/background.png" 2>/dev/null | grep -q '^PNG image' || fail "no installer background (Resources/background.png)"
 [ "$FAILS" = "$mark" ] && pass "version $VERSION in the package, the driver, the MIDI plug-in, the app and the pages; the background is there"
 
-# 3. Every Mach-O file: both architectures, macOS 12.0 (the app 13.0), a valid signature.
+# 3. Every Mach-O file: both architectures, macOS 12.0, a valid signature.
 mark=$FAILS
 n=0
 APP="Applications/Sixty Control Panel.app"
@@ -81,7 +81,6 @@ while IFS= read -r -d '' f; do
         case " $archs " in *" $a "*) ;; *) fail "$rel: no $a slice (has: ${archs:-none})" ;; esac
     done
     want=12.0
-    case "$rel" in "$APP"/*) want=13.0 ;; esac
     minos=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2}' | sort -u | tr '\n' ' ')
     [ "$minos" = "$want " ] || fail "$rel: built for macOS ${minos:-unknown}, not $want"
     codesign --verify --strict "$f" 2>/dev/null || fail "$rel: no valid signature"
@@ -94,7 +93,7 @@ for b in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" "Library/Audio/MIDI Dri
     codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
 done
 [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
-[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0 (the app 13.0), signed; the driver is a release build"
+[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, signed; the driver is a release build"
 
 # 4. The stub kexts' CFBundleVersion, by Serato's rule: split on '.', each part read as hex (its leading hex
 # digits; none reads as 0), up to four parts, compared in order with 2.0.0b3 = (2, 0, 0xb3, 0). Serato also

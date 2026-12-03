@@ -24,7 +24,7 @@ and Intel. Rane's own drivers are Intel-only kernel extensions, last supported o
 - **A CoreMIDI driver:** the mixer's controls as a MIDI device, with Rane's name.
 - **Replacements for Rane's Api frameworks** (`SixtyOneApi`, `SixtyTwoApi`, `SIXTY-EIGHTApi`), which Serato
   DJ Pro 2.5.5 loads.
-- **The Sixty Control Panel** (macOS 13+) and `sixtypanel` in Terminal: the attached mixer, its firmware,
+- **The Sixty Control Panel** (macOS 12+) and `sixtypanel` in Terminal: the attached mixer, its firmware,
   its USB port, the level of each channel, and the MIDI channel and beat-clock settings.
 - **Firmware tools** (`tools/firmware/`), which have never been used on a mixer.
 - **An installer package**, built from source with `make package`: it replaces Rane's own drivers. The

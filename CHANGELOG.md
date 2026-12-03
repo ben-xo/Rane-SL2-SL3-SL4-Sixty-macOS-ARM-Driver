@@ -32,7 +32,7 @@ arm64 and x86_64 and checked without a mixer (the host-side tests, `make package
   drivers for the four mixers, and installs the driver, the MIDI driver, the frameworks, the empty kexts
   Serato checks for, the Sixty Control Panel and the command-line tools. Spanish install, uninstall and
   control-panel commands, and installer pages that say the driver is untested.
-- **The Sixty Control Panel** (macOS 13+): the attached model, its firmware against Rane's last, the
+- **The Sixty Control Panel** (macOS 12+): the attached model, its firmware against Rane's last, the
   driver's version, the USB port (and whether a computer is on the other), latency and the input safety
   offset, level meters for the model's inputs and outputs, the MIDI channels (Sixty-One, Sixty-Eight) and
   beat clock (Sixty-Two, Sixty-Four), and a link to Audio MIDI Setup. Its icon, and the installer's

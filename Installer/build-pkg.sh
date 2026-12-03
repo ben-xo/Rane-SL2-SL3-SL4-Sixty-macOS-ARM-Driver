@@ -15,7 +15,7 @@
 #                                                       Rane's Info.plist only: no code, nothing loads
 #                                                       (Serato DJ Pro 2.5.5 checks the version of Rane's
 #                                                       kext at these paths)
-#   /Applications/Sixty Control Panel.app               the control panel (tools/controlpanel/, macOS 13+)
+#   /Applications/Sixty Control Panel.app               the control panel (tools/controlpanel/, macOS 12+)
 #   /usr/local/bin/sixtypanel                           the mixer's status and settings (tools/sixtypanel.m)
 #   /usr/local/bin/sixtydump, sixtyflash                the firmware tools (tools/sixtydump.m,
 #                                                       tools/firmware/sixtyflash.m); sixtyflash has never

@@ -52,7 +52,7 @@ PASS`. It checks, without installing anything:
   changes what the package installs);
 - the receipt ID and the version of the package, the driver, the MIDI plug-in, the control panel app and
   the pages, and that the installer's background is there;
-- that every binary has both architectures, is built for macOS 12.0 (the control panel app for 13.0) and is
+- that every binary has both architectures, is built for macOS 12.0 and is
   signed, and that the driver is a release build;
 - that each stub kext's version passes Serato's check;
 - every script's syntax;

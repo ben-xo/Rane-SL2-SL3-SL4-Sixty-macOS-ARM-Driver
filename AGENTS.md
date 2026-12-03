@@ -33,7 +33,7 @@ been checked on a mixer, and say in the docs when it has, with the test configur
 | `tools/SixtyApi.m` | The Api frameworks Serato DJ Pro 2.5.5 loads (`SixtyOneApi`, `SixtyTwoApi`, `SIXTY-EIGHTApi`), from one source; `tools/api-exports/` holds Rane's export lists, which `make api` checks |
 | `tools/SixtyPassthrough.{h,m}` | Shared client for the driver's HID passthrough (`sixh`) |
 | `tools/sixtypanel.m` | Command-line status and MIDI settings |
-| `tools/controlpanel/` | The Sixty Control Panel app (SwiftUI, macOS 13+), and the icon the installer's background is drawn from |
+| `tools/controlpanel/` | The Sixty Control Panel app (SwiftUI, macOS 12+), and the icon the installer's background is drawn from |
 | `tools/sixtydump.m`, `tools/firmware/` | Read-only status and flash-table dump, the firmware extractor and the flasher |
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
