@@ -1,21 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * SixtyApi.m — Universal (arm64 + x86_64) replacement for /Library/Frameworks/SixtyApi.framework
+ * SixtyApi.m — Universal (arm64 + x86_64) replacements for Rane's Api frameworks for the Sixty-One,
+ * Sixty-Two and Sixty-Eight, from one source built once per mixer (make api, with SIXTY_API_MODEL):
+ *   61  /Library/Frameworks/SixtyOneApi.framework: the RH61_* functions and the bare RH_* ones
+ *   62  /Library/Frameworks/SixtyTwoApi.framework: the RH62_* functions and the bare RH_* ones
+ *   68  /Library/Frameworks/SIXTY-EIGHTApi.framework: the bare RH_* functions, which are its own set
+ * The prefixed functions call the bare ones, as Rane's do [read: e.g. SixtyOneApi 2.0.0b3 _RH61_open
+ * at 0x72f6 is a jmp to _RH_open].
  *
- * Rane's SixtyApi (2.0.1f1) is the library Serato DJ Pro 2.5.5 and Rane's "SL 4 Audio Control Panel"
- * load to talk to an SL 4. This one exports the same SIXTY_* and RH_* functions, with the same
- * arguments, structures, results, return codes and callbacks as Rane's (compared with its
- * disassembly; see docs/SIXTY-COMMANDS.md, "SixtyApi exported API"), on top of the
- * SixtyDevice CoreAudio HAL plug-in's custom properties:
+ * Rane's frameworks (2.0.0b3) are the libraries Serato DJ Pro 2.5.5 and Rane's control panels, MIDI
+ * drivers and settings services load to talk to these mixers (PLAN.md, section 5). Their RH_* code is
+ * Rane's SL4Api's [read: the same classes, reports and HID commands]. These export the same functions,
+ * with the same arguments, structures, results, return codes and callbacks as Rane's (compared with
+ * their disassembly), on top of the SixtyDevice CoreAudio HAL plug-in's custom properties:
  *   'sixh'  write a 64-byte HID command; the next read returns the box's reply
  *   'sixs'  read the driver's status (SixtyStatusPacket, plugin/SixtyStatus.h)
  *   'sixq'  read this process's queued unsolicited reports (the box's 0x40 0x43 0x46 0x49)
  * Without the plug-in there is no path to the box: every call that needs it returns "not connected".
  *
- * Serato DJ Pro 2.5.5 looks up ten functions: SIXTY_open, SIXTY_close, SIXTY_driver_timer,
- * SIXTY_get_usb_port_status, SIXTY_send_bridge_packet, SIXTY_set_bridgepacket_callback,
- * SIXTY_set_usb_port_status_callback, SIXTY_get_all_controls, SIXTY_send_hidimsg and
- * SIXTY_set_hidimsg_callback. Those behave as Rane's in every case.
+ * Serato DJ Pro 2.5.5 looks up five functions in the Sixty-One's and the Sixty-Two's framework:
+ * open, close, driver_timer, get_usb_port_status and get_driver_version, with its prefix (it never
+ * calls the last). In the Sixty-Eight's it looks up seven: RH_open, RH_close, RH_driver_timer,
+ * RH_get_usb_port_status, RH_send_bridge_packet, RH_set_bridgepacket_callback and
+ * RH_set_usb_port_status_callback [read: Serato DJ Pro 2.5.5 at 0x1009f5ae6, 0x1009f5616, 0x1009f4f20].
+ * Those behave as Rane's in every case.
+ *
+ * Several of these frameworks can be loaded in one process with Rane's SL 2 or SL 4 ones, which
+ * export the same bare RH_* names: Serato looks up every name with dlsym on the framework's own
+ * handle [read: 0x1009f4ed2], and the frameworks are two-level, as Rane's are. So each keeps its
+ * state in file-static variables, calls its own functions directly, defines no Objective-C class and
+ * no weak symbol, and logs under its own subsystem and queue label.
  *
  * Return codes, as Rane's: 0 = done, 4 = no reply from the box (or the request could not be made),
  * 8 = bad handle or argument, 9 = the Hidi message does not fit, 10 = empty Hidi message, 11 = the
@@ -40,8 +54,25 @@
 #error "SIXTY_VERSION is set by the Makefile, from VERSION"
 #endif
 
+/* Which framework this build is (the Makefile sets SIXTY_API_MODEL): its mixer's product ID, the
+   prefix of its own functions (the Sixty-Eight's are the bare RH_* ones), and its log subsystem,
+   which also names its queue. */
+#if SIXTY_API_MODEL == 61
+#define PID              0x0011
+#define API_PREFIX       RH61_
+#define API_LOG          "com.rane.sixtyoneapi"
+#elif SIXTY_API_MODEL == 62
+#define PID              0x0009
+#define API_PREFIX       RH62_
+#define API_LOG          "com.rane.sixtytwoapi"
+#elif SIXTY_API_MODEL == 68
+#define PID              0x0004
+#define API_LOG          "com.rane.sixtyeightapi"
+#else
+#error "SIXTY_API_MODEL is set by the Makefile: 61, 62 or 68"
+#endif
+
 #define VID              0x1cc5
-#define PID              0x000f
 #define BCD_RUNNING      0x0100   /* bcdDevice of the running firmware; 0x9900 = boot mode (no driver) */
 
 #define kSixtyPropHIDCommand  'sixh'
@@ -157,13 +188,14 @@ static int  g_this_port;                 /* this computer's port number, from 0x
 
 /* Every exported call is logged at debug level with its result, plus what was sent to and received
    from the box, so a client's use of the API can be followed without a debugger:
-     log stream --level debug --predicate 'subsystem == "com.rane.sixtyapi"'
-   Debug-level messages cost almost nothing unless a log stream asks for them. The SIXTY_* functions
-   forward to RH_*, so they log under the RH_* name. */
+     log stream --level debug --predicate 'subsystem BEGINSWITH "com.rane.sixty" AND subsystem ENDSWITH "api"'
+   (com.rane.sixtyoneapi, com.rane.sixtytwoapi or com.rane.sixtyeightapi). Debug-level messages cost
+   almost nothing unless a log stream asks for them. The prefixed functions forward to RH_*, so they
+   log under the RH_* name. */
 static os_log_t api_log(void) {
     static os_log_t log;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ log = os_log_create("com.rane.sixtyapi", "api"); });
+    dispatch_once(&once, ^{ log = os_log_create(API_LOG, "api"); });
     return log;
 }
 #define TRACE(fmt, ...) os_log_debug(api_log(), "%{public}s" fmt, __func__, ##__VA_ARGS__)
@@ -508,10 +540,10 @@ static void poll_start_locked(void) {
     if (g_poll_timer) return;
     /* Create the serial queue once; a new run of polls starts as Rane's new monitor thread does,
        with the box not yet seen. */
-    if (!g_poll_q) g_poll_q = dispatch_queue_create("com.rane.sixtyapi.poll", DISPATCH_QUEUE_SERIAL);
+    if (!g_poll_q) g_poll_q = dispatch_queue_create(API_LOG ".poll", DISPATCH_QUEUE_SERIAL);
     dispatch_async(g_poll_q, ^{ g_was_connected = false; });
     /* Poll every 15 ms (5 ms leeway). The first poll comes 20 ms after the open, so a client that
-       sets its callbacks right after SIXTY_open gets the port status at open, as with Rane's (whose
+       sets its callbacks right after RH_open gets the port status at open, as with Rane's (whose
        monitor thread takes about as long to open the box). */
     g_poll_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, g_poll_q);
     dispatch_source_set_timer(g_poll_timer, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC),
@@ -870,42 +902,58 @@ EXPORT int RH_flush_hidi_queue(void *h) {
 }
 
 /* ============================================================================
- * Exported SIXTY_* functions: Rane's forward to the RH_* ones
+ * Exported RH61_* / RH62_* functions: Rane's forward to the RH_* ones. Each framework has Rane's own
+ * set [read: nm -gU of SixtyOneApi and SixtyTwoApi 2.0.0b3]; the Sixty-Eight's has none.
  * ============================================================================ */
 
-EXPORT void *SIXTY_open(void)                                         { return RH_open(); }
-EXPORT void SIXTY_close(void *h)                                      { RH_close(h); }
-EXPORT int SIXTY_get_vendor_id(void *h, int *v)                       { return RH_get_vendor_id(h, v); }
-EXPORT int SIXTY_get_product_id(void *h, int *p)                      { return RH_get_product_id(h, p); }
-EXPORT int SIXTY_get_api_version(SIXTY_version_t *v)                    { return RH_get_api_version(v); }
-EXPORT int SIXTY_get_driver_version(void *h, SIXTY_version_t *v)        { return RH_get_driver_version(h, v); }
-EXPORT int SIXTY_get_buffer_millisecs(void *h, int *ms)               { return RH_get_buffer_millisecs(h, ms); }
-EXPORT int SIXTY_set_buffer_millisecs(void *h, int ms)                { return RH_set_buffer_millisecs(h, ms); }
-EXPORT int SIXTY_get_usb_port_status(void *h, RH_usb_port_status_t *st) { return RH_get_usb_port_status(h, st); }
-EXPORT int SIXTY_get_port_speed(void *h, int *speed)                  { return RH_get_port_speed(h, speed); }
-EXPORT int SIXTY_driver_timer(void *h, const uint8_t *in, int inlen, uint8_t *out, int outlen) {
+#ifdef API_PREFIX
+#define API_NAME_(prefix, name) prefix##name
+#define API_NAME(prefix, name)  API_NAME_(prefix, name)
+#define API(name)               API_NAME(API_PREFIX, name)
+
+EXPORT void *API(open)(void)                                        { return RH_open(); }
+EXPORT void API(close)(void *h)                                     { RH_close(h); }
+EXPORT int API(get_vendor_id)(void *h, int *v)                      { return RH_get_vendor_id(h, v); }
+EXPORT int API(get_product_id)(void *h, int *p)                     { return RH_get_product_id(h, p); }
+EXPORT int API(get_api_version)(SIXTY_version_t *v)                 { return RH_get_api_version(v); }
+EXPORT int API(get_driver_version)(void *h, SIXTY_version_t *v)     { return RH_get_driver_version(h, v); }
+EXPORT int API(get_buffer_millisecs)(void *h, int *ms)              { return RH_get_buffer_millisecs(h, ms); }
+EXPORT int API(set_buffer_millisecs)(void *h, int ms)               { return RH_set_buffer_millisecs(h, ms); }
+EXPORT int API(get_usb_port_status)(void *h, RH_usb_port_status_t *st) { return RH_get_usb_port_status(h, st); }
+EXPORT int API(get_port_speed)(void *h, int *speed)                 { return RH_get_port_speed(h, speed); }
+EXPORT int API(driver_timer)(void *h, const uint8_t *in, int inlen, uint8_t *out, int outlen) {
     return RH_driver_timer(h, in, inlen, out, outlen);
 }
-EXPORT int SIXTY_get_firmware_version(void *h, SIXTY_version_t *v)      { return RH_get_firmware_version(h, v); }
-EXPORT int SIXTY_get_firmware_embedded_version(void *h, int v[2])     { return RH_get_firmware_embedded_version(h, v); }
-EXPORT int SIXTY_get_all_controls(void *h)                            { return RH_get_all_controls(h); }
-EXPORT int SIXTY_send_hidimsg(void *h, const RH_hidimsg_data_t *m)    { return RH_send_hidimsg(h, m); }
-EXPORT int SIXTY_send_note_on(void *h, uint8_t note, uint8_t vel)     { return RH_send_note_on(h, note, vel); }
-EXPORT int SIXTY_send_note_off(void *h, uint8_t note)                 { return RH_send_note_off(h, note); }
-EXPORT int SIXTY_send_sys_ex(void *h, const void *d, uint8_t len)     { return RH_send_sys_ex(h, d, len); }
-EXPORT int SIXTY_send_bridge_packet(void *h, const RH_bridgepacket_data_t *p) { return RH_send_bridge_packet(h, p); }
-EXPORT int SIXTY_set_bridgepacket_callback(void *h, bridge_cb_t cb)   { return RH_set_bridgepacket_callback(h, cb); }
-EXPORT int SIXTY_set_hidimsg_callback(void *h, hidi_cb_t cb)          { return RH_set_hidimsg_callback(h, cb); }
-EXPORT int SIXTY_set_usb_port_status_callback(void *h, port_cb_t cb)  { return RH_set_usb_port_status_callback(h, cb); }
-EXPORT int SIXTY_set_update_firmware(void *h, const uint8_t *img, unsigned int len, void (*cb)(RH_firmware_status_data_t *)) {
+EXPORT int API(get_firmware_version)(void *h, SIXTY_version_t *v)   { return RH_get_firmware_version(h, v); }
+EXPORT int API(get_firmware_embedded_version)(void *h, int v[2])    { return RH_get_firmware_embedded_version(h, v); }
+EXPORT int API(get_all_controls)(void *h)                           { return RH_get_all_controls(h); }
+EXPORT int API(send_hidimsg)(void *h, const RH_hidimsg_data_t *m)   { return RH_send_hidimsg(h, m); }
+EXPORT int API(send_note_on)(void *h, uint8_t note, uint8_t vel)    { return RH_send_note_on(h, note, vel); }
+EXPORT int API(send_note_off)(void *h, uint8_t note)                { return RH_send_note_off(h, note); }
+EXPORT int API(send_control_change)(void *h, uint8_t cc, uint8_t val) { return RH_send_control_change(h, cc, val); }
+EXPORT int API(send_sys_ex)(void *h, const void *d, uint8_t len)    { return RH_send_sys_ex(h, d, len); }
+EXPORT int API(set_hidimsg_callback)(void *h, hidi_cb_t cb)         { return RH_set_hidimsg_callback(h, cb); }
+EXPORT int API(set_usb_port_status_callback)(void *h, port_cb_t cb) { return RH_set_usb_port_status_callback(h, cb); }
+EXPORT int API(set_update_firmware)(void *h, const uint8_t *img, unsigned int len, void (*cb)(RH_firmware_status_data_t *)) {
     return RH_set_update_firmware(h, img, len, cb);
 }
-EXPORT int SIXTY_set_update_firmware_from_embedded(void *h, void (*cb)(RH_firmware_status_data_t *)) {
+EXPORT int API(set_update_firmware_from_embedded)(void *h, void (*cb)(RH_firmware_status_data_t *)) {
     return RH_set_update_firmware_from_embedded(h, cb);
 }
-EXPORT int SIXTY_set_alt_product_id(void *h)                          { return RH_set_alt_product_id(h); }
-EXPORT int SIXTY_is_boot_device(void *h, int *b)                      { return RH_is_boot_device(h, b); }
-EXPORT int SIXTY_flush_hidi_queue(void *h)                            { return RH_flush_hidi_queue(h); }
+EXPORT int API(set_alt_product_id)(void *h)                         { return RH_set_alt_product_id(h); }
+EXPORT int API(is_boot_device)(void *h, int *b)                     { return RH_is_boot_device(h, b); }
+EXPORT int API(flush_hidi_queue)(void *h)                           { return RH_flush_hidi_queue(h); }
+EXPORT int API(get_midi_channels)(void *h, RH_midi_ch_data_t *ch)   { return RH_get_midi_channels(h, ch); }
+EXPORT int API(set_midi_channels)(void *h, const RH_midi_ch_data_t *ch) { return RH_set_midi_channels(h, ch); }
+EXPORT int API(set_midi_ch_callback)(void *h, midi_cb_t cb)         { return RH_set_midi_ch_callback(h, cb); }
+#endif
+
+#if SIXTY_API_MODEL == 62
+/* Bridge packets: the Sixty-Two's prefixed set has them, the Sixty-One's doesn't (it has one USB
+   port) [read: nm -gU]. */
+EXPORT int RH62_send_bridge_packet(void *h, const RH_bridgepacket_data_t *p) { return RH_send_bridge_packet(h, p); }
+EXPORT int RH62_set_bridgepacket_callback(void *h, bridge_cb_t cb)  { return RH_set_bridgepacket_callback(h, cb); }
+#endif
 
 /* ============================================================================
  * C++ entry points Rane's library also exports (mangled names, C linkage here)

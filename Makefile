@@ -25,14 +25,20 @@ captest:
 	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/captest.m -o tools/tests/captest
 	tools/tests/captest
 
+# the Api frameworks Serato DJ Pro 2.5.5 loads (PLAN.md, section 5): tools/SixtyApi.m built once per
+# mixer, each with Rane's install name, into the repository root as SixtyOneApi, SixtyTwoApi and
+# SIXTY-EIGHTApi
+API_FLAGS = -dynamiclib $(CFLAGS) -fvisibility=hidden -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin
 api:
-	$(CC) $(ARCH) -dynamiclib $(CFLAGS) -install_name /Library/Frameworks/SixtyApi.framework/Versions/A/SixtyApi -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin tools/SixtyApi.m -o SixtyApi
+	$(CC) $(ARCH) $(API_FLAGS) -DSIXTY_API_MODEL=61 -install_name /Library/Frameworks/SixtyOneApi.framework/Versions/A/SixtyOneApi tools/SixtyApi.m -o SixtyOneApi
+	$(CC) $(ARCH) $(API_FLAGS) -DSIXTY_API_MODEL=62 -install_name /Library/Frameworks/SixtyTwoApi.framework/Versions/A/SixtyTwoApi tools/SixtyApi.m -o SixtyTwoApi
+	$(CC) $(ARCH) $(API_FLAGS) -DSIXTY_API_MODEL=68 -install_name /Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/A/SIXTY-EIGHTApi tools/SixtyApi.m -o SIXTY-EIGHTApi
 
-# sixtyapitest: checks SixtyApi as Serato DJ Pro 2.5.5 uses it (run the x86_64 slice with arch -x86_64)
+# sixtyapitest: checks the Api frameworks as Serato DJ Pro 2.5.5 uses them (run the x86_64 slice with arch -x86_64)
 apitest:
 	$(CC) $(ARCH) -O2 tools/sixtyapitest.c -o sixtyapitest
 
 clean:
-	rm -f SixtyDevice SixtyApi sixtyapitest tools/tests/captest
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest tools/tests/captest
 
 .PHONY: all plugin check-txlists captest api apitest clean
