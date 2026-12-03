@@ -16,7 +16,7 @@
  *   - real-time bytes, dropped both ways on the Sixty-One and Sixty-Eight, gated by the beat-clock
  *     settings on the Sixty-Two and Sixty-Four;
  *   - Serato DJ Pro's 26-byte Sixty-Four handshake sysex, both ways, byte for byte, in one Hidi message;
- *   - Serato's init_midi_string for each model, packed into one Hidi message unchanged;
+ *   - Serato's init_midi_string for each model (plugin/SixtyModels.h), packed into one Hidi message unchanged;
  *   - the Universal MIDI Packets CoreMIDI's event lists carry: every kind of message and sysex run to
  *     packets and back unchanged, sysex packet statuses, packets of other types skipped by their size,
  *     and the handshake through the whole path each way (Hidi report -> packets -> bytes, and
@@ -83,12 +83,6 @@ static void handshake(uint8_t out[26]) {
     for (int i = 0; i < 16; i++) out[9 + i] = (uint8_t)arc4random_uniform(0x10);
     out[25] = 0xF7;
 }
-
-/* Serato DJ Pro 2.5.5's init_midi_string for each model (its device descriptions) */
-static const uint8_t kInit62_68[] = { 0xB0, 0x2E, 0x7F, 0xF0, 0x17, 0x04, 0xF7, 0xF0, 0x17, 0x20, 0x01, 0xF7,
-                                      0xF0, 0x17, 0x55, 0x00, 0xF7 };
-static const uint8_t kInit61[]    = { 0xF0, 0x17, 0x04, 0xF7, 0xF0, 0x17, 0x20, 0x01, 0xF7, 0xF0, 0x17, 0x55, 0x00, 0xF7 };
-static const uint8_t kInit64[]    = { 0xB0, 0x2E, 0x7F, 0xF0, 0x17, 0x04, 0xF7 };
 
 /* Every combination of the settings that matter: channel 0, 1 and 5 each way, beat clock each way. */
 static int settings_list(SixtyMidiSettings *out) {
@@ -411,8 +405,8 @@ static void test_init_string(void) {
     SixtyMidiSettings def = SIXTY_MIDI_SETTINGS_DEFAULT;
     for (size_t mi = 0; mi < SIXTY_NMODELS; mi++) {
         const SixtyModel *m = &kSixtyModels[mi];
-        const uint8_t *init = m->pid == 0x0011 ? kInit61 : m->pid == 0x0017 ? kInit64 : kInit62_68;
-        size_t n = m->pid == 0x0011 ? sizeof kInit61 : m->pid == 0x0017 ? sizeof kInit64 : sizeof kInit62_68;
+        const uint8_t *init = m->init_midi;
+        size_t n = m->init_midi_len;
         HidiPolicy pol = hidi_policy_out(m->pid, &def);
         Sent s;
         pack(&pol, init, n, &s);

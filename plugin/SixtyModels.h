@@ -44,6 +44,10 @@ typedef struct {
                                        [read: PLAN.md, section 2] */
     uint8_t fw_maj, fw_min;         /* the firmware in Rane's last driver for the model, 2.0.0b3: the newest
                                        Rane released [read: tools/firmware/README.md] */
+    const uint8_t *init_midi;       /* Serato DJ Pro 2.5.5's init_midi_string for the model: the MIDI it sends
+                                       the mixer on every connect, whole messages in order [read: its device
+                                       descriptions; docs/SIXTY-MIDI.md] */
+    uint8_t init_midi_len;
 } SixtyModel;
 
 /* SixtyModel.midi_settings [read: Rane's <model>MidiDriver PrepareOutput and HandleHidiMessageCallback,
@@ -87,28 +91,39 @@ static const char *const kSixty4DeckIn[12] = {
     "Deck 4 In L", "Deck 4 In R", "USB Insert In L", "USB Insert In R", "Record In L", "Record In R"
 };
 
+/* Serato DJ Pro 2.5.5's init_midi_string [read: its device descriptions]: F0 17 04 F7 asks for every
+   control's state; F0 17 20 01 F7, F0 17 55 00 F7 and B0 2E 7F mean something to the firmware alone. */
+static const uint8_t kSixtyInitMidi61[]    = { 0xF0, 0x17, 0x04, 0xF7, 0xF0, 0x17, 0x20, 0x01, 0xF7, 0xF0, 0x17, 0x55, 0x00, 0xF7 };
+static const uint8_t kSixtyInitMidi62_68[] = { 0xB0, 0x2E, 0x7F, 0xF0, 0x17, 0x04, 0xF7, 0xF0, 0x17, 0x20, 0x01, 0xF7,
+                                               0xF0, 0x17, 0x55, 0x00, 0xF7 };
+static const uint8_t kSixtyInitMidi64[]    = { 0xB0, 0x2E, 0x7F, 0xF0, 0x17, 0x04, 0xF7 };
+
 /* The Sixty-Two Z has no entry of its own: it probably reports the Sixty-Two's product ID [inferred]. */
 static const SixtyModel kSixtyModels[] = {
     { .pid = 0x0011, .alt_pid = 0x0012, .nch_out = 8, .nch_in = 12, .frame_out = 32, .frame_in = 48,
       .pkt_out = 224, .pkt_in = 336, .name = "Sixty-One", .product = "Rane SIXTY-ONE", .uid = "sixty-one",
       .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn,
       .midi_name = "SixtyOne", .midi_settings = SIXTY_MIDI_CHANNELS,
-      .offers = SIXTY_OFFERS_MIDI_CHANNELS, .usb_ports = 1, .fw_maj = 1, .fw_min = 20 },
+      .offers = SIXTY_OFFERS_MIDI_CHANNELS, .usb_ports = 1, .fw_maj = 1, .fw_min = 20,
+      .init_midi = kSixtyInitMidi61, .init_midi_len = sizeof kSixtyInitMidi61 },
     { .pid = 0x0009, .alt_pid = 0x000A, .nch_out = 8, .nch_in = 12, .frame_out = 32, .frame_in = 48,
       .pkt_out = 224, .pkt_in = 336, .name = "Sixty-Two", .product = "Rane SIXTY-TWO", .uid = "sixty-two",
       .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn,
       .midi_name = "SixtyTwo", .midi_settings = SIXTY_MIDI_BEAT_CLOCK,
-      .offers = SIXTY_OFFERS_BEAT_CLOCK, .usb_ports = 2, .fw_maj = 2, .fw_min = 53 },
+      .offers = SIXTY_OFFERS_BEAT_CLOCK, .usb_ports = 2, .fw_maj = 2, .fw_min = 53,
+      .init_midi = kSixtyInitMidi62_68, .init_midi_len = sizeof kSixtyInitMidi62_68 },
     { .pid = 0x0017, .alt_pid = 0, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
       .pkt_out = 280, .pkt_in = 336, .name = "Rane Sixty-Four", .product = "Rane Sixty-Four", .uid = "sixty-four",
       .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn,
       .midi_name = "Rane Sixty-Four", .midi_settings = SIXTY_MIDI_BEAT_CLOCK,
-      .offers = SIXTY_OFFERS_BEAT_CLOCK, .usb_ports = 2, .fw_maj = 1, .fw_min = 11 },
+      .offers = SIXTY_OFFERS_BEAT_CLOCK, .usb_ports = 2, .fw_maj = 1, .fw_min = 11,
+      .init_midi = kSixtyInitMidi64, .init_midi_len = sizeof kSixtyInitMidi64 },
     { .pid = 0x0004, .alt_pid = 0x0005, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
       .pkt_out = 280, .pkt_in = 336, .name = "SIXTY-EIGHT", .product = "Rane SIXTY-EIGHT", .uid = "sixty-eight",
       .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn,
       .midi_name = "SIXTY-EIGHT", .midi_settings = SIXTY_MIDI_CHANNELS,
-      .offers = SIXTY_OFFERS_MIDI_CHANNELS, .usb_ports = 2, .fw_maj = 1, .fw_min = 40 },
+      .offers = SIXTY_OFFERS_MIDI_CHANNELS, .usb_ports = 2, .fw_maj = 1, .fw_min = 40,
+      .init_midi = kSixtyInitMidi62_68, .init_midi_len = sizeof kSixtyInitMidi62_68 },
 };
 #define SIXTY_NMODELS (sizeof kSixtyModels / sizeof kSixtyModels[0])
 
