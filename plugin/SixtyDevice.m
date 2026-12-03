@@ -213,6 +213,11 @@ static UInt32   g_io_cids[IO_CLIENTS_MAX];   /* the client IDs counted in g_io_c
                                                 it at an unplug, so a StopIO for a session from before the
                                                 unplug is told from one for a client started since */
 static _Atomic bool g_io_running = false;
+/* The channels of the HAL's IO buffers: the model's when the first client started IO (SIXTY_StartIO;
+   until then, the fewest any model has). The IO thread's ReadInput and ProcessMix use these, not the
+   model, so a cycle the HAL still runs for a device that has just left its list can't meet the
+   channel count of a mixer of another model that has taken its place (on_usb_removed). */
+static _Atomic int g_io_nch_out = 8, g_io_nch_in = 12;
 /* Stream generation: bumped when a stream starts and when it stops. Every USB completion and
    retry carries the generation it was queued in and does nothing once it has moved on, so work
    left over from a stopped stream can never touch the next one. */
@@ -2526,9 +2531,9 @@ static void vol_notify(AudioObjectID oid) {
    is not touched. A change of gain ramps at a fixed rate (VOL_RAMP_MS for the full range), carrying
    on into the next cycles if need be, so a step doesn't click whatever the IO buffer size. */
 static void vol_process_mix(float *buf, UInt32 frames) {
-    /* Each of the model's channels' target and current gain; nothing to do if every channel is steady
-       at unity. */
-    const int nch = sixty_model()->nch_out;
+    /* Each channel's target and current gain (the HAL's buffers' channels, g_io_nch_out); nothing to
+       do if every channel is steady at unity. */
+    const int nch = atomic_load_explicit(&g_io_nch_out, memory_order_relaxed);
     float target[SIXTY_NCH_OUT_MAX], g[SIXTY_NCH_OUT_MAX];
     bool unity = true, ramping = false;
     for (int ch = 0; ch < nch; ch++) {
@@ -3341,6 +3346,11 @@ static OSStatus SIXTY_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, U
     /* No IO is running yet, so a new stream starts at the current gain rather than ramping from
        the level the last one ended at. */
     if (g_io_clients == 0) vol_snap();
+    /* The HAL's IO buffers have the model's channels from now on (g_io_nch_out). */
+    if (g_io_clients == 0) {
+        atomic_store(&g_io_nch_out, sixty_model()->nch_out);
+        atomic_store(&g_io_nch_in, sixty_model()->nch_in);
+    }
     if (g_io_clients == 0 && !usb_open_all()) {
         pthread_mutex_unlock(&g_mutex);
         LOG("StartIO failed: the mixer could not be opened");
@@ -3429,7 +3439,7 @@ static OSStatus SIXTY_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID 
                 atomic_store_explicit(&dbg_rd_margin_min, margin, memory_order_relaxed);
         }
 #endif
-        const int nch = sixty_model()->nch_in;
+        const int nch = atomic_load_explicit(&g_io_nch_in, memory_order_relaxed);
         for (UInt32 f = 0; f < frames; f++) {
             uint64_t p = pos + f;
             if (p >= head || head - p > CAP_VALID_SPAN) {
@@ -3443,7 +3453,9 @@ static OSStatus SIXTY_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID 
     } else if (op == kAudioServerPlugInIOOperationProcessMix) {
         if (sid == kObjStreamOut && buf) {
             vol_process_mix(buf, frames);
-            if (meter_active()) meter_frames(sixty_model()->nch_in, buf, frames, sixty_model()->nch_out);
+            if (meter_active())
+                meter_frames(atomic_load_explicit(&g_io_nch_in, memory_order_relaxed), buf, frames,
+                             atomic_load_explicit(&g_io_nch_out, memory_order_relaxed));
         }
 
         /* WriteMix: into the deep schedule's queued transfers, at the HAL's output sample time. */
