@@ -6,7 +6,7 @@
 #   1. Its payload, as pkgutil --payload-files lists it, is exactly Installer/package/payload.txt.
 #   2. Its receipt ID is io.github.ben-xo.ranesixty.driver, and the package, the driver, the MIDI
 #      plug-in and the control panel app carry the version (default: VERSION); no page is left with
-#      @VERSION@.
+#      @VERSION@; the installer's background (drawn from the app's icon) is a PNG in its resources.
 #   3. Every Mach-O file has an arm64 and an x86_64 slice, each built for macOS 12.0 (the Makefile's
 #      -mmacosx-version-min; the control panel app, SwiftUI, for 13.0, as build-app.sh builds it), and a
 #      valid signature; the driver is a release build (no debug log lines).
@@ -65,7 +65,8 @@ grep -q "version=\"$VERSION\"" "$WORK/x/Distribution" || fail "Distribution does
 if grep -rl '@VERSION@' "$WORK/x/Distribution" "$WORK/x/Resources" >/dev/null 2>&1; then
     fail "@VERSION@ left in: $(grep -rl '@VERSION@' "$WORK/x/Distribution" "$WORK/x/Resources" | sed "s#^$WORK/x/##" | tr '\n' ' ')"
 fi
-[ "$FAILS" = "$mark" ] && pass "version $VERSION in the package, the driver, the MIDI plug-in, the app and the pages"
+file -b "$WORK/x/Resources/background.png" 2>/dev/null | grep -q '^PNG image' || fail "no installer background (Resources/background.png)"
+[ "$FAILS" = "$mark" ] && pass "version $VERSION in the package, the driver, the MIDI plug-in, the app and the pages; the background is there"
 
 # 3. Every Mach-O file: both architectures, macOS 12.0 (the app 13.0), a valid signature.
 mark=$FAILS

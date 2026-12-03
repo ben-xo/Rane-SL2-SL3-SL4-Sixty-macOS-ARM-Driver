@@ -11,6 +11,10 @@
     <allowed-os-versions>
         <os-version min="12.0"/>
     </allowed-os-versions>
+    <!-- The background: the control panel's icon in the bottom-left corner, drawn by
+         tools/controlpanel/make-icon.swift when Installer/build-pkg.sh builds the package. -->
+    <background file="background.png" mime-type="image/png" alignment="bottomleft" scaling="tofit"/>
+    <background-darkAqua file="background.png" mime-type="image/png" alignment="bottomleft" scaling="tofit"/>
     <welcome file="Welcome.html" mime-type="text/html"/>
     <conclusion file="Conclusion.html" mime-type="text/html"/>
     <choices-outline>
