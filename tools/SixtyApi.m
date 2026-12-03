@@ -17,7 +17,7 @@
  *   'sixh'  write a 64-byte HID command; the next read returns the box's reply
  *   'sixs'  read the driver's status (SixtyStatusPacket, plugin/SixtyStatus.h)
  *   'sixq'  read this process's queued unsolicited reports (the box's 0x40 0x43 0x46 0x49)
- *   'sixc'  read and set the MIDI channel and beat-clock settings (SixtyMidiSettings, SixtyStatus.h)
+ *   'sixc'  read and set this model's MIDI channel and beat-clock settings (SixtyMidiSettingsBlock, SixtyMidiSettingsWrite: SixtyStatus.h)
  * Without the plug-in there is no path to the box: every call that needs it returns "not connected".
  *
  * Serato DJ Pro 2.5.5 looks up five functions in the Sixty-One's and the Sixty-Two's framework:
@@ -205,7 +205,6 @@ static Client   *g_clients;              /* open handles */
 static int       g_nclients, g_cap_clients;
 static uintptr_t g_next_handle = 1;      /* Rane's counter starts at 1 and never reuses a value */
 static int       g_buffer_ms = 5;        /* the control panel's latency setting; see RH_set_buffer_millisecs */
-static pthread_mutex_t g_midi_set_lock = PTHREAD_MUTEX_INITIALIZER;   /* one MIDI-settings change at a time */
 
 static dispatch_queue_t  g_poll_q;
 static dispatch_source_t g_poll_timer;
@@ -359,21 +358,28 @@ static bool driver_loaded(void) {
            plugin != kAudioObjectUnknown;
 }
 
-/* The MIDI settings ('sixc') the driver keeps for every client, read or set; false if they can't be. */
+/* The MIDI settings ('sixc') the driver keeps for this model's mixer: read them; false if they can't
+   be, or if the attached mixer is another model's. */
 static bool hal_get_midi_settings(AudioObjectID dev, SixtyMidiSettings *ms) {
     AudioObjectPropertyAddress a = { kSixtyPropMidiSettings, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     CFDataRef d = NULL;
     UInt32 sz = sizeof(d);
     if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &d) != noErr || !d) return false;
-    bool ok = CFDataGetLength(d) == (CFIndex)sizeof *ms;
-    if (ok) memcpy(ms, CFDataGetBytePtr(d), sizeof *ms);
+    SixtyMidiSettingsBlock b;
+    bool ok = CFDataGetLength(d) == (CFIndex)sizeof b;
+    if (ok) { memcpy(&b, CFDataGetBytePtr(d), sizeof b); ok = b.model_pid == PID; }
+    if (ok) *ms = b.s;
     CFRelease(d);
     return ok;
 }
 
-static bool hal_set_midi_settings(AudioObjectID dev, const SixtyMidiSettings *ms) {
+/* Set the fields `fields` names (SIXTY_MIDI_FIELD_*) to their values in `ms`. The driver changes only
+   those, so a client setting the channels and another setting the beat clock at once both keep their
+   change. */
+static bool hal_set_midi_settings(AudioObjectID dev, uint32_t fields, const SixtyMidiSettings *ms) {
     AudioObjectPropertyAddress a = { kSixtyPropMidiSettings, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    CFDataRef d = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)ms, sizeof *ms);
+    SixtyMidiSettingsWrite w = { .model_pid = PID, .fields = fields, .s = *ms };
+    CFDataRef d = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)&w, sizeof w);
     if (!d) return false;
     OSStatus st = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(CFDataRef), &d);
     CFRelease(d);
@@ -991,16 +997,9 @@ EXPORT int RH_set_midi_channels(void *h, const RH_midi_ch_data_t *ch) {
     if (!ch || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
     AudioObjectID dev = ready_hal_device();
     if (dev == kAudioObjectUnknown) return RET(RH_ERR_NOT_CONNECTED);
-    /* Change the channels in the driver's settings, keeping the beat clock as it is. */
-    pthread_mutex_lock(&g_midi_set_lock);
-    SixtyMidiSettings ms;
-    bool ok = hal_get_midi_settings(dev, &ms);
-    if (ok) {
-        ms.in_channel = ch->in_channel;
-        ms.out_channel = ch->out_channel;
-        ok = hal_set_midi_settings(dev, &ms);
-    }
-    pthread_mutex_unlock(&g_midi_set_lock);
+    /* Change the channels in the driver's settings; the beat clock is left alone. */
+    SixtyMidiSettings ms = { .in_channel = ch->in_channel, .out_channel = ch->out_channel };
+    bool ok = hal_set_midi_settings(dev, SIXTY_MIDI_FIELD_IN_CHANNEL | SIXTY_MIDI_FIELD_OUT_CHANNEL, &ms);
     return RET(ok ? RH_OK : RH_ERR_NO_REPLY);
 }
 
@@ -1087,16 +1086,9 @@ EXPORT int RH62_set_midi_beat_clock(void *h, const MP26_midi_beat_clock_data_t *
     if (!bc || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
     AudioObjectID dev = ready_hal_device();
     if (dev == kAudioObjectUnknown) return RET(RH_ERR_NOT_CONNECTED);
-    /* Change the beat clock in the driver's settings, keeping the channels as they are. */
-    pthread_mutex_lock(&g_midi_set_lock);
-    SixtyMidiSettings ms;
-    bool ok = hal_get_midi_settings(dev, &ms);
-    if (ok) {
-        ms.clock_send = bc->send;
-        ms.clock_receive = bc->receive;
-        ok = hal_set_midi_settings(dev, &ms);
-    }
-    pthread_mutex_unlock(&g_midi_set_lock);
+    /* Change the beat clock in the driver's settings; the channels are left alone. */
+    SixtyMidiSettings ms = { .clock_send = bc->send, .clock_receive = bc->receive };
+    bool ok = hal_set_midi_settings(dev, SIXTY_MIDI_FIELD_CLOCK_SEND | SIXTY_MIDI_FIELD_CLOCK_RECEIVE, &ms);
     return RET(ok ? RH_OK : RH_ERR_NO_REPLY);
 }
 

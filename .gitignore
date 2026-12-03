@@ -6,6 +6,7 @@
 /sixtyapitest
 /tools/tests/captest
 /tools/tests/miditest
+/tools/tests/sixctest
 /tools/latency/bin/
 /build/
 *.o

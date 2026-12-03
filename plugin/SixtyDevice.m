@@ -78,7 +78,8 @@
 #define kSixtyPropMeters      'sixm'   /* CFDataRef (Float32 peak levels: the model's inputs, then its outputs:
                                           12 + 8 or 12 + 10) */
 #define kSixtyPropInSafety    'sixi'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
-#define kSixtyPropMidiSettings 'sixc'  /* CFDataRef (SixtyMidiSettings, SixtyStatus.h): the MIDI channels and beat clock */
+#define kSixtyPropMidiSettings 'sixc'  /* CFDataRef: read a SixtyMidiSettingsBlock, write a SixtyMidiSettingsWrite
+                                          (SixtyStatus.h): the attached model's MIDI channels and beat clock */
 
 /* The box's HID protocol (docs/SIXTY-COMMANDS.md). Every command and reply is one 64-byte report:
    [0] = command, [1..4] = tag (echoed in the reply), [5..] = arguments / results. The box's USB chip
@@ -298,28 +299,52 @@ static void in_safety_save(void) {
     g_host->WriteToStorage(g_host, IN_SAFETY_STORAGE_KEY, n);
     CFRelease(n);
 }
-/* The MIDI settings ('sixc', SixtyMidiSettings in SixtyStatus.h): kept for clients, which read and set
-   them, in the plug-in's storage so they survive restarts. A set value is kept as given, as Rane's kexts
-   keep it. */
-#define MIDI_SETTINGS_STORAGE_KEY CFSTR("midi settings")
+/* The MIDI settings ('sixc', SixtyStatus.h): one set per model, as each model had its own kext, kept for
+   clients, which read and set them, in the plug-in's storage (under "midi settings <model>") so they
+   survive restarts. A set value is kept as given, as Rane's kexts keep it. */
 static os_unfair_lock g_midi_lock = OS_UNFAIR_LOCK_INIT;
-static SixtyMidiSettings g_midi_settings = SIXTY_MIDI_SETTINGS_DEFAULT;
+static SixtyMidiSettings g_midi_settings[SIXTY_NMODELS];
+static size_t model_index(const SixtyModel *m) { return (size_t)(m - kSixtyModels); }
+static CFStringRef midi_settings_key(const SixtyModel *m) {
+    return CFStringCreateWithFormat(NULL, NULL, CFSTR("midi settings %s"), m->uid);
+}
 static void midi_settings_load(void) {
-    CFPropertyListRef v = NULL;
-    if (!g_host || g_host->CopyFromStorage(g_host, MIDI_SETTINGS_STORAGE_KEY, &v) != 0 || !v) return;
-    if (CFGetTypeID(v) == CFDataGetTypeID() && CFDataGetLength((CFDataRef)v) == (CFIndex)sizeof(SixtyMidiSettings)) {
+    for (size_t i = 0; i < SIXTY_NMODELS; i++) {
+        SixtyMidiSettings ms = SIXTY_MIDI_SETTINGS_DEFAULT;
+        CFPropertyListRef v = NULL;
+        CFStringRef key = midi_settings_key(&kSixtyModels[i]);
+        if (g_host && key && g_host->CopyFromStorage(g_host, key, &v) == 0 && v) {
+            if (CFGetTypeID(v) == CFDataGetTypeID() && CFDataGetLength((CFDataRef)v) == (CFIndex)sizeof ms)
+                memcpy(&ms, CFDataGetBytePtr((CFDataRef)v), sizeof ms);
+            CFRelease(v);
+        }
+        if (key) CFRelease(key);
         os_unfair_lock_lock(&g_midi_lock);
-        memcpy(&g_midi_settings, CFDataGetBytePtr((CFDataRef)v), sizeof g_midi_settings);
+        g_midi_settings[i] = ms;
         os_unfair_lock_unlock(&g_midi_lock);
     }
-    CFRelease(v);
 }
-static void midi_settings_save(SixtyMidiSettings ms) {
+static void midi_settings_save(const SixtyModel *m, SixtyMidiSettings ms) {
     if (!g_host) return;
     CFDataRef d = CFDataCreate(NULL, (const UInt8 *)&ms, sizeof ms);
-    if (!d) return;
-    g_host->WriteToStorage(g_host, MIDI_SETTINGS_STORAGE_KEY, d);
-    CFRelease(d);
+    CFStringRef key = midi_settings_key(m);
+    if (d && key) g_host->WriteToStorage(g_host, key, d);
+    if (d) CFRelease(d);
+    if (key) CFRelease(key);
+}
+/* The attached model's settings, with the fields `fields` names changed to those in `v`; returns the
+   result. The change and the read are one step under the lock, so two writers of different fields keep
+   both changes. */
+static SixtyMidiSettings midi_settings_apply(const SixtyModel *m, uint32_t fields, SixtyMidiSettings v) {
+    os_unfair_lock_lock(&g_midi_lock);
+    SixtyMidiSettings *ms = &g_midi_settings[model_index(m)];
+    if (fields & SIXTY_MIDI_FIELD_IN_CHANNEL)    ms->in_channel = v.in_channel;
+    if (fields & SIXTY_MIDI_FIELD_OUT_CHANNEL)   ms->out_channel = v.out_channel;
+    if (fields & SIXTY_MIDI_FIELD_CLOCK_SEND)    ms->clock_send = v.clock_send;
+    if (fields & SIXTY_MIDI_FIELD_CLOCK_RECEIVE) ms->clock_receive = v.clock_receive;
+    SixtyMidiSettings now = *ms;
+    os_unfair_lock_unlock(&g_midi_lock);
+    return now;
 }
 static UInt32 in_safety_frames(void) {
     return (UInt32)(atomic_load(&g_in_safety_us) * g_sr / 1e6 + 0.5);
@@ -2920,11 +2945,13 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             }
             case kSixtyPropMidiSettings: {
-                /* The MIDI settings, as a CFData holding a SixtyMidiSettings. */
+                /* The attached model's MIDI settings, as a CFData holding a SixtyMidiSettingsBlock. */
+                const SixtyModel *m = sixty_model();
+                SixtyMidiSettingsBlock b = { .model_pid = m->pid };
                 os_unfair_lock_lock(&g_midi_lock);
-                SixtyMidiSettings ms = g_midi_settings;
+                b.s = g_midi_settings[model_index(m)];
                 os_unfair_lock_unlock(&g_midi_lock);
-                *(CFDataRef*)outData = CFDataCreate(kCFAllocatorDefault, (const UInt8*)&ms, sizeof ms);
+                *(CFDataRef*)outData = CFDataCreate(kCFAllocatorDefault, (const UInt8*)&b, sizeof b);
                 *outSize = sizeof(CFDataRef);
                 return 0;
             }
@@ -3082,21 +3109,23 @@ static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
         relist_if_safety_changed();
         return 0;
     }
-    /* 'sixc': the MIDI settings, a CFData holding a whole SixtyMidiSettings (a value of another size is
-       refused, as Rane's kexts refuse one that isn't their 8 bytes). Kept and stored, and the change
-       announced to the HAL's listeners; clients that poll see it at their next read. */
+    /* 'sixc': a change to the attached model's MIDI settings, a CFData holding a SixtyMidiSettingsWrite.
+       Only the fields it names change. Refused: a value of another size (as Rane's kexts refuse one that
+       isn't their 8 bytes), a write for another model, or one that names no field. Kept and stored, and
+       the change announced to the HAL's listeners; clients that poll see it at their next read. */
     if (oid == kObjDevice && addr->mSelector == kSixtyPropMidiSettings) {
         if (inSize != sizeof(CFDataRef) || !inData) return kAudioHardwareBadPropertySizeError;
         CFDataRef cd = *(CFDataRef*)inData;
-        if (!cd || CFGetTypeID(cd) != CFDataGetTypeID() || CFDataGetLength(cd) != (CFIndex)sizeof(SixtyMidiSettings))
+        if (!cd || CFGetTypeID(cd) != CFDataGetTypeID() || CFDataGetLength(cd) != (CFIndex)sizeof(SixtyMidiSettingsWrite))
             return kAudioHardwareBadPropertySizeError;
-        /* Keep it, then store it. */
-        SixtyMidiSettings ms;
-        memcpy(&ms, CFDataGetBytePtr(cd), sizeof ms);
-        os_unfair_lock_lock(&g_midi_lock);
-        g_midi_settings = ms;
-        os_unfair_lock_unlock(&g_midi_lock);
-        midi_settings_save(ms);
+        SixtyMidiSettingsWrite w;
+        memcpy(&w, CFDataGetBytePtr(cd), sizeof w);
+        const SixtyModel *m = sixty_model();
+        if (w.model_pid != m->pid || !w.fields || (w.fields & ~(uint32_t)SIXTY_MIDI_FIELDS_ALL))
+            return kAudioHardwareIllegalOperationError;
+        /* Change the fields named, then store the model's settings. */
+        SixtyMidiSettings ms = midi_settings_apply(m, w.fields, w.s);
+        midi_settings_save(m, ms);
         LOG("MIDI settings: channel in %d, out %d; beat clock send %d, receive %d",
             ms.in_channel, ms.out_channel, ms.clock_send, ms.clock_receive);
         /* Tell the HAL, which tells clients listening to the property. */

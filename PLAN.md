@@ -246,8 +246,10 @@ The structs are Rane's `RHApi.h` [read]:
 In Rane's design the MIDI-channel and beat-clock settings are values held in the kext and broadcast to every
 client; they cause no USB traffic [read: kext user-client selectors 14/15, notifications `0xE0`/`0xE1`]. Here
 the HAL plug-in holds them, as it holds the SL 4's other settings [inferred design]: its custom property
-`'sixc'`, which keeps them in the plug-in's storage. The Api frameworks read and set it, and call each handle's
-callback when they see it change.
+`'sixc'`, which keeps them in the plug-in's storage. Each model has its own settings, as each had its own kext,
+and a write changes only the fields it names, so two clients can't lose each other's change (Ben, 2026-12-03).
+The Api frameworks read and set it, and call each handle's callback when they see it change; whether a
+callback should also come on a set that changes nothing waits for Ben's decision.
 
 **One source, three products.** `tools/SixtyApi.m` holds the SL4Api's `RH_*` core and the per-model wrappers. It
 is built once per framework with the model and prefix as compile-time definitions.

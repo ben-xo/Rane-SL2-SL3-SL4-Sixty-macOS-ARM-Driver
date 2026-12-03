@@ -59,4 +59,25 @@ typedef struct {
    _sMidiData {1, 1} and _sMidiBeatClock {0, 1}]. */
 #define SIXTY_MIDI_SETTINGS_DEFAULT ((SixtyMidiSettings){ .in_channel = 1, .out_channel = 1, .clock_send = 0, .clock_receive = 1 })
 
+/* Each model has its own settings, as each model had its own kext: 'sixc' reads the attached model's,
+   and a write changes only the fields it names, of the attached model, so two clients setting different
+   fields at once can't lose each other's change. */
+typedef struct {
+    uint32_t model_pid;             /* the attached model's product ID */
+    SixtyMidiSettings s;
+} SixtyMidiSettingsBlock;           /* 'sixc' read */
+
+enum {                              /* SixtyMidiSettingsWrite.fields */
+    SIXTY_MIDI_FIELD_IN_CHANNEL    = 1 << 0,
+    SIXTY_MIDI_FIELD_OUT_CHANNEL   = 1 << 1,
+    SIXTY_MIDI_FIELD_CLOCK_SEND    = 1 << 2,
+    SIXTY_MIDI_FIELD_CLOCK_RECEIVE = 1 << 3,
+    SIXTY_MIDI_FIELDS_ALL          = 0xF,
+};
+typedef struct {
+    uint32_t model_pid;             /* must be the attached model's, or the write is refused */
+    uint32_t fields;                /* SIXTY_MIDI_FIELD_*: the fields to change, at least one */
+    SixtyMidiSettings s;            /* their new values; the others are ignored */
+} SixtyMidiSettingsWrite;           /* 'sixc' write */
+
 #endif
