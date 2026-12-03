@@ -111,6 +111,16 @@ is the same at the tag, except `CHANGELOG.md`, whose only change is 1.4.0's rele
 
 SL 4 changes made or planned after `v1.4.0`, to port here when they land:
 
+- **SL 4 1.4.1 (`release/1.4.1`, its PR #16, open on 2026-12-03):** when it merges, compare file by file. From
+  its file list [read: `gh pr view 16`]:
+  - muting samples from clients that aren't audio in `ProcessMix` (`plugin/SL4Mix.h`, tested by `tools/test-mix.c`,
+    `make mixtest`): to port;
+  - its #8, the buffer safety (below): to port; its #13, the assumption line: compare with this driver's own
+    capture assumption count (`d504aed`, `88f9ce7`), and keep one; its #15, the thru wait: only what isn't
+    about thru, which these mixers don't have;
+  - `sl4flash`'s explicit actions and `driver-host.sh`: already here, from the SL 3's PRs #31 and #30 (above);
+    compare, and keep one;
+  - the rate gap: doesn't apply, as the mixers run at 48 kHz only.
 - **The SL alignment's phase 1 ports to the SL 4:**
   - `chrec` and `meters` without a fixed channel count (made here too, below: compare the two when the SL 4's
     lands, and keep one);
