@@ -7,9 +7,8 @@
 //   arch -x86_64 ./sixtyapitest     Serato 2.5.5 is Intel-only, so this is the slice it loads
 //   ./sixtyapitest [path]           the arm64 slice, or another build of the framework
 //
-// Needs the driver installed and a box attached, with no audio playing: the test switches each of
-// the four decks between analog thru and USB audio, and puts it back as it found it. Without a box
-// it stops with FAIL after the port-status check.
+// Needs the driver installed and a box attached. Without a box it stops with FAIL after the
+// port-status check.
 #include <dlfcn.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -20,9 +19,6 @@
 #define SERATO_PATH "/Library/Frameworks/SixtyApi.framework/SixtyApi"
 
 enum { RH_OK = 0, RH_ERR_BAD_ARG = 8, RH_ERR_WRONG_REPLY = 11, RH_ERR_NOT_CONNECTED = 12 };
-enum { NOTE_THRU_1 = 0x5C, NOTE_60 = 0x60, DECKS = 4 };
-// The box's 0x40 reports are on MIDI channel 2: 0x91 = thru on (analog), 0x81 = off (USB audio).
-enum { REPORT_ON = 0x91, REPORT_OFF = 0x81 };
 
 typedef struct { uint8_t length; uint8_t data[58]; } RH_hidimsg_data_t;
 typedef struct { uint8_t data[59]; } RH_bridgepacket_data_t;
@@ -39,9 +35,8 @@ static int (*SIXTY_get_all_controls)(void *);
 static int (*SIXTY_send_hidimsg)(void *, const RH_hidimsg_data_t *);
 static int (*SIXTY_set_hidimsg_callback)(void *, void (*)(RH_hidimsg_data_t *));
 
-// What the callbacks delivered: the last report status for each note, and the port statuses.
+// What the port-status callback delivered.
 static pthread_mutex_t g_mtx = PTHREAD_MUTEX_INITIALIZER;
-static uint8_t g_note_status[128];
 static int g_port_calls;
 static RH_usb_port_status_t g_last_port;
 
@@ -52,16 +47,7 @@ static void check(int ok, const char *what) {
     if (!ok) g_failed = 1;
 }
 
-// The hidimsg callback: a run of three-byte messages. Keep each note's status, as Serato reads them.
-static void on_hidimsg(RH_hidimsg_data_t *m) {
-    pthread_mutex_lock(&g_mtx);
-    for (int i = 0; i + 2 < m->length; i += 3) {
-        uint8_t st = m->data[i];
-        if ((st & 0xE0) != 0x80) break;   // not a note message: the rest is not read
-        g_note_status[m->data[i + 1] & 0x7F] = st;
-    }
-    pthread_mutex_unlock(&g_mtx);
-}
+static void on_hidimsg(RH_hidimsg_data_t *m) { (void)m; }
 
 static void on_port_status(RH_usb_port_status_t *ps) {
     pthread_mutex_lock(&g_mtx);
@@ -71,64 +57,6 @@ static void on_port_status(RH_usb_port_status_t *ps) {
 }
 
 static void on_bridge(RH_bridgepacket_data_t *b) { (void)b; }
-
-static void forget_note(int note) {
-    pthread_mutex_lock(&g_mtx);
-    g_note_status[note] = 0;
-    pthread_mutex_unlock(&g_mtx);
-}
-
-// Wait up to a second for a report of the note (the library polls the driver every 15 ms); its
-// status, or 0 if none came.
-static int wait_note(int note) {
-    for (int i = 0; i < 100; i++) {
-        usleep(10000);
-        pthread_mutex_lock(&g_mtx);
-        int st = g_note_status[note];
-        pthread_mutex_unlock(&g_mtx);
-        if (st) return st;
-    }
-    return 0;
-}
-
-// Ask for a state dump and return the note's reported status, or 0.
-static int dump_note(void *h, int note) {
-    forget_note(note);
-    if (SIXTY_get_all_controls(h) != RH_OK) return 0;
-    return wait_note(note);
-}
-
-// Send one thru message as Serato does ({3, 0x90 | 0x80, note, 0}) and return the box's 0x40
-// confirmation for the note, or 0; *e gets send_hidimsg's result.
-static int switch_thru(void *h, int note, int on, int *e) {
-    forget_note(note);
-    RH_hidimsg_data_t m = { .length = 3, .data = { on ? 0x90 : 0x80, (uint8_t)note, 0x00 } };
-    *e = SIXTY_send_hidimsg(h, &m);
-    return wait_note(note);
-}
-
-// Switch a deck to the other setting and back, each change confirmed by the box with a 0x40 report,
-// which leaves the deck as it was.
-static void check_thru(void *h, int deck) {
-    char what[160];
-    int note = NOTE_THRU_1 + deck - 1;
-    int before = dump_note(h, note);
-    snprintf(what, sizeof what, "deck %d: the state dump reports its thru note 0x%02X (status %02x)", deck, note, before);
-    check(before == REPORT_ON || before == REPORT_OFF, what);
-    if (before != REPORT_ON && before != REPORT_OFF) return;
-    int was_on = before == REPORT_ON;
-    // The other setting, then back.
-    int e1, e2;
-    int conf1 = switch_thru(h, note, !was_on, &e1);
-    int conf2 = switch_thru(h, note, was_on, &e2);
-    snprintf(what, sizeof what, "deck %d: send_hidimsg %s / %s accepted (%d, %d)", deck,
-             was_on ? "Note Off" : "Note On", was_on ? "Note On" : "Note Off", e1, e2);
-    check(e1 == RH_OK && e2 == RH_OK, what);
-    snprintf(what, sizeof what, "deck %d: the box confirms each change with 0x40 (%02x, then %02x)", deck, conf1, conf2);
-    check(conf1 == (was_on ? REPORT_OFF : REPORT_ON) && conf2 == before, what);
-    snprintf(what, sizeof what, "deck %d: restored (%s)", deck, was_on ? "analog thru" : "USB audio");
-    check(dump_note(h, note) == before, what);
-}
 
 int main(int argc, char **argv) {
     // Load the framework as Serato does, and look up the ten functions it uses.
@@ -200,15 +128,9 @@ int main(int argc, char **argv) {
     check(memcmp(a1, a2, 8) != 0, "SIXTY_driver_timer: a different challenge gives a different answer");
     check(SIXTY_driver_timer(h, c1, 7, a1, 8) == RH_ERR_BAD_ARG, "SIXTY_driver_timer: a 7-byte challenge is refused (8)");
 
-    // The state dump: the four thru notes and note 0x60 arrive through the hidimsg callback.
-    int n60 = dump_note(h, NOTE_60);
-    snprintf(what, sizeof what, "SIXTY_get_all_controls: the callback reports note 0x60 (status %02x)", n60);
-    check(n60 == REPORT_ON || n60 == REPORT_OFF, what);
-
-    // Per-deck thru, as Serato switches it.
+    // An empty Hidi message is refused.
     RH_hidimsg_data_t empty = { 0 };
     check(SIXTY_send_hidimsg(h, &empty) == RH_ERR_BAD_ARG, "SIXTY_send_hidimsg: an empty message is refused (8)");
-    for (int d = 1; d <= DECKS; d++) check_thru(h, d);
 
     // A bridge packet: the box refuses it (11) unless a computer is connected to each port.
     RH_bridgepacket_data_t bp = { { 0 } };

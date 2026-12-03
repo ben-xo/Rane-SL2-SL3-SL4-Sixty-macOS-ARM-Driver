@@ -73,7 +73,7 @@ enum {
     SIXTY_CMD_HIDI            = 0x41,  /* [5] length <= 58, [6..] MIDI-style messages; reply 0x41 or 0xFE */
     SIXTY_CMD_BRIDGE          = 0x42,  /* [5..63] packet for the other port; reply 0x42, or 0xFE without one */
     SIXTY_CMD_PORT_STATUS     = 0x45,  /* reply [5] this port's index (0/1), [6] 1 = other port connected */
-    SIXTY_REPORT_HIDI         = 0x40,  /* [5] length, [6..] messages (channel 2: 81/91 nn 40) */
+    SIXTY_REPORT_HIDI         = 0x40,  /* [5] length, [6..] messages: the mixer's controls */
     SIXTY_REPORT_BRIDGE       = 0x43,  /* [5..63] the other port's 0x42 packet */
     SIXTY_REPORT_OTHER_GONE   = 0x46,  /* [5] the other port's index: its computer disconnected */
     SIXTY_REPORT_OTHER_CAME   = 0x49,  /* [5] the other port's index: a computer connected there */
@@ -87,7 +87,8 @@ enum {
     SYSEX_START         = 0xF0,
     SYSEX_RANE          = 0x17,
     SYSEX_END           = 0xF7,
-    SYSEX_STATE_DUMP    = 0x04,  /* F0 17 04 F7: the box reports notes 5C 5D 5E 5F 60 as 0x40 */
+    SYSEX_STATE_DUMP    = 0x04,  /* F0 17 04 F7: the mixer reports every control's state as 0x40 [read:
+                                    SIXTY-EIGHTApi Headers/RHApi.h, RH_SYSEX_COMMAND_GET_ALL] */
     SYSEX_CONTROL_POINT = 0x52,  /* F0 17 52 <1|2> F7: a Sixty-Eight message; the SL 4 refuses it */
 };
 
@@ -362,8 +363,8 @@ static int hid_command(uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t r
 
 /* Send Hidi messages (0x41). Rane's hands them to its kernel extension, which writes them to the box
    without waiting for the answer, so the result only says whether they were sent: RH_OK for any
-   reply (0x41 accepted, 0xFE refused: the box acts only on Note On / Note Off of notes 0x5C-0x5F and
-   on F0 17 04 F7), RH_ERR_NO_REPLY if none came. */
+   reply (0x41 accepted, 0xFE refused), RH_ERR_NO_REPLY if none came. Which messages each mixer acts on
+   needs a mixer to check. */
 static int send_hidi(const uint8_t *msg, uint8_t len) {
     TRACE(": %{public}.*P", (int)len, msg);
     uint8_t args[1 + HIDI_MAX_LEN];
@@ -424,8 +425,8 @@ static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]) {
     Client *cs = clients_snapshot(&n);
     switch (pkt[0]) {
     case SIXTY_REPORT_HIDI:
-        /* Thru changes, the state dump, note 0x60: [5] length (a longer one is dropped), [6..] the
-           messages. */
+        /* The mixer's control messages, the state dump's among them: [5] length (a longer one is
+           dropped), [6..] the messages. */
         if (pkt[5] > HIDI_MAX_LEN) break;
         TRACE(": hidimsg callback %{public}.*P", (int)pkt[5], pkt + 6);
         for (int i = 0; i < n; i++) {
@@ -712,8 +713,8 @@ EXPORT int RH_get_firmware_embedded_version(void *h, int v[2]) {
     return RET(RH_OK);
 }
 
-/* Ask the box for a state dump (F0 17 04 F7), as Rane's does. The box answers with 0x40 reports of
-   notes 0x5C-0x5F (deck 1-4 thru) and 0x60, which reach the hidimsg callback like any other report. */
+/* Ask the box for a state dump (F0 17 04 F7), as Rane's does. The mixer answers with 0x40 reports of
+   its controls' state [read: RHApi.h], which reach the hidimsg callback like any other report. */
 EXPORT int RH_get_all_controls(void *h) {
     if (!handle_ok(h)) return RET(RH_ERR_BAD_ARG);
     if (!is_connected()) return RET(RH_ERR_NOT_CONNECTED);
@@ -721,9 +722,9 @@ EXPORT int RH_get_all_controls(void *h) {
     return RET(send_hidi(msg, sizeof msg));
 }
 
-/* Send MIDI-style messages to the box with 0x41: m->length bytes (1-58) from m->data. Serato switches
-   deck n's thru with {3, 0x90 | 0x80, 0x5C + n - 1, 0x00}: Note On = analog thru, Note Off = USB
-   audio; the box confirms each change with a 0x40 report (channel 2) to both computers. */
+/* Send MIDI-style messages to the box with 0x41: m->length bytes (1-58) from m->data. Rane's MIDI
+   drivers send the host's MIDI to the mixer this way [read: nm -u of Rane's Sixty MIDI driver
+   plug-ins]. */
 EXPORT int RH_send_hidimsg(void *h, const RH_hidimsg_data_t *m) {
     if (!m || !handle_ok(h) || m->length == 0) return RET(RH_ERR_BAD_ARG);
     if (!is_connected()) return RET(RH_ERR_NOT_CONNECTED);
@@ -739,12 +740,14 @@ static int send_three(void *h, uint8_t a, uint8_t b, uint8_t c) {
     return send_hidi(msg, sizeof msg);
 }
 
-/* Rane's control panel calls SIXTY_send_note_on(h, 0x5C + deck, 0) for thru on and
-   SIXTY_send_note_off(h, 0x5C + deck) for off. */
+/* 90 <note> <velocity> and 80 <note> 00, as Rane's builds them. On the Sixty-Eight, notes from the
+   host light its lamps (notes 0x5C-0x5F among them; velocity 0 off, 64 backlight, 127 full) [read:
+   RHApi.h, RH_H2D_LED_* and RH_velocity_t]. */
 EXPORT int RH_send_note_on(void *h, uint8_t note, uint8_t vel) { return RET(send_three(h, MIDI_NOTE_ON, note, vel)); }
 EXPORT int RH_send_note_off(void *h, uint8_t note)             { return RET(send_three(h, MIDI_NOTE_OFF, note, 0x00)); }
 
-/* Sends B0 <cc> <val> as Rane's does; the SL 4's firmware ignores control changes. */
+/* Sends B0 <cc> <val> as Rane's does; Rane's control panels call it [read: nm -u of the Sixty
+   control panels]. What each mixer does with it needs a mixer to check. */
 EXPORT int RH_send_control_change(void *h, uint8_t cc, uint8_t val) { return RET(send_three(h, MIDI_CONTROL_CHANGE, cc, val)); }
 
 /* SysEx: Rane's wraps the bytes as F0 17 <bytes> F7, which must fit one report (9 if not). */
