@@ -1053,9 +1053,13 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
     }
     double now_f = dp_frame_at(mach_absolute_time());
     double per_frame = g_sr / 1000.0;
-    /* The model's channels, and where they go in a packet. */
+    /* Where the channels go in a packet: the model's layout, which the schedule's buffers were made
+       for (dp_alloc; the model changes only after dp_stop). The HAL's buffer has g_io_nch_out channels
+       (SIXTY_StartIO), so that is its stride; a frame gets no more channels than it holds. */
     const SixtyModel *m = sixty_model();
-    const int nch = m->nch_out, frame_bytes = m->frame_out, pkt_bytes = m->pkt_out;
+    const int frame_bytes = m->frame_out, pkt_bytes = m->pkt_out;
+    const int stride = atomic_load_explicit(&g_io_nch_out, memory_order_relaxed);
+    const int nch = stride < frame_bytes / 4 ? stride : frame_bytes / 4;
     UInt32 i = 0;
     while (i < frames) {
         /* Find the queued frame carrying position p: estimate from the hint, then step to it. */
@@ -1102,7 +1106,7 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
             for (uint32_t s = 0; s < n; s++, j++) {
                 while (k < PLAY_PKTS - 1 && j >= off[k + 1]) k++;
                 uint8_t *q = fbuf + k * pkt_bytes + (j - off[k]) * frame_bytes;
-                const float *src = buf + (size_t)(i + s) * nch;
+                const float *src = buf + (size_t)(i + s) * stride;
                 /* Clip to [-1, 1] and store the float, little-endian (the Mac's byte order), as Rane's
                    driver does [read: clipOutputSamples, SIXTY-EIGHT.10.9.kext]; a NaN, which the clip lets
                    through, goes as silence. */
