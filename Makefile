@@ -78,6 +78,10 @@ package:
 	Installer/build-pkg.sh $(VERSION)
 	tools/check-package.sh build/RaneSixty-macOS-Universal.pkg $(VERSION)
 
+# Sixty Control Panel.app (SwiftUI, universal, macOS 13+), in the repository root (tools/controlpanel/build-app.sh)
+controlpanel:
+	tools/controlpanel/build-app.sh
+
 # sixtyapitest: checks an Api framework as Serato DJ Pro 2.5.5 uses it, with or without its mixer:
 #   ./sixtyapitest 61|62|68 [path], and arch -x86_64 ./sixtyapitest ... for the slice Serato loads
 apitest:
@@ -95,6 +99,6 @@ apisettest:
 
 clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtydump sixtyflash tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest
-	rm -rf SixtyMidiDriver.plugin build
+	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app"
 
-.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest dump flash package clean
+.PHONY: all plugin check-txlists captest miditest midipushtest sixctest apisettest midi api apitest dump flash controlpanel package clean
