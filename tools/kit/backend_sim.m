@@ -39,6 +39,7 @@
     NSDictionary *_answers;
     double _t;
     BOOL _attached, _loopback, _insert, _otherComputer, _uninstalled, _midiOffline;
+    BOOL _driverSim;                /* standing in for a debug driver's simulator too (kit_sim_backend) */
     int _port;                      /* 0 = A, 1 = B */
     int _source;                    /* the channel a source plays into (1-4), 0 = none */
     double _sourceAmp;
@@ -54,9 +55,10 @@
     int _streams;
 }
 
-- (instancetype)initWithModel:(const KitModelName *)m answers:(NSDictionary *)answers {
+- (instancetype)initWithModel:(const KitModelName *)m answers:(NSDictionary *)answers driverSim:(BOOL)driverSim {
     if ((self = [super init])) {
         _m = m;
+        _driverSim = driverSim;
         _sm = sixty_model_for_pid(m->pid);
         _answers = answers ?: @{};
         _attached = YES;
@@ -74,6 +76,10 @@
 }
 
 - (BOOL)isSimulation { return YES; }
+- (BOOL)simulatedMixer { return _driverSim; }
+
+/* A name as the driver gives it: with " (SIMULATED)" when standing in for its simulator. */
+- (NSString *)named:(const char *)name { return [NSString stringWithFormat:@"%s%@", name, _driverSim ? @" (SIMULATED)" : @""]; }
 - (double)now { return _t; }
 
 - (void)log:(NSString *)line at:(double)t {
@@ -294,15 +300,7 @@
 
 - (NSArray<NSDictionary *> *)usbDevices {
     if (!_attached) return @[];
-    NSString *serial = _m->bit == KM62Z ? @"SIMULATED-SERIAL-0042" : @SIMDATA_SERIAL;
-    NSMutableArray *ifs = [NSMutableArray array];
-    int classes[] = { 0xFF, 0xFF, 0xFF, 0x03 }, eps[] = { 0, 1, 1, 2 };
-    for (int i = 0; i < 4; i++)
-        [ifs addObject:@{ @"bInterfaceNumber": @(i), @"bAlternateSetting": @(i == 1 || i == 2 ? (_spec ? 1 : 0) : 0), @"bInterfaceClass": @(classes[i]),
-                          @"bInterfaceSubClass": @0, @"bInterfaceProtocol": @0, @"bNumEndpoints": @(eps[i]) }];
-    return @[ @{ @"props": @{ @"idVendor": @0x1cc5, @"idProduct": @(_sm->pid), @"bcdDevice": @0x0100, @"kUSBProductString": @(_sm->product),
-                              @"kUSBVendorString": @"Rane", @"kUSBSerialNumberString": serial, @"Device Speed": @2, @"locationID": @(_port ? 0x01200000 : 0x01100000) },
-                 @"interfaces": ifs, @"class": @"IOUSBHostDevice" } ];
+    return @[ kit_sim_usb_entry(_sm, _port, _spec != nil, _m->bit == KM62Z ? @"SIMULATED-SERIAL-0042" : @SIMDATA_SERIAL) ];
 }
 
 - (NSDictionary *)nameMatch:(NSString *)name {
@@ -321,6 +319,7 @@
 - (BOOL)status:(SixtyStatusPacket *)st {
     if (!_attached) { memset(st, 0, sizeof *st); return NO; }
     memset(st, 0, sizeof *st);
+    st->simulated = _driverSim;
     st->connected = _t >= _connectedAt;
     st->streaming = _spec != nil;
     st->sample_rate = 48000;
@@ -343,7 +342,7 @@
 }
 
 - (NSDictionary *)audioDeviceInfo {
-    return @{ @"name": @(_sm->name), @"uid": [NSString stringWithFormat:@"com.rane.sixty.hal.device.%s", _sm->uid], @"rate": @48000, @"rates": @[ @48000 ],
+    return @{ @"name": [self named:_sm->name], @"uid": [NSString stringWithFormat:@"com.rane.sixty.hal.device.%s", _sm->uid], @"rate": @48000, @"rates": @[ @48000 ],
               @"channels_in": @(_sm->nch_in), @"channels_out": @(_sm->nch_out), @"latency_in": @32, @"latency_out": @29,
               @"safety_in": @72, @"safety_out": @16, @"clock_domain": @((int)'RAN6'), @"other_devices": @3, @"rane_clock_domains": _rclk };
 }
@@ -370,7 +369,7 @@
 /* ---- CoreMIDI ---- */
 
 - (NSDictionary *)midiInfo {
-    return @{ @"found": @YES, @"name": @(_sm->midi_name), @"manufacturer": @"Rane", @"model": @(_sm->midi_name), @"unique_id": @(-1234567),
+    return @{ @"found": @YES, @"name": [self named:_sm->midi_name], @"manufacturer": @"Rane", @"model": @(_sm->midi_name), @"unique_id": @(-1234567),
               @"offline": @(_midiOffline), @"entities": @1, @"sources": @1, @"destinations": @1, @"other_devices": @2 };
 }
 
@@ -495,6 +494,20 @@
 
 @end
 
-id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers) {
-    return [[KitSim alloc] initWithModel:model answers:answers];
+id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers, BOOL driverSim) {
+    return [[KitSim alloc] initWithModel:model answers:answers driverSim:driverSim];
+}
+
+NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, NSString *serial) {
+    /* The interfaces the firmware's descriptors give [read: PLAN.md, section 1], the streaming ones at
+       alternate setting 1 while streaming. */
+    NSMutableArray *ifs = [NSMutableArray array];
+    int classes[] = { 0xFF, 0xFF, 0xFF, 0x03 }, eps[] = { 0, 1, 1, 2 };
+    for (int i = 0; i < 4; i++)
+        [ifs addObject:@{ @"bInterfaceNumber": @(i), @"bAlternateSetting": @(i == 1 || i == 2 ? (streaming ? 1 : 0) : 0), @"bInterfaceClass": @(classes[i]),
+                          @"bInterfaceSubClass": @0, @"bInterfaceProtocol": @0, @"bNumEndpoints": @(eps[i]) }];
+    return @{ @"props": @{ @"idVendor": @0x1cc5, @"idProduct": @(sm->pid), @"bcdDevice": @0x0100, @"kUSBProductString": @(sm->product),
+                           @"kUSBVendorString": @"Rane", @"kUSBSerialNumberString": serial ?: @"", @"Device Speed": @(SIMDATA_PORT_SPEED),
+                           @"locationID": @(port ? 0x01200000 : 0x01100000) },
+              @"interfaces": ifs, @"class": @"IOUSBHostDevice", @"simulated": @YES };
 }

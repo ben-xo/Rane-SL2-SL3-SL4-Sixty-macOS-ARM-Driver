@@ -8,7 +8,7 @@
  * (docs/KIT-RESULTS.md), summary.txt, the captures and the driver's log.
  *
  *   sixtykit [--out DIR] [--level DBFS] [--fresh]      a run with the mixer attached
- *   sixtykit --simulate MODEL [--answers FILE] [--out DIR] [--fresh]
+ *   sixtykit --simulate MODEL [--answers FILE] [--driver-simulator] [--out DIR] [--fresh]
  *                                                      a run with everything simulated: no device is opened
  *   sixtykit --list-ids                                every question and the steps that answer it
  *   sixtykit --self-test                               the safety gate's checks
@@ -53,6 +53,9 @@ static void help(FILE *f) {
         "  --simulate MODEL simulate the mixer (sixty-one, sixty-two, sixty-two-z, sixty-four, sixty-eight), the\n"
         "                   driver, CoreAudio, CoreMIDI and the tester; opens no device\n"
         "  --answers FILE   with --simulate: a JSON object of prompt keys and answers (\"x\" = can't do this)\n"
+        "  --driver-simulator\n"
+        "                   with --simulate: stand in for a debug driver's simulated mixer too, whose runs are\n"
+        "                   stamped SIMULATED throughout (for make kittest)\n"
         "  --list-ids       every question in docs/OPEN-QUESTIONS.md as the kit treats it, with its steps\n"
         "  --self-test      check the safety gate: what the kit may and may not send\n"
         "  --probe          print the driver's audio and MIDI devices (sends nothing to the mixer)\n"
@@ -235,7 +238,8 @@ static NSString *date_today(void) {
 
 /* The folder for this model: an unfinished one to carry on with (unless fresh), or a new one. */
 static NSString *results_folder(NSString *dir, const KitModelName *m, BOOL fresh, id<KitBackend> be, BOOL *resume) {
-    NSString *base = [NSString stringWithFormat:@"rane-sixty-results-%s-", m->key];
+    /* A run against a debug driver's simulator says so in its name. */
+    NSString *base = [NSString stringWithFormat:@"rane-sixty-results-%s%s-", [be simulatedMixer] ? "SIMULATED-" : "", m->key];
     NSFileManager *fm = [NSFileManager defaultManager];
     *resume = NO;
     if (!fresh) {
@@ -290,7 +294,7 @@ int main(int argc, char **argv) {
     }
     const char *simulate = NULL, *answers = NULL, *out = NULL;
     double level = -30;
-    BOOL fresh = NO;
+    BOOL fresh = NO, driverSim = NO;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         BOOL more = i + 1 < argc;
@@ -309,9 +313,10 @@ int main(int argc, char **argv) {
             if (!end || *end || level < -60 || level > -20) { fprintf(stderr, "sixtykit: --level takes -60 to -20 (dBFS)\n"); return 2; }
         }
         else if (!strcmp(a, "--fresh")) fresh = YES;
+        else if (!strcmp(a, "--driver-simulator")) driverSim = YES;
         else { help(stderr); return 2; }
     }
-    if (answers && !simulate) { fprintf(stderr, "sixtykit: --answers needs --simulate\n"); return 2; }
+    if ((answers || driverSim) && !simulate) { fprintf(stderr, "sixtykit: --answers and --driver-simulator need --simulate\n"); return 2; }
 
     /* A simulated run: everything stands in, nothing is opened. */
     if (simulate) {
@@ -324,7 +329,7 @@ int main(int argc, char **argv) {
             if (![ans isKindOfClass:[NSDictionary class]]) { fprintf(stderr, "sixtykit: %s isn't a JSON object of answers\n", answers); return 2; }
         }
         printf("sixtykit %s: SIMULATED %s (no mixer, no driver, no device opened)\n", SIXTY_VERSION, m->title);
-        return run_kit(kit_sim_backend(m, ans), m, out ? @(out) : [[NSFileManager defaultManager] currentDirectoryPath], level, fresh);
+        return run_kit(kit_sim_backend(m, ans, driverSim), m, out ? @(out) : [[NSFileManager defaultManager] currentDirectoryPath], level, fresh);
     }
 
     /* A real run: say what it is, then find the mixer; stop if there's none, or it can't be used. */

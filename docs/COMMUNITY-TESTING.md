@@ -223,5 +223,8 @@ silent.
   question the kit doesn't handle), the schema, the privacy rules and every send.
 - `sixtykit --list-ids` gives each question and the steps that answer it; `--self-test` checks the safety
   gate.
+- Against a debug driver's simulated mixer (`sixtysim`, `docs/SIMULATOR.md`) the kit runs as with a mixer, and
+  stamps everything it writes SIMULATED (`docs/KIT-RESULTS.md`); `ingest.py` refuses such a zip, and `make kittest`
+  checks the stamping with `sixtykit --simulate sixty-eight --driver-simulator`.
 - `python3 -I tools/kit/ingest.py <zip> --issue N` shows a tester's results by question, where each goes
   ("Used in"), and a draft of its [measured] tag (section 5). It changes nothing.

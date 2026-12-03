@@ -84,6 +84,10 @@ typedef enum {
 
 @protocol KitBackend <NSObject>
 - (BOOL)isSimulation;
+/* A debug driver's simulated mixer stands in for the mixer (its status says simulated: docs/SIMULATOR.md, which
+   sixtysim drives): the run goes on, with nothing measured, and is stamped SIMULATED throughout (kit.m). Once
+   seen, for the rest of the run. */
+- (BOOL)simulatedMixer;
 /* Seconds since the run started, on the clock every timestamp below uses. */
 - (double)now;
 - (void)sleep:(double)seconds;
@@ -155,7 +159,12 @@ typedef enum {
 @end
 
 id<KitBackend> kit_real_backend(void);
-id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers);
+/* driverSim: the kit's simulation stands in for a debug driver's simulated mixer as well (for make kittest's
+   check of the stamping): its status says simulated, and its names carry " (SIMULATED)". */
+id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers, BOOL driverSim);
+/* The USB registry's view of a simulated mixer of model sm on port (0 = A), marked simulated: the kit's
+   simulation's, and the real backend's for a debug driver's simulator, which has no USB device. */
+NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, NSString *serial);
 
 /* ---- The run ---- */
 
@@ -171,6 +180,9 @@ id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers)
 @property NSMutableArray *validation;
 @property NSMutableDictionary *stepState;  /* step key -> {status, seconds} */
 @property BOOL loopbackWorks;              /* the loopback through the mixer carries the tone (CH-06) */
+@property BOOL simulatedMixer;             /* the backend's simulatedMixer, from the start of the run: every file
+                                              but the results and the summary is named and headed SIMULATED, and
+                                              so is every record */
 @property BOOL stopped;                    /* a safety stop: no more steps */
 
 /* Record one part of a question's answer. status: answered, partial, skipped, not-asked, failed. */
@@ -198,7 +210,11 @@ id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers)
 - (BOOL)waitFor:(NSString *)key en:(NSString *)en es:(NSString *)es until:(BOOL (^)(void))cond timeout:(double)s;
 - (void)sayEn:(NSString *)en es:(NSString *)es;
 
-/* Files in the results folder, scrubbed of anything private: the path within the folder. */
+/* A capture file's path within the folder: captures/<name>, its name stamped SIMULATED- in a run against
+   the driver's simulator. */
+- (NSString *)capture:(NSString *)name;
+/* Files in the results folder, scrubbed of anything private: the path within the folder (stamped too, as
+   capture: says). */
 - (NSString *)writeText:(NSString *)text name:(NSString *)name;
 - (NSString *)writeJSON:(id)obj name:(NSString *)name;
 - (NSString *)writeWav:(KitCapture *)cap from:(size_t)frame frames:(size_t)n name:(NSString *)name;

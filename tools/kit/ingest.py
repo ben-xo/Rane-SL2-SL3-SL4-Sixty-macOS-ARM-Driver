@@ -12,7 +12,9 @@ the checks of what is built.
 
 It only reads: the zip, the document and the schema (tools/kit/results.schema.json, checked first). It
 changes no file: the maintainer makes each change, citing the issue (docs/COMMUNITY-TESTING.md, section 5).
-A simulated run (sixtykit --simulate) is refused unless --allow-simulated, which make kittest uses.
+A simulated run is refused unless --allow-simulated, which make kittest uses: the kit's own simulation
+(sixtykit --simulate), and a run against a debug driver's simulated mixer (sixtysim, docs/SIMULATOR.md), whose
+results say "simulated": true and name the simulator in their config.
 Exit status: 0 shown; 1 the zip can't be read or doesn't match the schema; 2 bad arguments.
 """
 import argparse
@@ -105,7 +107,7 @@ def main():
         print("ingest: results.json doesn't match the schema:\n  " + "\n  ".join(errors[:20]))
         return 1
     if res["simulated"] and not args.allow_simulated:
-        print("ingest: this is a simulated run (sixtykit --simulate): its results are canned, not measured")
+        print(f"ingest: this is a simulated run ({res['config'].get('simulator') or 'sixtykit --simulate'}): its results are canned, not measured")
         return 1
 
     cfg = res["config"]

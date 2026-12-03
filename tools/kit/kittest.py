@@ -19,6 +19,11 @@
 4. tools/kit/ingest.py on a simulated zip: it refuses it without --allow-simulated, and with it shows every
    question in the document's order, drafts the [measured] tag and names each "Used in", changes no file,
    and refuses a results.json that breaks the schema.
+   Then a run standing in for a debug driver's simulated mixer (sixtykit --simulate sixty-eight
+   --driver-simulator, as the kit sees sixtysim's): its zip is named SIMULATED; results.json says simulated and
+   names the simulator in its config; every record's notes start SIMULATED; every other file's name starts
+   SIMULATED- and its header says so (a text file's first line, a JSON file's first key, a WAV file's comment);
+   and ingest refuses it, naming the simulator.
 5. sixtydiag --simulate, for each model: the report has every section, and the home path, user and host
    names planted in its simulated log are scrubbed.
 Nothing here opens a device: the simulations stand in for the mixer, the driver, CoreAudio and CoreMIDI.
@@ -254,6 +259,43 @@ def main():
                 zout.writestr(n, data)
         r = subprocess.run(ingest + [str(bad), "--allow-simulated"], capture_output=True, text=True)
         check(r.returncode == 1 and "schema" in r.stdout, "ingest refuses a results.json that doesn't match the schema")
+    # A run against a debug driver's simulator: SIMULATED everywhere, and refused by ingest.
+    with tempfile.TemporaryDirectory() as tmp:
+        ans = pathlib.Path(tmp) / "answers.json"
+        ans.write_text("{}")
+        r = subprocess.run([str(KIT), "--simulate", "sixty-eight", "--driver-simulator", "--answers", str(ans), "--out", tmp],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+        zpath = pathlib.Path(tmp) / f"rane-sixty-results-SIMULATED-sixty-eight-{date}.zip"
+        if check(r.returncode == 0 and zpath.exists(), f"the driver's simulator: the run finishes and writes {zpath.name}"):
+            z = zipfile.ZipFile(zpath)
+            top = zpath.stem
+            res = json.loads(z.read(f"{top}/results.json"))
+            errors = load("kitschema").validate(res, schema)
+            check(not errors and res["simulated"] is True and "SIMULATED" in res["config"].get("simulator", ""),
+                  "the driver's simulator: results.json matches the schema, says simulated, and names the simulator")
+            check(all(rec["notes"].startswith("SIMULATED") for rec in res["records"].values()),
+                  "the driver's simulator: every record's notes start SIMULATED")
+            check(z.read(f"{top}/summary.txt").split(b"\n")[0].find(b"SIMULATED") > 0, "the driver's simulator: the summary's first line says SIMULATED")
+            others = [n[len(top) + 1:] for n in z.namelist() if not n.endswith("/") and n[len(top) + 1:] not in ("results.json", "summary.txt")]
+
+            def headed(n):
+                data = z.read(f"{top}/{n}")
+                if n.endswith(".wav"):
+                    return data[36:40] == b"LIST" and b"SIMULATED" in data[:400]
+                if n.endswith(".json"):
+                    return data.startswith(b'{\n  "SIMULATED" : "SIMULATED') and bool(json.loads(data))
+                return data.startswith(b"# SIMULATED")
+            misnamed = [n for n in others if not os.path.basename(n).startswith("SIMULATED-")]
+            unheaded = [n for n in others if not headed(n)]
+            check(others and not misnamed and not unheaded, f"the driver's simulator: every other file ({len(others)}) is named and headed SIMULATED"
+                  + (f" (not: {(misnamed + unheaded)[:4]})" if misnamed or unheaded else ""))
+            failed = [q for q, rec in res["records"].items() if rec["status"] == "failed"] + [c["name"] for c in res["validation"] if c["result"] == "fail"]
+            check(not failed, "the driver's simulator: the run is otherwise as the kit's simulation's: nothing failed" + (f" ({failed})" if failed else ""))
+            refused = subprocess.run(ingest + [str(zpath)], capture_output=True, text=True)
+            check(refused.returncode == 1 and "simulated run" in refused.stdout and "sixtysim" in refused.stdout,
+                  "ingest refuses a run against the driver's simulator, naming it")
+        else:
+            print(r.stdout[-2000:], r.stderr[-2000:])
 
     # 5. The diagnostic, simulated: its sections, and nothing private.
     home, users, serials = private

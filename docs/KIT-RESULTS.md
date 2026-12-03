@@ -26,6 +26,13 @@ the same day takes `-2`, `-3`… Everything in it is English, whatever language 
 Times in the captures are seconds since the kit started; a run stopped and started again begins a new
 `# session`, with its own clock.
 
+**A run against a debug driver's simulated mixer** (`sixtysim`, `docs/SIMULATOR.md`: the driver's status says
+`simulated`) is stamped SIMULATED throughout, so it can never pass for a tester's results: the folder and zip are
+`rane-sixty-results-SIMULATED-<model>-<date>`; every file but `results.json` and `summary.txt` has `SIMULATED-`
+before its name and the stamp at its head (a text file's first line, a JSON file's first key, `"SIMULATED"`, with
+the capture under `"capture"`, a WAV file's comment); `summary.txt`'s first line says so; and in `results.json`,
+below, `simulated` is `true`, `config.simulator` gives the stamp, and every record's notes start with it.
+
 ## `results.json`
 
 ```json
@@ -41,7 +48,8 @@ Times in the captures are seconds since the kit started; a run stopped and start
 }
 ```
 
-- **`simulated`**: `true` for `sixtykit --simulate`, whose results are canned. Never ingest one.
+- **`simulated`**: `true` for `sixtykit --simulate`, whose results are canned, and for a run against a debug
+  driver's simulated mixer (then `config.simulator` says so). Never ingest one: `ingest.py` refuses both.
 - **`config`**: the test configuration a [measured] fact names (`docs/OPEN-QUESTIONS.md`):
   - `model` (as the tester named it: only the tester can say a Sixty-Two is a Z), `model_key`, `product_id`;
   - `firmware` (`0x01`'s major.minor) and `firmware_build_stamp`;

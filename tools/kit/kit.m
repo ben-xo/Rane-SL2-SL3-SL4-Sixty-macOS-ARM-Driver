@@ -210,7 +210,8 @@ static NSString *hex(const uint8_t *b, size_t n) {
     NSString *cap = [self.outDir stringByAppendingPathComponent:@"captures"];
     [[NSFileManager defaultManager] createDirectoryAtPath:cap withIntermediateDirectories:YES attributes:nil error:nil];
     NSFileHandle *(^open)(NSString *, NSString *) = ^NSFileHandle *(NSString *name, NSString *head) {
-        NSString *p = [cap stringByAppendingPathComponent:name];
+        NSString *p = [self.outDir stringByAppendingPathComponent:[self capture:name]];
+        if (self.simulatedMixer) head = [NSString stringWithFormat:@"# %@\n%@", kSimulatedStamp, head];
         if (![[NSFileManager defaultManager] fileExistsAtPath:p])
             [head writeToFile:p atomically:NO encoding:NSUTF8StringEncoding error:nil];
         NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:p];
@@ -321,6 +322,22 @@ static NSString *kit_reminder(void) {
 
 /* ---- Files ---- */
 
+/* What a run against the driver's simulator says in every file and record. */
+static NSString *const kSimulatedStamp = @"SIMULATED: a debug driver's simulated mixer (sixtysim) stood in for the mixer; "
+                                          "nothing here was measured (docs/SIMULATOR.md)";
+
+/* A file's path in the folder, stamped in a run against the driver's simulator: every file but the results
+   and the summary takes SIMULATED- before its name. */
+- (NSString *)stamped:(NSString *)name {
+    if (!self.simulatedMixer || [name isEqual:@"results.json"] || [name isEqual:@"summary.txt"] ||
+        [name.lastPathComponent hasPrefix:@"SIMULATED-"]) return name;
+    NSString *dir = name.stringByDeletingLastPathComponent;
+    NSString *file = [@"SIMULATED-" stringByAppendingString:name.lastPathComponent];
+    return dir.length ? [dir stringByAppendingPathComponent:file] : file;
+}
+
+- (NSString *)capture:(NSString *)name { return [self stamped:[@"captures" stringByAppendingPathComponent:name]]; }
+
 /* Anything private becomes a placeholder: the home folder ~, any other /Users/<name> too, user and host
    names and the Mac's serial (whole words only). Applied to every file the kit writes. */
 - (NSString *)scrub:(NSString *)text {
@@ -345,6 +362,10 @@ static NSString *kit_reminder(void) {
 }
 
 - (NSString *)writeText:(NSString *)text name:(NSString *)name {
+    /* Stamped, name and first line, in a run against the driver's simulator. */
+    NSString *was = name;
+    name = [self stamped:name];
+    if (![name isEqual:was] && ![was hasSuffix:@".json"]) text = [NSString stringWithFormat:@"# %@\n%@", kSimulatedStamp, text];
     NSString *path = [self.outDir stringByAppendingPathComponent:name];
     [[NSFileManager defaultManager] createDirectoryAtPath:path.stringByDeletingLastPathComponent
                               withIntermediateDirectories:YES attributes:nil error:nil];
@@ -360,22 +381,36 @@ static NSString *json_text(id obj) {
 }
 
 - (NSString *)writeJSON:(id)obj name:(NSString *)name {
+    /* A capture in a run against the driver's simulator: wrapped, its first key saying so. */
+    if (![[self stamped:name] isEqual:name])
+        return [self writeText:[NSString stringWithFormat:@"{\n  \"SIMULATED\" : \"%@\",\n  \"capture\" : %@\n}\n", kSimulatedStamp, json_text(obj)] name:name];
     return [self writeText:[json_text(obj) stringByAppendingString:@"\n"] name:name];
 }
 
-/* A 32-bit float WAV (format 3) of every input channel, frames [from, from + n). */
+/* A 32-bit float WAV (format 3) of every input channel, frames [from, from + n); in a run against the
+   driver's simulator, with the stamp as its comment (a LIST INFO ICMT chunk before the data). */
 - (NSString *)writeWav:(KitCapture *)cap from:(size_t)from frames:(size_t)n name:(NSString *)name {
     if (!cap || cap.nch == 0 || from >= cap.frames) return nil;
     if (from + n > cap.frames) n = cap.frames - from;
     uint32_t nch = cap.nch, rate = (uint32_t)(cap.rate ? cap.rate : KIT_RATE), bytes = (uint32_t)(n * nch * 4);
+    NSMutableData *info = [NSMutableData data];
+    if (self.simulatedMixer) {
+        NSMutableData *cmt = [[kSimulatedStamp dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
+        [cmt appendBytes:"\0" length:1];
+        if (cmt.length & 1) [cmt appendBytes:"\0" length:1];
+        uint32_t clen = (uint32_t)cmt.length, llen = 4 + 8 + clen;
+        [info appendBytes:"LIST" length:4]; [info appendBytes:&llen length:4]; [info appendBytes:"INFO" length:4];
+        [info appendBytes:"ICMT" length:4]; [info appendBytes:&clen length:4]; [info appendData:cmt];
+    }
     NSMutableData *d = [NSMutableData data];
     void (^u32)(uint32_t) = ^(uint32_t v) { [d appendBytes:&v length:4]; };
     void (^u16)(uint16_t) = ^(uint16_t v) { [d appendBytes:&v length:2]; };
-    [d appendBytes:"RIFF" length:4]; u32(36 + bytes); [d appendBytes:"WAVEfmt " length:8];
+    [d appendBytes:"RIFF" length:4]; u32(36 + (uint32_t)info.length + bytes); [d appendBytes:"WAVEfmt " length:8];
     u32(16); u16(3); u16((uint16_t)nch); u32(rate); u32(rate * nch * 4); u16((uint16_t)(nch * 4)); u16(32);
+    [d appendData:info];
     [d appendBytes:"data" length:4]; u32(bytes);
     [d appendBytes:cap.data + from * nch length:bytes];
-    NSString *rel = [@"captures" stringByAppendingPathComponent:name];
+    NSString *rel = [self capture:name];
     [d writeToFile:[self.outDir stringByAppendingPathComponent:rel] atomically:YES];
     return rel;
 }
@@ -472,6 +507,8 @@ NSDictionary *kit_records(KitRun *k) {
             [firstNotes addObjectsFromArray:notes];
             r[@"notes"] = [firstNotes componentsJoinedByString:@"\n"];
         }
+        /* Against the driver's simulator, every record says so first. */
+        if (k.simulatedMixer) r[@"notes"] = [r[@"notes"] length] ? [NSString stringWithFormat:@"%@\n%@", kSimulatedStamp, r[@"notes"]] : kSimulatedStamp;
         out[qid] = r;
     }
     return out;
@@ -491,6 +528,9 @@ static NSArray *folder_files(NSString *dir) {
 }
 
 - (void)writeResults {
+    /* Once the driver's simulator is seen, the whole run is stamped (the config says so too). */
+    if ([self.be simulatedMixer]) self.simulatedMixer = YES;
+    if (self.simulatedMixer) self.config[@"simulator"] = kSimulatedStamp;
     NSDictionary *records = kit_records(self);
     NSMutableArray *steps = [NSMutableArray array];
     for (size_t i = 0; i < kKitNSteps; i++) {
@@ -502,14 +542,15 @@ static NSArray *folder_files(NSString *dir) {
     }
     NSDictionary *results = @{
         @"schema": @"rane-sixty-kit-results", @"schema_version": @(KIT_SCHEMA_VERSION),
-        @"simulated": @([self.be isSimulation]), @"config": self.config, @"validation": self.validation,
+        @"simulated": @((BOOL)([self.be isSimulation] || self.simulatedMixer)), @"config": self.config, @"validation": self.validation,
         @"records": records, @"steps": steps, @"files": folder_files(self.outDir),
     };
     [self writeJSON:results name:@"results.json"];
 
     /* summary.txt: the same, for a person to read before attaching the zip. */
     NSMutableString *t = [NSMutableString string];
-    [t appendFormat:@"Rane Sixty-series test kit results%@\n\n", [self.be isSimulation] ? @" (SIMULATED: no mixer)" : @""];
+    [t appendFormat:@"Rane Sixty-series test kit results%@\n\n", self.simulatedMixer ? [NSString stringWithFormat:@" (%@)", kSimulatedStamp] :
+                                                                  [self.be isSimulation] ? @" (SIMULATED: no mixer)" : @""];
     for (NSString *key in [self.config.allKeys sortedArrayUsingSelector:@selector(compare:)])
         [t appendFormat:@"  %-16@ %@\n", key, self.config[key]];
     [t appendString:@"\nChecks of what is built:\n"];
@@ -532,6 +573,9 @@ static void say_section(KitRun *k, const char *section) {
 }
 
 NSString *kit_run_all(KitRun *k) {
+    /* Against the driver's simulator: stamped from the first file on. */
+    k.simulatedMixer = k.simulatedMixer || [k.be simulatedMixer];
+    if (k.simulatedMixer) printf("\n%s\n", kSimulatedStamp.UTF8String);
     [[NSFileManager defaultManager] createDirectoryAtPath:k.outDir withIntermediateDirectories:YES attributes:nil error:nil];
     [k openLogs];
     [k startListening];

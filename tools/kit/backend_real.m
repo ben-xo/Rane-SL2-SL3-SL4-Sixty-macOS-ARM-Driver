@@ -188,6 +188,7 @@ static NSString *strprop(AudioObjectID d, AudioObjectPropertySelector sel) {
     io_connect_t _pm;
     IONotificationPortRef _pmPort;
     io_object_t _pmNotifier;
+    BOOL _simMixer;                 /* the driver's status has said simulated (simulatedMixer) */
 }
 
 - (instancetype)init {
@@ -202,6 +203,13 @@ static NSString *strprop(AudioObjectID d, AudioObjectPropertySelector sel) {
 }
 
 - (BOOL)isSimulation { return NO; }
+
+/* The driver's status says a debug driver's simulator stands in for the mixer, now or earlier in the run. */
+- (BOOL)simulatedMixer {
+    SixtyStatusPacket st;
+    if (!_simMixer) [self status:&st];
+    return _simMixer;
+}
 
 static double host_seconds(uint64_t t, uint64_t t0) {
     static mach_timebase_info_data_t tb;
@@ -319,6 +327,10 @@ static BOOL sixty_pid(int pid) {
 }
 
 - (NSArray<NSDictionary *> *)usbDevices {
+    /* The driver's simulator has no USB device: the registry's view of the model it simulates, marked so. */
+    SixtyStatusPacket st;
+    const SixtyModel *sim = [self status:&st] && st.simulated ? sixty_model_for_pid((int)st.model_pid) : NULL;
+    if (sim) return @[ kit_sim_usb_entry(sim, st.port_a == 2, st.streaming, @((const char *)st.serial)) ];
     NSMutableArray *out = [NSMutableArray array];
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
     if (!m) return out;
@@ -376,6 +388,11 @@ static BOOL sixty_pid(int pid) {
 }
 
 - (NSDictionary *)nameMatch:(NSString *)name {
+    /* The driver's simulator: its model's USB device, as the registry would name it, marked simulated. */
+    SixtyStatusPacket st;
+    const SixtyModel *sim = [self status:&st] && st.simulated ? sixty_model_for_pid((int)st.model_pid) : NULL;
+    if (sim && [name isEqual:@(sim->product)])
+        return @{ @"found": @YES, @"class": @"IOUSBHostDevice", @"idVendor": @(SIXTY_VENDOR), @"idProduct": @(sim->pid), @"simulated": @YES };
     io_service_t s = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceNameMatching(name.UTF8String));
     if (!s) return @{ @"found": @NO };
     io_name_t cls;
@@ -408,6 +425,7 @@ static BOOL sixty_pid(int pid) {
     CFIndex n = CFDataGetLength(d);
     memcpy(st, CFDataGetBytePtr(d), (size_t)(n < (CFIndex)sizeof *st ? n : (CFIndex)sizeof *st));
     CFRelease(d);
+    if (st->simulated) _simMixer = YES;
     return YES;
 }
 
@@ -508,7 +526,8 @@ static BOOL sixty_pid(int pid) {
 
 /* ---- CoreMIDI ---- */
 
-/* The mixer's MIDI device: the MIDI driver's, with Rane's name and manufacturer. */
+/* The mixer's MIDI device: the MIDI driver's, with Rane's name and manufacturer (and " (SIMULATED)" after the
+   name while a debug driver's simulator stands in for the mixer). */
 static MIDIDeviceRef midi_device(const SixtyModel **model, int *others) {
     MIDIDeviceRef found = 0;
     ItemCount n = MIDIGetNumberOfDevices();
@@ -521,7 +540,11 @@ static MIDIDeviceRef midi_device(const SixtyModel **model, int *others) {
         BOOL ours = NO;
         if (name && maker && [(__bridge NSString *)maker isEqual:@"Rane"])
             for (size_t m = 0; m < SIXTY_NMODELS; m++)
-                if ([(__bridge NSString *)name isEqual:@(kSixtyModels[m].midi_name)]) { ours = YES; if (model) *model = &kSixtyModels[m]; }
+                if ([(__bridge NSString *)name isEqual:@(kSixtyModels[m].midi_name)] ||
+                    [(__bridge NSString *)name isEqual:[NSString stringWithFormat:@"%s (SIMULATED)", kSixtyModels[m].midi_name]]) {
+                    ours = YES;
+                    if (model) *model = &kSixtyModels[m];
+                }
         if (name) CFRelease(name);
         if (maker) CFRelease(maker);
         if (ours && !found) found = d; else if (others) (*others)++;

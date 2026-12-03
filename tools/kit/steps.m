@@ -679,7 +679,9 @@ static void step_midi_device(KitRun *k) {
     [kept removeObjectForKey:@"unique_id"];
     NSString *ev = [k writeJSON:kept name:@"captures/midi-device.json"];
     BOOL found = [m[@"found"] boolValue], online = found && ![m[@"offline"] boolValue];
-    BOOL named = [m[@"name"] isEqual:@(k.sm->midi_name)] && [m[@"manufacturer"] isEqual:@"Rane"];
+    /* Rane's name; against a debug driver's simulator, with the MIDI driver's " (SIMULATED)" after it. */
+    NSString *want = k.simulatedMixer ? [NSString stringWithFormat:@"%s (SIMULATED)", k.sm->midi_name] : @(k.sm->midi_name);
+    BOOL named = [m[@"name"] isEqual:want] && [m[@"manufacturer"] isEqual:@"Rane"];
     [k check:@"the MIDI device: Rane's name, online" result:found && online && named ? @"pass" : @"fail"
       detail:[NSString stringWithFormat:@"%@ by %@, %@", m[@"name"] ?: @"none", m[@"manufacturer"] ?: @"?", online ? @"online" : @"offline"]];
     [k part:@"SYS-01" name:@"device_online" status:online ? ANS : FLD value:@{ @"online": @(online), @"name": m[@"name"] ?: @"" } evidence:@[ ev ] notes:nil];
@@ -780,7 +782,7 @@ static void step_coremidi_latency(KitRun *k) {
       value:@{ @"coremidi_to_coremidi_median_ms": num(a), @"coremidi_to_coremidi_max_ms": num(maxof(viaMidi)),
                @"coremidi_to_sixq_median_ms": num(median(viaQ)), @"sixh_to_sixq_median_ms": num(b),
                @"midi_driver_path_ms": num(a - b), @"answered": @(viaMidi.count) }
-   evidence:@[ @"captures/sent.txt", @"captures/coremidi-in.txt" ] notes:@"from the request sent to the first message of the state dump"];
+   evidence:@[ [k capture:@"sent.txt"], [k capture:@"coremidi-in.txt"] ] notes:@"from the request sent to the first message of the state dump"];
     [k part:@"SYS-01" name:@"coremidi_round_trip" status:viaMidi.count ? ANS : FLD value:@{ @"answered_of_10": @(viaMidi.count) } evidence:nil
       notes:@"MIDI sent through CoreMIDI, answered through CoreMIDI: the MIDI driver reads 'sixq' and writes 'sixh' inside MIDIServer"];
     [k check:@"MIDI through CoreMIDI, both ways" result:viaMidi.count ? @"pass" : @"fail"
@@ -1792,7 +1794,7 @@ static void step_pre_install(KitRun *k) {
 /* The whole run's reports: what they say about the mixer's MIDI (HID-03, MIDI-02, MIDI-04, MIDI-07,
    MIDI-09, HS-05, SYS-01), and the driver's log. */
 static NSArray *reports_from_file(KitRun *k) {
-    NSString *text = [NSString stringWithContentsOfFile:[k.outDir stringByAppendingPathComponent:@"captures/hid-reports.txt"] encoding:NSUTF8StringEncoding error:nil];
+    NSString *text = [NSString stringWithContentsOfFile:[k.outDir stringByAppendingPathComponent:[k capture:@"hid-reports.txt"]] encoding:NSUTF8StringEncoding error:nil];
     NSMutableArray *out = [NSMutableArray array];
     int session = 0;
     for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
@@ -1815,7 +1817,7 @@ static void step_end_analysis(KitRun *k) {
     for (NSString *t in tags) tv[t] = @([tags countForObject:t]);
     NSString *expect = [NSString stringWithFormat:@"1c c5 00 %02x", k.sm->pid & 0xFF];
     [k part:@"HID-03" name:@"report_bytes_1_4" status:reps.count ? ANS : FLD value:@{ @"counts": tv, @"expected": expect, @"all_expected": @((BOOL)(tags.count == 1 && [tags containsObject:expect])) }
-   evidence:@[ @"captures/hid-reports.txt" ] notes:nil];
+   evidence:@[ [k capture:@"hid-reports.txt"] ] notes:nil];
     NSArray *msgs = midi_messages(reps);
     /* MIDI-02: the channels of channel messages as the mixer sends them. */
     if (k.model->bit & (KM61 | KM68)) {
@@ -1823,31 +1825,31 @@ static void step_end_analysis(KitRun *k) {
         for (NSDictionary *m in msgs) { const uint8_t *b = [m[@"bytes"] bytes]; if (b[0] >= 0x80 && b[0] < 0xF0) [ch addObject:@((b[0] & 0x0F) + 1)]; }
         NSMutableDictionary *cv = [NSMutableDictionary dictionary];
         for (NSNumber *c in ch) cv[c.stringValue] = @([ch countForObject:c]);
-        [k part:@"MIDI-02" name:@"raw_channels" status:ch.count ? ANS : FLD value:cv evidence:@[ @"captures/hid-reports.txt" ] notes:@"messages per channel, before the MIDI driver's channel setting"];
+        [k part:@"MIDI-02" name:@"raw_channels" status:ch.count ? ANS : FLD value:cv evidence:@[ [k capture:@"hid-reports.txt"] ] notes:@"messages per channel, before the MIDI driver's channel setting"];
     }
     /* MIDI-04: running status. */
     NSUInteger run = [[msgs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"running == YES"]] count];
     NSUInteger orphan = [[msgs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"orphan == YES"]] count];
     [k part:@"MIDI-04" name:@"running_status" status:msgs.count ? ANS : FLD value:@{ @"messages": @(msgs.count), @"running_status": @(run), @"data_with_no_status": @(orphan) }
-   evidence:@[ @"captures/hid-reports.txt" ] notes:nil];
+   evidence:@[ [k capture:@"hid-reports.txt"] ] notes:nil];
     /* MIDI-07: sysex across reports; MIDI-09: real-time bytes. */
     NSArray *sx = sysexes(msgs);
     NSArray *span = [sx filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"spans == YES"]];
     NSUInteger longest = 0;
     for (NSDictionary *s in sx) longest = MAX(longest, [s[@"bytes"] length]);
     [k part:@"MIDI-07" name:@"from_mixer" status:ANS value:@{ @"sysex": @(sx.count), @"spanning_reports": @(span.count), @"longest": @(longest) }
-   evidence:@[ @"captures/hid-reports.txt" ] notes:nil];
+   evidence:@[ [k capture:@"hid-reports.txt"] ] notes:nil];
     NSArray *rt = [msgs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"realtime == YES"]];
     NSUInteger f8 = 0;
     double t0 = INFINITY, t1 = -INFINITY;
     for (NSDictionary *m in rt) if (((const uint8_t *)[m[@"bytes"] bytes])[0] == 0xF8) { f8++; t0 = fmin(t0, [m[@"t"] doubleValue]); t1 = fmax(t1, [m[@"t"] doubleValue]); }
     [k part:@"MIDI-09" name:@"to_host" status:ANS value:@{ @"f8_bytes": @(f8), @"f8_per_second": num(f8 > 1 && t1 > t0 ? (f8 - 1) / (t1 - t0) : 0), @"realtime_bytes": @(rt.count) }
-   evidence:@[ @"captures/hid-reports.txt" ] notes:@"the raw reports, before the MIDI driver's beat-clock setting"];
+   evidence:@[ [k capture:@"hid-reports.txt"] ] notes:@"the raw reports, before the MIDI driver's beat-clock setting"];
     [k part:@"MIDI-09" name:@"from_host" status:NAK value:nil evidence:nil notes:NOT_SENT(@"beat clock to the mixer")];
     if (k.model->bit == KM64) {
         NSMutableArray *other = [NSMutableArray array];
         for (NSDictionary *s in sx) { const uint8_t *b = [s[@"bytes"] bytes]; if ([s[@"bytes"] length] > 2 && !(b[1] == 0x00 && b[2] == 0x20)) [other addObject:hexs(b, MIN([s[@"bytes"] length], (NSUInteger)8))]; }
-        [k part:@"HS-05" name:@"whole_run" status:ANS value:@{ @"other_sysex": other } evidence:@[ @"captures/hid-reports.txt" ] notes:@"sysex from the mixer that isn't a handshake answer, over the whole run"];
+        [k part:@"HS-05" name:@"whole_run" status:ANS value:@{ @"other_sysex": other } evidence:@[ [k capture:@"hid-reports.txt"] ] notes:@"sysex from the mixer that isn't a handshake answer, over the whole run"];
     }
     /* The driver's log: this subsystem only, scrubbed; SYS-01's safety-net line. */
     NSString *log = [k.be driverLogSince:-1800];
