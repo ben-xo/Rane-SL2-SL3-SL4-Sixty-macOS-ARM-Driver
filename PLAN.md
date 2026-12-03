@@ -248,8 +248,12 @@ client; they cause no USB traffic [read: kext user-client selectors 14/15, notif
 the HAL plug-in holds them, as it holds the SL 4's other settings [inferred design]: its custom property
 `'sixc'`, which keeps them in the plug-in's storage. Each model has its own settings, as each had its own kext,
 and a write changes only the fields it names, so two clients can't lose each other's change (Ben, 2026-12-03).
-The Api frameworks read and set it, and call each handle's callback when they see it change; whether a
-callback should also come on a set that changes nothing waits for Ben's decision.
+The Api frameworks read and set it, and call each handle's callback for every set, even of the value already
+there, as Rane's do (Ben, 2026-12-03) [read: Rane's kexts notify every client of every set without comparing,
+e.g. SixtyTwo.10.9 0x6870 -> 0x687f, and their Api frameworks call every callback, SixtyTwoApi 0x5a8c]. The
+driver counts the sets per model, and each process calls a callback per set it counts at its 15 ms poll, with
+the value at the poll. Serato DJ Pro 2.5.5 uses none of these calls [read: its dlsym sites for the three
+frameworks], so only this project's own clients see them.
 
 **One source, three products.** `tools/SixtyApi.m` holds the SL4Api's `RH_*` core and the per-model wrappers. It
 is built once per framework with the model and prefix as compile-time definitions.

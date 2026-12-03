@@ -304,6 +304,7 @@ static void in_safety_save(void) {
    survive restarts. A set value is kept as given, as Rane's kexts keep it. */
 static os_unfair_lock g_midi_lock = OS_UNFAIR_LOCK_INIT;
 static SixtyMidiSettings g_midi_settings[SIXTY_NMODELS];
+static uint32_t g_midi_channel_sets[SIXTY_NMODELS], g_midi_clock_sets[SIXTY_NMODELS];   /* SixtyMidiSettingsBlock */
 static size_t model_index(const SixtyModel *m) { return (size_t)(m - kSixtyModels); }
 static CFStringRef midi_settings_key(const SixtyModel *m) {
     return CFStringCreateWithFormat(NULL, NULL, CFSTR("midi settings %s"), m->uid);
@@ -332,12 +333,16 @@ static void midi_settings_save(const SixtyModel *m, SixtyMidiSettings ms) {
     if (d) CFRelease(d);
     if (key) CFRelease(key);
 }
-/* The attached model's settings, with the fields `fields` names changed to those in `v`; returns the
-   result. The change and the read are one step under the lock, so two writers of different fields keep
-   both changes. */
+/* The attached model's settings, with the fields `fields` names changed to those in `v`, and the write
+   counted as a set of the channels or the beat clock (or both) whatever the values; returns the result.
+   The change and the read are one step under the lock, so two writers of different fields keep both
+   changes. */
 static SixtyMidiSettings midi_settings_apply(const SixtyModel *m, uint32_t fields, SixtyMidiSettings v) {
     os_unfair_lock_lock(&g_midi_lock);
-    SixtyMidiSettings *ms = &g_midi_settings[model_index(m)];
+    size_t i = model_index(m);
+    SixtyMidiSettings *ms = &g_midi_settings[i];
+    if (fields & (SIXTY_MIDI_FIELD_IN_CHANNEL | SIXTY_MIDI_FIELD_OUT_CHANNEL))   g_midi_channel_sets[i]++;
+    if (fields & (SIXTY_MIDI_FIELD_CLOCK_SEND | SIXTY_MIDI_FIELD_CLOCK_RECEIVE)) g_midi_clock_sets[i]++;
     if (fields & SIXTY_MIDI_FIELD_IN_CHANNEL)    ms->in_channel = v.in_channel;
     if (fields & SIXTY_MIDI_FIELD_OUT_CHANNEL)   ms->out_channel = v.out_channel;
     if (fields & SIXTY_MIDI_FIELD_CLOCK_SEND)    ms->clock_send = v.clock_send;
@@ -1297,25 +1302,25 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  *
  * - How many frames a packet carried is only reported with its completion. So every buffer is
  *   filled from a template (g_cap_fill) before it is queued, and the early reader counts how many
- *   bytes at the end of a packet's slot still match it. In the template, each 32-bit sample slot
- *   (little-endian) holds 0xA5 in its low byte, the sample's position in the buffer plus one in the
- *   next 15 bits, then eight 1 bits, and a sign bit that alternates from one channel to the next and
- *   from one frame to the next: so its top byte is 0x7F or 0xFF, and as a float the slot is a NaN
- *   (exponent all ones, a mantissa that isn't 0). The mixer's samples are finite audio at a full scale
- *   of +-1.0 [inferred: its DSP mixes audio from converters, and Rane's driver copies them into the
- *   HAL's float buffers as audio]. A float's top byte is 0x7F or 0xFF only at a size of 2^127 or more,
- *   infinity or NaN, so no sample from the mixer matches even a slot's top byte, the first byte
- *   compared: the written part of a packet is found to the byte. Each slot is one exact bit pattern,
- *   compared byte by byte, not "any NaN": a signalling NaN (quiet bit clear) whose payload is 0xA5 and
- *   the slot's position. A NaN the mixer might send itself is a quiet one (an FPU's default NaN, such
- *   as 0x7FC00000, is quiet), so it differs from every slot in its quiet bit (bit 22, in the third
- *   byte), and the template's last byte alone never makes it read as the end of the data (make
- *   captest checks this). (c.f. the SL 2, which marks the low byte of each 4-byte slot with
- *   0xFF, a byte its 24-bit samples always leave 0; and the SL 3 and SL 4, whose patterned templates
- *   use top bytes 0x7E and 0x81, which suit 24-bit samples: as a float, 0x81 there is a negative
- *   value of 2.4e-38 to 9.4e-38 in size, which a DSP's decaying filter tail can produce.) Nothing
- *   the mixer's firmware writes into the stream can match a slot: its fills are zeros, and stale or
- *   bit-0-altered finite samples (docs/SIXTY-AUDIO-ENGINE.md, "Capture samples").
+ *   bytes at the end of a packet's slot still match it. The template is one value in every 32-bit
+ *   sample slot, CAP_FILL_MARK (0xFFA5A5A5): a signalling NaN (exponent all ones, quiet bit clear,
+ *   payload 0x25A5A5), compared byte by byte from the packet's end, never as "any NaN". It is the
+ *   simplest mark a 32-bit float allows, as a byte the samples never use is for 24-bit ones (c.f. the
+ *   SL 2, which marks each 4-byte slot's low byte with 0xFF, a byte its 24-bit samples always leave 0;
+ *   the SL 3's packed 3-byte samples leave no such byte, so it fills with a pattern). Why
+ *   no sample matches it:
+ *   - The mixer's samples are finite audio at a full scale of +-1.0 [read: its DSP converts the ADCs'
+ *     integers to floats, and sends finite ones unless a fault inside it makes a NaN or infinity:
+ *     docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"]. A float's top byte is 0xFF (or 0x7F) only at a
+ *     size of 2^127 or more, infinity or NaN, so a real sample differs from the mark in the first
+ *     byte compared: the written part of a packet is found to the byte.
+ *   - A NaN from a DSP's or FPU's arithmetic is a quiet one (0x7FC00000 or 0xFFC00000 by default),
+ *     which differs from the mark in its quiet bit (bit 22).
+ *   - The mixer's own fills are zeros, and stale or bit-0-altered finite samples (the same doc).
+ *   - The limit [inferred impossible]: a whole frame of samples each exactly 0xFFA5A5A5 at a packet's
+ *     end would be taken for unwritten, and the packet counted a frame short. Only a frame that ends
+ *     exactly so can; one matching sample leaves the count off a frame boundary, for the completion to
+ *     settle. make captest checks these cases.
  * - The written part of a packet ends where the template stops matching. If that is on a frame
  *   boundary, that is the frame count. If not (a frame caught part-written), the packet is counted
  *   from the kernel's completeCount if the kernel has already filled it in, and is otherwise left to
@@ -1401,7 +1406,7 @@ static void dbg_er_log(const char *what) {
    a client, whose mix one NaN would poison: not one the mixer sent (its DSP's float processing doesn't
    clamp the capture side, so one would take an internal fault, but can't be ruled out:
    docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"), and not the capture fill template
-   (whose every sample is a NaN, see "Early read"), should the kernel ever count bytes as written that
+   (whose every sample is CAP_FILL_MARK, a NaN, see "Early read"), should the kernel ever count bytes as written that
    the controller didn't write. A float is finite unless its exponent bits are all ones. */
 static inline float cap_sample(uint32_t u) {
     float v;
@@ -1428,19 +1433,16 @@ static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr,
     }
 }
 
-/* Build the capture fill template (see "Early read"): per 32-bit sample slot, little-endian, the low
-   byte 0xA5, then the slot's position in the buffer plus one (15 bits), then the float's exponent all
-   ones (a NaN), under a sign bit alternating by channel and by frame. */
-_Static_assert(CAP_PKTS * SIXTY_PKT_IN_MAX / 4 < 0x8000, "a slot's position fits the template's 15 bits");
+/* The capture fill mark (see "Early read"): a signalling NaN, exponent all ones, quiet bit clear,
+   payload 0x25A5A5. */
+#define CAP_FILL_MARK 0xFFA5A5A5u
+
+/* Build the capture fill template (see "Early read"): CAP_FILL_MARK in every 32-bit sample slot,
+   little-endian. */
 static void cap_fill_init(void) {
-    const SixtyModel *m = sixty_model();
-    for (int s = 0; s < CAP_PKTS * m->pkt_in / 4; s++) {
-        int frame = s / m->nch_in, ch = s % m->nch_in;
-        uint16_t pos = (uint16_t)(s + 1);
-        g_cap_fill[s * 4]     = 0xA5;
-        g_cap_fill[s * 4 + 1] = (uint8_t)pos;
-        g_cap_fill[s * 4 + 2] = (uint8_t)(0x80 | (pos >> 8));   /* the exponent's low bit, and the position */
-        g_cap_fill[s * 4 + 3] = ((ch + frame) & 1) ? 0xFF : 0x7F;   /* the sign, and the exponent's top 7 bits */
+    for (size_t s = 0; s < sizeof g_cap_fill / 4; s++) {
+        uint32_t v = CAP_FILL_MARK;
+        memcpy(&g_cap_fill[s * 4], &v, 4);
     }
 }
 
@@ -2950,6 +2952,8 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 SixtyMidiSettingsBlock b = { .model_pid = m->pid };
                 os_unfair_lock_lock(&g_midi_lock);
                 b.s = g_midi_settings[model_index(m)];
+                b.channel_sets = g_midi_channel_sets[model_index(m)];
+                b.clock_sets = g_midi_clock_sets[model_index(m)];
                 os_unfair_lock_unlock(&g_midi_lock);
                 *(CFDataRef*)outData = CFDataCreate(kCFAllocatorDefault, (const UInt8*)&b, sizeof b);
                 *outSize = sizeof(CFDataRef);

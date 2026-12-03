@@ -9,10 +9,14 @@
  *   - a packet slot still holding only the template counts as 0 bytes written;
  *   - a slot holding n frames of finite samples, then the template, counts as exactly n frames, whatever
  *     the samples (0, -0, +-1, denormals, random values);
- *   - a NaN the mixer sends itself (quiet, either sign, as an FPU makes) in the written data is never
- *     taken for the end of it: in the middle the count is exact, and as the last sample written it never
- *     gives a wrong whole-frame count (the early reader leaves a count off a frame boundary to the
- *     completion); and it converts to silence.
+ *   - a NaN the mixer sends itself (quiet, either sign, as an FPU makes, or a signalling one with
+ *     another payload than the fill mark's) in the written data is never taken for the end of it: in
+ *     the middle the count is exact, and as the last sample written it never gives a wrong whole-frame
+ *     count (the early reader leaves a count off a frame boundary to the completion); and it converts
+ *     to silence;
+ *   - the fill mark's limit, documented rather than failed: a last sample exactly equal to the mark is
+ *     still never a wrong whole-frame count, and only a whole last frame of marks is counted a frame
+ *     short (Early read in plugin/SixtyDevice.m: [inferred impossible] from the mixer).
  * The two converters it checks, cap_frame_to_float and cap_frame_to_float_live, are the only way bytes
  * from the mixer reach the input ring; everything else written there is silence (cap_fill_silence), and
  * ReadInput hands the HAL silence for any position the ring doesn't hold.
@@ -90,12 +94,13 @@ int main(void) {
         }
 
         /* A quiet NaN from the mixer, in the middle of the written frames and as the last sample. */
-        const uint32_t qnan[] = { 0x7FC00000u, 0xFFC00000u, 0x7FC12345u, 0xFFFFFFFFu };
-        for (int t = 0; t < 4000; t++) {
+        const uint32_t qnan[] = { 0x7FC00000u, 0xFFC00000u, 0x7FC12345u, 0xFFFFFFFFu,
+                                  0x7F800001u, 0xFFA5A5A4u, 0x7FA5A5A5u, 0xFF812345u };   /* the last four signalling */
+        for (int t = 0; t < 8000; t++) {
             int k = (int)arc4random_uniform(CAP_PKTS), n = 1 + (int)arc4random_uniform(pb / fb);
             memcpy(pkt, g_cap_fill + k * pb, pb);
             for (int i = 0; i < n * nch; i++) { float v = finite_sample(); memcpy(pkt + 4 * i, &v, 4); }
-            uint32_t q = qnan[arc4random_uniform(4)];
+            uint32_t q = qnan[arc4random_uniform(8)];
             int at = arc4random_uniform(2) ? n * nch - 1 : (int)arc4random_uniform((uint32_t)(n * nch));
             memcpy(pkt + 4 * at, &q, 4);
             int got = cap_written_bytes(pkt, g_cap_fill + k * pb, pb);
@@ -109,7 +114,23 @@ int main(void) {
             cap_frame_to_float_live(pkt + (at / nch) * fb, fl, nch);
             CHECK(fr[at % nch] == 0.0f && fl[at % nch] == 0.0f, "%s: a mixer NaN %08x didn't become silence", m->name, q);
         }
+
+        /* The mark's limit: the mixer sending exactly CAP_FILL_MARK. */
+        for (int n = 1; n <= pb / fb; n++) {
+            int k = (int)arc4random_uniform(CAP_PKTS);
+            uint32_t mark = CAP_FILL_MARK;
+            memcpy(pkt, g_cap_fill + k * pb, pb);
+            for (int i = 0; i < n * nch; i++) { float v = finite_sample(); memcpy(pkt + 4 * i, &v, 4); }
+            memcpy(pkt + 4 * (n * nch - 1), &mark, 4);                   /* the last sample only */
+            int got = cap_written_bytes(pkt, g_cap_fill + k * pb, pb);
+            CHECK(got % fb != 0 && got / fb == n - 1, "%s: a last sample equal to the mark gave %d bytes, a whole-frame count", m->name, got);
+            for (int c = 0; c < nch; c++) memcpy(pkt + 4 * ((n - 1) * nch + c), &mark, 4);   /* the whole last frame */
+            got = cap_written_bytes(pkt, g_cap_fill + k * pb, pb);
+            CHECK(got == (n - 1) * fb, "%s: a last frame of marks gave %d bytes, not the documented %d", m->name, got, (n - 1) * fb);
+        }
     }
+    printf("captest: note: a whole last frame of samples equal to the fill mark is counted a frame short; "
+           "the mixer can't send one [inferred]\n");
     printf(g_fails ? "captest: FAIL (%d)\n" : "captest: PASS (%d failures)\n", g_fails);
     return g_fails ? 1 : 0;
 }

@@ -21,7 +21,7 @@ are in the images inside Rane's 2.0.0b3 Api frameworks (for example `SIXTY-EIGHT
 | Thru | none | the mixers have no thru |
 | Volume | none in the driver: the mixers have their own volume controls | Ben, 2026-12-03 |
 | Clock domain | `'RAN6'`, so a mixer and an SL box on one Mac aren't taken for one clock | bug catalogue entry 1 |
-| Early-read fill template | one exact signalling NaN per 4-byte slot, compared byte by byte | "Capture samples" below; the comment at "Early read" in the code |
+| Early-read fill template | one constant signalling NaN, `0xFFA5A5A5`, in every 4-byte slot, compared byte by byte (c.f. the SL 2's `0xFF` low-byte mark) | "Capture samples" below; the comment at "Early read" in the code |
 | Unsolicited reports | `'sixq'` also tells its listeners when reports arrive (`unsol_notify`): one notification per burst, sent from a queue of its own, never the USB queue | the MIDI driver passes the mixer's controls on as they move (`PLAN.md`, section 6); the Api frameworks still poll |
 
 ## Capture samples
@@ -52,8 +52,8 @@ checked.
     NaN or infinity on capture would take a fault inside the DSP's filters or effects: unlikely [inferred],
     but not ruled out. The driver turns any non-finite captured sample into silence (`cap_sample`), so none
     reaches a client.
-- **Firmware fills in the stream, and the fill template.** None can match a template slot, which needs a
-  low byte of `0xA5` and an exponent of all ones:
+- **Firmware fills in the stream, and the fill template.** None can match the template's mark, `0xFFA5A5A5`,
+  which is a signalling NaN:
   - the FX2 zeroes its buffer memory once at start-up (Sixty-Eight FX2 `CODE:1BFC`, from `1790`) [read];
   - when the stream starts (alt 0 → 1) the FX2 commits two 288-byte packets (`CODE:141B`–`1477`) [read],
     holding zeros after power-up and earlier samples otherwise [inferred]. The engine discards the first
