@@ -25,6 +25,8 @@
  * Then a replay of the kit's own simulated results (sixtykit --simulate, made here), loaded by sixtysim's
  * loader (tools/sim/replay.m) into a cache in a temporary folder and handed over through 'sixS' as sixtysim
  * does, with the Sixty-Eight zip's config and records changed so that its facts differ from the facts file's:
+ *   - the kit's own config comes through whole, none of it scrubbed (the driver's host, in either of its forms,
+ *     included);
  *   - the device presents the zip's model and facts (the version, build stamp, port, other port, port speed,
  *     boot device, hub depth), and the summary says which facts are the results' and which the facts file's;
  *   - it is marked: named " (SIMULATED REPLAY)", the status's simulated SIXTY_SIMULATED_REPLAY;
@@ -319,6 +321,11 @@ static void check_replay(void) {
           [from containsObject:@"the mixer's reports"] && [from containsObject:@"capture audio"] && ![from containsObject:@"USB serial"],
           "the summary doesn't say which facts are the results' (%lu are)", (unsigned long)from.count);
     CHECK([[fm contentsOfDirectoryAtPath:cache_dir() error:nil] isEqual:@[ @"replay.plist" ]], "the cache holds more than the replay's summary");
+    /* The kit's own config comes through whole: every key it writes, in its form, none scrubbed. */
+    NSMutableArray *lost = [NSMutableArray array];
+    for (NSString *note in sum[@"scrubbed"]) if ([note hasPrefix:@"config:"]) [lost addObject:note];
+    CHECK(!lost.count && [sum[@"config"][@"driver_host"] isEqual:@"own"] && [sum[@"config"][@"driver_host_name"] isEqual:@"Core Audio Driver (SixtyDevice.driver)"],
+          "the kit's own config didn't come through whole: %s", lost.count ? [lost componentsJoinedByString:@"; "].UTF8String : "no driver host");
 
     /* On as their mixer: marked, with their facts. */
     sixq();
@@ -392,6 +399,8 @@ static void check_replay(void) {
             j[@"config"][@"serato_version"] = @"/Users/jdoe/Music/Serato";
             j[@"config"][@"mac_model"] = @"jdoe's MacBook Pro";
             j[@"config"][@"home"] = @"/Users/jdoe";
+            j[@"config"][@"driver_host"] = @"coreaudiod";
+            j[@"config"][@"driver_host_name"] = @"coreaudiod";
         });
         NSString *log = [root stringByAppendingPathComponent:@"driver-log.txt"];
         [[[NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil] stringByAppendingString:
@@ -405,6 +414,8 @@ static void check_replay(void) {
     sum = replay_summary(cache_dir());
     CHECK(text && ![text containsString:@"jdoe"] && ![text containsString:@"/Users/"] && [sum[@"config"][@"mac_model"] isEqual:@"<scrubbed>"] &&
           !sum[@"config"][@"home"] && [sum[@"not_kept"] count] >= 2, "the planted home path or names are in the replay's cache, or not noted");
+    CHECK([sum[@"config"][@"driver_host"] isEqual:@"coreaudiod"] && [sum[@"config"][@"driver_host_name"] isEqual:@"coreaudiod"],
+          "the driver hosted in coreaudiod (driver_host, driver_host_name) wasn't kept");
     CHECK(r && replay_on(r, 1000, false) && [device_name() isEqual:@"Sixty-One (SIMULATED REPLAY)"] && [sim_get()[@"z"] boolValue] == NO,
           "the Sixty-One's replay didn't come on as it (%s)", device_name().UTF8String);
     CHECK(sim_set(@{ @"cmd": @"on", @"pid": @0x0004 }) == 0 &&

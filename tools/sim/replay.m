@@ -226,6 +226,7 @@ static NSDictionary *scrub_config(NSDictionary *cfg, NSMutableArray *notes) {
             @"arch": @"Apple silicon|Intel|", @"process_arch": @"arm64e?|x86_64|", @"mac_model": @"[A-Za-z]{2,16}[0-9]{1,3},[0-9]{1,3}|",
             @"usb_port": @"A|B|not known", @"hub_depth": @"#integer", @"usb_link": @"high speed|full speed|not known",
             @"driver_version": @"[0-9]+\\.[0-9]+\\.[0-9]+|not installed", @"driver_build": @"release|debug",
+            @"driver_host": @"own|coreaudiod|none", @"driver_host_name": @"Core Audio Driver \\(SixtyDevice\\.driver\\)|coreaudiod",
             @"kit_version": @"[0-9]+\\.[0-9]+\\.[0-9]+", @"tester_language": @"en|es",
             @"serato_version": @"[0-9]{1,3}(\\.[0-9]{1,4}){0,3}|not installed",
             @"serato_deck_numbering": @"[ab]: decks 1-2 [a-z]+ pair, 3-4 [a-z]+ pair|don't know|two channels",
