@@ -29,13 +29,28 @@ static OSStatus h_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n,
     for (UInt32 i = 0; i < n; i++) if (a[i].mSelector == kSixtyPropMidiSettings) g_changed++;
     return 0;
 }
+/* The stand-in's storage is a CFMutableDictionary, which isn't safe to change from two threads, and the
+   test's writer threads store at once: a lock keeps it whole. */
+static pthread_mutex_t g_store_lock = PTHREAD_MUTEX_INITIALIZER;
 static OSStatus h_copy(AudioServerPlugInHostRef h, CFStringRef k, CFPropertyListRef *v) {
+    pthread_mutex_lock(&g_store_lock);
     CFPropertyListRef x = CFDictionaryGetValue(g_store, k);
     *v = x ? CFRetain(x) : NULL;
-    return x ? 0 : kAudioHardwareUnknownPropertyError;
+    pthread_mutex_unlock(&g_store_lock);
+    return *v ? 0 : kAudioHardwareUnknownPropertyError;
 }
-static OSStatus h_write(AudioServerPlugInHostRef h, CFStringRef k, CFPropertyListRef v) { CFDictionarySetValue(g_store, k, v); return 0; }
-static OSStatus h_delete(AudioServerPlugInHostRef h, CFStringRef k) { CFDictionaryRemoveValue(g_store, k); return 0; }
+static OSStatus h_write(AudioServerPlugInHostRef h, CFStringRef k, CFPropertyListRef v) {
+    pthread_mutex_lock(&g_store_lock);
+    CFDictionarySetValue(g_store, k, v);
+    pthread_mutex_unlock(&g_store_lock);
+    return 0;
+}
+static OSStatus h_delete(AudioServerPlugInHostRef h, CFStringRef k) {
+    pthread_mutex_lock(&g_store_lock);
+    CFDictionaryRemoveValue(g_store, k);
+    pthread_mutex_unlock(&g_store_lock);
+    return 0;
+}
 static OSStatus h_config(AudioServerPlugInHostRef h, AudioObjectID o, UInt64 a, void *i) { return 0; }
 static AudioServerPlugInHostInterface g_stub = { h_changed, h_copy, h_write, h_delete, h_config };
 
