@@ -4,8 +4,10 @@ A user-space CoreAudio and CoreMIDI driver for Rane's Sixty-series mixers on cur
 and Intel. Rane's own drivers are Intel-only kernel extensions, last supported on macOS 10.14 Mojave or
 10.15 Catalina, depending on the mixer.
 
-> ⚠️ **In development, not yet tested on hardware.** Nothing here works yet. What is known about the mixers
-> comes from Rane's drivers and firmware, not from a mixer. See [`PLAN.md`](PLAN.md).
+> ⚠️ **In development, not yet tested on hardware.** No Sixty-series mixer has been available, so none of
+> this has been run on one, and it may not work yet. What is known about the mixers comes from Rane's
+> drivers and firmware, not from a mixer. There is no release yet. If you own one of these mixers and can
+> help test, please open an [issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues).
 
 ## Supported mixers
 
@@ -14,12 +16,39 @@ and Intel. Rane's own drivers are Intel-only kernel extensions, last supported o
 - Rane Sixty-Four
 - Rane Sixty-Eight
 
+## What is here
+
+- **A CoreAudio driver** for all four mixers: each appears as an audio device at 48 kHz, with Rane's name,
+  8 or 10 outputs and 12 inputs. It has no volume control of its own: the mixers have faders and a master
+  level.
+- **A CoreMIDI driver:** the mixer's controls as a MIDI device, with Rane's name.
+- **Replacements for Rane's Api frameworks** (`SixtyOneApi`, `SixtyTwoApi`, `SIXTY-EIGHTApi`), which Serato
+  DJ Pro 2.5.5 loads.
+- **The Sixty Control Panel** (macOS 13+) and `sixtypanel` in Terminal: the attached mixer, its firmware,
+  its USB port, the level of each channel, and the MIDI channel and beat-clock settings.
+- **Firmware tools** (`tools/firmware/`), which have never been used on a mixer.
+- **An installer package**, built from source with `make package`: it replaces Rane's own drivers. The
+  hardware tests (`make hwtest`) and the latency and glitch tools (`tools/latency/`) are ready for the
+  first owner who can run them.
+
 ## Serato DJ Pro
 
 Serato DJ Pro versions after 2.5.5 don't support these mixers for DVS. This project targets Serato DJ Pro
-2.5.5, which connects to the Sixty-One, Sixty-Two and Sixty-Eight through an Api framework (this project
-will provide replacements for Rane's) and to the Sixty-Four over MIDI. Other apps (Mixxx, Traktor, Ableton
-Live and so on) are meant to see each mixer as an ordinary CoreAudio and CoreMIDI device.
+2.5.5, which connects to the Sixty-One, Sixty-Two and Sixty-Eight through an Api framework and to the
+Sixty-Four over MIDI. Other apps (Mixxx, Traktor, Ableton Live and so on) are meant to see each mixer as an
+ordinary CoreAudio and CoreMIDI device.
+
+## Documentation
+
+- [`PLAN.md`](PLAN.md): the mixers, the design, the phases, and the facts that still need a mixer.
+- [`docs/SIXTY-AUDIO-ENGINE.md`](docs/SIXTY-AUDIO-ENGINE.md), [`docs/SIXTY-MIDI.md`](docs/SIXTY-MIDI.md),
+  [`docs/SIXTY-COMMANDS.md`](docs/SIXTY-COMMANDS.md): the audio engine, the MIDI, and the mixers' USB
+  commands.
+- [`tools/latency/README.md`](tools/latency/README.md) and [`tools/firmware/README.md`](tools/firmware/README.md):
+  the tests and the firmware tools.
+- [`AGENTS.md`](AGENTS.md): how to work on the code. [`CHANGELOG.md`](CHANGELOG.md),
+  [`docs/RELEASING.md`](docs/RELEASING.md), [`docs/UPSTREAM.md`](docs/UPSTREAM.md): changes, releases, and
+  where the code comes from.
 
 ## Where it comes from
 
