@@ -434,6 +434,7 @@ static void check_replay(void) {
         CHECK(bad && !replay_load(bad, cache_dir(), @"all", &why) && ![fm fileExistsAtPath:cache_dir()],
               "a zip with a planted %s wasn't refused, or left its cache", what.UTF8String);
         CHECK(![what isEqual:@"schema"] || [why containsString:@"schema"], "the schema-breaking zip was refused for another reason: %s", why.UTF8String);
+        CHECK(![what isEqual:@"link"] || [why containsString:@"link"], "the zip with a link was refused for another reason: %s", why.UTF8String);
     }
     [fm removeItemAtPath:g_tmp error:nil];
 }

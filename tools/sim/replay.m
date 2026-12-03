@@ -141,7 +141,17 @@ static NSString *unpack(NSString *zip, NSString *dir, NSString **why) {
             *why = @"its paths aren't all inside one folder (an absolute or \"..\" path, or more than one folder)";
             return nil;
         }
-    /* Unpacked; then nothing in it may be a link or anything but a file or a folder. */
+    /* No link or special file in it, from its long list, before anything is written: unzip would make a link
+       as it unpacks, and a later entry could be written through it. */
+    NSString *longlist = nil;
+    NSRegularExpression *special = [NSRegularExpression regularExpressionWithPattern:@"^[lcbps][-rwxsStT]{9} "
+                                                                             options:NSRegularExpressionAnchorsMatchLines error:nil];
+    if (run(@"/usr/bin/unzip", @[ @"-Z", zip ], &longlist) != 0 ||
+        [special firstMatchInString:longlist options:0 range:NSMakeRange(0, longlist.length)]) {
+        *why = @"it holds a link or a special file, which the kit never writes";
+        return nil;
+    }
+    /* Unpacked; then, again, nothing in it may be a link or anything but a file or a folder. */
     if (run(@"/usr/bin/unzip", @[ @"-qq", @"-o", zip, @"-d", dir ], NULL) != 0) {
         *why = @"unzip couldn't unpack it";
         return nil;
