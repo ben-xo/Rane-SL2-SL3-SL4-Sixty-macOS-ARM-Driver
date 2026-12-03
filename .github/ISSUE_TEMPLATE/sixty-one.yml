@@ -123,4 +123,6 @@ body:
       options:
         - label: I have read the diagnostic file and the results (summary.txt in the results folder) before attaching them.
           required: true
+        - label: These results are from a real mixer, not the simulator.
+          required: true
         - label: Credit me by my GitHub handle where my results are used (leave unticked to stay uncredited).

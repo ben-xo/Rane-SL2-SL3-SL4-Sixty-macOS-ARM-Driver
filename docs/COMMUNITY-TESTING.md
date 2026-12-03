@@ -46,7 +46,8 @@ One GitHub issue form per model (`Sixty-One`, `Sixty-Two` / `Sixty-Two Z`, `Sixt
 for:
 - the USB connection: direct or through a hub, and port A or B on the two-port models;
 - what went wrong, in the tester's words, naming a channel by its place from the left and its label;
-- the test kit's results zip and the diagnostic file, with a box ticked to say they have read them;
+- the test kit's results zip and the diagnostic file, with a box ticked to say they have read them, and another,
+  required, to say the results are from a real mixer, not the simulator (`docs/SIMULATOR.md`);
 - whether the tester wants to be credited by GitHub handle.
 
 A separate "something else" form takes everything that doesn't fit. Blank issues are off. The forms are
