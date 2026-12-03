@@ -10,7 +10,9 @@ came from, so that a fix can be carried across in either direction (`PLAN.md`, s
 1. Take the SL 4 file at the recorded commit, through the renames in `tools/sl4-rename.sed`:
    `sed -E -f tools/sl4-rename.sed <SL 4 file> > <file here>`. These change identifiers, names and paths only:
    `SL4_` → `SIXTY_`, `SL4Device` → `SixtyDevice`, the HAL property codes `'sl4h'` → `'sixh'` and so on, the
-   tool names, the log subsystem and the bundle ID.
+   tool names, the log subsystem (`com.rane.sl4` → `com.rane.sixty`, as the SL repos name theirs today), and the
+   bundle and package IDs (`io.github.pepeleedj.sl4…` → `io.github.ben-xo.sixty…`, the GitHub account this repo
+   lives on; the package ID `com.pepelee.ranesl4.driver` → `io.github.ben-xo.ranesixty.driver`).
 2. Commit that as the port, with nothing else in the commit.
 3. Adapt the file to the Sixty-series mixers in later commits, one change each.
 
@@ -29,6 +31,22 @@ then, and the history after the port commit shows what this driver changed.
 
 `35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is
 waiting for its release. When 1.4.0 is released, this table moves to its tag.
+
+## Pending upstream
+
+SL 4 changes made or planned after `35ad7ae`, to port here when they land:
+
+- **SL 4 1.4.0's final commit:** it sets the CHANGELOG date only, so there's no code to port. The table above
+  moves to the `v1.4.0` tag.
+- **The SL alignment's phase 1 ports to the SL 4:**
+  - `chrec` and `meters` without a fixed channel count;
+  - hwtest's early stops;
+  - the uninstaller removing `SL4Device.firmware`;
+  - the rest of that phase.
+- **Buffer safety, after 1.4.0 (SL 4 issue #7):**
+  - every IO buffer from `ioDataWithCapacity:`, the flashers' included;
+  - a `check-kernel-buffers` build check.
+- **A `TxList` comment about KernelUserShared lists.**
 
 ## Until the Sixty-series docs are written
 
