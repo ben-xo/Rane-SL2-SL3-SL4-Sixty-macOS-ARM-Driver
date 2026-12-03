@@ -86,8 +86,8 @@ file name or the folder.
 The diagnostic and the one-click test kit follow the same rule with the same code:
 - their `.command` and shell scripts hold `tools/ui-lang.sh` verbatim and print through `msg`, as in
   section 2;
-- a compiled tool that prints to the user decides the same way, from
-  `[NSLocale preferredLanguages].firstObject`: Spanish if it is `es` or starts `es-`, English otherwise;
+- a compiled tool that prints to the user decides the same way, walking `[NSLocale preferredLanguages]`
+  in order: the first that is `es` or starts `es-`, or is `en` or starts `en-`, wins; English if none is;
 - **results that come back to the maintainers stay English** whatever the user's language: the report's
   field names, values and log lines, so reports from every user can be read and parsed the same way. Only
   what the user is told and asked is localised;

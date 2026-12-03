@@ -279,8 +279,14 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
 
 int main(int argc, char **argv) {
   @autoreleasepool {
-    NSString *first = [NSLocale preferredLanguages].firstObject.lowercaseString;
-    g_kit_es = [first isEqual:@"es"] || [first hasPrefix:@"es-"] || [first hasPrefix:@"es_"];
+    /* The first of the user's languages that is English or Spanish; English if neither (docs/LOCALISATION.md:
+       the rule tools/ui-lang.sh and Installer follow). */
+    for (NSString *l in [NSLocale preferredLanguages]) {
+        NSString *s = l.lowercaseString;
+        BOOL es = [s isEqual:@"es"] || [s hasPrefix:@"es-"] || [s hasPrefix:@"es_"];
+        BOOL en = [s isEqual:@"en"] || [s hasPrefix:@"en-"] || [s hasPrefix:@"en_"];
+        if (es || en) { g_kit_es = es; break; }
+    }
     const char *simulate = NULL, *answers = NULL, *out = NULL;
     double level = -30;
     BOOL fresh = NO;
