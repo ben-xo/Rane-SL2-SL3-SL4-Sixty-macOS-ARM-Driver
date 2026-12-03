@@ -150,7 +150,7 @@ where the installer (phase 5) puts it.
 - **Interface:** version 3 (`kMIDIDriverInterface3ID`, macOS 12), whose MIDI is Universal MIDI Packets
   (`SendPackets` out, `MIDIReceivedEventList` in). Version 2 (`Send`, byte packets) is accepted too, from the
   same table, in case MIDIServer asks for it; version 1 is refused. Which version MIDIServer takes is logged at
-  Start.
+  Start: version 3 [measured: "Checked on a Mac", below].
 - **Threads**, as `MIDIDriver.h` requires: device changes are made on MIDIServer's main thread (the run loop
   Start runs on). The mixer's MIDI goes to `MIDIReceivedEventList` from the transport's queue. `Send` only
   queues bytes. A queue of the driver's own sends them, because a write to the HAL plug-in waits for the
@@ -206,7 +206,7 @@ can replace this file without touching the driver.
   [measured: a probe plug-in in MIDIServer, macOS 27.0.1, Apple silicon, no mixer].
 - Custom device properties, `AudioObjectSetPropertyData` and property-change notifications there go over the
   same channel, so they're expected to work [inferred]. With no mixer, no Sixty device is published to try them
-  on. That is the first thing to check once the driver is installed.
+  on. That is the first thing to check with a mixer.
 
 **Push, not poll.** Serato's faders, jog wheels and crossfader ride on the mixer's `0x40` reports. A poll, as
 the Api frameworks make every 15 ms, would add up to 15 ms and its jitter to every move. So the mixer's MIDI
@@ -242,18 +242,27 @@ They come on top of the figures above.
 | `make midipushtest` | The mixer's MIDI from the engine to `MIDIReceivedEventList` by push alone, every report in order, and its latency |
 | `make midi` | Both slices build, and each exports the factory |
 
+## Checked on a Mac
+
+Installed from the package on a Mac with no mixer [measured: the phase 6 package, macOS 27.0.1, Apple silicon,
+2026-12-03; `PLAN.md`, section 8, phase 4]:
+- MIDIServer loads `SixtyMidiDriver.plugin` from `/Library/Audio/MIDI Drivers` and takes interface version 3.
+- No sandbox denial is logged.
+- The plug-in stays loaded through a restart of coreaudiod.
+
 ## Not checked yet
 
-**Needs the driver installed** (it restarts MIDIServer, so it waits for Ben's OK):
-- MIDIServer loads `SixtyMidiDriver.plugin` and takes interface version 3.
-- Its devices appear, go offline with no mixer, and keep their unique IDs across a restart of MIDIServer.
+With no mixer the driver publishes no device, so everything left needs one.
+
+**The driver's own paths:**
+- Its devices appear, go offline when the mixer goes, and keep their unique IDs across a restart of MIDIServer.
 - Inside MIDIServer's sandbox: reading `'sixq'`, `'sixs'` and `'sixc'`, writing `'sixh'`, and receiving the
   `'sixq'` notifications.
 - Whether a restart of coreaudiod leaves the transport's device listeners in place. If not, the safety-net read
   says so in the log.
 - The cross-process part of the push latency.
 
-**Needs a mixer:**
+**The mixer's MIDI:**
 - The IORegistry name of each mixer's USB device is its product string, so Serato's lookup finds it.
 - The Sixty-Four answers the handshake: on its own, in one report, how fast, and whether it needs
   `init_midi_string` first.
