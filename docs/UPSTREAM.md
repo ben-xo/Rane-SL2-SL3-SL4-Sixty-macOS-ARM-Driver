@@ -36,7 +36,7 @@ the difference here. A fix made here goes back to the SL 4 through the same tabl
 | bundle IDs `io.github.pepeleedj.sl4…` | `io.github.ben-xo.sixty…`, on the GitHub account this repo lives on |
 | installer organization `io.github.pepeleedj` | `io.github.ben-xo` |
 | package ID `com.pepelee.ranesl4.driver` | `io.github.ben-xo.ranesixty.driver` |
-| installer files `RaneSL4-…`, `Rane-SL4-Installer-…`, `Instalar-Rane-SL4.command`, `Desinstalar-Rane-SL4.command` | `RaneSixty-…`, `Rane-Sixty-Installer-…`, `Instalar-Rane-Sixty.command`, `Desinstalar-Rane-Sixty.command` |
+| installer files `RaneSL4-…`, `Rane-SL4-Installer-…`, `Instalar-Rane-SL4.command`, `Desinstalar-Rane-SL4.command`, `Panel-Control-SL4.command` | `RaneSixty-…`, `Rane-Sixty-Installer-…`, `Instalar-Rane-Sixty.command`, `Desinstalar-Rane-Sixty.command`, `Panel-Control-Sixty.command` |
 
 Rane's SL 4 names aren't renamed: its kext IDs, daemon labels, paths and file names stay in the port, and the
 commits that adapt the file replace them with Rane's names for the Sixty-series mixers. Prose naming the SL 4
@@ -59,6 +59,7 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `Installer/package/resources/{en,es}.lproj/{Welcome,Conclusion}.html` | same | `35ad7ae` | — |
 | `Installer/Instalar-Rane-Sixty.command` | `Installer/Instalar-Rane-SL4.command` | `35ad7ae` | — |
 | `Installer/Desinstalar-Rane-Sixty.command` | `Installer/Desinstalar-Rane-SL4.command` | `35ad7ae` | — |
+| `Installer/Panel-Control-Sixty.command` | `Installer/Panel-Control-SL4.command` | `35ad7ae` | — |
 | `Installer/LEEME-INSTRUCCIONES.txt` | same | `35ad7ae` | — |
 | `Installer/build-pkg.sh` | same | `35ad7ae` | — |
 | `docs/RELEASING.md` | same | `35ad7ae` | — |
@@ -66,6 +67,8 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `tools/sixtydump.m` | `tools/sl4dump.m` | `35ad7ae` | — |
 | `tools/sixtypanel.m` | `tools/sl4panel.m` | `35ad7ae` | — |
 | `tools/hwtest.sh` | `tools/hwtest.sh` | `35ad7ae` | — |
+| `tools/install-sixty.sh` | `tools/install-sl4.sh` | `35ad7ae` | — |
+| `tools/restart-audio.sh` | `tools/restart-audio.sh` | `35ad7ae` | — |
 | `tools/latency/sixtydbg.c` | `tools/latency/sl4dbg.c` | `35ad7ae` | — |
 | `tools/latency/`: `README.md`, `common.h`, `chrec.c`, `chtone.c`, `devprobe.c`, `meters.c`, `rtlat.c`, `setrate.c`, `sinetest.c`, `startcheck.c`, `dptest.sh`, `logq.sh`, `restartcheck.sh`, `envelope.py` | same | `35ad7ae` | — |
 | `tools/firmware/sixtyflash.m` | `tools/firmware/sl4flash.m` | `35ad7ae` | — |
