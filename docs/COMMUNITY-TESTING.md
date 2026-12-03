@@ -57,7 +57,8 @@ English only: maintainers read them (`docs/LOCALISATION.md`, section 4).
 
 One page per model, in this order, so that each step needs only what the ones before it did. Every step
 says what it proves. The test kit (section 8) runs these steps, with the questions of
-`docs/OPEN-QUESTIONS.md` each answers placed in them.
+`docs/OPEN-QUESTIONS.md` each answers placed in them, in its own order: every automatic part first, then the
+steps that need the tester, grouped by where the tester is.
 
 1. **Install and plug in, nothing else cabled.** The control panel and `sixtypanel status` show the model,
    its firmware version, the USB port, and "running firmware". This proves the driver finds the mixer,
@@ -168,13 +169,37 @@ It has never been run on a mixer.
   step that answers it, placed where it belongs in section 3's order (the "Kit step" column there names
   it). Every `unsafe:` and `none:` question is recorded "not asked", with the reason, and stays open.
 
-**How it runs.**
-- It finds the mixer and asks for the model only where the product ID can't tell (a Sixty-Two or a Z).
-  Then: no cables; MIDI; audio out; audio in; the loopback through the mixer (no cable: the leftmost channel
-  on its USB input, to the record bus); sleep, wake and replug, the USB jacks A and B, and the optional
-  steps for testers with more gear (a USB 1.1 hub, a second computer or Mac, a second model, an SL box);
-  Serato DJ Pro 2.5.5; and to finish an optional reinstall, a diagnostic taken before installing (for
-  SYS-08), the whole run's MIDI, and an optional uninstall.
+**How it runs** (review lens 36, Ben, 2026-12-03: physical test steps respect the tester's time).
+- **The plan, first.** Before its first question, the kit prints the whole run for the model: every step
+  the tester will do, by group, each with its key (e.g. `phys.replug`), a rough time, how long it waits
+  (`wait=300s`, or `none` for a typed answer, which waits until it's given) and what to do, then the
+  totals: from 21 guided steps and about 38 minutes of the tester's time (the Sixty-One) to 25 steps and
+  about 46 minutes (the Sixty-Two and the Sixty-Eight), after about 2 minutes of automatic checks. It finds the mixer and asks for the model only where the product ID can't tell (a
+  Sixty-Two or a Z; the plan is the same for both).
+- **At the start, at the Mac:** quit Serato DJ Pro and any other app using the mixer. Nothing else is
+  asked until the automatic checks are done.
+- **The automatic checks: nothing to do** ("Automatic checks: nothing to do yet (about 2 min)"): no
+  cables, MIDI, a stream starting, the diagnostic taken before installing (for SYS-08). The tester can walk
+  away.
+- **Then the guided steps, in three groups, by where the tester is.** Each group starts at a gate: the
+  kit prints the group's steps again and waits until the tester presses ENTER (or a session relaying them
+  runs `touch` on the ready file it names; "x" skips the group). `SIXTYKIT_AT_MIXER=1` skips the gates;
+  `SIXTYKIT_GATE_WAIT` (default 900 s) is how long each waits. If nobody comes, the group and every guided
+  step after it are skipped, not failed, with the reason in their records; the run still finishes and
+  writes its zip.
+  1. **At the Mac:** Serato DJ Pro 2.5.5, with typed answers: does it offer a driver, its deck numbering,
+     timecode on each deck, the controls (on the Sixty-Two, then moving the USB cable to jack B), the BPM;
+     then quit Serato.
+  2. **At the mixer:** first the loopback's set-up (the leftmost channel on its USB input, its fader up,
+     to the record bus: no cable), and straight after it the measurements that need it, about 2 minutes,
+     automatic (levels, stale audio, a 30 s glitch test, latency), then setting the channel back; then the
+     controls, the output pairs' tones, Aux Out and the USB insert, a source into each channel, the
+     channel's settings, a clipping input.
+  3. **The physical steps:** unplug and replug, idle and while streaming (and on the Sixty-Four once more
+     for its handshake), sleep and wake, the USB jacks A and B, and the optional steps for testers with
+     more gear (a USB 1.1 hub, a second computer or Mac, a second model, an SL box).
+- **To finish, at the Mac:** an optional reinstall, the whole run's MIDI (automatic: it needs every
+  report of the run, so it comes last), and an optional uninstall.
 - A guided step asks one short thing at a time: "move the fader of the second channel from the left all
   the way up and down", "press FX on", "a quiet tone is playing on output pair 2: which of the mixer's
   channels shows it on its meter? (its place from the left and its label)", "play something into the
@@ -188,7 +213,7 @@ It has never been run on a mixer.
   of channels, or on the centre pair) and records it.
 - Every step can be skipped ("x": I can't do this), and the skip is recorded. A step that fails or is
   skipped never stops the run. It takes 30 to 60 minutes; a run stopped at any point carries on from
-  there when the kit is run again.
+  there when the kit is run again, at the gate of the group it stopped in.
 
 **What it writes.** One folder on the Desktop, zipped beside it: `rane-sixty-results-<model>-<date>.zip`,
 with `results.json` (one record per question ID, the test configuration, the checks), `summary.txt`, the raw

@@ -51,8 +51,11 @@ arm64 and x86_64 and checked without a mixer (the host-side tests, `make package
     the driver step by step and answers the open questions of `docs/OPEN-QUESTIONS.md` by ID, from no cables
     to Serato DJ Pro 2.5.5, and writes `rane-sixty-results-<model>-<date>.zip` on the Desktop
     (`docs/KIT-RESULTS.md`). It sends the mixer only read-only queries and the MIDI Serato sends on connect,
-    plays quiet tones, can skip any step and carry on after a stop, and keeps nothing private. Every prompt
-    is in the shared format of `AGENTS.md`, and nothing that needs the tester to move waits less than 300 s;
+    plays quiet tones, can skip any step and carry on after a stop, and keeps nothing private. It prints the
+    whole plan first, with each step's time and wait, runs every automatic check, then the guided steps
+    grouped by where the tester is (at the Mac, at the mixer, the physical steps), each group after a gate,
+    skipped rather than failed if nobody comes. Every prompt is in the shared format of `AGENTS.md`, and
+    nothing that needs the tester to move waits less than 300 s;
   - **the diagnostic**, `sixtydiag`, run by double-clicking `Diagnostico-Rane-Sixty.command`, also before
     installing: one text file with the Mac's, the driver's and the mixer's facts, and nothing private;
   - an issue form per model on GitHub, and `tools/kit/ingest.py`, which shows maintainers a results zip by

@@ -2,7 +2,8 @@
 /*
  * sixtykit — the Rane Sixty-series community test kit (docs/COMMUNITY-TESTING.md).
  *
- * It does two things in one run, step by step, in the order of COMMUNITY-TESTING.md's test script: it checks
+ * It does two things in one run, phase by phase (COMMUNITY-TESTING.md, section 8: the plan first, every automatic
+ * step, then the guided steps grouped by where the tester is, each group after a gate): it checks
  * what is built (as hwtest does), and it gathers what docs/OPEN-QUESTIONS.md still asks, one record per
  * question ID. It writes one folder, zipped on the Desktop (rane-sixty-results-<model>-<date>.zip): results.json
  * (docs/KIT-RESULTS.md), summary.txt, the captures and the driver's log.
@@ -39,8 +40,12 @@ static void help(FILE *f) {
         "       sixtykit --list-ids | --self-test | --probe | --help | --version\n"
         "\n"
         "With a mixer attached, it checks the driver step by step and asks you to do a few things (plug and unplug,\n"
-        "move controls, play a source), recording the answers to docs/OPEN-QUESTIONS.md by question ID. Each step\n"
-        "can be skipped; a run can be stopped and started again, and carries on where it was. The results go to\n"
+        "move controls, play a source), recording the answers to docs/OPEN-QUESTIONS.md by question ID. It prints\n"
+        "the whole plan first, runs every automatic check, then the guided steps in groups (at the Mac, at the\n"
+        "mixer, the physical steps), each group after a gate: ENTER, or touch the ready file it names.\n"
+        "SIXTYKIT_AT_MIXER=1 skips the gates; SIXTYKIT_GATE_WAIT (default 900 s) is how long each waits, after\n"
+        "which the guided steps are skipped. Each step can be skipped; a run can be stopped and started again,\n"
+        "and carries on where it was. The results go to\n"
         "~/Desktop/rane-sixty-results-<model>-<date>/ and a zip of it beside it: read them, then attach the zip to\n"
         "your GitHub issue. Nothing private is kept: home paths become ~, and no user, host or serial is recorded.\n"
         "\n"
@@ -52,7 +57,8 @@ static void help(FILE *f) {
         "  --fresh          start a new run even if an unfinished one is in the folder\n"
         "  --simulate MODEL simulate the mixer (sixty-one, sixty-two, sixty-two-z, sixty-four, sixty-eight), the\n"
         "                   driver, CoreAudio, CoreMIDI and the tester; opens no device\n"
-        "  --answers FILE   with --simulate: a JSON object of prompt keys and answers (\"x\" = can't do this)\n"
+        "  --answers FILE   with --simulate: a JSON object of prompt keys and answers (\"x\" = can't do this; at a\n"
+        "                   gate, mac.gate, mixer.gate or phys.gate, \"x\" skips its group and \"nobody\" = nobody comes)\n"
         "  --driver-simulator\n"
         "                   with --simulate: stand in for a debug driver's simulated mixer too, whose runs are\n"
         "                   stamped SIMULATED throughout (for make kittest)\n"
@@ -145,6 +151,25 @@ static int self_test(void) {
     EXPECT("a 0x41 report of 59 bytes allowed", !kit_hid_allowed(r, m61, NULL));
     /* Every question the steps name is in the table. */
     EXPECT("a step names a question the table hasn't", list_ids_quiet() == 0);
+    /* The plan is printed for the Sixty-Two before the tester says whether it is a Z: the Z's must be the same. */
+    BOOL samePlan = YES;
+    for (size_t i = 0; i < kKitNSteps; i++) {
+        const KitStep *s = &kKitSteps[i];
+        if (!(s->models & KM62) != !(s->models & KM62Z) || !(s->waitOnly & KM62) != !(s->waitOnly & KM62Z)) samePlan = NO;
+    }
+    EXPECT("the Sixty-Two's plan differs from the Sixty-Two Z's", samePlan);
+    /* The phases: a guided step has its plan line; one that measures names a guided step before it. */
+    for (size_t i = 0; i < kKitNSteps; i++) {
+        const KitStep *s = &kKitSteps[i];
+        if ((s->kind == 'g' || s->after) && !(s->planEn && s->planEs)) { printf("FAIL: %s has no plan line\n", s->key); fails++; }
+        if (i && s->phase < kKitSteps[i - 1].phase) { printf("FAIL: %s is out of its phase's order\n", s->key); fails++; }
+        if (s->after) {
+            BOOL before = NO;
+            for (size_t j = 0; j < i; j++) if (!strcmp(kKitSteps[j].key, s->after) && kKitSteps[j].kind == 'g' && kKitSteps[j].phase == s->phase) before = YES;
+            if (!before) { printf("FAIL: %s measures %s, which isn't a guided step before it\n", s->key, s->after); fails++; }
+        }
+        if (s->wait && s->wait < KIT_WAIT_PERSON) { printf("FAIL: %s waits %d s, under %.0f\n", s->key, s->wait, KIT_WAIT_PERSON); fails++; }
+    }
     printf("sixtykit self-test: %s (%d failures)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;
 }
@@ -329,6 +354,7 @@ int main(int argc, char **argv) {
             if (![ans isKindOfClass:[NSDictionary class]]) { fprintf(stderr, "sixtykit: %s isn't a JSON object of answers\n", answers); return 2; }
         }
         printf("sixtykit %s: SIMULATED %s (no mixer, no driver, no device opened)\n", SIXTY_VERSION, m->title);
+        kit_print_plan(m);
         return run_kit(kit_sim_backend(m, ans, driverSim), m, out ? @(out) : [[NSFileManager defaultManager] currentDirectoryPath], level, fresh);
     }
 
@@ -352,6 +378,8 @@ int main(int argc, char **argv) {
     /* The model: from the product ID, but only the tester can say whether a Sixty-Two is a Z. */
     const KitModelName *m = NULL;
     for (size_t i = 0; i < 5; i++) if (kKitModels[i].pid == sm->pid) { m = &kKitModels[i]; break; }
+    /* The plan, before the first prompt. The Sixty-Two's is the Z's (--self-test checks it). */
+    kit_print_plan(m);
     if (sm->pid == 0x0009) {
         NSString *z = [be ask:@"start.z" text:kit_l(@"Is your mixer a Sixty-Two Z?", @"Tu mezclador es un Sixty-Two Z?") kind:KitAskYesNo];
         if ([z isEqual:@"y"]) m = kit_model_named("sixty-two-z");

@@ -98,6 +98,10 @@ typedef enum {
    kit_prompt_wait for a condition the kit watches for, up to seconds. */
 void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind);
 void kit_prompt_wait(NSString *key, NSString *text, double seconds);
+void kit_prompt_gate(NSString *key, NSString *text, double seconds, NSString *readyFile);
+
+/* How a gate was answered. */
+typedef enum { KitGateGo, KitGateSkip, KitGateNobody } KitGate;
 
 @protocol KitBackend <NSObject>
 - (BOOL)isSimulation;
@@ -117,6 +121,9 @@ void kit_prompt_wait(NSString *key, NSString *text, double seconds);
 - (BOOL)waitFor:(NSString *)key text:(NSString *)text until:(BOOL (^)(void))cond timeout:(double)seconds;
 /* Say something to the tester. */
 - (void)say:(NSString *)text;
+/* A gate before a group of guided steps: wait until the tester is there (ENTER, or readyFile created), skips the
+   group ("x"), or the timeout passes (nobody came). */
+- (KitGate)gate:(NSString *)key text:(NSString *)text timeout:(double)seconds readyFile:(NSString *)readyFile;
 
 /* The Mac: macos, arch ("Apple silicon" / "Intel"), process_arch, mac_model, rosetta (bool). */
 - (NSDictionary *)macInfo;
@@ -257,21 +264,46 @@ typedef struct {
     KitModels models;    /* the models it applies to */
     const char *reason;  /* why it isn't asked (unsafe and none) */
 } KitQuestion;
+/* The phases of a run, in the order they run (review lens 36: every automatic part first, then the tester's
+   steps, grouped by where the tester is). Each guided group starts at a gate. */
+typedef enum {
+    KitPhaseStart,       /* at the Mac, as the run starts: nothing else may use the mixer */
+    KitPhaseAuto,        /* automatic: nothing to do */
+    KitPhaseMac,         /* at the Mac: typed answers, Serato DJ Pro */
+    KitPhaseMixer,       /* at the mixer: controls, selectors, faders, listening to tones */
+    KitPhasePhysical,    /* unplug and replug, the jacks, sleep, a hub, a second computer or mixer */
+    KitPhaseFinish,      /* to finish, at the Mac: an install again, the whole run's analysis, uninstall */
+    KitNPhases
+} KitPhase;
+
 typedef struct {
     const char *key;
-    const char *section;
+    const char *section;  /* its section of docs/COMMUNITY-TESTING.md's test script (section 3), for the results */
     const char *ids;     /* the questions it answers, comma-separated */
     KitModels models;
     void (*run)(KitRun *k);
     const char *en, *es; /* its title, for the tester */
+    KitPhase phase;
+    char kind;           /* 'g' guided (it asks the tester something), 'a' automatic */
+    int est;             /* rough seconds: the tester's time for a guided step, the run's for an automatic one */
+    int wait;            /* its longest wait on a condition, in seconds; 0: its prompts only ask (wait=none) */
+    KitModels waitOnly;  /* the models that wait applies to (0: all of them; the others ask only) */
+    const char *after;   /* an automatic step in a guided group: the guided setup it measures, run just before */
+    const char *planEn, *planEs; /* what the tester does, for the plan, in one line (a guided step or one with after) */
 } KitStep;
 extern const KitQuestion kKitQuestions[];
 extern const size_t kKitNQuestions;
 extern const KitStep kKitSteps[];
 extern const size_t kKitNSteps;
 
-/* Run every step in order, resuming from the folder's state; then the records, the results file and the
-   zip. Returns the zip's path, or nil after a safety stop. */
+/* The plan, printed before the first prompt (sixtykit.m): every guided step for the model, by phase, each with
+   its key, a rough time, its wait and what the tester does, and the totals (review lens 36). */
+void kit_print_plan(const KitModelName *m);
+
+/* Run every step, phase by phase, resuming from the folder's state; then the records, the results file and the
+   zip. Each guided group starts at a gate (ENTER, or the ready file; SIXTYKIT_AT_MIXER=1 skips the gates,
+   SIXTYKIT_GATE_WAIT is how long each waits, default 900 s). If nobody comes, that group's steps and every
+   later guided step are skipped, not failed. Returns the zip's path, or nil after a safety stop. */
 NSString *kit_run_all(KitRun *k);
 /* The results file's records, from the parts recorded (kit.m). */
 NSDictionary *kit_records(KitRun *k);

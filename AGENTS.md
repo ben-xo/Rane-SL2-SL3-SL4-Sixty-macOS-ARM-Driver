@@ -287,8 +287,9 @@ three drivers", read the SL drivers and this one: the same rules hold here.
 - **Physical test steps respect the tester's time** (review lens 36, Ben, 2026-12-03). Run every automatic part
   first, and call the person only when the physical part is near. Give the whole sequence of physical actions
   up front, with timings, not one prompt at a time. Nothing that needs a person to move waits less than 300 s;
-  a typed answer waits without limit. `make hwtest` works this way: the steps at the mixer come last, behind
-  a gate (Enter, or `touch` the ready file it names), and are skipped, not failed, if nobody comes.
+  a typed answer waits without limit. `make hwtest` and the test kit work this way: the steps for the person
+  come last, behind a gate (Enter, or `touch` the ready file it names), and are skipped, not failed, if
+  nobody comes (`docs/COMMUNITY-TESTING.md`, section 8).
 - **The shared prompt format**, the same in the test kit and every `hwtest` of the four drivers (the SL 2,
   SL 3 and SL 4 copy it from here). Every instruction that waits on a person is two lines, each
   newline-terminated and flushed at once, before the tool blocks on input or on a condition:

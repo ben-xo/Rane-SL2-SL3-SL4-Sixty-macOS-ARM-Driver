@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * steps.m — the test kit's steps, in the order of docs/COMMUNITY-TESTING.md, section 3 (no cables, MIDI,
- * audio out, audio in, the loopback, sleep and replug, Serato DJ Pro 2.5.5, uninstall), each recording the
- * questions of docs/OPEN-QUESTIONS.md it answers, by ID, and the checks of what is built.
+ * steps.m — the test kit's steps, grouped here as docs/COMMUNITY-TESTING.md's test script (section 3) groups them
+ * (no cables, MIDI, audio out, audio in, the loopback, sleep and replug, Serato DJ Pro 2.5.5, uninstall), each
+ * recording the questions of docs/OPEN-QUESTIONS.md it answers, by ID, and the checks of what is built. A run
+ * takes them in the order of the table at the end (kKitSteps): by phase, every automatic step first.
  *
  * The audio analyses follow the latency tools' methods (tools/latency/README.md): rtlat's clicks for the
  * round trip, sinetest's sine recurrence for glitches and level drops, startcheck's tone-then-silence for
@@ -503,6 +504,9 @@ static void no_loopback(KitRun *k, NSArray *ids) {
  * ============================================================================ */
 
 static void step_start(KitRun *k) {
+    /* Nothing else may talk to the mixer meanwhile: asked first, before the kit sends anything. */
+    [k ask:@"start.quit" en:@"Quit Serato DJ Pro and any other app using the mixer, then press ENTER."
+        es:@"Cierra Serato DJ Pro y cualquier otra app que use el mezclador, y pulsa ENTER." kind:KitAskDo];
     SixtyStatusPacket st;
     [k statusNow:&st];
     NSDictionary *mac = [k.be macInfo], *inst = [k.be installed];
@@ -527,9 +531,6 @@ static void step_start(KitRun *k) {
     }];
     [k check:@"a Sixty-series mixer, running its firmware, with the driver" result:@"pass"
       detail:[NSString stringWithFormat:@"%s, firmware %@", k.model->title, fw]];
-    /* Nothing else may talk to the mixer meanwhile. */
-    [k ask:@"start.quit" en:@"Quit Serato DJ Pro and any other app using the mixer, then press ENTER."
-        es:@"Cierra Serato DJ Pro y cualquier otra app que use el mezclador, y pulsa ENTER." kind:KitAskDo];
 }
 
 /* ============================================================================
@@ -1739,6 +1740,11 @@ static void step_serato_bpm(KitRun *k) {
     for (NSDictionary *s in sx) if (ex.count < 8) [ex addObject:hexd(s[@"bytes"])];
     [k part:@"SERATO-07" name:@"bpm" status:a ? PAR : SKP value:@{ @"mixer_follows": a ? @([a isEqual:@"y"]) : [NSNull null], @"sysex_from_mixer": ex }
    evidence:nil notes:@"the sysex from the mixer as the kit read it; Serato's to the mixer goes through the MIDI driver, which the kit can't see"];
+}
+
+/* Serato quits before the steps at the mixer, on every model: nothing else may talk to the mixer while the kit does. */
+static void step_serato_quit(KitRun *k) {
+    if (!serato_tried(k)) return;
     [k ask:@"serato.quit" en:@"Quit Serato DJ Pro now. Press ENTER." es:@"Cierra ahora Serato DJ Pro. Pulsa ENTER." kind:KitAskDo];
 }
 
@@ -1937,51 +1943,132 @@ static void step_nonfinite(KitRun *k) {
 #define S8 "8. To finish"
 #define TWO_PORTS (KM62S | KM64 | KM68)
 
+/* What runs when: a phase, guided or automatic, and for the plan a rough time and the longest wait. */
+#define START(t)           .phase = KitPhaseStart, .kind = 'g', .est = (t)
+#define AUTO(t)            .phase = KitPhaseAuto, .kind = 'a', .est = (t)
+#define GUIDED(ph, t, w)   .phase = (ph), .kind = 'g', .est = (t), .wait = (w)
+#define MEASURES(ph, t, s) .phase = (ph), .kind = 'a', .est = (t), .after = (s)
+#define PLAN(en_, es_)     .planEn = (en_), .planEs = (es_)
+
+/* Every step, in the order a run takes them (review lens 36): the start; every automatic step; then the guided
+   groups, at the Mac, at the mixer, the physical steps; and to finish. The loopback's measurements need its
+   set-up (the leftmost channel on its USB input, its fader up), so the set-up is the first step at the mixer and
+   they follow it at once. The whole run's analysis needs every report of the run, so it runs last but one. */
 const KitStep kKitSteps[] = {
-    { "start", "0. Start", "", KMALL, step_start, "Start: the mixer and the Mac", "Inicio: el mezclador y el Mac" },
-    { "nocable.status", S1, "", KMALL, step_status, "The driver's status", "El estado del driver" },
-    { "nocable.usb_registry", S1, "USB-01,USB-02,USB-04,USB-05", KMALL, step_usb_registry, "The USB registry", "El registro USB" },
-    { "nocable.name_match", S1, "USB-03", KMALL, step_name_match, "The mixer by its product name", "El mezclador por su nombre de producto" },
-    { "nocable.hid_queries", S1, "HID-01,FW-01,FW-02,USB-05,PORT-01,PORT-02", KMALL, step_hid_queries, "The read-only queries", "Las consultas de solo lectura" },
-    { "nocable.hid_timing", S1, "HID-02", KMALL, step_hid_timing, "How fast the mixer answers", "Lo rapido que responde el mezclador" },
-    { "nocable.audio_device", S1, "FMT-05", KMALL, step_audio_device, "The audio device", "El dispositivo de audio" },
-    { "nocable.nonfinite", S1, "FMT-03", KMALL, step_nonfinite, "Non-finite samples", "Muestras no finitas" },
-    { "midi.device", S2, "SYS-01,SYS-02", KMALL, step_midi_device, "The MIDI device", "El dispositivo MIDI" },
-    { "midi.hidi_ack", S2, "HID-04,START-03,MIDI-01", KMALL, step_hidi_ack, "The state request", "La peticion de estado" },
-    { "midi.init_each", S2, "MIDI-05,PORT-06,HS-05", KMALL, step_init_each, "Serato's connect MIDI, message by message", "El MIDI de conexion de Serato, mensaje a mensaje" },
-    { "midi.split_sysex", S2, "MIDI-07", KMALL, step_split_sysex, "A sysex cut in two", "Un sysex partido en dos" },
-    { "midi.coremidi", S2, "LAT-03,SYS-01", KMALL, step_coremidi_latency, "MIDI through CoreMIDI", "MIDI a traves de CoreMIDI" },
-    { "midi.api", S2, "API-02,API-03", KM61 | KM62S | KM68, step_api, "The Api framework Serato loads", "El framework Api que carga Serato" },
-    { "midi.handshake", S2, "HS-01,HS-02,HS-03,HS-05", KM64, step_handshake, "The Sixty-Four's handshake", "El handshake del Sixty-Four" },
-    { "midi.controls", S2, "MIDI-01,MIDI-03,CH-02", KMALL, step_controls, "The mixer's controls", "Los controles del mezclador" },
-    { "out.pairs", S3, "CH-01,CH-02", KMALL, step_out_pairs, "Which channel each output pair reaches", "A que canal llega cada par de salida" },
-    { "out.aux_insert", S3, "CH-05", KMALL, step_aux_insert, "Aux Out and the USB insert", "Aux Out y el USB insert" },
-    { "in.channels", S4, "CH-03", KMALL, step_in_channels, "Which input pair each channel feeds", "Que par de entrada alimenta cada canal" },
-    { "in.settings", S4, "CH-04", KMALL, step_in_settings, "What the mixer's settings change", "Que cambian los ajustes del mezclador" },
-    { "in.clip", S4, "FMT-02", KMALL, step_clip, "A clipping input", "Una entrada saturada" },
-    { "loop.setup", S5, "CH-06,CH-03", KMALL, step_loop_setup, "Setting up the loopback", "Preparar el bucle" },
-    { "loop.start", S5, "START-01,CAP-02", KMALL, step_loop_start, "A stream starts", "Arranca un stream" },
-    { "loop.levels", S5, "FMT-01,FMT-02,FMT-04", KMALL, step_loop_levels, "Levels and the sample format", "Niveles y formato de muestra" },
-    { "loop.stale", S5, "START-05,START-06", KMALL, step_loop_stale, "Stream starts: stale audio, and from cold", "Inicio de stream: audio viejo, y en frio" },
-    { "loop.glitch", S5, "START-02,PLAY-01,LAT-02,FMT-05", KMALL, step_loop_glitch, "A 30 s glitch test", "Prueba de cortes de 30 s" },
-    { "loop.latency", S5, "LAT-01", KMALL, step_loop_latency, "Latency at each buffer size", "Latencia con cada tamano de buffer" },
-    { "phys.replug", S6, "SYS-05,START-03,START-04,SYS-02,MIDI-06", KMALL, step_replug, "Unplug and replug, idle", "Desconectar y reconectar, en reposo" },
-    { "phys.replug_stream", S6, "SYS-05", KMALL, step_replug_stream, "Unplug and replug while streaming", "Desconectar y reconectar con audio" },
-    { "phys.replug_handshake", S6, "HS-04", KM64, step_replug_handshake, "The handshake from a fresh connect", "El handshake desde una conexion nueva" },
-    { "phys.sleep", S6, "SYS-04", KMALL, step_sleep, "Sleep and wake", "Reposo y reactivacion" },
-    { "phys.ports", S6, "PORT-01,HS-06", TWO_PORTS, step_ports, "The USB jacks A and B", "Los conectores USB A y B" },
-    { "phys.usb11", S6, "USB-05", KMALL, step_usb11, "Optional: a USB 1.1 hub", "Opcional: un hub USB 1.1" },
-    { "phys.other_computer", S6, "PORT-03,PORT-04,PORT-06", TWO_PORTS, step_other_computer, "Optional: a computer on the other port", "Opcional: un ordenador en el otro puerto" },
-    { "phys.two_macs", S6, "PORT-05,SERATO-06", TWO_PORTS, step_two_macs, "Optional: two Macs", "Opcional: dos Mac" },
-    { "phys.swap_models", S6, "SYS-06", KMALL, step_swap_models, "Optional: another model in its place", "Opcional: otro modelo en su lugar" },
-    { "phys.sl_box", S6, "SYS-07", KMALL, step_sl_box, "Optional: an SL box beside it", "Opcional: un SL al lado" },
-    { "serato.open", S7, "SERATO-01,HS-07,SERATO-03", KMALL, step_serato_open, "Serato finds the mixer", "Serato encuentra el mezclador" },
-    { "serato.dvs", S7, "SERATO-02,API-01", KM61 | KM62S | KM68, step_serato_dvs, "Timecode on each deck", "Timecode en cada deck" },
-    { "serato.controls", S7, "SERATO-04,SERATO-05,MIDI-08", KMALL, step_serato_controls, "The mixer's controls in Serato", "Los controles del mezclador en Serato" },
-    { "serato.bpm", S7, "SERATO-07", KM62S | KM64 | KM68, step_serato_bpm, "The BPM both ways", "El BPM en los dos sentidos" },
-    { "end.reinstall", S8, "SYS-03", KMALL, step_reinstall, "Optional: install again", "Opcional: instalar otra vez" },
-    { "end.pre_install", S8, "SYS-08", KMALL, step_pre_install, "The diagnostic from before installing", "El diagnostico de antes de instalar" },
-    { "end.analysis", S8, "HID-03,MIDI-02,MIDI-04,MIDI-07,MIDI-09,HS-05,SYS-01", KMALL, step_end_analysis, "What the whole run's MIDI says", "Lo que dice el MIDI de toda la prueba" },
-    { "end.uninstall", S8, "", KMALL, step_uninstall, "Uninstall", "Desinstalar" },
+    /* At the start, at the Mac. */
+    { "start", "0. Start", "", KMALL, step_start, "Start: the mixer and the Mac", "Inicio: el mezclador y el Mac", START(30),
+      PLAN("Quit Serato DJ Pro and any other app using the mixer.", "Cierra Serato DJ Pro y cualquier otra app que use el mezclador.") },
+
+    /* Automatic: nothing to do. */
+    { "nocable.status", S1, "", KMALL, step_status, "The driver's status", "El estado del driver", AUTO(1) },
+    { "nocable.usb_registry", S1, "USB-01,USB-02,USB-04,USB-05", KMALL, step_usb_registry, "The USB registry", "El registro USB", AUTO(1) },
+    { "nocable.name_match", S1, "USB-03", KMALL, step_name_match, "The mixer by its product name", "El mezclador por su nombre de producto", AUTO(1) },
+    { "nocable.hid_queries", S1, "HID-01,FW-01,FW-02,USB-05,PORT-01,PORT-02", KMALL, step_hid_queries, "The read-only queries", "Las consultas de solo lectura", AUTO(1) },
+    { "nocable.hid_timing", S1, "HID-02", KMALL, step_hid_timing, "How fast the mixer answers", "Lo rapido que responde el mezclador", AUTO(5) },
+    { "nocable.audio_device", S1, "FMT-05", KMALL, step_audio_device, "The audio device", "El dispositivo de audio", AUTO(1) },
+    { "nocable.nonfinite", S1, "FMT-03", KMALL, step_nonfinite, "Non-finite samples", "Muestras no finitas", AUTO(0) },
+    { "midi.device", S2, "SYS-01,SYS-02", KMALL, step_midi_device, "The MIDI device", "El dispositivo MIDI", AUTO(1) },
+    { "midi.hidi_ack", S2, "HID-04,START-03,MIDI-01", KMALL, step_hidi_ack, "The state request", "La peticion de estado", AUTO(4) },
+    { "midi.init_each", S2, "MIDI-05,PORT-06,HS-05", KMALL, step_init_each, "Serato's connect MIDI, message by message", "El MIDI de conexion de Serato, mensaje a mensaje", AUTO(20) },
+    { "midi.split_sysex", S2, "MIDI-07", KMALL, step_split_sysex, "A sysex cut in two", "Un sysex partido en dos", AUTO(0) },
+    { "midi.coremidi", S2, "LAT-03,SYS-01", KMALL, step_coremidi_latency, "MIDI through CoreMIDI", "MIDI a traves de CoreMIDI", AUTO(15) },
+    { "midi.api", S2, "API-02,API-03", KM61 | KM62S | KM68, step_api, "The Api framework Serato loads", "El framework Api que carga Serato", AUTO(8) },
+    { "midi.handshake", S2, "HS-01,HS-02,HS-03,HS-05", KM64, step_handshake, "The Sixty-Four's handshake", "El handshake del Sixty-Four", AUTO(15) },
+    { "loop.start", S5, "START-01,CAP-02", KMALL, step_loop_start, "A stream starts", "Arranca un stream", AUTO(6) },
+    { "end.pre_install", S8, "SYS-08", KMALL, step_pre_install, "The diagnostic from before installing", "El diagnostico de antes de instalar", AUTO(1) },
+
+    /* 1. At the Mac: typed answers, Serato DJ Pro. */
+    { "serato.open", S7, "SERATO-01,HS-07,SERATO-03", KMALL, step_serato_open, "Serato finds the mixer", "Serato encuentra el mezclador", GUIDED(KitPhaseMac, 180, 0),
+      PLAN("Open Serato DJ Pro 2.5.5 with the mixer connected (x if you don't use it); say if it offered a driver, and its deck numbering.",
+           "Abre Serato DJ Pro 2.5.5 con el mezclador conectado (x si no lo usas); di si ofrecio un driver, y su numeracion de decks.") },
+    { "serato.dvs", S7, "SERATO-02,API-01", KM61 | KM62S | KM68, step_serato_dvs, "Timecode on each deck", "Timecode en cada deck", GUIDED(KitPhaseMac, 240, 0),
+      PLAN("Play timecode into each channel's Serato deck in turn (its selector on phono or line): does the deck follow?",
+           "Reproduce timecode en el deck de Serato de cada canal (su selector en phono o linea): lo sigue el deck?") },
+    { "serato.controls", S7, "SERATO-04,SERATO-05,MIDI-08", KMALL, step_serato_controls, "The mixer's controls in Serato", "Los controles del mezclador en Serato",
+      GUIDED(KitPhaseMac, 180, KIT_WAIT_PERSON), .waitOnly = KM62S,
+      PLAN("Move a fader and the leftmost channel's input selector, and say which lamps follow Serato; on the Sixty-Two, then move the USB cable to jack B.",
+           "Mueve un fader y el selector de entrada del canal de la izquierda, y di que pilotos siguen a Serato; en el Sixty-Two, pasa luego el cable USB al conector B.") },
+    { "serato.bpm", S7, "SERATO-07", KM62S | KM64 | KM68, step_serato_bpm, "The BPM both ways", "El BPM en los dos sentidos", GUIDED(KitPhaseMac, 60, 0),
+      PLAN("Play a track in Serato: does the mixer's effects tempo (BPM) follow it?", "Reproduce un tema en Serato: sigue el tempo de efectos del mezclador (BPM)?") },
+    { "serato.quit", S7, "", KMALL, step_serato_quit, "Serato quits", "Serato se cierra", GUIDED(KitPhaseMac, 20, 0),
+      PLAN("Quit Serato DJ Pro.", "Cierra Serato DJ Pro.") },
+
+    /* 2. At the mixer: the loopback's set-up and its measurements first, then the controls and the tones. */
+    { "loop.setup", S5, "CH-06,CH-03", KMALL, step_loop_setup, "Setting up the loopback", "Preparar el bucle", GUIDED(KitPhaseMixer, 60, 0),
+      PLAN("Set up the loopback: the leftmost channel on its USB input, its fader up, EQ and filter centred, no effects; every other fader down, master and monitors down.",
+           "Prepara el bucle: el canal de la izquierda en su entrada USB, su fader arriba, EQ y filtro centrados, sin efectos; el resto de faders abajo, master y monitores abajo.") },
+    { "loop.levels", S5, "FMT-01,FMT-02,FMT-04", KMALL, step_loop_levels, "Levels and the sample format", "Niveles y formato de muestra", MEASURES(KitPhaseMixer, 5, "loop.setup"),
+      PLAN("Automatic, on loop.setup's loopback: two levels and the sample format. Nothing to do.",
+           "Automatico, con el bucle de loop.setup: dos niveles y el formato de muestra. Nada que hacer.") },
+    { "loop.stale", S5, "START-05,START-06", KMALL, step_loop_stale, "Stream starts: stale audio, and from cold", "Inicio de stream: audio viejo, y en frio", MEASURES(KitPhaseMixer, 8, "loop.setup"),
+      PLAN("Automatic, on the loopback: stream starts, stale audio and from cold. Nothing to do.",
+           "Automatico, con el bucle: inicios de stream, audio viejo y en frio. Nada que hacer.") },
+    { "loop.glitch", S5, "START-02,PLAY-01,LAT-02,FMT-05", KMALL, step_loop_glitch, "A 30 s glitch test", "Prueba de cortes de 30 s", MEASURES(KitPhaseMixer, 32, "loop.setup"),
+      PLAN("Automatic, on the loopback: a 30 s glitch test. Nothing to do.", "Automatico, con el bucle: una prueba de cortes de 30 s. Nada que hacer.") },
+    { "loop.latency", S5, "LAT-01", KMALL, step_loop_latency, "Latency at each buffer size", "Latencia con cada tamano de buffer", GUIDED(KitPhaseMixer, 60, 0), .after = "loop.setup",
+      PLAN("Automatic for about 40 s, on the loopback: latency at each buffer size; then set the leftmost channel back to its usual input.",
+           "Automatico unos 40 s, con el bucle: la latencia con cada tamano de buffer; despues vuelve a poner el canal de la izquierda en su entrada habitual.") },
+    { "midi.controls", S2, "MIDI-01,MIDI-03,CH-02", KMALL, step_controls, "The mixer's controls", "Los controles del mezclador", GUIDED(KitPhaseMixer, 180, 0),
+      PLAN("Move each control the kit names, ENTER after each: the crossfader, a fader, EQ, filter, cue, FX on, the record source, each channel's input selector (and the FlexFX on buttons).",
+           "Mueve cada control que el kit nombra, ENTER tras cada uno: el crossfader, un fader, EQ, filtro, cue, FX on, la fuente de grabacion, el selector de cada canal (y los botones FlexFX on).") },
+    { "out.pairs", S3, "CH-01,CH-02", KMALL, step_out_pairs, "Which channel each output pair reaches", "A que canal llega cada par de salida", GUIDED(KitPhaseMixer, 150, 0),
+      PLAN("Every input selector on USB, every fader down; for each output pair's quiet tone, type which channel's meter moves (its place and label).",
+           "Cada selector en USB, cada fader abajo; para el tono suave de cada par de salida, escribe que medidor de canal se mueve (posicion y etiqueta).") },
+    { "out.aux_insert", S3, "CH-05", KMALL, step_aux_insert, "Aux Out and the USB insert", "Aux Out y el USB insert", GUIDED(KitPhaseMixer, 90, 0),
+      PLAN("Say where the Aux Out tone shows (if the mixer has one); turn the leftmost channel's USB insert on, say what changed, turn it off.",
+           "Di donde aparece el tono de Aux Out (si lo tiene); activa el USB insert del canal de la izquierda, di que cambio, desactivalo.") },
+    { "in.channels", S4, "CH-03", KMALL, step_in_channels, "Which input pair each channel feeds", "Que par de entrada alimenta cada canal", GUIDED(KitPhaseMixer, 180, 0),
+      PLAN("Play a source (a turntable, a CD player, a phone) into each channel in turn, ENTER while it plays; then stop it.",
+           "Reproduce una fuente (un plato, un CD, un movil) en cada canal por turno, ENTER mientras suena; despues parala.") },
+    { "in.settings", S4, "CH-04", KMALL, step_in_settings, "What the mixer's settings change", "Que cambian los ajustes del mezclador", GUIDED(KitPhaseMixer, 120, 0),
+      PLAN("A source into the leftmost channel: fader up, then down; low EQ down; input selector moved; record source changed, ENTER after each; then put them back.",
+           "Una fuente en el canal de la izquierda: fader arriba y abajo; graves al minimo; selector cambiado; fuente de grabacion cambiada, ENTER tras cada uno; despues deshazlo.") },
+    { "in.clip", S4, "FMT-02", KMALL, step_clip, "A clipping input", "Una entrada saturada", GUIDED(KitPhaseMixer, 60, 0),
+      PLAN("Turn the leftmost channel's gain up until it clips, ENTER while it does; then turn it down and stop the source.",
+           "Sube la ganancia del canal de la izquierda hasta que sature, ENTER mientras satura; despues bajala y para la fuente.") },
+
+    /* 3. The physical steps. */
+    { "phys.replug", S6, "SYS-05,START-03,START-04,SYS-02,MIDI-06", KMALL, step_replug, "Unplug and replug, idle", "Desconectar y reconectar, en reposo",
+      GUIDED(KitPhasePhysical, 120, KIT_WAIT_PERSON),
+      PLAN("Unplug the mixer's USB cable; when asked, plug it back into the same jack; then say if the mixer changed as the kit sends Serato's connect messages.",
+           "Desconecta el cable USB del mezclador; cuando se pida, vuelve a conectarlo en el mismo conector; di si el mezclador cambia con los mensajes de conexion de Serato.") },
+    { "phys.replug_stream", S6, "SYS-05", KMALL, step_replug_stream, "Unplug and replug while streaming", "Desconectar y reconectar con audio",
+      GUIDED(KitPhasePhysical, 60, KIT_WAIT_PERSON),
+      PLAN("Again while a silent stream runs: unplug, then plug back into the same jack.", "Otra vez con un stream en silencio: desconecta, y vuelve a conectar en el mismo conector.") },
+    { "phys.replug_handshake", S6, "HS-04", KM64, step_replug_handshake, "The handshake from a fresh connect", "El handshake desde una conexion nueva",
+      GUIDED(KitPhasePhysical, 60, KIT_WAIT_PERSON),
+      PLAN("Once more, for the handshake from a fresh connect: unplug, then plug back in.", "Una vez mas, para el handshake desde una conexion nueva: desconecta y vuelve a conectar.") },
+    { "phys.sleep", S6, "SYS-04", KMALL, step_sleep, "Sleep and wake", "Reposo y reactivacion", GUIDED(KitPhasePhysical, 60, KIT_WAIT_PERSON),
+      PLAN("Put the Mac to sleep (Apple menu > Sleep), wait about 15 s, then wake it.", "Pon el Mac en reposo (menu Apple > Reposo), espera unos 15 s y despiertalo.") },
+    { "phys.ports", S6, "PORT-01,HS-06", TWO_PORTS, step_ports, "The USB jacks A and B", "Los conectores USB A y B", GUIDED(KitPhasePhysical, 120, KIT_WAIT_PERSON),
+      PLAN("Unplug, then plug into the jack labelled A; then unplug, and plug into the jack labelled B.",
+           "Desconecta y conecta en el conector A; despues desconecta y conecta en el conector B.") },
+    { "phys.usb11", S6, "USB-05", KMALL, step_usb11, "Optional: a USB 1.1 hub", "Opcional: un hub USB 1.1", GUIDED(KitPhasePhysical, 120, KIT_WAIT_FETCH),
+      PLAN("Optional, with a USB 1.1 hub (x if not): unplug, connect through the hub; then unplug it from the hub.",
+           "Opcional, con un hub USB 1.1 (x si no): desconecta, conecta a traves del hub; despues desconectalo del hub.") },
+    { "phys.other_computer", S6, "PORT-03,PORT-04,PORT-06", TWO_PORTS, step_other_computer, "Optional: a computer on the other port", "Opcional: un ordenador en el otro puerto",
+      GUIDED(KitPhasePhysical, 120, KIT_WAIT_FETCH),
+      PLAN("Optional (x if not): connect a second computer, switched on, to the mixer's other USB port; then unplug it.",
+           "Opcional (x si no): conecta un segundo ordenador, encendido, al otro puerto USB del mezclador; despues desconectalo.") },
+    { "phys.two_macs", S6, "PORT-05,SERATO-06", TWO_PORTS, step_two_macs, "Optional: two Macs", "Opcional: dos Mac", GUIDED(KitPhasePhysical, 180, 0),
+      PLAN("Optional, with a second Mac with this driver on the other port (x if not): say which Mac you hear, and if Serato runs on both.",
+           "Opcional, con un segundo Mac con este driver en el otro puerto (x si no): di que Mac oyes, y si Serato esta abierto en los dos.") },
+    { "phys.swap_models", S6, "SYS-06", KMALL, step_swap_models, "Optional: another model in its place", "Opcional: otro modelo en su lugar", GUIDED(KitPhasePhysical, 120, KIT_WAIT_FETCH),
+      PLAN("Optional, with a Sixty-series mixer of another model (x if not): swap it in while a tone plays; then put this one back.",
+           "Opcional, con un mezclador Sixty de otro modelo (x si no): cambialo mientras suena un tono; despues vuelve a poner este.") },
+    { "phys.sl_box", S6, "SYS-07", KMALL, step_sl_box, "Optional: an SL box beside it", "Opcional: un SL al lado", GUIDED(KitPhasePhysical, 60, KIT_WAIT_FETCH),
+      PLAN("Optional, with a Rane SL 2, SL 3 or SL 4 and its driver (x if not): connect it too.", "Opcional, con un Rane SL 2, SL 3 o SL 4 y su driver (x si no): conectalo tambien.") },
+
+    /* To finish, at the Mac. */
+    { "end.reinstall", S8, "SYS-03", KMALL, step_reinstall, "Optional: install again", "Opcional: instalar otra vez", GUIDED(KitPhaseFinish, 120, 0),
+      PLAN("Optional (x if not): run Instalar-Rane-Sixty.command (install) again, which restarts the Mac's audio and MIDI; ENTER when it has finished.",
+           "Opcional (x si no): ejecuta otra vez Instalar-Rane-Sixty.command, que reinicia el audio y el MIDI del Mac; ENTER cuando termine.") },
+    { "end.analysis", S8, "HID-03,MIDI-02,MIDI-04,MIDI-07,MIDI-09,HS-05,SYS-01", KMALL, step_end_analysis, "What the whole run's MIDI says", "Lo que dice el MIDI de toda la prueba",
+      .phase = KitPhaseFinish, .kind = 'a', .est = 10,
+      PLAN("Automatic: the whole run's MIDI, which needs every report of the run, so it comes last. Nothing to do.",
+           "Automatico: el MIDI de toda la prueba, que necesita todos sus informes, asi que va al final. Nada que hacer.") },
+    { "end.uninstall", S8, "", KMALL, step_uninstall, "Uninstall", "Desinstalar", GUIDED(KitPhaseFinish, 60, 0),
+      PLAN("Optional (x to keep the driver): run Desinstalar-Rane-Sixty.command (uninstall); ENTER when it has finished.",
+           "Opcional (x para conservar el driver): ejecuta Desinstalar-Rane-Sixty.command; ENTER cuando termine.") },
 };
 const size_t kKitNSteps = sizeof kKitSteps / sizeof kKitSteps[0];

@@ -18,6 +18,14 @@
      of F0 17 04 F7, and on the Sixty-Four the handshake request's format.
    - every prompt is in the shared format (AGENTS.md, "Testing"): each line starting ">>>" matches
      PROMPT_RE and is followed by its hint line, indented; and every wait is 300 s or more, or none.
+   - the phases (review lens 36): the plan is printed before the first prompt; the phases run in order
+     (start, auto, mac, mixer, phys, finish); no automatic step runs after the first guided one except
+     those the plan names (the loopback's measurements after its set-up, the whole run's analysis), and
+     no automatic step prompts; every step after the automatic checks is in the plan; each guided group
+     starts at its gate; and no prompt waits longer than the plan says for its step.
+   Then a run where the tester skips the mixer group at its gate ("x") and nobody comes to the physical
+   steps' gate: those steps are skipped, not failed, with the reason; nothing guided runs after; the
+   whole run's analysis still runs and the zip is written.
 4. tools/kit/ingest.py on a simulated zip: it refuses it without --allow-simulated, and with it shows every
    question in the document's order, drafts the [measured] tag and names each "Used in", changes no file,
    and refuses a results.json that breaks the schema.
@@ -149,6 +157,79 @@ def check_prompts(tag, out):
     return prompts
 
 
+PHASES = ["start", "auto", "mac", "mixer", "phys", "finish"]
+PLAN_RE = re.compile(r"^\s+- ([a-z0-9._-]+)\s+~\d+ (?:s|min)\s+(wait=(?:(\d+)s|none)|auto)\s+\S")
+
+
+def parse_run(out):
+    """A run's output: the plan ({key: (phase, kind, wait)}: kind "guided" or "auto", wait in seconds or None),
+    the plan's line span, and the steps as run, in order: [(key, phase, [(key, wait or None) of its prompts])].
+    A step's prompts are the ones between its "-- [key]" line and the next step or phase."""
+    lines = out.splitlines()
+    plan, phase, span = {}, None, [None, None]
+    steps, gates, banners, cur = [], [], [], None
+    for i, line in enumerate(lines):
+        if line.startswith("== [plan] end"):
+            span[1] = i
+            continue
+        if line.startswith("== [plan]"):
+            span[0] = i
+            continue
+        if span[0] is not None and span[1] is None:
+            m = re.match(r"^\s+\[(\w+)\]", line)
+            if m:
+                phase = m.group(1)
+            m = PLAN_RE.match(line)
+            if m:
+                plan[m.group(1)] = (phase, "auto" if m.group(2) == "auto" else "guided", int(m.group(3)) if m.group(3) else None)
+            continue
+        m = re.match(r"^=== \[(\w+)\]", line)
+        if m:
+            banners.append((m.group(1), line))
+            cur = None
+            continue
+        m = re.match(r"^-- \[([a-z0-9._-]+)\]", line)
+        if m:
+            cur = (m.group(1), banners[-1][0] if banners else None, [])
+            steps.append(cur)
+            continue
+        m = PROMPT_RE.match(line)
+        if m:
+            key, wait = line.split()[2], m.group(1)
+            w = None if wait == "none" else int(wait[:-1])
+            if cur is None:
+                gates.append((key, banners[-1][0] if banners else None))
+            else:
+                cur[2].append((key, w))
+    first_prompt = next((i for i, line in enumerate(lines) if line.startswith(">>>")), None)
+    return plan, span, first_prompt, steps, gates, banners
+
+
+def check_phases(tag, out):
+    plan, span, first_prompt, steps, gates, banners = parse_run(out)
+    check(span[0] is not None and span[1] is not None and first_prompt is not None and span[1] < first_prompt,
+          f"{tag} the plan is printed before the first prompt ({len(plan)} steps in it)")
+    order = [b for b, _ in banners]
+    check(order == [p for p in PHASES if p in order] and len(set(order)) == len(order), f"{tag} the phases run in order ({', '.join(order)})")
+    auto = [line for b, line in banners if b == "auto"]
+    check(auto and re.search(r"\(\S+ \d+ (?:min|s)\)$", auto[0]), f"{tag} the automatic checks say how long they take: {auto[0][len('=== [auto] '):] if auto else '-'}")
+    first_guided = next((i for i, (k, ph, _) in enumerate(steps) if plan.get(k, (None, None))[1] == "guided" and ph != "start"), None)
+    late = [k for k, ph, _ in steps[first_guided:] if k not in plan] if first_guided is not None else ["no guided step"]
+    check(not late, f"{tag} no automatic step runs after the first guided one, except those the plan names"
+          + (f" (not: {late[:4]})" if late else f" ({sum(1 for k, _, _ in steps[first_guided:] if plan[k][1] == 'auto')} named)"))
+    prompting = [k for k, ph, pr in steps if pr and (k not in plan or plan[k][1] == "auto")]
+    check(not prompting, f"{tag} no automatic step prompts" + (f" (not: {prompting[:4]})" if prompting else ""))
+    misplaced = [k for k, ph, _ in steps if k in plan and plan[k][0] != ph]
+    check(not misplaced, f"{tag} each step runs in the phase the plan gives it" + (f" (not: {misplaced[:4]})" if misplaced else ""))
+    want = [f"{p}.gate" for p in ("mac", "mixer", "phys") if p in order]
+    check([g for g, _ in gates] == want and all(g == f"{ph}.gate" for g, ph in gates),
+          f"{tag} each guided group starts at its gate ({', '.join(g for g, _ in gates)})")
+    longer = [f"{k}: {pk} {w} s, plan {plan[k][2]}" for k, ph, pr in steps if k in plan for pk, w in pr
+              if w is not None and (plan[k][2] is None or w > plan[k][2])]
+    check(not longer, f"{tag} no prompt waits longer than the plan says for its step" + (f" (not: {longer[:3]})" if longer else ""))
+    return plan, steps
+
+
 def check_zip(model, zpath, schema, init, private, skipped_keys):
     validate = load("kitschema").validate
     z = zipfile.ZipFile(zpath)
@@ -251,6 +332,11 @@ def main():
                 continue
             res = check_zip(model, zpath, schema, inits[model], private, skipped)
             check_prompts(f"{model}:", r.stdout)
+            plan, steps = check_phases(f"{model}:", r.stdout)
+            guided = [k for k, (ph, kind, _) in plan.items() if kind == "guided" and ph != "start"]
+            print(f"      {model}: {sum(1 for k, ph, _ in steps if ph == 'auto')} automatic steps first, then {len(guided)} guided "
+                  f"({', '.join(f'{p} {sum(1 for k in guided if plan[k][0] == p)}' for p in ('mac', 'mixer', 'phys', 'finish'))}), "
+                  f"{sum(1 for k in plan if plan[k][1] == 'auto')} automatic named in the plan")
             st = {}
             for rec in res["records"].values():
                 st[rec["status"]] = st.get(rec["status"], 0) + 1
@@ -259,6 +345,33 @@ def main():
                   f"; checks {sum(c['result'] == 'pass' for c in v)} pass, {sum(c['result'] == 'fail' for c in v)} fail, "
                   f"{sum(c['result'] == 'skip' for c in v)} skip")
             check(not any(c["result"] == "fail" for c in v), f"{model}: every check of what is built passes in the simulation")
+    # 3b. Nobody at the gates: the tester skips the mixer group ("x"), and nobody comes to the physical steps.
+    with tempfile.TemporaryDirectory() as tmp:
+        ans = pathlib.Path(tmp) / "answers.json"
+        ans.write_text(json.dumps({"mixer.gate": "x", "phys.gate": "nobody"}))
+        r = subprocess.run([str(KIT), "--simulate", "sixty-eight", "--answers", str(ans), "--out", tmp],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-eight-{date}.zip"
+        tag = "the gates:"
+        if check(r.returncode == 0 and zpath.exists(), f"{tag} a run with the mixer group skipped and nobody at the physical steps finishes, its zip written"):
+            check_prompts(tag, r.stdout)
+            plan, steps = check_phases(tag, r.stdout)
+            top = zpath.stem
+            res = json.loads(zipfile.ZipFile(zpath).read(f"{top}/results.json"))
+            recs, st = res["records"], {s["key"]: s["status"] for s in res["steps"]}
+            ran = {k for k, ph, pr in steps if pr} & {k for k in plan if plan[k][0] in ("mixer", "phys", "finish")}
+            check(not ran, f"{tag} nothing at the mixer or after the physical gate prompts" + (f" (not: {sorted(ran)[:3]})" if ran else ""))
+            skipped = {q: recs[q] for q in ("CH-01", "CH-06", "LAT-01", "SYS-04", "SYS-07", "SYS-03")}
+            check(all(r["status"] == "skipped" for r in skipped.values()) and "skipped the mixer group" in skipped["CH-01"]["notes"]
+                  and "nobody came to the phys gate" in skipped["SYS-04"]["notes"] and "nobody came" in skipped["SYS-03"]["notes"],
+                  f"{tag} the skipped steps' questions say skipped, with the reason (" + ", ".join(f"{q} {r['status']}" for q, r in skipped.items()) + ")")
+            check(st.get("phys.replug") == "not-run" and st.get("loop.glitch") == "not-run" and st.get("end.uninstall") == "not-run"
+                  and st.get("end.analysis") == "done" and st.get("serato.open") == "done",
+                  f"{tag} the steps after the gates not run, the Mac's group and the whole run's analysis done")
+            failed = [q for q, rec in recs.items() if rec["status"] == "failed"] + [c["name"] for c in res["validation"] if c["result"] == "fail"]
+            check(not failed, f"{tag} nothing failed" + (f" ({failed[:3]})" if failed else ""))
+        else:
+            print(r.stdout[-2000:], r.stderr[-2000:])
     # 4. The ingest helper on a simulated zip: every question shown, a [measured] tag drafted, nothing changed.
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"

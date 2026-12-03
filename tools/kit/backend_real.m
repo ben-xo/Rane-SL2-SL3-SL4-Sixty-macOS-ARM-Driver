@@ -263,6 +263,30 @@ static NSString *read_line(void) {
     return NO;
 }
 
+- (KitGate)gate:(NSString *)key text:(NSString *)text timeout:(double)seconds readyFile:(NSString *)readyFile {
+    [[NSFileManager defaultManager] removeItemAtPath:readyFile error:nil];
+    kit_prompt_gate(key, text, seconds, readyFile);
+    double end = [self now] + seconds;
+    while ([self now] < end) {
+        if ([[NSFileManager defaultManager] fileExistsAtPath:readyFile]) {
+            [[NSFileManager defaultManager] removeItemAtPath:readyFile error:nil];
+            return KitGateGo;
+        }
+        fd_set fds;
+        FD_ZERO(&fds);
+        FD_SET(STDIN_FILENO, &fds);
+        struct timeval tv = { 0, 500000 };
+        if (select(STDIN_FILENO + 1, &fds, NULL, NULL, &tv) > 0) {
+            NSString *l = read_line();
+            if (!l) { usleep(500000); continue; }   /* no terminal: only the ready file can answer */
+            return [l.lowercaseString isEqual:@"x"] ? KitGateSkip : KitGateGo;
+        }
+    }
+    printf("    %s\n", kit_l(@"(timed out)", @"(tiempo agotado)").UTF8String);
+    fflush(stdout);
+    return KitGateNobody;
+}
+
 /* ---- The Mac ---- */
 
 - (NSDictionary *)macInfo {

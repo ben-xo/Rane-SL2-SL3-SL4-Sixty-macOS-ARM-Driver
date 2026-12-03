@@ -191,7 +191,14 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    one USB port on the Sixty-One, the MIDI channels on the Sixty-One and Sixty-Eight, the beat clock on the
    Sixty-Two and Sixty-Four. `sixtysim controls` lists each model's controls.
 5. **The kit, end to end.** With `sixtysim on 68` (or any model), run `sixtykit` (or `Pruebas-Rane-Sixty.command`).
-   It says the run is SIMULATED and names its folder so. Answer its prompts from a second Terminal:
+   It says the run is SIMULATED and names its folder so, and prints its plan: every step it will ask for, by
+   group, with times and waits. Press ENTER at `start.quit`; the automatic checks then run on their own. At
+   each group's gate (`mac.gate`, `mixer.gate`, `phys.gate`) press ENTER, or `touch` the ready file it names.
+   Answer its prompts from a second Terminal:
+   - *at the Mac* (`serato.open`): `x` (Serato is never run against the simulator), which skips the rest of
+     the group;
+   - *at the mixer*, first *the loopback* (`loop.setup`): `sixtysim fader 1 127`, then ENTER. The loopback's
+     measurements then run on their own, and measure the simulator's own latency; at `loop.done`, ENTER;
    - *the mixer's controls* (`midi.controls`): `sixtysim xfader 0`, `xfader 127`, `xfader 64`; `fader 2 127`,
      `fader 2 0`; `knob eq-hi1 0`, `knob eq-hi1 127`, `knob eq-hi1 64`; `knob filter1 0`, `knob filter1 64`;
      `button cue1` twice; `button fx1` twice; `switch recsource 1`, `switch recsource 0`; for each channel's
@@ -200,15 +207,13 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    - *audio out and in* (`out.pairs`, `out.aux_insert`, `in.channels`, `in.settings`, `in.clip`): the kit plays
      tones and asks what a meter shows; every input pair already carries its own tone, so answer as the panel's
      meters show, or type `x` to skip;
-   - *the loopback* (`loop.setup`): `sixtysim fader 1 127`, then ENTER. The loopback steps then run on their
-     own, and measure the simulator's own latency;
-   - *unplug and replug* (`phys.replug`, `phys.replug_stream`): `sixtysim off` for the unplug, `sixtysim on 68`
-     for the replug;
+   - *the physical steps*, *unplug and replug* (`phys.replug`, `phys.replug_stream`): `sixtysim off` for the
+     unplug, `sixtysim on 68` for the replug;
    - *the USB jacks A and B* (`phys.ports`): at each "unplug", `sixtysim off`; at the replug into jack A,
      `sixtysim on 68 A`, and into jack B, `sixtysim on 68 B`; *a computer on the other port*
      (`phys.other_computer`): `sixtysim other-port on`, then `off`;
-   - *sleep*, *a USB 1.1 hub*, *two Macs*, *another model*, *an SL box*, *Serato DJ Pro*, *install again*: `x`
-     (the simulator can't stand in for them, and Serato is never run against it).
+   - *sleep*, *a USB 1.1 hub*, *two Macs*, *another model*, *an SL box*, *install again*: `x` (the simulator
+     can't stand in for them).
 
    Some of its checks of what is built fail against the simulator, as they should: the early capture read is
    never judged (there is no USB), and the steps skipped above leave their questions open. At the end, check the

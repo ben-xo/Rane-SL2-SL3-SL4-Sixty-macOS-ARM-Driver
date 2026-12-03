@@ -68,7 +68,9 @@ below, `simulated` is `true`, `config.simulator` gives the stamp, and every reco
     - `answered`: every part of the question the kit asks was answered;
     - `partial`: some parts were, and the notes say what is missing (a part the kit never asks, such as one
       needing a debug build or a send outside the kit's limits, is `not-asked` and makes the record partial);
-    - `skipped`: the tester couldn't do it, or the step didn't run;
+    - `skipped`: the tester couldn't do it, or the step didn't run: its group was skipped at its gate
+      (the notes say `not run:` and why: the tester skipped the group, or nobody came within the gate's
+      wait);
     - `not-asked`: an unsafe or none question, or one that doesn't apply to the model; its notes start
       `not asked:` and give the reason;
     - `failed`: the step ran and the measurement failed (no answer, IO didn't start);
@@ -77,7 +79,9 @@ below, `simulated` is `true`, `config.simulator` gives the stamp, and every reco
   - `evidence`: files in the zip that hold the raw data;
   - `notes`: what to know reading the value, a line per part, the parts not answered first;
   - `steps`: the kit's steps that answer the question (`sixtykit --list-ids`).
-- **`steps`**: every step, `done`, `failed`, `not-run` or `not-applicable` (to the model), and how long it took.
+- **`steps`**: every step, in the order a run takes them (`docs/COMMUNITY-TESTING.md`, section 8), `done`,
+  `failed`, `not-run` (also a step whose group was skipped at its gate) or `not-applicable` (to the model), and
+  how long it took. `section` is its section of the test script (`docs/COMMUNITY-TESTING.md`, section 3).
 - **`files`**: every file in the folder, as the zip holds them.
 
 ## What is never in it
