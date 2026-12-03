@@ -1464,12 +1464,15 @@ static void step_replug_stream(KitRun *k) {
     BOOL ended = [log containsString:@"Streaming stopped (box disconnected)"];
     NSUInteger starts = [log componentsSeparatedByString:@"Streaming started"].count - 1;
     int pid1 = [k.be coreaudiodPid];
-    BOOL pass = after && pid0 == pid1 && ended && starts >= 2;
+    /* coreaudiod survived: found before and after, with the same pid. */
+    BOOL kept = pid0 > 0 && pid0 == pid1;
+    BOOL pass = after && kept && ended && starts >= 2;
     [k part:@"SYS-05" name:@"streaming" status:ANS
-      value:@{ @"coreaudiod_survived": @((BOOL)(pid0 == pid1)), @"stream_end_logged": @(ended), @"streams_started": @(starts),
+      value:@{ @"coreaudiod_survived": @(kept), @"stream_end_logged": @(ended), @"streams_started": @(starts),
                @"new_stream_after_replug": @((BOOL)(after != nil)) } evidence:nil notes:nil];
     [k check:@"unplug and replug, mid-stream" result:pass ? @"pass" : @"fail"
-      detail:[NSString stringWithFormat:@"coreaudiod %@, end logged %@, %lu starts", pid0 == pid1 ? @"survived" : @"restarted", ended ? @"yes" : @"no", (unsigned long)starts]];
+      detail:[NSString stringWithFormat:@"coreaudiod %@, end logged %@, %lu starts", kept ? @"survived" : pid0 && pid1 ? @"restarted" : @"not found",
+              ended ? @"yes" : @"no", (unsigned long)starts]];
 }
 
 /* The Sixty-Four's handshake before and after init_midi_string, from a fresh connect (HS-04). */
@@ -1666,7 +1669,7 @@ static void step_swap_models(KitRun *k) {
     [k waitFor:@"phys.swap.back" en:@"Now put the first mixer back." es:@"Ahora vuelve a conectar el primer mezclador."
          until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p == mine && mixer_back(w); } timeout:KIT_WAIT_PERSON];
     NSString *ev = [k writeText:[k scrub:[k.be driverLogSince:t0]] name:@"captures/driver-log-swap.txt"];
-    [k part:@"SYS-06" name:@"swap" status:ANS value:@{ @"other_model": [NSString stringWithFormat:@"0x%04x", other], @"coreaudiod_survived": @((BOOL)(pid0 == [k.be coreaudiodPid])) }
+    [k part:@"SYS-06" name:@"swap" status:ANS value:@{ @"other_model": [NSString stringWithFormat:@"0x%04x", other], @"coreaudiod_survived": @((BOOL)(pid0 > 0 && pid0 == [k.be coreaudiodPid])) }
    evidence:@[ ev ] notes:nil];
 }
 

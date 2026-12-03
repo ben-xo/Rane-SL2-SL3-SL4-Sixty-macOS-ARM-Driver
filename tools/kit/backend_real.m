@@ -773,19 +773,26 @@ static void power_callback(void *ctx, io_service_t s, natural_t type, void *arg)
     return a;
 }
 
-- (int)coreaudiodPid {
+/* Every process whose executable is named name, by the last component of its path. proc_pidpath reads any
+   process; proc_name reads none of another user's, so it can't see coreaudiod or the driver hosts, which run as
+   _coreaudiod [measured: macOS 27.0.1, as a user, proc_name returns 0 for them]. */
+static NSArray<NSNumber *> *pids_named(const char *name) {
+    NSMutableArray *found = [NSMutableArray array];
     int n = proc_listallpids(NULL, 0);
-    if (n <= 0) return 0;
+    if (n <= 0) return found;
     pid_t *pids = calloc((size_t)n * 2, sizeof(pid_t));
     n = proc_listallpids(pids, n * 2 * (int)sizeof(pid_t));
-    int found = 0;
-    for (int i = 0; i < n && !found; i++) {
-        char name[64] = "";
-        if (proc_name(pids[i], name, sizeof name) > 0 && !strcmp(name, "coreaudiod")) found = pids[i];
+    for (int i = 0; i < n; i++) {
+        char path[PROC_PIDPATHINFO_MAXSIZE] = "";
+        if (proc_pidpath(pids[i], path, sizeof path) <= 0) continue;
+        const char *slash = strrchr(path, '/');
+        if (!strcmp(slash ? slash + 1 : path, name)) [found addObject:@(pids[i])];
     }
     free(pids);
     return found;
 }
+
+- (int)coreaudiodPid { return [pids_named("coreaudiod").firstObject intValue]; }
 
 /* The model's Api framework, probed by this program in a child process, natively or under Rosetta. */
 - (NSDictionary *)apiProbe:(const KitModelName *)m arch:(NSString *)arch {
