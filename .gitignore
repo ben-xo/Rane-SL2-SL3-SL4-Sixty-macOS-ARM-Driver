@@ -1,5 +1,6 @@
 # build products (see Makefile)
 /SixtyDevice
+/tools/tests/captest
 /tools/latency/bin/
 /build/
 *.o

@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * captest: host-side checks of the capture path, with no mixer attached (make captest).
+ *
+ * It builds the driver's own source and checks, for every model:
+ *   - every sample of the capture fill template reaches the input ring as silence (0), never as a NaN
+ *     (the template's samples are NaNs: "Early read" in plugin/SixtyDevice.m);
+ *   - a sample the mixer sends that isn't finite (NaN or infinity) becomes silence too;
+ *   - a packet slot still holding only the template counts as 0 bytes written;
+ *   - a slot holding n frames of finite samples, then the template, counts as exactly n frames, whatever
+ *     the samples (0, -0, +-1, denormals, random values).
+ * The two converters it checks, cap_frame_to_float and cap_frame_to_float_live, are the only way bytes
+ * from the mixer reach the input ring; everything else written there is silence (cap_fill_silence), and
+ * ReadInput hands the HAL silence for any position the ring doesn't hold.
+ * Prints PASS or FAIL and exits 0 or 1.
+ */
+#include "../../plugin/SixtyDevice.m"
+#include <stdio.h>
+#include <stdlib.h>
+
+static int g_fails;
+#define CHECK(cond, ...) do { if (!(cond)) { if (g_fails++ < 20) { printf("FAIL: " __VA_ARGS__); printf("\n"); } } } while (0)
+
+/* A finite sample, including the edge cases. */
+static float finite_sample(void) {
+    switch (arc4random_uniform(8)) {
+        case 0: return 0.0f;
+        case 1: return -0.0f;
+        case 2: return 1.0f;
+        case 3: return -1.0f;
+        case 4: {   /* a denormal, either sign */
+            uint32_t u = arc4random() & 0x807FFFFFu;
+            float v; memcpy(&v, &u, sizeof v); return v;
+        }
+        default: return (float)arc4random() / (float)UINT32_MAX * 2.0f - 1.0f;
+    }
+}
+
+/* Both converters give silence for this frame. */
+static void check_silence(const uint8_t *q, int nch, const char *what, const char *model, int at) {
+    float fr[SIXTY_NCH_IN_MAX], fl[SIXTY_NCH_IN_MAX];
+    cap_frame_to_float(q, fr, nch);
+    cap_frame_to_float_live(q, fl, nch);
+    for (int c = 0; c < nch; c++) {
+        CHECK(fr[c] == 0.0f && fl[c] == 0.0f, "%s, %s frame %d channel %d: %g / %g, not silence",
+              model, what, at, c, fr[c], fl[c]);
+    }
+}
+
+int main(void) {
+    for (size_t mi = 0; mi < SIXTY_NMODELS; mi++) {
+        const SixtyModel *m = &kSixtyModels[mi];
+        usb_set_model(m);
+        cap_fill_init();
+        const int pb = m->pkt_in, fb = m->frame_in, nch = m->nch_in;
+
+        /* Every template frame converts to silence. */
+        for (int s = 0; s < CAP_PKTS * pb / fb; s++) check_silence(g_cap_fill + s * fb, nch, "template", m->name, s);
+
+        /* Non-finite samples from the mixer convert to silence. */
+        const uint32_t bad[] = { 0x7F800000u, 0xFF800000u, 0x7FC00000u, 0xFFC00000u, 0x7F800001u, 0xFFFFFFFFu };
+        for (size_t b = 0; b < sizeof bad / sizeof bad[0]; b++) {
+            uint8_t fr[4 * SIXTY_NCH_IN_MAX];
+            for (int c = 0; c < nch; c++) memcpy(fr + 4 * c, &bad[b], 4);
+            check_silence(fr, nch, "non-finite", m->name, (int)b);
+        }
+
+        /* A slot of only the template has nothing written. */
+        for (int k = 0; k < CAP_PKTS; k++)
+            CHECK(cap_written_bytes(g_cap_fill + k * pb, g_cap_fill + k * pb, pb) == 0,
+                  "%s: an unwritten packet %d counts as written", m->name, k);
+
+        /* n frames of finite samples, then the template: exactly n frames, and finite after conversion. */
+        uint8_t pkt[SIXTY_PKT_IN_MAX];
+        for (int t = 0; t < 20000; t++) {
+            int k = (int)arc4random_uniform(CAP_PKTS), n = (int)arc4random_uniform(pb / fb + 1);
+            memcpy(pkt, g_cap_fill + k * pb, pb);
+            for (int i = 0; i < n * nch; i++) { float v = finite_sample(); memcpy(pkt + 4 * i, &v, 4); }
+            int got = cap_written_bytes(pkt, g_cap_fill + k * pb, pb);
+            CHECK(got == n * fb, "%s: packet %d with %d frames counts %d bytes, not %d", m->name, k, n, got, n * fb);
+            for (int i = 0; i < n; i++) {
+                float fr[SIXTY_NCH_IN_MAX];
+                cap_frame_to_float(pkt + i * fb, fr, nch);
+                for (int c = 0; c < nch; c++) CHECK(isfinite(fr[c]), "%s: a finite sample came out as %g", m->name, fr[c]);
+            }
+        }
+    }
+    printf(g_fails ? "captest: FAIL (%d)\n" : "captest: PASS (%d failures)\n", g_fails);
+    return g_fails ? 1 : 0;
+}

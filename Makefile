@@ -19,7 +19,13 @@ plugin:
 check-txlists:
 	tools/check-txlists.sh SixtyDevice
 
-clean:
-	rm -f SixtyDevice
+# captest: host-side checks of the capture path, no mixer needed (tools/tests/captest.m); both slices are
+# built, and the one for this Mac runs
+captest:
+	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/captest.m -o tools/tests/captest
+	tools/tests/captest
 
-.PHONY: all plugin check-txlists clean
+clean:
+	rm -f SixtyDevice tools/tests/captest
+
+.PHONY: all plugin check-txlists captest clean
