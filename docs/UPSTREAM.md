@@ -34,5 +34,5 @@ waiting for its release. When 1.4.0 is released, this table moves to its tag.
 
 Ported comments refer to `docs/SIXTY-AUDIO-ENGINE.md` and `docs/SIXTY-COMMANDS.md`, which later PRs add.
 Until then, the SL 4's `docs/SL4-AUDIO-ENGINE.md` and `docs/SL4-COMMANDS.md` at the commit above are what they
-mean. Comments that name the SL 4 describe the SL 4's behaviour, which this code still has until the Sixty
-engine changes land.
+mean, for what the mixers share with the SL 4. Facts about the mixers carry their evidence in the comment
+([read] or [inferred]), with the details in `PLAN.md`. Comments that name the SL 4 compare the code with it.

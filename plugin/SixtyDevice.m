@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * SixtyDevice.m — Complete Self-Contained CoreAudio HAL Driver for Rane SL 4
+ * SixtyDevice.m — Complete Self-Contained CoreAudio HAL Driver for the Rane Sixty-series mixers
  *
- * Drives the Rane SL 4 USB 2.0 DJ audio interface directly from inside the
- * CoreAudio HAL plugin (coreaudiod) using Apple's modern IOUSBHost framework.
- * No external daemon, no kernel extension, no root helper required.
+ * Drives the USB 2.0 audio and HID interfaces of a Rane Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight
+ * directly from inside the CoreAudio HAL plugin (coreaudiod) using Apple's modern IOUSBHost framework.
+ * No external daemon, no kernel extension, no root helper required. One mixer is driven at a time, and
+ * its model (plugin/SixtyModels.h) gives the device its name, channels and packet sizes.
  *
  * Capabilities:
  *   - The model's channels (8 or 10 out, 12 in: plugin/SixtyModels.h), 32-bit float Isochronous
@@ -12,17 +13,21 @@
  *   - Low-latency playback: transfers queued 128 ms ahead, audio written into them shortly
  *     before they play; packet sizes predicted from the box's clock and steered to match capture
  *     (docs/SIXTY-AUDIO-ENGINE.md)
- *   - Full HID Command/Response + Unsolicited Report Queue ('sixh', 'sixs', 'sixq')
- *     for Serato DJ Pro (SixtyApi.framework) and Control Panel
+ *   - Full HID Command/Response + Unsolicited Report Queue ('sixh', 'sixs', 'sixq'), with the
+ *     mixer's Hidi (MIDI-style) messages both ways, for the Api frameworks Serato DJ Pro loads and the
+ *     control panel
  *   - Automatic USB Hotplug detection (plug / unplug at any time): the device is listed only
- *     while a box is attached
- *   - Boot mode detection: a box whose firmware is being updated, or whose update did not finish,
+ *     while a mixer is attached
+ *   - Boot mode detection: a mixer whose firmware is being updated, or whose update did not finish,
  *     runs its firmware updater (bcdDevice 0x9900) and passes no audio. The driver detects this and
- *     reports it — in the log and via a boot_mode flag in the 'sixs' status — and leaves that box
+ *     reports it — in the log and via a boot_mode flag in the 'sixs' status — and leaves that mixer
  *     to the firmware tools.
  *
- * None of this has been run on an SL 4 yet: the box's facts come from Rane's driver, API and
- * firmware (docs/SIXTY-COMMANDS.md says which are confirmed).
+ * None of this has been run on a Sixty-series mixer yet: the mixers' facts come from Rane's drivers,
+ * Api frameworks and firmware and from Serato DJ Pro's device descriptions (PLAN.md;
+ * docs/SIXTY-COMMANDS.md will say which are confirmed). The engine is the Rane SL 4 driver's
+ * (docs/UPSTREAM.md), and a figure this file gives as measured was measured with it on an SL box,
+ * not on a mixer.
  */
 
 #import <Foundation/Foundation.h>
@@ -308,14 +313,14 @@ static UInt32 out_safety_frames(void) {
 static UInt32 out_latency_frames(void) {
     return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5);
 }
-/* The rest of the round trip, in the box (codecs, FPGA, FX2), reported so that a client's total (device
-   and stream latency, both ways) matches the round trip measured through a loopback cable (rtlat),
-   slightly over rather than under: IN_DEVICE_LATENCY_FRAMES as the input's device latency and
+/* The rest of the round trip, in the mixer (codecs, DSP, FX2), reported so that a client's total
+   (device and stream latency, both ways) matches the round trip measured through a loopback cable
+   (rtlat), slightly over rather than under: IN_DEVICE_LATENCY_FRAMES as the input's device latency and
    OUT_STREAM_LATENCY_MS as the output stream's latency. Part of it is fixed in time rather than in
-   frames, so the output stream's share is in milliseconds. [measured: an SL 4 with firmware 1.02, on its
-   USB port B, connected directly to an Apple Silicon Mac, rtlat through a loopback cable, debug build]
-   The latency the HAL's timestamps don't account for is 130 frames at 48 kHz; the reported total is
-   72 + 32 + 29 = 133. */
+   frames, so the output stream's share is in milliseconds. These are the SL 4's figures, until they are
+   measured on a mixer: [measured: an SL 4 with firmware 1.02, on its USB port B, connected directly to
+   an Apple Silicon Mac, rtlat through a loopback cable, debug build] the latency the HAL's timestamps
+   don't account for is 130 frames at 48 kHz; the reported total is 72 + 32 + 29 = 133. */
 #define IN_DEVICE_LATENCY_FRAMES 32
 #define OUT_STREAM_LATENCY_MS    0.6
 static UInt32 out_stream_latency_frames(void) {
@@ -649,10 +654,10 @@ static void refresh_hw_status(void) {
     if (hid_cmd(SIXTY_CMD_PORT_SPEED, NULL, 0, r, NULL)) {
         ST_LOCK(); g_st.usb_link = r[5]; ST_UNLOCK();
         if (r[5] == 1)
-            LOG("The SL 4 is on a full-speed (USB 1.1) link: no audio. Connect it to a USB 2.0 high-speed port.");
+            LOG("The mixer is on a full-speed (USB 1.1) link: no audio. Connect it to a USB 2.0 high-speed port.");
     }
-    /* Serial from the USB iSerialNumber string. It is the same on every SL 4 ("RH.01.00"): the box
-       has no command that gives a per-unit serial. */
+    /* Serial from the USB iSerialNumber string. It is the same on every mixer, of every model
+       ("RH.01.00" [read]): the mixer has no command that gives a per-unit serial. */
     CFTypeRef ser = IORegistryEntryCreateCFProperty(g_dev.ioService, CFSTR("USB Serial Number"), kCFAllocatorDefault, 0);
     if (ser) {
         char sb[sizeof g_st.serial] = {0};
@@ -1884,7 +1889,8 @@ static bool usb_ensure_hid(void) {
         g_hid_reconfigured = false;
         uint32_t hubs = usb_hub_depth(svc);
         atomic_store(&g_hub_depth, hubs);
-        if (hubs) LOG("Rane SL 4 is connected through %u USB hub%{public}s", hubs, hubs > 1 ? "s" : "");
+        if (hubs) LOG("%{public}s is connected through %u USB hub%{public}s", sixty_model()->product, hubs,
+                      hubs > 1 ? "s" : "");
         IOObjectRelease(svc);
         if (!g_dev) { LOG("Failed to open IOUSBHostDevice: %{public}@", e); return false; }
     }
@@ -1904,14 +1910,14 @@ static bool usb_ensure_hid(void) {
         g_hid = usb_open_interface(IF_HID, &there, &holder, &e);
         if (!g_hid && holder && !g_hid_reconfigured) {
             g_hid_reconfigured = true;
-            LOG("The SL 4's HID interface is held by %{public}@ (%{public}@): setting the box's configuration again",
+            LOG("The mixer's HID interface is held by %{public}@ (%{public}@): setting the mixer's configuration again",
                 holder, e.localizedFailureReason ?: e.localizedDescription);
             [g_dev configureWithValue:0 matchInterfaces:NO error:&e];
             [g_dev configureWithValue:1 matchInterfaces:NO error:&e];
             g_hid = usb_open_interface(IF_HID, &there, &holder, &e);
         }
         if (!g_hid && there)
-            LOG("Could not open the SL 4's HID interface: %{public}@", e.localizedFailureReason ?: e.localizedDescription);
+            LOG("Could not open the mixer's HID interface: %{public}@", e.localizedFailureReason ?: e.localizedDescription);
         if (!g_hid) return false;
     }
 
@@ -2044,7 +2050,7 @@ static bool usb_open_all(void) {
     g_cap_frame = [g_dev frameNumberWithTime:NULL] + 32;
     for (int i = 0; i < CAP_NXF; i++) cap_submit(i, gen);
 
-    LOG("Streaming started on Rane SL 4 (%.0f Hz)", g_sr);
+    LOG("Streaming started on %{public}s (%.0f Hz)", sixty_model()->product, g_sr);
     return true;
 }
 
@@ -2150,16 +2156,18 @@ static void notify_device_list_changed(void) {
 }
 
 /* ----------------------------------------------------------------------------
- * Boot mode detection. The SL 4 keeps its firmware in its main processor's flash, behind a protected
- * firmware updater. The updater runs instead of the firmware while an update is in progress (0x17
- * starts one) and whenever a section of the firmware fails its checksum at power-up (an update that
- * didn't finish), and the box then enumerates with bcdDevice 0x9900 and passes no audio until the
- * firmware is written again (tools/firmware/sixtyflash). The driver reports this — in the log and via a
- * boot_mode flag in the 'sixs' status — and leaves that box to the firmware tools.
+ * Boot mode detection. The mixers keep their firmware in their main processor's flash, behind a
+ * protected firmware updater, as the SL 4 does [read: the same image format, 0x17 -> 0x15 -> 0x14 ->
+ * 0x16 update flow and updater at bcdDevice 0x9900]. The updater runs instead of the firmware while an
+ * update is in progress (0x17 starts one) and whenever a section of the firmware fails its checksum at
+ * power-up (an update that didn't finish), and the mixer then enumerates with bcdDevice 0x9900 and
+ * passes no audio until the firmware is written again (tools/firmware/sixtyflash). The driver reports
+ * this — in the log and via a boot_mode flag in the 'sixs' status — and leaves that mixer to the
+ * firmware tools.
  * ---------------------------------------------------------------------------- */
 static void note_bootloader_device(void) {
-    LOG("Rane SL 4 is in its firmware updater (bcdDevice 0x9900): no audio until its firmware is "
-        "written again (tools/firmware/sixtyflash).");
+    LOG("%{public}s is in its firmware updater (bcdDevice 0x9900): no audio until its firmware is "
+        "written again (tools/firmware/sixtyflash).", sixty_model()->product);
 }
 
 static dispatch_queue_t g_hotplug_q;
@@ -2211,7 +2219,7 @@ static void connect_box(int attempt) {
     bool ok = usb_ensure_hid();
     pthread_mutex_unlock(&g_mutex);
     if (ok) {
-        if (attempt > 0) LOG("Rane SL 4 opened on attempt %d", attempt + 1);
+        if (attempt > 0) LOG("%{public}s opened on attempt %d", sixty_model()->product, attempt + 1);
         /* Enable the reports again once the box has surely finished starting up (settle_check). */
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
                        ^{ settle_check(); });
@@ -2222,7 +2230,7 @@ static void connect_box(int attempt) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, CONNECT_RETRY_MS * NSEC_PER_MSEC), g_hotplug_q,
                        ^{ connect_box(attempt + 1); });
     else
-        LOG("Rane SL 4: could not open the box after %d attempts", CONNECT_TRIES);
+        LOG("%{public}s: could not open the mixer after %d attempts", sixty_model()->product, CONNECT_TRIES);
 }
 
 /* Hot-plug: Rane USB devices appeared (on the hot-plug queue). */
@@ -2255,7 +2263,7 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
         atomic_store(&g_in_dropouts, 0);
         atomic_store(&g_boot_mode, false);
         atomic_store(&g_box_present, true);
-        LOG("Rane SL 4 USB connected");
+        LOG("%{public}s USB connected", sixty_model()->product);
         connect_box(0);
     }
     /* A box in its firmware updater: only note it, so clients can see it needs its firmware. */
@@ -2295,7 +2303,7 @@ static void on_usb_removed(void *refcon, io_iterator_t iter) {
     /* The box with firmware is gone, or the device the driver has open is (a box that restarted, whose
        new device arrived first): close everything that was open on it. */
     if ((!audio || ours) && atomic_load(&g_box_present)) {
-        LOG("Rane SL 4 USB disconnected");
+        LOG("%{public}s USB disconnected", sixty_model()->product);
         if (!audio) atomic_store(&g_box_present, false);
         pthread_mutex_lock(&g_mutex);
         usb_close_all();
@@ -2423,11 +2431,11 @@ static OSStatus request_sample_rate(Float64 rate) {
 static OSStatus SIXTY_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) { return kAudioHardwareNoError; }
 
 /* ----------------------------------------------------------------------------
- * Output volume and mute. The SL 4 has no volume control of its own: no HID command sets a level,
- * and the box's FPGA, which carries the audio, takes no level from the host. So the driver scales
- * the samples itself: a master volume and mute (element 0, what the menu bar and the volume keys
- * use) and a volume for each output channel (elements 1-8 or 1-10, the model's, shown per channel in
- * Audio MIDI Setup).
+ * Output volume and mute, as the SL 4's driver has them (the SL 4 has no volume control of its own).
+ * The mixers have their faders, and Rane's driver applies no level of its own [read: its
+ * clipOutputSamples only clips]. The driver scales the samples itself: a master volume and mute
+ * (element 0, what the menu bar and the volume keys use) and a volume for each output channel
+ * (elements 1-8 or 1-10, the model's, shown per channel in Audio MIDI Setup).
  * A channel's gain is the master's times its own. Without the master, the HAL's virtual main volume
  * (the volume keys) would move only the preferred stereo pair, channels 1-2: the channels are
  * discrete, not a speaker layout it could follow.
@@ -2663,7 +2671,7 @@ static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid
         }
         return false;
     }
-    /* The device, including the SL 4's custom properties ('sixh', 'sixs', 'sixq') */
+    /* The device, including the driver's custom properties ('sixh', 'sixs', 'sixq') */
     if (oid == kObjDevice) {
         switch (s) {
             case kAudioObjectPropertyBaseClass:
@@ -2836,7 +2844,7 @@ static OSStatus SIXTY_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObj
             case kAudioPlugInPropertyTranslateUIDToDevice: *outSize = sizeof(AudioObjectID); return 0;
         }
     }
-    /* The device, including the SL 4's custom properties */
+    /* The device, including the driver's custom properties */
     if (oid == kObjDevice) {
         switch (s) {
             case kAudioObjectPropertyBaseClass:
@@ -2950,7 +2958,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
         }
     }
 
-    /* The device, including the SL 4's custom properties */
+    /* The device, including the driver's custom properties */
     if (oid == kObjDevice) {
         switch (s) {
             case kAudioObjectPropertyBaseClass: *(AudioClassID*)outData = kAudioObjectClassID; *outSize = sizeof(AudioClassID); return 0;
@@ -3335,7 +3343,7 @@ static OSStatus SIXTY_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, U
     if (g_io_clients == 0) vol_snap();
     if (g_io_clients == 0 && !usb_open_all()) {
         pthread_mutex_unlock(&g_mutex);
-        LOG("StartIO failed: the SL 4 could not be opened");
+        LOG("StartIO failed: the mixer could not be opened");
         return kAudioHardwareNotRunningError;
     }
     /* Count the client, by its ID; StopIO stops the stream when the last one leaves. */
