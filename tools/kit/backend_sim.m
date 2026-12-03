@@ -497,6 +497,10 @@
 }
 
 - (int)coreaudiodPid { return 123; }
+/* A host of its own, as macOS 27 runs it, marked simulated. */
+- (NSDictionary *)driverHost {
+    return @{ @"case": @"own", @"pid": @456, @"name": @"Core Audio Driver (SixtyDevice.driver)", @"simulated": @YES };
+}
 
 - (NSDictionary *)apiProbe:(const KitModelName *)m arch:(NSString *)arch {
     return @{ @"framework": [NSString stringWithFormat:@"/Library/Frameworks/%s.framework/%s", m->api, m->api], @"arch": arch,

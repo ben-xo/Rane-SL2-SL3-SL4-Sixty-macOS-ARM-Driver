@@ -524,6 +524,16 @@ static void step_start(KitRun *k) {
         @"kit_version": @(SIXTY_VERSION), @"tester_language": g_kit_es ? @"es" : @"en",
         @"serato_version": inst[@"serato_version"] ?: @"not installed", @"test_level_dbfs": num(dbfs(k.level)),
     }];
+    /* The process the driver runs in, which the survival checks watch (SYS-09): its case, and the name it was
+       found by, never a path. */
+    NSDictionary *host = [k.be driverHost];
+    k.config[@"driver_host"] = host[@"case"];
+    k.config[@"driver_host_name"] = host[@"name"];
+    BOOL found = ![host[@"case"] isEqual:@"none"];
+    [k part:@"SYS-09" name:@"host" status:found ? ANS : FLD
+      value:@{ @"host": host[@"case"], @"name": host[@"name"], @"macos": mac[@"macos"] ?: @"" } evidence:nil
+      notes:[host[@"case"] isEqual:@"own"] ? @"" : found ? @"this macOS runs no \"Core Audio Driver\" processes: the driver is taken to be hosted in coreaudiod"
+                                                     : @"this macOS runs \"Core Audio Driver\" processes, but none for SixtyDevice.driver: is the driver loaded?"];
     [k check:@"a Sixty-series mixer, running its firmware, with the driver" result:@"pass"
       detail:[NSString stringWithFormat:@"%s, firmware %@", k.model->title, fw]];
 }
@@ -1442,8 +1452,26 @@ static void step_replug(KitRun *k) {
     [k part:@"MIDI-06" name:@"after_replug" status:got == asked ? ANS : got ? PAR : SKP value:v evidence:nil notes:nil];
 }
 
+/* Whether the driver survived a step: its host process (SYS-09), which a crash in the driver restarts, and
+   coreaudiod, each found before (host0, ca0) and now, with the same pid. Adds driver_host,
+   driver_host_survived and coreaudiod_survived to value; *detail says what happened, for a check. */
+static BOOL survived(KitRun *k, NSDictionary *host0, int ca0, NSMutableDictionary *value, NSString **detail) {
+    NSDictionary *host1 = [k.be driverHost];
+    int ca1 = [k.be coreaudiodPid];
+    int h0 = [host0[@"pid"] intValue], h1 = [host1[@"pid"] intValue];
+    BOOL hostKept = h0 > 0 && h0 == h1, caKept = ca0 > 0 && ca0 == ca1;
+    value[@"driver_host"] = host0[@"case"];
+    value[@"driver_host_survived"] = @(hostKept);
+    value[@"coreaudiod_survived"] = @(caKept);
+    if (detail)
+        *detail = [NSString stringWithFormat:@"driver host (%@) %@, coreaudiod %@", host0[@"case"],
+                   hostKept ? @"kept its pid" : h0 && h1 ? @"restarted" : @"not found", caKept ? @"survived" : ca0 && ca1 ? @"restarted" : @"not found"];
+    return hostKept && caKept;
+}
+
 /* A replug while a silent stream runs (SYS-05). */
 static void step_replug_stream(KitRun *k) {
+    NSDictionary *host0 = [k.be driverHost];
     int pid0 = [k.be coreaudiodPid];
     double t0 = [k.be now];
     KitAudioSpec *spec = [KitAudioSpec new];
@@ -1463,16 +1491,13 @@ static void step_replug_stream(KitRun *k) {
     NSString *log = [k.be driverLogSince:t0];
     BOOL ended = [log containsString:@"Streaming stopped (box disconnected)"];
     NSUInteger starts = [log componentsSeparatedByString:@"Streaming started"].count - 1;
-    int pid1 = [k.be coreaudiodPid];
-    /* coreaudiod survived: found before and after, with the same pid. */
-    BOOL kept = pid0 > 0 && pid0 == pid1;
+    NSMutableDictionary *v = [@{ @"stream_end_logged": @(ended), @"streams_started": @(starts), @"new_stream_after_replug": @((BOOL)(after != nil)) } mutableCopy];
+    NSString *what = nil;
+    BOOL kept = survived(k, host0, pid0, v, &what);
     BOOL pass = after && kept && ended && starts >= 2;
-    [k part:@"SYS-05" name:@"streaming" status:ANS
-      value:@{ @"coreaudiod_survived": @(kept), @"stream_end_logged": @(ended), @"streams_started": @(starts),
-               @"new_stream_after_replug": @((BOOL)(after != nil)) } evidence:nil notes:nil];
+    [k part:@"SYS-05" name:@"streaming" status:ANS value:v evidence:nil notes:nil];
     [k check:@"unplug and replug, mid-stream" result:pass ? @"pass" : @"fail"
-      detail:[NSString stringWithFormat:@"coreaudiod %@, end logged %@, %lu starts", kept ? @"survived" : pid0 && pid1 ? @"restarted" : @"not found",
-              ended ? @"yes" : @"no", (unsigned long)starts]];
+      detail:[NSString stringWithFormat:@"%@, end logged %@, %lu starts", what, ended ? @"yes" : @"no", (unsigned long)starts]];
 }
 
 /* The Sixty-Four's handshake before and after init_midi_string, from a fresh connect (HS-04). */
@@ -1651,6 +1676,7 @@ static void step_two_macs(KitRun *k) {
 
 /* Optional: another model in place of this one, while a tone plays (SYS-06). */
 static void step_swap_models(KitRun *k) {
+    NSDictionary *host0 = [k.be driverHost];
     int pid0 = [k.be coreaudiodPid];
     double t0 = [k.be now];
     KitAudioSpec *spec = [KitAudioSpec new];
@@ -1669,8 +1695,9 @@ static void step_swap_models(KitRun *k) {
     [k waitFor:@"phys.swap.back" en:@"Now put the first mixer back." es:@"Ahora vuelve a conectar el primer mezclador."
          until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p == mine && mixer_back(w); } timeout:KIT_WAIT_PERSON];
     NSString *ev = [k writeText:[k scrub:[k.be driverLogSince:t0]] name:@"captures/driver-log-swap.txt"];
-    [k part:@"SYS-06" name:@"swap" status:ANS value:@{ @"other_model": [NSString stringWithFormat:@"0x%04x", other], @"coreaudiod_survived": @((BOOL)(pid0 > 0 && pid0 == [k.be coreaudiodPid])) }
-   evidence:@[ ev ] notes:nil];
+    NSMutableDictionary *v = [@{ @"other_model": [NSString stringWithFormat:@"0x%04x", other] } mutableCopy];
+    survived(k, host0, pid0, v, NULL);
+    [k part:@"SYS-06" name:@"swap" status:ANS value:v evidence:@[ ev ] notes:nil];
 }
 
 /* Optional: an SL box beside the mixer: separate clock domains (SYS-07). */
@@ -1980,6 +2007,7 @@ const KitQuestion kKitQuestions[] = {
     { "SERATO-07", 'g', KM62S | KM64 | KM68, NULL },
     { "SYS-01", 'a', KMALL, NULL }, { "SYS-02", 'a', KMALL, NULL }, { "SYS-03", 'g', KMALL, NULL }, { "SYS-04", 'g', KMALL, NULL },
     { "SYS-05", 'g', KMALL, NULL }, { "SYS-06", 'g', KMALL, NULL }, { "SYS-07", 'g', KMALL, NULL }, { "SYS-08", 'a', KMALL, NULL },
+    { "SYS-09", 'a', KMALL, NULL },
 };
 const size_t kKitNQuestions = sizeof kKitQuestions / sizeof kKitQuestions[0];
 
@@ -2013,7 +2041,7 @@ static void step_nonfinite(KitRun *k) {
    they follow it at once. The whole run's analysis needs every report of the run, so it runs last but one. */
 const KitStep kKitSteps[] = {
     /* At the start, at the Mac. */
-    { "start", "0. Start", "", KMALL, step_start, "Start: the mixer and the Mac", "Inicio: el mezclador y el Mac", START(30),
+    { "start", "0. Start", "SYS-09", KMALL, step_start, "Start: the mixer and the Mac", "Inicio: el mezclador y el Mac", START(30),
       PLAN("Quit Serato DJ Pro and any other app using the mixer.", "Cierra Serato DJ Pro y cualquier otra app que use el mezclador.") },
 
     /* Automatic: nothing to do. */

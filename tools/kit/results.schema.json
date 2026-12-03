@@ -30,6 +30,8 @@
         "driver_version": { "type": "string" },
         "driver_build": { "enum": ["release", "debug"] },
         "kit_version": { "type": "string" },
+        "driver_host": { "enum": ["own", "coreaudiod", "none"] },
+        "driver_host_name": { "enum": ["Core Audio Driver (SixtyDevice.driver)", "coreaudiod"] },
         "tester_language": { "enum": ["en", "es"] },
         "serato_version": { "type": "string" },
         "serato_deck_numbering": { "type": "string" },

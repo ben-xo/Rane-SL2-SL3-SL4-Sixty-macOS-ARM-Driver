@@ -57,6 +57,10 @@ below, `simulated` is `true`, `config.simulator` gives the stamp, and every reco
     `Mac14,2`);
   - `usb_port` (`A` or `B`, from `0x45`), `hub_depth` (0 = connected directly), `usb_link`;
   - `driver_version`, `driver_build` (`release` or `debug`), `kit_version`;
+  - `driver_host`: the process the driver runs in, found at the start as `tools/latency/driver-host.sh` finds
+    it (`docs/OPEN-QUESTIONS.md`, SYS-09): `own` (its own host process), `coreaudiod` (this macOS runs no driver
+    hosts at all) or `none` (hosts for other drivers, none for this one); and `driver_host_name`, the process
+    name it was found by, `Core Audio Driver (SixtyDevice.driver)` or `coreaudiod`, never a path;
   - `serato_version`, and `serato_deck_numbering`: how the tester's Serato DJ Pro numbers four decks, `a`
     (1-2 the leftmost pair of channels, 3-4 the rightmost), `b` (1-2 the centre pair, 3-4 the outer pair),
     `don't know`, or `two channels`;

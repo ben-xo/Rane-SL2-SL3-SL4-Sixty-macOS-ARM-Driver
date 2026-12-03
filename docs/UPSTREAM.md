@@ -99,6 +99,7 @@ From the SL 3 (pepeleedj/Rane-SL3-Macos-ARM-Driver), ported the same way:
 |---|---|---|---|
 | `tools/latency/driver-host.sh` | PR #30: `27416de`, `13775e6` | the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", or coreaudiod on a macOS that runs no such processes | none: byte for byte (blob `26256a9`); the bundle is an argument |
 | `tools/hwtest.sh`, `tools/latency/restartcheck.sh` | PR #30: `27416de`, `13775e6` | the survival checks watch the driver's own host (`DRIVER_BUNDLE`, `host_pid`; restartcheck's `SL_DRIVER_BUNDLE`), and hwtest says at the start which host it found | `SixtyDevice.driver`; the Sixty's mid-stream replug has no routing checks to keep beside the host's pid |
+| `tools/kit/backend_real.m`, `tools/kit/backend_sim.m`, `tools/kit/steps.m` | PR #30: `27416de`, `13775e6` | the test kit's survival checks (the mid-stream replug, the model swap) watch the driver's host as `driver-host.sh` finds it, with coreaudiod's pid as well, and the results' config records the host found at the start (SYS-09) | the SL 3 has no test kit: `driverHost` in each backend, in Objective-C, since the kit ships without `driver-host.sh`; the exact name through `/usr/bin/pgrep`, since no unentitled process can read another user's process name (`proc_name` and `KERN_PROCARGS2` can't [measured: macOS 27.0.1]) |
 
 `35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is
 waiting for its release. When 1.4.0 is released, this table moves to its tag.

@@ -13,6 +13,8 @@
    - every question has a record: unsafe and none ones "not-asked" with their reason, the rest asked
      unless they don't apply to the model; the scripted skip recorded as skipped; nothing failed; every
      record's evidence is in the zip;
+   - the driver's host (SYS-09): the config names it, and the survival checks (the mid-stream replug, the
+     model swap) watch its pid and coreaudiod's;
    - nothing private: no home path, user name, host name, the Mac's serial, the simulated mixer's own
      serial or the MIDI device's unique ID;
    - everything the kit sent (captures/sent.txt) is, by this file's own reading, what the kit may send:
@@ -356,6 +358,16 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
     check(not any("/." in n for n in names), f"{tag} the kit's own state file isn't in the zip")
     check(res["simulated"] is True and res["config"]["model_key"] == model, f"{tag} the results say simulated, for this model")
     check(res["config"].get("serato_deck_numbering"), f"{tag} the tester's Serato deck numbering is in the config")
+    # The driver's host (SYS-09): found at the start, by name, and watched by the survival checks.
+    cfg, recs = res["config"], res["records"]
+    check(cfg.get("driver_host") == "own" and cfg.get("driver_host_name") == "Core Audio Driver (SixtyDevice.driver)"
+          and recs["SYS-09"]["status"] == "answered" and recs["SYS-09"]["value"]["host"]["host"] == "own",
+          f"{tag} the driver's host is in the config and answers SYS-09 ({cfg.get('driver_host')}: {cfg.get('driver_host_name')})")
+    # The mid-stream replug always runs in the simulation; the model swap only with a second model.
+    watched = {q: recs[q]["value"][p] for q, p in (("SYS-05", "streaming"), ("SYS-06", "swap")) if (recs[q]["value"] or {}).get(p)}
+    check("SYS-05" in watched and all(w.get("driver_host") == "own" and w.get("driver_host_survived") is True
+                                      and w.get("coreaudiod_survived") is True for w in watched.values()),
+          f"{tag} the survival checks watch the driver's host and coreaudiod ({', '.join(watched)})")
     # Every question: its record and status.
     recs = res["records"]
     ids = [q for q, _ in doc_questions()]

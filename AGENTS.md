@@ -33,7 +33,7 @@ been checked on a mixer, and say in the docs when it has, with the test configur
 
 | Path | What it is |
 |---|---|
-| `plugin/SixtyDevice.m` | The driver: a CoreAudio HAL plug-in (runs inside `coreaudiod`) that drives the mixer over IOUSBHost, one mixer of any of the four models at a time |
+| `plugin/SixtyDevice.m` | The driver: a CoreAudio HAL plug-in (run by `coreaudiod`, in a host process of its own, "Core Audio Driver (SixtyDevice.driver)", on macOS 27: `docs/OPEN-QUESTIONS.md`, SYS-09) that drives the mixer over IOUSBHost, one mixer of any of the four models at a time |
 | `plugin/SixtyModels.h` | The model table: product IDs, channel counts and names, packet sizes, device and MIDI names, USB ports, Rane's last firmware, the MIDI settings each model has. Every per-model fact lives here |
 | `plugin/SixtySim.m` | The simulated mixer, in a debug build only: a stand-in for a mixer with no USB device, for running the driver and its clients on a Mac with no mixer (`docs/SIMULATOR.md`) |
 | `plugin/SixtyStatus.h` | The driver's status packet (`'sixs'`) and MIDI settings (`'sixc'`), shared by the driver and every client |

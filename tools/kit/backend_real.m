@@ -794,6 +794,30 @@ static NSArray<NSNumber *> *pids_named(const char *name) {
 
 - (int)coreaudiodPid { return [pids_named("coreaudiod").firstObject intValue]; }
 
+/* The driver's bundle, which CoreAudio names its host process after: "Core Audio Driver (<bundle>)". (A host
+   test may supply another driver's, to see the lookup find a host.) */
+#ifndef KIT_DRIVER_BUNDLE
+#define KIT_DRIVER_BUNDLE "SixtyDevice.driver"
+#endif
+/* The executable every driver host runs: CoreAudio's driver service helper [measured: macOS 27.0.1, the same
+   processes pgrep finds as "Core Audio Driver (...)"]. */
+#define KIT_HOST_HELPER "com.apple.audio.Core-Audio-Driver-Service.helper"
+
+- (NSDictionary *)driverHost {
+    NSString *name = @"Core Audio Driver (" KIT_DRIVER_BUNDLE ")";
+    /* Its own host, by its exact name. The name is the host's argv[0], which only an entitled or setuid tool reads
+       for another user's process (proc_name and KERN_PROCARGS2 can't [measured: macOS 27.0.1]), so pgrep, part of
+       macOS, matches it, as driver-host.sh does. */
+    NSString *pat = [NSString stringWithFormat:@"^Core Audio Driver \\(%@\\)$",
+                     [@KIT_DRIVER_BUNDLE stringByReplacingOccurrencesOfString:@"." withString:@"\\."]];
+    int pid = [[run(@"/usr/bin/pgrep", @[ @"-f", pat ]) componentsSeparatedByString:@"\n"].firstObject intValue];
+    if (pid > 0) return @{ @"case": @"own", @"pid": @(pid), @"name": name };
+    /* No host of its own: coreaudiod, if this macOS runs no driver hosts at all. */
+    if (!pids_named(KIT_HOST_HELPER).count) return @{ @"case": @"coreaudiod", @"pid": @([self coreaudiodPid]), @"name": @"coreaudiod" };
+    /* Hosts for other drivers, none for this one: it isn't loaded. */
+    return @{ @"case": @"none", @"pid": @0, @"name": name };
+}
+
 /* The model's Api framework, probed by this program in a child process, natively or under Rosetta. */
 - (NSDictionary *)apiProbe:(const KitModelName *)m arch:(NSString *)arch {
     char self_path[4096];

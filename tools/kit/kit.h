@@ -190,6 +190,12 @@ typedef enum { KitGateGo, KitGateSkip, KitGateNobody } KitGate;
 - (NSArray<NSString *> *)powerEventsSince:(double)t;
 /* coreaudiod's process ID (0 if not running). */
 - (int)coreaudiodPid;
+/* The process CoreAudio runs the driver in, which a crash in the driver restarts, found as
+   tools/latency/driver-host.sh finds it (SYS-09): {case, pid, name}. case: own, its own host process, by its
+   exact name, "Core Audio Driver (SixtyDevice.driver)" [measured on macOS 27.0.1 by the SL drivers];
+   coreaudiod, on a macOS that runs no such process for any driver [inferred]; none, hosts for other drivers but
+   not this one (the driver isn't loaded), pid 0. name: the process name it was found by. */
+- (NSDictionary *)driverHost;
 
 /* The model's Api framework as Serato DJ Pro 2.5.5 loads it, probed in a child process (its own 'sixq'
    reader), in the given architecture: {loaded, opened, port_callback, port_status, hidimsg_reports, error}.
