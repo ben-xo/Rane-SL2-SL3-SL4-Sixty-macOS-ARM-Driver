@@ -15,6 +15,8 @@ follows and the lessons that cost real time to learn, so that later work stays c
 - `docs/COMMUNITY-TESTING.md` is how owners test: the diagnostic, the issue forms, the test script and the
   test kit; `docs/OPEN-QUESTIONS.md` is every open fact, by ID, and the kit's specification; `docs/KIT-RESULTS.md`
   the kit's results file.
+- `docs/SIMULATOR.md` is the simulated mixer: a debug build's stand-in for a mixer, for running the driver and
+  its clients with no mixer, its facts file, what it can't show, and a run-through walkthrough.
 
 Read the plan and the engine doc before changing the driver. The driver shares its engine with the Rane SL 2,
 SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver),
@@ -258,6 +260,11 @@ three drivers", read the SL drivers and this one: the same rules hold here.
   (each runs `check-txlists`), `make api midi panel dump flash controlpanel latency apitest`, the host-side
   tests `make captest sixctest apisettest miditest midipushtest kittest sixstest` (`kittest` builds `make kit`), and
   `make package` (which runs `tools/check-package.sh`). Build every slice: arm64 and x86_64, with no warnings.
+- **With no mixer, run the driver and its clients against the simulated mixer** (`docs/SIMULATOR.md`):
+  `make package-sim` builds the debug run-through package, with `sixtysim`, marked "DEBUG / SIMULATOR BUILD: not
+  for testers"; installing it needs the same care as any install. Never publish it or give it to a tester, and
+  never take anything it shows for a mixer's behaviour. A fact the simulator uses changes in
+  `tools/sim/simdata.json`, with its evidence tag.
 - Install with `tools/install-sixty.sh` or `make install` (needs `sudo`, and restarts coreaudiod).
 - **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log held in
   memory, and with it the last seconds before the panic. For example, in one terminal:

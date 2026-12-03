@@ -44,6 +44,8 @@ ordinary CoreAudio and CoreMIDI device.
 ## Documentation
 
 - [`PLAN.md`](PLAN.md): the mixers, the design, the phases, and the facts that still need a mixer.
+- [`docs/SIMULATOR.md`](docs/SIMULATOR.md): the simulated mixer, a debug-build harness for developing without a
+  mixer (never for testers).
 - [`docs/SIXTY-AUDIO-ENGINE.md`](docs/SIXTY-AUDIO-ENGINE.md), [`docs/SIXTY-MIDI.md`](docs/SIXTY-MIDI.md),
   [`docs/SIXTY-COMMANDS.md`](docs/SIXTY-COMMANDS.md): the audio engine, the MIDI, and the mixers' USB
   commands.

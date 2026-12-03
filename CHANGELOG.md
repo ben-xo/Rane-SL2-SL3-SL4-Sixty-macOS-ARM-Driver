@@ -57,6 +57,13 @@ arm64 and x86_64 and checked without a mixer (the host-side tests, `make package
     question;
   - `make kit` and `make kittest`, which runs the kit and the diagnostic against a simulation of the mixer
     for every model, opening no device.
+- **A simulated mixer, for developers only** (`docs/SIMULATOR.md`): a debug driver stands in for any model
+  with no USB device, answering from one tagged facts file (`tools/sim/simdata.json`), so the driver and every
+  client can be run with no mixer; `sixtysim` drives it. It is marked simulated everywhere (the device and
+  MIDI names, the panels, the kit's results, which `ingest.py` refuses), comes only in the debug run-through
+  package (`make package-sim`, "DEBUG / SIMULATOR BUILD: not for testers"), and `make package` checks none of
+  it ships. `make sixstest` checks it with no coreaudiod.
 - **Docs:** `PLAN.md`, `AGENTS.md`, `docs/SIXTY-AUDIO-ENGINE.md` (what the engine does differently from the
   SL 4's, and the bug catalogue), `docs/SIXTY-COMMANDS.md`, `docs/SIXTY-MIDI.md`, `docs/UPSTREAM.md`,
-  `docs/RELEASING.md`, `docs/COMMUNITY-TESTING.md`, `docs/OPEN-QUESTIONS.md`, `docs/KIT-RESULTS.md`.
+  `docs/RELEASING.md`, `docs/COMMUNITY-TESTING.md`, `docs/OPEN-QUESTIONS.md`, `docs/KIT-RESULTS.md`,
+  `docs/SIMULATOR.md`.

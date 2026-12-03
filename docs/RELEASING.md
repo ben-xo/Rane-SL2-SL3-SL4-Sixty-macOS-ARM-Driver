@@ -63,6 +63,9 @@ PASS`. It checks, without installing anything:
   command in the zip holds it verbatim and prints each message in both languages.
 - that the zip holds the instructions in Spanish and English, `LEEME-INSTRUCCIONES.txt` and
   `README-INSTRUCTIONS.txt`, each naming the other and every command.
+- that nothing in the package holds the simulated mixer (`docs/SIMULATOR.md`), that `sixtysim` isn't in it, and
+  that no page says "DEBUG / SIMULATOR BUILD". The debug run-through package (`make package-sim`, in
+  `build/sim/`) is never released or committed.
 
 Then look at what it doesn't check:
 

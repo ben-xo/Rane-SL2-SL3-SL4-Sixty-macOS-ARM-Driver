@@ -492,6 +492,7 @@ nothing claims to be. In each phase, "without a mixer" lists what the phase can 
 | **7. Control panel and tests** (done, except what needs a mixer: the app, `sixtypanel`, `hwtest.sh` and the latency tools run with one, and the loopback route through the record bus confirmed) | The Sixty Control Panel (`make controlpanel`): the attached model, firmware, USB port, driver status, level meters by the model's channels, the MIDI channels and beat clock where the model has them, the Audio MIDI Setup link, "not yet tested on hardware"; no volume, thru or rate. Its icon is a plain mixer, and the installer's background is drawn from it. `sixtypanel` (`make panel`). Both in the package, with `Panel-Control-Sixty.command` in the zip. The latency tools (`make latency`: the attached model's device, channel counts from the device, 48 kHz, captured samples compared allowing the lowest mantissa bit) for a loopback through the mixer, [inferred] in `tools/latency/README.md`; `hwtest.sh` (`make hwtest`) per model; `install-sixty.sh`, `restart-audio.sh`; `AGENTS.md` and `CLAUDE.md`; `CHANGELOG.md` | The app builds for both slices and runs with no driver ("driver not loaded"); `sixtypanel --help`, and "No Sixty-series mixer connected" with none; `hwtest.sh` runs its no-mixer checks (the transaction lists, the frameworks' exports), then stops with exit 2; the latency tools report no device for `mixer`; `make package` and `check-package.sh` pass with the app and `sixtypanel` in the payload |
 | **First release** | `docs/RELEASING.md`, modelled on the SL 4's (written with phase 5); the first version, released as a test build for phase 8. **From here on, every change is a PR, and users get released versions** (Ben, 2026-12-03) | The release builds from a clean checkout, and installs and uninstalls on a Mac with no mixer |
 | **8. Community testing** (built, never run on a mixer: `docs/COMMUNITY-TESTING.md`) | The diagnostic (`sixtydiag`, `Diagnostico-Rane-Sixty.command`); the test kit (`sixtykit`, `Pruebas-Rane-Sixty.command`), which checks what is built and answers `docs/OPEN-QUESTIONS.md` by question ID into one results zip (`docs/KIT-RESULTS.md`); `tools/kit/ingest.py` for maintainers; an issue form per model and a catch-all; all in the package and the zip. See below | `make kittest`: the kit simulated for every model with no device opened, every question's record against the document, the schema, the privacy rules and every send; the diagnostic simulated; the ingest helper on a simulated zip; `sixtykit --self-test`, the safety gate; `make package` with the new tools and commands |
+| **Harness: the simulated mixer** (permanent, for the project's developers; first milestone built: `docs/SIMULATOR.md`) | In a debug build only, the driver stands in for a mixer of any model with no USB device (`plugin/SixtySim.m`, switched by the plug-in object's `'sixS'`): it answers the HID commands from one facts file (`tools/sim/simdata.json`, each fact tagged and keyed by question ID, which the kit's simulation shares), sends the mixer's reports through the driver's own path, and streams on a timer of its own. `sixtysim` drives it. Everything shows it is simulated: the device and MIDI names, the status, the panels' banner, the kit's SIMULATED stamping, the issue forms' box. The debug run-through package (`make package-sim`) carries it; nothing released does. Later milestones: replaying a tester's results through it, scripts for `sixtysim`, and an end-to-end `make simtest` | `make sixstest` (the simulator through `'sixS'` with a stub host, and none of it in a release build of the same source); `make kittest`'s run against a stand-in for it; `make package` (none of it shipped) and `make package-sim` (its marking, the simulator in the driver alone). A run-through on a Mac with no mixer needs an install |
 
 ### Phase 8: community testing (built, never run on a mixer)
 
@@ -513,6 +514,19 @@ pre-release `0.1.0`, credit by GitHub handle on request). Built:
 - an issue form per model and a catch-all (`.github/ISSUE_TEMPLATE`);
 - results recorded as [measured] with the test configuration, never the tester's details;
 - the rules of what may never be asked: no firmware writes, no ⚠ commands, no MIDI of unknown effect.
+
+### The simulated mixer: a permanent harness
+
+Ben may never own a Sixty-series mixer, so the project keeps a simulated one for good (Ben, 2026-12-03;
+`docs/SIMULATOR.md`): a debug driver that stands in for a mixer with no USB device, so the driver and every
+client (Audio MIDI Setup, the control panel, the MIDI driver, the Api frameworks, the latency tools, the test kit)
+can be run end to end without one. It replaces the mixer's USB pipe and nothing above it, takes its canned facts
+from one tagged data file, and marks everything it touches as simulated, so it can never pass for a mixer or reach
+a tester. When testers' results make a fact [measured], the data file changes and the simulation follows.
+
+It is SL-family-shaped: it stands in at the HID boundary the SL 2, SL 3 and SL 4 drivers share with this one (the
+report layout, `hid_cmd`, `hid_report`, `unsol_push`, the IO entry points), so in the unified build (section 7)
+the same simulator could serve the SL boxes with facts files of their own. That isn't built now.
 
 ---
 
