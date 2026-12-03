@@ -12,6 +12,9 @@ follows and the lessons that cost real time to learn, so that later work stays c
 - `docs/UPSTREAM.md` says where each ported file comes from, the rename map, and how to carry a fix across.
 - `docs/LOCALISATION.md` says how the installer, the end-user commands and their instructions choose English
   or Spanish, the same way in all four drivers.
+- `docs/COMMUNITY-TESTING.md` is how owners test: the diagnostic, the issue forms, the test script and the
+  test kit; `docs/OPEN-QUESTIONS.md` is every open fact, by ID, and the kit's specification; `docs/KIT-RESULTS.md`
+  the kit's results file.
 
 Read the plan and the engine doc before changing the driver. The driver shares its engine with the Rane SL 2,
 SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver),
@@ -41,6 +44,9 @@ been checked on a mixer, and say in the docs when it has, with the test configur
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
 | `tools/sixtyapitest.c` | An Api framework checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/tests/` | Host-side tests that need no mixer (`make captest`, `sixctest`, `apisettest`, `miditest`, `midipushtest`) |
+| `tools/kit/` | The community test kit, `sixtykit` (`make kit`): its steps, its safety gate on what it sends, the real backend and the simulation; `kittest.py` (`make kittest`), `ingest.py` for maintainers, and the results schema (`docs/COMMUNITY-TESTING.md`, `docs/KIT-RESULTS.md`) |
+| `tools/sixtydiag.sh` | The diagnostic, `sixtydiag`: one text file for a tester's issue |
+| `.github/ISSUE_TEMPLATE/` | The issue forms: one per model, and a catch-all |
 | `tools/check-txlists.sh`, `tools/check-package.sh` | Build checks: the transaction lists' alignment, and the built package |
 | `tools/install-sixty.sh`, `tools/restart-audio.sh` | Install a local build over an installed package; restart coreaudiod and what goes stale |
 | `Installer/` | The package builder, its scripts and pages, Rane's metadata plists, and the end-user commands (English and Spanish, by the user's language) |
@@ -248,8 +254,8 @@ three drivers", read the SL drivers and this one: the same rules hold here.
 
 - **Without a mixer**, every change can still be built and checked: `make plugin` and `make plugin DEBUG=1`
   (each runs `check-txlists`), `make api midi panel dump flash controlpanel latency apitest`, the host-side
-  tests `make captest sixctest apisettest miditest midipushtest`, and `make package` (which runs
-  `tools/check-package.sh`). Build every slice: arm64 and x86_64, with no warnings.
+  tests `make captest sixctest apisettest miditest midipushtest kittest` (`kittest` builds `make kit`), and
+  `make package` (which runs `tools/check-package.sh`). Build every slice: arm64 and x86_64, with no warnings.
 - Install with `tools/install-sixty.sh` or `make install` (needs `sudo`, and restarts coreaudiod).
 - **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log held in
   memory, and with it the last seconds before the panic. For example, in one terminal:

@@ -45,6 +45,18 @@ arm64 and x86_64 and checked without a mixer (the host-side tests, `make package
   and stops), `tools/latency/` (round-trip latency and glitch tests, with the loopback through the mixer,
   [inferred]), `sixtyapitest`, and host-side tests that need no mixer (`make captest`, `sixctest`,
   `apisettest`, `miditest`, `midipushtest`).
+- **Community testing** (`docs/COMMUNITY-TESTING.md`), never run on a mixer:
+  - **the test kit**, `sixtykit`, run by double-clicking `Pruebas-Rane-Sixty.command`: in one run it checks
+    the driver step by step and answers the open questions of `docs/OPEN-QUESTIONS.md` by ID, from no cables
+    to Serato DJ Pro 2.5.5, and writes `rane-sixty-results-<model>-<date>.zip` on the Desktop
+    (`docs/KIT-RESULTS.md`). It sends the mixer only read-only queries and the MIDI Serato sends on connect,
+    plays quiet tones, can skip any step and carry on after a stop, and keeps nothing private;
+  - **the diagnostic**, `sixtydiag`, run by double-clicking `Diagnostico-Rane-Sixty.command`, also before
+    installing: one text file with the Mac's, the driver's and the mixer's facts, and nothing private;
+  - an issue form per model on GitHub, and `tools/kit/ingest.py`, which shows maintainers a results zip by
+    question;
+  - `make kit` and `make kittest`, which runs the kit and the diagnostic against a simulation of the mixer
+    for every model, opening no device.
 - **Docs:** `PLAN.md`, `AGENTS.md`, `docs/SIXTY-AUDIO-ENGINE.md` (what the engine does differently from the
   SL 4's, and the bug catalogue), `docs/SIXTY-COMMANDS.md`, `docs/SIXTY-MIDI.md`, `docs/UPSTREAM.md`,
-  `docs/RELEASING.md`.
+  `docs/RELEASING.md`, `docs/COMMUNITY-TESTING.md`, `docs/OPEN-QUESTIONS.md`, `docs/KIT-RESULTS.md`.
