@@ -16,6 +16,7 @@
  *   'sixh'  write a 64-byte HID command; the next read returns the box's reply
  *   'sixs'  read the driver's status (SixtyStatusPacket, plugin/SixtyStatus.h)
  *   'sixq'  read this process's queued unsolicited reports (the box's 0x40 0x43 0x46 0x49)
+ *   'sixc'  read and set the MIDI channel and beat-clock settings (SixtyMidiSettings, SixtyStatus.h)
  * Without the plug-in there is no path to the box: every call that needs it returns "not connected".
  *
  * Serato DJ Pro 2.5.5 looks up five functions in the Sixty-One's and the Sixty-Two's framework:
@@ -86,6 +87,7 @@
 #define kSixtyPropHIDCommand  'sixh'
 #define kSixtyPropStatus      'sixs'
 #define kSixtyPropUnsolQueue  'sixq'
+#define kSixtyPropMidiSettings 'sixc'
 
 enum {
     RH_OK                = 0,
@@ -164,15 +166,25 @@ typedef struct {
     uint8_t percent;                    /* 0-100 */
 } RH_firmware_status_data_t;
 
+/* The Sixty-Two's beat-clock setting: no header declares it; the name is from Rane's C++ symbols and
+   the field order from its control panel [read: SixtyTwoApi ASixtyTwoApiState::GetMidiBeatClock; the
+   Sixty-Two control panel's updateMidiBeatClockSettings at 0xa40e]. */
+typedef struct {
+    int send;                           /* 1 = beat clock passes from the mixer to the host */
+    int receive;                        /* 1 = beat clock passes from the host to the mixer */
+} MP26_midi_beat_clock_data_t;
+
 _Static_assert(sizeof(RH_hidimsg_data_t) == 59, "Rane's RH_hidimsg_data_t is 59 bytes");
 _Static_assert(sizeof(RH_bridgepacket_data_t) == 59, "Rane's RH_bridgepacket_data_t is 59 bytes");
 _Static_assert(sizeof(RH_version_t) == 16, "Rane's RH_version_t is 16 bytes");
 _Static_assert(sizeof(RH_midi_ch_data_t) == 8, "Rane's RH_midi_ch_data_t is 8 bytes");
+_Static_assert(sizeof(MP26_midi_beat_clock_data_t) == 8, "Rane's beat-clock struct is 8 bytes");
 
 typedef void (*hidi_cb_t)(RH_hidimsg_data_t *);
 typedef void (*bridge_cb_t)(RH_bridgepacket_data_t *);
 typedef void (*port_cb_t)(RH_usb_port_status_t *);
 typedef void (*midi_cb_t)(RH_midi_ch_data_t *);
+typedef void (*clock_cb_t)(MP26_midi_beat_clock_data_t *);
 
 /* One open handle and its callbacks */
 typedef struct {
@@ -181,6 +193,7 @@ typedef struct {
     bridge_cb_t bridge;
     port_cb_t   port;
     midi_cb_t   midi;
+    clock_cb_t  clock;                  /* the Sixty-Two's only */
 } Client;
 
 static pthread_mutex_t g_cmd_lock = PTHREAD_MUTEX_INITIALIZER;     /* one command at a time per process */
@@ -191,12 +204,14 @@ static Client   *g_clients;              /* open handles */
 static int       g_nclients, g_cap_clients;
 static uintptr_t g_next_handle = 1;      /* Rane's counter starts at 1 and never reuses a value */
 static int       g_buffer_ms = 5;        /* the control panel's latency setting; see RH_set_buffer_millisecs */
-static RH_midi_ch_data_t g_midi;         /* RH_set_midi_channels' value */
+static pthread_mutex_t g_midi_set_lock = PTHREAD_MUTEX_INITIALIZER;   /* one MIDI-settings change at a time */
 
 static dispatch_queue_t  g_poll_q;
 static dispatch_source_t g_poll_timer;
 static bool g_was_connected;             /* box connected at the last poll (g_poll_q) */
 static int  g_this_port;                 /* this computer's port number, from 0x45 at connect (g_poll_q) */
+static SixtyMidiSettings g_midi_seen;    /* the MIDI settings at the last poll (g_poll_q) */
+static bool g_have_midi_seen;            /* ... if they could be read */
 
 /* Every exported call is logged at debug level with its result, plus what was sent to and received
    from the box, so a client's use of the API can be followed without a debugger:
@@ -341,6 +356,27 @@ static bool driver_loaded(void) {
     UInt32 sz = sizeof plugin;
     return AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof bundle, &bundle, &sz, &plugin) == noErr &&
            plugin != kAudioObjectUnknown;
+}
+
+/* The MIDI settings ('sixc') the driver keeps for every client, read or set; false if they can't be. */
+static bool hal_get_midi_settings(AudioObjectID dev, SixtyMidiSettings *ms) {
+    AudioObjectPropertyAddress a = { kSixtyPropMidiSettings, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFDataRef d = NULL;
+    UInt32 sz = sizeof(d);
+    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &d) != noErr || !d) return false;
+    bool ok = CFDataGetLength(d) == (CFIndex)sizeof *ms;
+    if (ok) memcpy(ms, CFDataGetBytePtr(d), sizeof *ms);
+    CFRelease(d);
+    return ok;
+}
+
+static bool hal_set_midi_settings(AudioObjectID dev, const SixtyMidiSettings *ms) {
+    AudioObjectPropertyAddress a = { kSixtyPropMidiSettings, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFDataRef d = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)ms, sizeof *ms);
+    if (!d) return false;
+    OSStatus st = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(CFDataRef), &d);
+    CFRelease(d);
+    return st == noErr;
 }
 
 /* The driver's device, ready for commands (it has opened the box): what Rane's library calls
@@ -517,6 +553,43 @@ static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]) {
     free(cs);
 }
 
+/* The MIDI settings changed (another client, or this one, set them): call the callbacks for what
+   changed, with each value as Rane's kernel extension's notification carries it, its low byte [read:
+   SixtyTwoApi ASixtyTwoApiState::HandleNotificationCallback at 0x5a8c, notifications 0xE0 and 0xE1]. */
+static void notify_midi_settings(const SixtyMidiSettings *was, const SixtyMidiSettings *now) {
+    int n;
+    Client *cs = clients_snapshot(&n);
+    /* The channels: every handle's MIDI-channel callback. */
+    if (now->in_channel != was->in_channel || now->out_channel != was->out_channel) {
+        TRACE(": MIDI-channel callback {%d, %d}", now->in_channel, now->out_channel);
+        for (int i = 0; i < n; i++) {
+            if (!cs[i].midi) continue;
+            RH_midi_ch_data_t ch = { now->in_channel & 0xFF, now->out_channel & 0xFF };
+            cs[i].midi(&ch);
+        }
+    }
+    /* Beat clock: every handle's beat-clock callback (only the Sixty-Two's framework has them). */
+    if (now->clock_send != was->clock_send || now->clock_receive != was->clock_receive) {
+        TRACE(": beat-clock callback {%d, %d}", now->clock_send, now->clock_receive);
+        for (int i = 0; i < n; i++) {
+            if (!cs[i].clock) continue;
+            MP26_midi_beat_clock_data_t bc = { now->clock_send & 0xFF, now->clock_receive & 0xFF };
+            cs[i].clock(&bc);
+        }
+    }
+    free(cs);
+}
+
+/* Note the MIDI settings at a poll, and pass on a change since the last one. */
+static void poll_midi_settings(AudioObjectID dev, bool connecting) {
+    SixtyMidiSettings now;
+    if (!hal_get_midi_settings(dev, &now)) return;
+    if (!connecting && g_have_midi_seen && memcmp(&now, &g_midi_seen, sizeof now) != 0)
+        notify_midi_settings(&g_midi_seen, &now);
+    g_midi_seen = now;
+    g_have_midi_seen = true;
+}
+
 /* This process's queued reports, as a CFData of 64-byte reports (NULL if none). */
 static CFDataRef read_queue(AudioObjectID dev) {
     AudioObjectPropertyAddress a = { kSixtyPropUnsolQueue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
@@ -527,7 +600,9 @@ static CFDataRef read_queue(AudioObjectID dev) {
 }
 
 /* Every 15 ms on g_poll_q: notice the box coming and going (the port-status callback: 0x13 and 0x45
-   when it appears, {0, 0} when it goes, as Rane's), then pass on this process's queued reports. */
+   when it appears, {0, 0} when it goes, as Rane's), then pass on this process's queued reports and
+   any change to the MIDI settings. Rane's kernel extension announces a settings change to every
+   client [read: notifications 0xE0, 0xE1]; here each process sees it at its next poll. */
 static void poll_driver(void) {
     /* Connected or not. */
     AudioObjectID dev = find_hal_device();
@@ -540,14 +615,19 @@ static void poll_driver(void) {
         return;
     }
     /* The box came (or this is the first poll since the first open): drop reports queued before,
-       which Rane's clients never see, then learn the port and tell the clients. */
+       which Rane's clients never see, note the MIDI settings as they are, then learn the port and
+       tell the clients. */
     if (!g_was_connected) {
         g_was_connected = true;
         CFDataRef old = read_queue(dev);
         if (old) CFRelease(old);
+        poll_midi_settings(dev, true);
         device_connected();
         return;
     }
+
+    /* A change to the MIDI settings since the last poll. */
+    poll_midi_settings(dev, false);
 
     /* The reports since the last poll: a run of 64-byte reports, each passed on. */
     CFDataRef d = read_queue(dev);
@@ -890,38 +970,37 @@ EXPORT int RH_is_boot_device(void *h, int *b) {
     return RET(RH_OK);
 }
 
-/* The Sixty-Eight panel's MIDI-channel setting, which Rane's kernel extension keeps and broadcasts to
-   its clients; nothing on the SL 4 uses it. Kept for this process, and passed to every handle's
-   callback when set. */
+/* The MIDI channels: which channel the mixer's MIDI uses each way (0 = off), a setting Rane's kernel
+   extension keeps for every client [read: SixtyTwo.10.9 userclient ProtectedSetMidiData at 0x6846].
+   Here the driver keeps it ('sixc', with the beat-clock setting), as it was set, and every handle's
+   callback in every process is called when it changes. Rane's MIDI drivers for the Sixty-One and
+   Sixty-Eight rewrite each message's channel to it [read]. As Rane's: 8 for a bad handle or a NULL
+   pointer, 12 without a mixer. */
 EXPORT int RH_get_midi_channels(void *h, RH_midi_ch_data_t *ch) {
     if (!ch || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
-    if (!is_connected()) return RET(RH_ERR_NOT_CONNECTED);
-    pthread_mutex_lock(&g_state_lock);
-    *ch = g_midi;
-    pthread_mutex_unlock(&g_state_lock);
+    AudioObjectID dev = ready_hal_device();
+    if (dev == kAudioObjectUnknown) return RET(RH_ERR_NOT_CONNECTED);
+    SixtyMidiSettings ms;
+    if (!hal_get_midi_settings(dev, &ms)) return RET(RH_ERR_NO_REPLY);
+    *ch = (RH_midi_ch_data_t){ ms.in_channel, ms.out_channel };
     return RET(RH_OK);
 }
 
 EXPORT int RH_set_midi_channels(void *h, const RH_midi_ch_data_t *ch) {
     if (!ch || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
-    if (!is_connected()) return RET(RH_ERR_NOT_CONNECTED);
-    pthread_mutex_lock(&g_state_lock);
-    g_midi = *ch;
-    pthread_mutex_unlock(&g_state_lock);
-    /* Every handle's callback, on the callback queue, as Rane's (from its kernel extension's
-       notification), with the value as it is stored: {a, b & 0xFF}. */
-    RH_midi_ch_data_t v = { ch->in_channel & 0xFF, ch->out_channel & 0xFF };
-    dispatch_async(g_poll_q, ^{
-        int n;
-        Client *cs = clients_snapshot(&n);
-        for (int i = 0; i < n; i++) {
-            if (!cs[i].midi) continue;
-            RH_midi_ch_data_t copy = v;
-            cs[i].midi(&copy);
-        }
-        free(cs);
-    });
-    return RET(RH_OK);
+    AudioObjectID dev = ready_hal_device();
+    if (dev == kAudioObjectUnknown) return RET(RH_ERR_NOT_CONNECTED);
+    /* Change the channels in the driver's settings, keeping the beat clock as it is. */
+    pthread_mutex_lock(&g_midi_set_lock);
+    SixtyMidiSettings ms;
+    bool ok = hal_get_midi_settings(dev, &ms);
+    if (ok) {
+        ms.in_channel = ch->in_channel;
+        ms.out_channel = ch->out_channel;
+        ok = hal_set_midi_settings(dev, &ms);
+    }
+    pthread_mutex_unlock(&g_midi_set_lock);
+    return RET(ok ? RH_OK : RH_ERR_NO_REPLY);
 }
 
 EXPORT int RH_set_midi_ch_callback(void *h, midi_cb_t cb) { return RET(SET_CALLBACK(h, midi, cb)); }
@@ -985,6 +1064,42 @@ EXPORT int API(set_midi_ch_callback)(void *h, midi_cb_t cb)         { return RH_
    port) [read: nm -gU]. */
 EXPORT int RH62_send_bridge_packet(void *h, const RH_bridgepacket_data_t *p) { return RH_send_bridge_packet(h, p); }
 EXPORT int RH62_set_bridgepacket_callback(void *h, bridge_cb_t cb)  { return RH_set_bridgepacket_callback(h, cb); }
+
+/* MIDI beat clock, the Sixty-Two's alone among these frameworks, and only with its prefix: whether
+   MIDI real-time messages pass from the mixer to the host (send) and from the host to the mixer
+   (receive). Rane's MIDI driver for the Sixty-Two filters them by it [read]. Like the MIDI channels, a
+   setting Rane's kernel extension keeps for every client [read: SixtyTwo.10.9 userclient
+   ProtectedSetMidiBeatClock at 0x68cc], kept here by the driver ('sixc'), with every handle's callback
+   called when it changes. Results as Rane's: 8 for a bad handle or a NULL pointer, 12 without a mixer
+   [read: SixtyTwoApi _RH62_get_midi_beat_clock at 0x7ce6, _RH62_set_midi_beat_clock at 0x7d4b]. */
+EXPORT int RH62_get_midi_beat_clock(void *h, MP26_midi_beat_clock_data_t *bc) {
+    if (!bc || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
+    AudioObjectID dev = ready_hal_device();
+    if (dev == kAudioObjectUnknown) return RET(RH_ERR_NOT_CONNECTED);
+    SixtyMidiSettings ms;
+    if (!hal_get_midi_settings(dev, &ms)) return RET(RH_ERR_NO_REPLY);
+    *bc = (MP26_midi_beat_clock_data_t){ ms.clock_send, ms.clock_receive };
+    return RET(RH_OK);
+}
+
+EXPORT int RH62_set_midi_beat_clock(void *h, const MP26_midi_beat_clock_data_t *bc) {
+    if (!bc || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
+    AudioObjectID dev = ready_hal_device();
+    if (dev == kAudioObjectUnknown) return RET(RH_ERR_NOT_CONNECTED);
+    /* Change the beat clock in the driver's settings, keeping the channels as they are. */
+    pthread_mutex_lock(&g_midi_set_lock);
+    SixtyMidiSettings ms;
+    bool ok = hal_get_midi_settings(dev, &ms);
+    if (ok) {
+        ms.clock_send = bc->send;
+        ms.clock_receive = bc->receive;
+        ok = hal_set_midi_settings(dev, &ms);
+    }
+    pthread_mutex_unlock(&g_midi_set_lock);
+    return RET(ok ? RH_OK : RH_ERR_NO_REPLY);
+}
+
+EXPORT int RH62_set_midi_beat_clock_callback(void *h, clock_cb_t cb) { return RET(SET_CALLBACK(h, clock, cb)); }
 #endif
 
 /* ============================================================================
