@@ -12,7 +12,8 @@
  * drivers and settings services load to talk to these mixers (PLAN.md, section 5). Their RH_* code is
  * Rane's SL4Api's [read: the same classes, reports and HID commands]. These export the same functions,
  * with the same arguments, structures, results, return codes and callbacks as Rane's (compared with
- * their disassembly), on top of the SixtyDevice CoreAudio HAL plug-in's custom properties:
+ * their disassembly; make api checks the names against Rane's lists in tools/api-exports/), on top
+ * of the SixtyDevice CoreAudio HAL plug-in's custom properties:
  *   'sixh'  write a 64-byte HID command; the next read returns the box's reply
  *   'sixs'  read the driver's status (SixtyStatusPacket, plugin/SixtyStatus.h)
  *   'sixq'  read this process's queued unsolicited reports (the box's 0x40 0x43 0x46 0x49)

@@ -27,12 +27,15 @@ captest:
 
 # the Api frameworks Serato DJ Pro 2.5.5 loads (PLAN.md, section 5): tools/SixtyApi.m built once per
 # mixer, each with Rane's install name, into the repository root as SixtyOneApi, SixtyTwoApi and
-# SIXTY-EIGHTApi
+# SIXTY-EIGHTApi; each slice's exports are then checked against Rane's (tools/api-exports/)
 API_FLAGS = -dynamiclib $(CFLAGS) -fvisibility=hidden -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin
 api:
 	$(CC) $(ARCH) $(API_FLAGS) -DSIXTY_API_MODEL=61 -install_name /Library/Frameworks/SixtyOneApi.framework/Versions/A/SixtyOneApi tools/SixtyApi.m -o SixtyOneApi
 	$(CC) $(ARCH) $(API_FLAGS) -DSIXTY_API_MODEL=62 -install_name /Library/Frameworks/SixtyTwoApi.framework/Versions/A/SixtyTwoApi tools/SixtyApi.m -o SixtyTwoApi
 	$(CC) $(ARCH) $(API_FLAGS) -DSIXTY_API_MODEL=68 -install_name /Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/A/SIXTY-EIGHTApi tools/SixtyApi.m -o SIXTY-EIGHTApi
+	tools/check-api-exports.sh SixtyOneApi tools/api-exports/SixtyOneApi.txt
+	tools/check-api-exports.sh SixtyTwoApi tools/api-exports/SixtyTwoApi.txt
+	tools/check-api-exports.sh SIXTY-EIGHTApi tools/api-exports/SIXTY-EIGHTApi.txt
 
 # sixtyapitest: checks the Api frameworks as Serato DJ Pro 2.5.5 uses them (run the x86_64 slice with arch -x86_64)
 apitest:
