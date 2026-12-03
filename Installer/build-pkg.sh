@@ -15,10 +15,12 @@
 #                                                       Rane's Info.plist only: no code, nothing loads
 #                                                       (Serato DJ Pro 2.5.5 checks the version of Rane's
 #                                                       kext at these paths)
+#   /Applications/Sixty Control Panel.app               the control panel (tools/controlpanel/, macOS 13+)
+#   /usr/local/bin/sixtypanel                           the mixer's status and settings (tools/sixtypanel.m)
 #   /usr/local/bin/sixtydump, sixtyflash                the firmware tools (tools/sixtydump.m,
 #                                                       tools/firmware/sixtyflash.m); sixtyflash has never
 #                                                       been used on a mixer
-# The driver, the MIDI plug-in, the frameworks and the tools are ad-hoc signed. The package runs
+# The driver, the MIDI plug-in, the frameworks, the app and the tools are ad-hoc signed. The package runs
 # Installer/package/scripts as its pre- and post-install scripts (the preinstall removes Rane's own
 # drivers for all four mixers).
 set -euo pipefail
@@ -35,7 +37,8 @@ STAGE="$WORK/root"
 
 # Build everything from source (release driver, no debug code), with this version.
 cd "$ROOT"
-make VERSION="$VERSION" DEBUG= plugin api midi dump flash
+make VERSION="$VERSION" DEBUG= plugin api midi panel dump flash
+tools/controlpanel/build-app.sh "$WORK"
 
 # The driver bundle.
 DRV="$STAGE/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
@@ -69,9 +72,10 @@ for KEXT in SixtyOne SixtyTwo SixtyFour SIXTY-EIGHT; do
     cp -X "$PKGSRC/metadata/$KEXT-kext-Info.plist" "$STAGE/Library/Extensions/$KEXT.10.9.kext/Contents/Info.plist"
 done
 
-# The command-line tools, as the SL 4's package installs its own.
-mkdir -p "$STAGE/usr/local/bin"
-for TOOL in sixtydump sixtyflash; do
+# The control panel app and the command-line tools.
+mkdir -p "$STAGE/Applications" "$STAGE/usr/local/bin"
+ditto --noextattr --noqtn "$WORK/Sixty Control Panel.app" "$STAGE/Applications/Sixty Control Panel.app"
+for TOOL in sixtypanel sixtydump sixtyflash; do
     cp -X "$TOOL" "$STAGE/usr/local/bin/$TOOL"
     codesign --force --sign - "$STAGE/usr/local/bin/$TOOL"
 done
@@ -95,7 +99,8 @@ mkdir -p "$OUT"
 productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resources" \
     --package-path "$WORK/pkgs" "$OUT/RaneSixty-macOS-Universal.pkg"
 
-# The download zip: the Installer folder's user-facing files with the new package, and tools/firmware
+# The download zip: the Installer folder's user-facing files (the install, uninstall and control-panel
+# commands, and LEEME) with the new package, and tools/firmware
 # as committed (the extractor, its README and the install script; never an image, which git ignores).
 Z="$WORK/zip"
 mkdir -p "$Z/Installer" "$Z/tools"

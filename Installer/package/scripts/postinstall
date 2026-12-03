@@ -23,7 +23,10 @@ chmod -R 755 "/Library/Extensions/SixtyFour.10.9.kext"
 chown -R root:wheel "/Library/Extensions/SIXTY-EIGHT.10.9.kext"
 chmod -R 755 "/Library/Extensions/SIXTY-EIGHT.10.9.kext"
 
-for tool in sixtydump sixtyflash; do
+chown -R root:wheel "/Applications/Sixty Control Panel.app"
+chmod -R 755 "/Applications/Sixty Control Panel.app"
+
+for tool in sixtypanel sixtydump sixtyflash; do
     if [ -f "/usr/local/bin/$tool" ]; then
         chown root:wheel "/usr/local/bin/$tool"
         chmod 755 "/usr/local/bin/$tool"
@@ -36,6 +39,7 @@ xattr -dr com.apple.quarantine "/Library/Audio/MIDI Drivers/SixtyMidiDriver.plug
 xattr -dr com.apple.quarantine "/Library/Frameworks/SixtyOneApi.framework" 2>/dev/null || true
 xattr -dr com.apple.quarantine "/Library/Frameworks/SixtyTwoApi.framework" 2>/dev/null || true
 xattr -dr com.apple.quarantine "/Library/Frameworks/SIXTY-EIGHTApi.framework" 2>/dev/null || true
+xattr -dr com.apple.quarantine "/Applications/Sixty Control Panel.app" 2>/dev/null || true
 
 # Restart CoreAudio daemon so the HAL driver loads immediately without rebooting
 killall -9 coreaudiod 2>/dev/null || launchctl kickstart -kp system/com.apple.audio.coreaudiod 2>/dev/null || true

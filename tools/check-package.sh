@@ -4,15 +4,18 @@
 # Nothing is installed or run: the package is only listed and expanded, and the zip listed and unpacked,
 # into a temporary folder.
 #   1. Its payload, as pkgutil --payload-files lists it, is exactly Installer/package/payload.txt.
-#   2. Its receipt ID is io.github.ben-xo.ranesixty.driver, and the package, the driver and the MIDI
-#      plug-in carry the version (default: VERSION); no page is left with @VERSION@.
+#   2. Its receipt ID is io.github.ben-xo.ranesixty.driver, and the package, the driver, the MIDI
+#      plug-in and the control panel app carry the version (default: VERSION); no page is left with
+#      @VERSION@.
 #   3. Every Mach-O file has an arm64 and an x86_64 slice, each built for macOS 12.0 (the Makefile's
-#      -mmacosx-version-min), and a valid signature; the driver is a release build (no debug log lines).
+#      -mmacosx-version-min; the control panel app, SwiftUI, for 13.0, as build-app.sh builds it), and a
+#      valid signature; the driver is a release build (no debug log lines).
 #   4. Each stub kext's CFBundleVersion passes Serato DJ Pro 2.5.5's check: at least 2.0.0b3, with each
 #      dotted part read as hex (PLAN.md, section 5).
 #   5. bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones).
-#   6. The firmware tools: sixtydump and sixtyflash are in /usr/local/bin and say they have never been used
-#      on a mixer; the zip holds the Installer folder's files and tools/firmware's extractor, README and
+#   6. The tools: sixtypanel, sixtydump and sixtyflash are in /usr/local/bin, and the firmware tools say
+#      they have never been used on a mixer; the zip holds the Installer folder's files (the install,
+#      uninstall and control-panel commands among them) and tools/firmware's extractor, README and
 #      install script; and neither the package nor the zip holds a firmware image (a .bin file, or any
 #      file starting with Rane's image header, "Copyright 20").
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
@@ -51,7 +54,8 @@ info_attr() { xmllint --xpath "string(/pkg-info/@$1)" "$COMP/PackageInfo" 2>/dev
 [ "$(info_attr identifier)" = "$PKG_ID" ] && pass "receipt ID $PKG_ID" || fail "receipt ID is '$(info_attr identifier)', not $PKG_ID"
 [ "$(info_attr version)" = "$VERSION" ] && pass "package version $VERSION" || fail "package version is '$(info_attr version)', not $VERSION"
 for plist in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/Info.plist" \
-             "Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin/Contents/Info.plist"; do
+             "Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin/Contents/Info.plist" \
+             "Applications/Sixty Control Panel.app/Contents/Info.plist"; do
     for key in CFBundleVersion CFBundleShortVersionString; do
         v=$(plutil -extract "$key" raw -o - "$P/$plist" 2>/dev/null || true)
         [ "$v" = "$VERSION" ] || fail "$plist: $key is '$v', not $VERSION"
@@ -61,11 +65,12 @@ grep -q "version=\"$VERSION\"" "$WORK/x/Distribution" || fail "Distribution does
 if grep -rl '@VERSION@' "$WORK/x/Distribution" "$WORK/x/Resources" >/dev/null 2>&1; then
     fail "@VERSION@ left in: $(grep -rl '@VERSION@' "$WORK/x/Distribution" "$WORK/x/Resources" | sed "s#^$WORK/x/##" | tr '\n' ' ')"
 fi
-[ "$FAILS" = "$mark" ] && pass "version $VERSION in the package, the driver, the MIDI plug-in and the pages"
+[ "$FAILS" = "$mark" ] && pass "version $VERSION in the package, the driver, the MIDI plug-in, the app and the pages"
 
-# 3. Every Mach-O file: both architectures, macOS 12.0, a valid signature.
+# 3. Every Mach-O file: both architectures, macOS 12.0 (the app 13.0), a valid signature.
 mark=$FAILS
 n=0
+APP="Applications/Sixty Control Panel.app"
 while IFS= read -r -d '' f; do
     file -b "$f" | grep -q 'Mach-O' || continue
     n=$((n + 1))
@@ -74,19 +79,21 @@ while IFS= read -r -d '' f; do
     for a in arm64 x86_64; do
         case " $archs " in *" $a "*) ;; *) fail "$rel: no $a slice (has: ${archs:-none})" ;; esac
     done
+    want=12.0
+    case "$rel" in "$APP"/*) want=13.0 ;; esac
     minos=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2}' | sort -u | tr '\n' ' ')
-    [ "$minos" = "12.0 " ] || fail "$rel: built for macOS ${minos:-unknown}, not 12.0"
+    [ "$minos" = "$want " ] || fail "$rel: built for macOS ${minos:-unknown}, not $want"
     codesign --verify --strict "$f" 2>/dev/null || fail "$rel: no valid signature"
 done < <(find "$P" -type f -print0)
 DRV_BIN="$P/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/MacOS/SixtyDevice"
 [ -f "$DRV_BIN" ] && [ "$(strings "$DRV_BIN" | grep -c 'DBG ' || true)" = 0 ] || fail "the driver isn't a release build (debug log lines in it)"
 for b in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" "Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin" \
          "Library/Frameworks/SixtyOneApi.framework" "Library/Frameworks/SixtyTwoApi.framework" \
-         "Library/Frameworks/SIXTY-EIGHTApi.framework"; do
+         "Library/Frameworks/SIXTY-EIGHTApi.framework" "$APP"; do
     codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
 done
 [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
-[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, signed; the driver is a release build"
+[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0 (the app 13.0), signed; the driver is a release build"
 
 # 4. The stub kexts' CFBundleVersion, by Serato's rule: split on '.', each part read as hex (its leading hex
 # digits; none reads as 0), up to four parts, compared in order with 2.0.0b3 = (2, 0, 0xb3, 0). Serato also
@@ -138,9 +145,9 @@ while IFS= read -r -d '' s; do
 done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
 [ "$FAILS" = "$mark" ] && pass "$nscripts scripts parse (bash -n, and sh -n for /bin/sh ones)"
 
-# 6. The firmware tools, the zip, and no firmware image anywhere.
+# 6. The tools, the zip, and no firmware image anywhere.
 mark=$FAILS
-for t in sixtydump sixtyflash; do
+for t in sixtypanel sixtydump sixtyflash; do
     [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
 done
 strings "$P/usr/local/bin/sixtyflash" 2>/dev/null | grep -q 'IT HAS NEVER BEEN USED ON A MIXER' || fail "sixtyflash doesn't say it has never been used on a mixer"
@@ -148,7 +155,8 @@ strings "$P/usr/local/bin/sixtydump" 2>/dev/null | grep -q 'It has never been ru
 if [ -f "$ZIP" ]; then
     mkdir -p "$WORK/zip"
     unzip -q "$ZIP" -d "$WORK/zip"
-    for f in Installer/Instalar-Rane-Sixty.command Installer/Desinstalar-Rane-Sixty.command Installer/LEEME-INSTRUCCIONES.txt \
+    for f in Installer/Instalar-Rane-Sixty.command Installer/Desinstalar-Rane-Sixty.command Installer/Panel-Control-Sixty.command \
+             Installer/LEEME-INSTRUCCIONES.txt \
              Installer/RaneSixty-macOS-Universal.pkg tools/firmware/extract-sixty-firmware.py tools/firmware/README.md \
              tools/firmware/sixty-firmware-install.sh; do
         [ -f "$WORK/zip/$f" ] || fail "the zip has no $f"
@@ -160,6 +168,6 @@ while IFS= read -r -d '' f; do
     case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
     [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
 done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
-[ "$FAILS" = "$mark" ] && pass "the firmware tools are in /usr/local/bin and say they are untried; the zip holds tools/firmware; no firmware image"
+[ "$FAILS" = "$mark" ] && pass "the tools are in /usr/local/bin and the firmware tools say they are untried; the zip holds the commands and tools/firmware; no firmware image"
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi

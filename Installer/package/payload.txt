@@ -1,4 +1,14 @@
 .
+./Applications
+./Applications/Sixty Control Panel.app
+./Applications/Sixty Control Panel.app/Contents
+./Applications/Sixty Control Panel.app/Contents/Info.plist
+./Applications/Sixty Control Panel.app/Contents/MacOS
+./Applications/Sixty Control Panel.app/Contents/MacOS/SixtyControlPanel
+./Applications/Sixty Control Panel.app/Contents/Resources
+./Applications/Sixty Control Panel.app/Contents/Resources/AppIcon.icns
+./Applications/Sixty Control Panel.app/Contents/_CodeSignature
+./Applications/Sixty Control Panel.app/Contents/_CodeSignature/CodeResources
 ./Library
 ./Library/Audio
 ./Library/Audio/MIDI Drivers
@@ -70,3 +80,4 @@
 ./usr/local/bin
 ./usr/local/bin/sixtydump
 ./usr/local/bin/sixtyflash
+./usr/local/bin/sixtypanel
