@@ -119,18 +119,8 @@ enum {
     kObjDevice    = 2,
     kObjStreamIn  = 3,
     kObjStreamOut = 4,
-    kObjVolume    = 5,   /* output master volume */
-    kObjMute      = 6,   /* output master mute */
-    kObjVolCh1    = 7,   /* output volume, channels 1-10 (those the model has) */
-    kObjVolCh2    = 8,
-    kObjVolCh3    = 9,
-    kObjVolCh4    = 10,
-    kObjVolCh5    = 11,
-    kObjVolCh6    = 12,
-    kObjVolCh7    = 13,
-    kObjVolCh8    = 14,
-    kObjVolCh9    = 15,
-    kObjVolCh10   = 16,
+    /* No volume or mute controls: the mixers have their own volume controls, so the driver offers
+       none (c.f. the SL 4, which has no volume knob, so its driver provides one). */
 };
 
 static os_log_t g_log;
@@ -1134,7 +1124,7 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
  * Level meters ('sixm', for the control panel)
  *
  * The peak absolute sample level (0..1) on each input and output channel since the meters were last
- * read: inputs as captured, outputs as sent to the box (after the volume). Each client process has
+ * read: inputs as captured, outputs as sent to the box. Each client process has
  * its own set (up to METER_READERS), so two readers (the control panel and the meters tool, say) each
  * see every peak. Reading the property returns the caller's peaks and starts its next ones. They are
  * measured only while some client has read them in the last METER_IDLE_MS, so they cost nothing when
@@ -2435,227 +2425,6 @@ static OSStatus request_sample_rate(Float64 rate) {
 }
 static OSStatus SIXTY_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) { return kAudioHardwareNoError; }
 
-/* ----------------------------------------------------------------------------
- * Output volume and mute, as the SL 4's driver has them (the SL 4 has no volume control of its own).
- * The mixers have their faders, and Rane's driver applies no level of its own [read: its
- * clipOutputSamples only clips]. The driver scales the samples itself: a master volume and mute
- * (element 0, what the menu bar and the volume keys use) and a volume for each output channel
- * (elements 1-8 or 1-10, the model's, shown per channel in Audio MIDI Setup).
- * A channel's gain is the master's times its own. Without the master, the HAL's virtual main volume
- * (the volume keys) would move only the preferred stereo pair, channels 1-2: the channels are
- * discrete, not a speaker layout it could follow.
- *
- * The gain is applied in ProcessMix: the HAL calls it in place on the mix of all its clients, in the
- * same IO cycle, just before WriteMix. Applying it there adds no buffering and moves no timing.
- * Every client follows the volume, Serato included. The driver keeps the levels and mute only in
- * memory, starting at 0 dB, unmuted; the HAL saves them per device and sets them again whenever the
- * device is published (after a replug or a restart of coreaudiod), as it does for any device.
- * ---------------------------------------------------------------------------- */
-#define VOL_MIN_DB      (-64.0f)   /* scalar 0 is silence (see vol_scalar_to_db for the curve) */
-#define VOL_MAX_DB      0.0f
-#define VOL_RAMP_MS     5.0f       /* a full-scale change of gain (0 to 1) takes this long */
-
-/* The volume controls' levels: [0] the master, [1..] each channel (sized for the largest model). */
-static _Atomic float g_vol_db[1 + SIXTY_NCH_OUT_MAX] = { VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB,
-                                                          VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB,
-                                                          VOL_MAX_DB, VOL_MAX_DB, VOL_MAX_DB };
-static _Atomic bool  g_vol_mute = false;
-/* Each channel's linear gain from the levels and mute, and the gain the last ProcessMix ended at.
-   The HAL can call ProcessMix from more than one IO thread, but never two at once, so relaxed loads
-   and stores are enough. */
-static _Atomic float g_vol_gain[SIXTY_NCH_OUT_MAX]    = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
-static _Atomic float g_vol_applied[SIXTY_NCH_OUT_MAX] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
-
-/* Every control the device can own, in its ControlList order: the volumes (master, then each channel),
-   then the mute. kVolObjs is the volumes: the first 1 + SIXTY_NCH_OUT_MAX entries. The device owns the
-   master, the volumes of its model's channels, and the mute (vol_is_control). */
-#define VOL_NCONTROLS   (2 + SIXTY_NCH_OUT_MAX)
-static const AudioObjectID kControlObjs[VOL_NCONTROLS] = {
-    kObjVolume, kObjVolCh1, kObjVolCh2, kObjVolCh3, kObjVolCh4, kObjVolCh5, kObjVolCh6, kObjVolCh7, kObjVolCh8,
-    kObjVolCh9, kObjVolCh10, kObjMute
-};
-#define kVolObjs kControlObjs
-/* Serialises volume and mute changes (on the HAL's property threads; never taken on the IO path), so
-   two changes at once can't leave the gains computed from a half-updated state. */
-static pthread_mutex_t g_vol_mtx = PTHREAD_MUTEX_INITIALIZER;
-
-/* Which level a volume control sets (0 = master, 1..nch_out = channel), or -1 if oid is not one of
-   the model's. */
-static int vol_index(AudioObjectID oid) {
-    for (int i = 0; i <= sixty_model()->nch_out; i++) if (kVolObjs[i] == oid) return i;
-    return -1;
-}
-static bool vol_is_control(AudioObjectID oid) { return oid == kObjMute || vol_index(oid) >= 0; }
-
-/* Slider position (the scalar, 0..1) and level, by CoreAudio's standard volume curve (its "2 over 1"
-   transfer function): the scalar is the square of the level's position in the dB range. The Mac's
-   built-in output and Apple-driven USB interfaces follow it, so the slider and the volume keys feel
-   the same here as there: half-way is about -19 dB, not half the dB range. */
-static float vol_scalar_to_db(float s) {
-    if (!isfinite(s) || s < 0) s = 0; else if (s > 1) s = 1;
-    return VOL_MIN_DB + sqrtf(s) * (VOL_MAX_DB - VOL_MIN_DB);
-}
-static float vol_db_to_scalar(float db) {
-    if (!isfinite(db) || db <= VOL_MIN_DB) return 0;
-    if (db >= VOL_MAX_DB) return 1;
-    float x = (db - VOL_MIN_DB) / (VOL_MAX_DB - VOL_MIN_DB);
-    return x * x;
-}
-/* A level's linear gain; the bottom of the range is silence. */
-static float vol_db_to_gain(float db) { return db <= VOL_MIN_DB ? 0.0f : powf(10.0f, db / 20.0f); }
-
-/* Recompute each channel's gain after a change of level or mute. */
-static void vol_update_gain(void) {
-    float master = atomic_load(&g_vol_mute) ? 0.0f : vol_db_to_gain(atomic_load(&g_vol_db[0]));
-    for (int ch = 0; ch < SIXTY_NCH_OUT_MAX; ch++)
-        atomic_store(&g_vol_gain[ch], master * vol_db_to_gain(atomic_load(&g_vol_db[1 + ch])));
-}
-
-/* Tell the HAL's clients that a volume control's value (both its scalar and dB forms) or the mute
-   control's value changed. */
-static void vol_notify(AudioObjectID oid) {
-    if (!g_host) return;
-    if (oid == kObjMute) {
-        AudioObjectPropertyAddress mute = { kAudioBooleanControlPropertyValue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-        g_host->PropertiesChanged(g_host, kObjMute, 1, &mute);
-    } else {
-        AudioObjectPropertyAddress vol[2] = {
-            { kAudioLevelControlPropertyScalarValue,  kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain },
-            { kAudioLevelControlPropertyDecibelValue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain },
-        };
-        g_host->PropertiesChanged(g_host, oid, 2, vol);
-    }
-}
-
-/* ProcessMix, on the IO thread: scale each channel of the mix by its gain. A channel at unity gain
-   is not touched. A change of gain ramps at a fixed rate (VOL_RAMP_MS for the full range), carrying
-   on into the next cycles if need be, so a step doesn't click whatever the IO buffer size. */
-static void vol_process_mix(float *buf, UInt32 frames) {
-    /* Each channel's target and current gain (the HAL's buffers' channels, g_io_nch_out); nothing to
-       do if every channel is steady at unity. */
-    const int nch = atomic_load_explicit(&g_io_nch_out, memory_order_relaxed);
-    float target[SIXTY_NCH_OUT_MAX], g[SIXTY_NCH_OUT_MAX];
-    bool unity = true, ramping = false;
-    for (int ch = 0; ch < nch; ch++) {
-        target[ch] = atomic_load_explicit(&g_vol_gain[ch], memory_order_relaxed);
-        g[ch] = atomic_load_explicit(&g_vol_applied[ch], memory_order_relaxed);
-        if (g[ch] != target[ch]) ramping = true;
-        if (g[ch] != 1.0f || target[ch] != 1.0f) unity = false;
-    }
-    if (unity) return;
-
-    /* Steady: one gain per channel, in a single pass. */
-    if (!ramping) {
-        for (UInt32 f = 0; f < frames; f++)
-            for (int ch = 0; ch < nch; ch++) buf[f * nch + ch] *= target[ch];
-        return;
-    }
-    /* Ramping: each channel moves towards its target by at most one step per frame. */
-    float step = 1000.0f / (VOL_RAMP_MS * (float)g_sr);
-    for (UInt32 f = 0; f < frames; f++)
-        for (int ch = 0; ch < nch; ch++) {
-            g[ch] = g[ch] < target[ch] ? fminf(g[ch] + step, target[ch]) : fmaxf(g[ch] - step, target[ch]);
-            buf[f * nch + ch] *= g[ch];
-        }
-    for (int ch = 0; ch < nch; ch++) atomic_store_explicit(&g_vol_applied[ch], g[ch], memory_order_relaxed);
-}
-
-/* A new stream starts at the current gains rather than ramping from where the last one ended. */
-static void vol_snap(void) {
-    for (int ch = 0; ch < SIXTY_NCH_OUT_MAX; ch++) atomic_store(&g_vol_applied[ch], atomic_load(&g_vol_gain[ch]));
-}
-
-/* The volume and mute controls' properties. */
-static UInt32 vol_property_size(AudioObjectID oid, AudioObjectPropertySelector s) {
-    switch (s) {
-        case kAudioObjectPropertyBaseClass:
-        case kAudioObjectPropertyClass:              return sizeof(AudioClassID);
-        case kAudioObjectPropertyOwner:              return sizeof(AudioObjectID);
-        case kAudioObjectPropertyOwnedObjects:       return 0;
-        case kAudioObjectPropertyName:               return sizeof(CFStringRef);
-        case kAudioControlPropertyScope:             return sizeof(AudioObjectPropertyScope);
-        case kAudioControlPropertyElement:           return sizeof(AudioObjectPropertyElement);
-    }
-    if (vol_index(oid) >= 0) switch (s) {
-        case kAudioLevelControlPropertyScalarValue:
-        case kAudioLevelControlPropertyDecibelValue:
-        case kAudioLevelControlPropertyConvertScalarToDecibels:
-        case kAudioLevelControlPropertyConvertDecibelsToScalar: return sizeof(Float32);
-        case kAudioLevelControlPropertyDecibelRange:            return sizeof(AudioValueRange);
-    }
-    if (oid == kObjMute && s == kAudioBooleanControlPropertyValue) return sizeof(UInt32);
-    return UINT32_MAX;   /* not a property of this control */
-}
-
-static bool vol_has_property(AudioObjectID oid, AudioObjectPropertySelector s) {
-    return vol_property_size(oid, s) != UINT32_MAX;
-}
-
-static bool vol_property_settable(AudioObjectID oid, AudioObjectPropertySelector s) {
-    return (vol_index(oid) >= 0 && (s == kAudioLevelControlPropertyScalarValue || s == kAudioLevelControlPropertyDecibelValue)) ||
-           (oid == kObjMute && s == kAudioBooleanControlPropertyValue);
-}
-
-static OSStatus vol_get_property(AudioObjectID oid, AudioObjectPropertySelector s, UInt32 inSize, UInt32 *outSize, void *outData) {
-    UInt32 need = vol_property_size(oid, s);
-    if (need == UINT32_MAX) return kAudioHardwareUnknownPropertyError;
-    if (inSize < need) return kAudioHardwareBadPropertySizeError;
-    *outSize = need;
-    int v = vol_index(oid);   /* -1 for the mute control */
-    switch (s) {
-        case kAudioObjectPropertyBaseClass:
-            *(AudioClassID*)outData = v >= 0 ? kAudioLevelControlClassID : kAudioBooleanControlClassID; return 0;
-        case kAudioObjectPropertyClass:
-            *(AudioClassID*)outData = v >= 0 ? kAudioVolumeControlClassID : kAudioMuteControlClassID; return 0;
-        case kAudioObjectPropertyOwner: *(AudioObjectID*)outData = kObjDevice; return 0;
-        case kAudioObjectPropertyOwnedObjects: return 0;
-        case kAudioObjectPropertyName:
-            /* The master and mute, or the channel's name: the model's (SixtyModels.h). */
-            *(CFStringRef*)outData = v == 0 ? CFSTR("Output Volume") : v < 0 ? CFSTR("Output Mute")
-                                   : CFStringCreateWithCString(NULL, sixty_model()->out_names[v - 1], kCFStringEncodingUTF8);
-            return 0;
-        case kAudioControlPropertyScope: *(AudioObjectPropertyScope*)outData = kAudioObjectPropertyScopeOutput; return 0;
-        case kAudioControlPropertyElement: *(AudioObjectPropertyElement*)outData = v > 0 ? (UInt32)v : kAudioObjectPropertyElementMain; return 0;
-        case kAudioLevelControlPropertyScalarValue: *(Float32*)outData = vol_db_to_scalar(atomic_load(&g_vol_db[v])); return 0;
-        case kAudioLevelControlPropertyDecibelValue: *(Float32*)outData = atomic_load(&g_vol_db[v]); return 0;
-        case kAudioLevelControlPropertyDecibelRange: {
-            AudioValueRange *r = (AudioValueRange*)outData;
-            r->mMinimum = VOL_MIN_DB; r->mMaximum = VOL_MAX_DB;
-            return 0;
-        }
-        /* The conversions take their input in the output buffer. */
-        case kAudioLevelControlPropertyConvertScalarToDecibels: *(Float32*)outData = vol_scalar_to_db(*(Float32*)outData); return 0;
-        case kAudioLevelControlPropertyConvertDecibelsToScalar: *(Float32*)outData = vol_db_to_scalar(*(Float32*)outData); return 0;
-        case kAudioBooleanControlPropertyValue: *(UInt32*)outData = atomic_load(&g_vol_mute) ? 1 : 0; return 0;
-    }
-    return kAudioHardwareUnknownPropertyError;
-}
-
-static OSStatus vol_set_property(AudioObjectID oid, AudioObjectPropertySelector s, UInt32 inSize, const void *inData) {
-    if (!vol_property_settable(oid, s)) return kAudioHardwareUnsupportedOperationError;
-    if (!inData || inSize < vol_property_size(oid, s)) return kAudioHardwareBadPropertySizeError;
-    int v = vol_index(oid);
-    if (v >= 0 && !isfinite(*(const Float32*)inData)) return kAudioHardwareIllegalOperationError;
-    /* Store the new level or mute and recompute the gains as one step. */
-    bool changed;
-    pthread_mutex_lock(&g_vol_mtx);
-    if (v >= 0) {
-        Float32 x = *(const Float32*)inData;
-        float db = s == kAudioLevelControlPropertyScalarValue ? vol_scalar_to_db(x)
-                 : (x < VOL_MIN_DB ? VOL_MIN_DB : x > VOL_MAX_DB ? VOL_MAX_DB : x);
-        changed = db != atomic_load(&g_vol_db[v]);
-        atomic_store(&g_vol_db[v], db);
-    } else {
-        bool mute = *(const UInt32*)inData != 0;
-        changed = mute != atomic_load(&g_vol_mute);
-        atomic_store(&g_vol_mute, mute);
-    }
-    if (changed) vol_update_gain();
-    pthread_mutex_unlock(&g_vol_mtx);
-    if (changed) vol_notify(oid);
-    return 0;
-}
-
 static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr) {
     if (!addr) return false;
     AudioObjectPropertySelector s = addr->mSelector;
@@ -2697,7 +2466,6 @@ static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid
             case kAudioDevicePropertyDeviceCanBeDefaultSystemDevice:
             case kAudioDevicePropertyLatency:
             case kAudioDevicePropertyStreams:
-            case kAudioObjectPropertyControlList:
             case kAudioDevicePropertySafetyOffset:
             case kAudioDevicePropertyNominalSampleRate:
             case kAudioDevicePropertyAvailableNominalSampleRates:
@@ -2737,8 +2505,6 @@ static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid
         }
         return false;
     }
-    /* The output volume and mute controls */
-    if (vol_is_control(oid)) return vol_has_property(oid, s);
     (void)sc;
     return false;
 }
@@ -2751,9 +2517,6 @@ static OSStatus SIXTY_IsPropertySettable(AudioServerPlugInDriverRef d, AudioObje
     } else if ((oid == kObjStreamIn || oid == kObjStreamOut) &&
                (addr->mSelector == kAudioStreamPropertyVirtualFormat || addr->mSelector == kAudioStreamPropertyPhysicalFormat)) {
         *outSettable = true;
-    } else if (vol_is_control(oid)) {
-        if (!vol_has_property(oid, addr->mSelector)) return kAudioHardwareUnknownPropertyError;
-        *outSettable = vol_property_settable(oid, addr->mSelector);
     }
     return kAudioHardwareNoError;
 }
@@ -2769,41 +2532,18 @@ static bool owned_class_wanted(UInt32 qsz, const void *qd, AudioClassID cls) {
     return false;
 }
 
-/* Whether the class qualifier wants a control of class cls, which derives from base and that from
-   kAudioControlClassID. */
-static bool control_wanted(UInt32 qsz, const void *qd, AudioClassID cls, AudioClassID base) {
-    return owned_class_wanted(qsz, qd, cls) || owned_class_wanted(qsz, qd, base) ||
-           owned_class_wanted(qsz, qd, kAudioControlClassID);
-}
-
-/* The controls the device owns, in ControlList order: kControlObjs, less the volumes of channels its
-   model doesn't have. */
-static UInt32 control_list(AudioObjectID ids[VOL_NCONTROLS]) {
-    UInt32 n = 0;
-    for (int i = 0; i < VOL_NCONTROLS; i++)
-        if (vol_is_control(kControlObjs[i])) ids[n++] = kControlObjs[i];
-    return n;
-}
-
-/* The device's owned objects in a scope, filtered by the class qualifier: the streams, and the
-   output volume and mute controls. */
-#define DEVICE_NOWNED   (2 + VOL_NCONTROLS)   /* the two streams and the controls */
+/* The device's owned objects in a scope, filtered by the class qualifier: the streams. */
+#define DEVICE_NOWNED   2   /* the two streams */
 static UInt32 device_owned_objects(AudioObjectPropertyScope sc, UInt32 qsz, const void *qd, AudioObjectID ids[DEVICE_NOWNED]) {
     UInt32 n = 0;
     bool in = sc != kAudioObjectPropertyScopeOutput, out = sc != kAudioObjectPropertyScopeInput;
     if (in  && owned_class_wanted(qsz, qd, kAudioStreamClassID)) ids[n++] = kObjStreamIn;
     if (out && owned_class_wanted(qsz, qd, kAudioStreamClassID)) ids[n++] = kObjStreamOut;
-    bool vol  = out && control_wanted(qsz, qd, kAudioVolumeControlClassID, kAudioLevelControlClassID);
-    bool mute = out && control_wanted(qsz, qd, kAudioMuteControlClassID, kAudioBooleanControlClassID);
-    AudioObjectID ctl[VOL_NCONTROLS];
-    UInt32 nctl = control_list(ctl);
-    for (UInt32 i = 0; i < nctl; i++)
-        if (ctl[i] == kObjMute ? mute : vol) ids[n++] = ctl[i];
     return n;
 }
 
 /* The device's UID (the caller releases it). One per model, so what the HAL and apps keep for a device
-   (its volumes, the default device, an app's choice) stays with the model it was set for: the models
+   (the default device, an app's choice, its channel setup) stays with the model it was set for: the models
    have different channels. */
 static CFStringRef device_uid_copy(void) {
     return CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), sixty_model()->uid);
@@ -2881,11 +2621,6 @@ static OSStatus SIXTY_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObj
                 if (sc == kAudioObjectPropertyScopeInput || sc == kAudioObjectPropertyScopeOutput) *outSize = sizeof(AudioObjectID);
                 else *outSize = 2 * sizeof(AudioObjectID);
                 return 0;
-            case kAudioObjectPropertyControlList: {
-                AudioObjectID ctl[VOL_NCONTROLS];
-                *outSize = control_list(ctl) * sizeof(AudioObjectID);
-                return 0;
-            }
             case kAudioDevicePropertyNominalSampleRate: *outSize = sizeof(Float64); return 0;
             case kAudioDevicePropertyAvailableNominalSampleRates: *outSize = sizeof(AudioValueRange); return 0;
             case kAudioDevicePropertyPreferredChannelsForStereo: *outSize = 2 * sizeof(UInt32); return 0;
@@ -2918,13 +2653,6 @@ static OSStatus SIXTY_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObj
             case kAudioStreamPropertyAvailableVirtualFormats:
             case kAudioStreamPropertyAvailablePhysicalFormats: *outSize = sizeof(AudioStreamRangedDescription); return 0;
         }
-    }
-    /* The output volume and mute controls */
-    if (vol_is_control(oid)) {
-        UInt32 n = vol_property_size(oid, s);
-        if (n == UINT32_MAX) return kAudioHardwareUnknownPropertyError;
-        *outSize = n;
-        return 0;
     }
     return kAudioHardwareUnknownPropertyError;
 }
@@ -3010,13 +2738,6 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 if (sc == kAudioObjectPropertyScopeInput) { ids[0] = kObjStreamIn; *outSize = sizeof(AudioObjectID); }
                 else if (sc == kAudioObjectPropertyScopeOutput) { ids[0] = kObjStreamOut; *outSize = sizeof(AudioObjectID); }
                 else { ids[0] = kObjStreamIn; ids[1] = kObjStreamOut; *outSize = 2 * sizeof(AudioObjectID); }
-                return 0;
-            }
-            case kAudioObjectPropertyControlList: {
-                AudioObjectID ctl[VOL_NCONTROLS];
-                UInt32 n = control_list(ctl);
-                memcpy(outData, ctl, n * sizeof(AudioObjectID));
-                *outSize = n * sizeof(AudioObjectID);
                 return 0;
             }
             case kAudioDevicePropertyNominalSampleRate: *(Float64*)outData = g_sr; *outSize = sizeof(Float64); return 0;
@@ -3182,8 +2903,6 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             }
         }
     }
-    /* The output volume and mute controls */
-    if (vol_is_control(oid)) return vol_get_property(oid, s, inSize, outSize, outData);
     return kAudioHardwareUnknownPropertyError;
 }
 
@@ -3193,8 +2912,7 @@ static UInt32 property_element_size(AudioObjectPropertySelector s) {
         case kAudioObjectPropertyOwnedObjects:
         case kAudioPlugInPropertyDeviceList:
         case kAudioDevicePropertyStreams:
-        case kAudioDevicePropertyRelatedDevices:
-        case kAudioObjectPropertyControlList:                 return sizeof(AudioObjectID);
+        case kAudioDevicePropertyRelatedDevices:              return sizeof(AudioObjectID);
         case kAudioDevicePropertyAvailableNominalSampleRates: return sizeof(AudioValueRange);
         case kAudioDevicePropertyPreferredChannelsForStereo:  return sizeof(UInt32);
         case kAudioStreamPropertyAvailableVirtualFormats:
@@ -3329,8 +3047,6 @@ static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
         if (inSize < sizeof(AudioStreamBasicDescription) || !inData) return kAudioHardwareBadPropertySizeError;
         return request_sample_rate(((const AudioStreamBasicDescription*)inData)->mSampleRate);
     }
-    /* The output volume and mute controls */
-    if (vol_is_control(oid)) return vol_set_property(oid, addr->mSelector, inSize, inData);
     return kAudioHardwareUnsupportedOperationError;
 }
 
@@ -3343,9 +3059,6 @@ static OSStatus SIXTY_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, U
         LOG("StartIO refused: %d clients already running", IO_CLIENTS_MAX);
         return kAudioHardwareUnspecifiedError;
     }
-    /* No IO is running yet, so a new stream starts at the current gain rather than ramping from
-       the level the last one ended at. */
-    if (g_io_clients == 0) vol_snap();
     /* The HAL's IO buffers have the model's channels from now on (g_io_nch_out). */
     if (g_io_clients == 0) {
         atomic_store(&g_io_nch_out, sixty_model()->nch_out);
@@ -3397,8 +3110,7 @@ static OSStatus SIXTY_GetZeroTimeStamp(AudioServerPlugInDriverRef d, AudioObject
 
 static OSStatus SIXTY_WillDoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID oid, UInt32 cid, UInt32 op, Boolean *outWillDo, Boolean *outIsInPlace) {
     *outIsInPlace = true;
-    /* ProcessMix applies the output volume to the mix, in place, just before WriteMix (see
-       vol_process_mix). */
+    /* ProcessMix: the output meters read the mix there, just before WriteMix. */
     *outWillDo = (op == kAudioServerPlugInIOOperationReadInput || op == kAudioServerPlugInIOOperationProcessMix ||
                   op == kAudioServerPlugInIOOperationWriteMix);
     return 0;
@@ -3449,10 +3161,9 @@ static OSStatus SIXTY_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID 
             memcpy(buf + f * nch, &g_in_ring[(p & RING_MASK) * nch], nch * sizeof(float));
         }
 
-        /* ProcessMix: the mix of all clients, before WriteMix: apply the output volume. */
+        /* ProcessMix: the mix of all clients, before WriteMix: the output meters. */
     } else if (op == kAudioServerPlugInIOOperationProcessMix) {
         if (sid == kObjStreamOut && buf) {
-            vol_process_mix(buf, frames);
             if (meter_active())
                 meter_frames(atomic_load_explicit(&g_io_nch_in, memory_order_relaxed), buf, frames,
                              atomic_load_explicit(&g_io_nch_out, memory_order_relaxed));
