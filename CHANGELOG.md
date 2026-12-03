@@ -6,7 +6,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 The first version, not yet released. It ports the Rane SL 4 driver
 ([pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver), at its 1.4.0
-release branch) to the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and Sixty-Eight, which share
+release, `v1.4.0`) to the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and Sixty-Eight, which share
 its platform (`PLAN.md`, `docs/UPSTREAM.md`).
 
 **Not tested on hardware.** No Sixty-series mixer has been available, so none of this has been run on a mixer.

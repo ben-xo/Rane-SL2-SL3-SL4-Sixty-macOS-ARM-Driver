@@ -47,39 +47,39 @@ only as a cross-reference ("c.f. the SL 4, which …").
 
 | File here | SL 4 file | SL 4 commit | Changed in the port commit beyond the renames |
 |---|---|---|---|
-| `plugin/SixtyDevice.m` | `plugin/SL4Device.m` | `35ad7ae` (`release/1.4.0`) | — |
-| `plugin/SixtyStatus.h` | `plugin/SL4Status.h` | `35ad7ae` | — |
-| `plugin/Device-Info.plist` | `plugin/Device-Info.plist` | `35ad7ae` | — (after it: its own CFPlugIn factory UUID) |
-| `tools/check-txlists.sh` | `tools/check-txlists.sh` | `35ad7ae` | — |
-| `tools/SixtyApi.m` | `tools/SL4Api.m` | `35ad7ae` | — |
-| `tools/sixtyapitest.c` | `tools/sl4apitest.c` | `35ad7ae` | — |
-| `Installer/package/scripts/preinstall` | same | `35ad7ae` | — |
-| `Installer/package/scripts/postinstall` | same | `35ad7ae` | — |
-| `Installer/package/Distribution.xml` | same | `35ad7ae` | — |
-| `Installer/package/resources/{en,es}.lproj/{Welcome,Conclusion}.html` | same | `35ad7ae` | — |
-| `Installer/Instalar-Rane-Sixty.command` | `Installer/Instalar-Rane-SL4.command` | `35ad7ae` | — |
-| `Installer/Desinstalar-Rane-Sixty.command` | `Installer/Desinstalar-Rane-SL4.command` | `35ad7ae` | — |
-| `Installer/Panel-Control-Sixty.command` | `Installer/Panel-Control-SL4.command` | `35ad7ae` | — |
-| `Installer/LEEME-INSTRUCCIONES.txt` | same | `35ad7ae` | — |
-| `Installer/build-pkg.sh` | same | `35ad7ae` | — |
-| `docs/RELEASING.md` | same | `35ad7ae` | — |
-| `AGENTS.md`, `CLAUDE.md` | same | `35ad7ae` | — |
-| `CHANGELOG.md` | same | `35ad7ae` | — (its entries are the SL 4's history: the commit after the port starts this repository's own, in the same form) |
-| `tools/SixtyPassthrough.h`, `tools/SixtyPassthrough.m` | `tools/SL4Passthrough.h`, `tools/SL4Passthrough.m` | `35ad7ae` | — |
-| `tools/sixtydump.m` | `tools/sl4dump.m` | `35ad7ae` | — |
-| `tools/sixtypanel.m` | `tools/sl4panel.m` | `35ad7ae` | — |
-| `tools/hwtest.sh` | `tools/hwtest.sh` | `35ad7ae` | — |
-| `tools/install-sixty.sh` | `tools/install-sl4.sh` | `35ad7ae` | — |
-| `tools/restart-audio.sh` | `tools/restart-audio.sh` | `35ad7ae` | — |
-| `tools/latency/sixtydbg.c` | `tools/latency/sl4dbg.c` | `35ad7ae` | — |
-| `tools/latency/`: `README.md`, `common.h`, `chrec.c`, `chtone.c`, `devprobe.c`, `meters.c`, `rtlat.c`, `setrate.c`, `sinetest.c`, `startcheck.c`, `dptest.sh`, `logq.sh`, `restartcheck.sh`, `envelope.py` | same | `35ad7ae` | — |
-| `tools/firmware/sixtyflash.m` | `tools/firmware/sl4flash.m` | `35ad7ae` | — |
-| `tools/firmware/extract-sixty-firmware.py` | `tools/firmware/extract-sl4-firmware.py` | `35ad7ae` | — |
-| `tools/firmware/sixty-firmware-install.sh` | `tools/firmware/sl4-firmware-install.sh` | `35ad7ae` | — |
-| `tools/firmware/README.md`, `tools/firmware/.gitignore` | same | `35ad7ae` | — |
-| `tools/controlpanel/SixtyControlPanel.swift` | `tools/controlpanel/SL4ControlPanel.swift` | `35ad7ae` | — |
-| `tools/controlpanel/Info.plist`, `build-app.sh`, `make-icon.swift` | same | `35ad7ae` | — |
-| `Makefile` | `Makefile` | `35ad7ae` | the SL 4's targets, each with the file it builds: `plugin`, `check-txlists`, `install`, `api`, `panel`, `dump`, `flash`, `controlpanel`, `package`, `apitest`, `latency`, `hwtest`, `clean`. The rest are this repository's own |
+| `plugin/SixtyDevice.m` | `plugin/SL4Device.m` | `v1.4.0` (`e092e52`) | — |
+| `plugin/SixtyStatus.h` | `plugin/SL4Status.h` | `v1.4.0` | — |
+| `plugin/Device-Info.plist` | `plugin/Device-Info.plist` | `v1.4.0` | — (after it: its own CFPlugIn factory UUID) |
+| `tools/check-txlists.sh` | `tools/check-txlists.sh` | `v1.4.0` | — |
+| `tools/SixtyApi.m` | `tools/SL4Api.m` | `v1.4.0` | — |
+| `tools/sixtyapitest.c` | `tools/sl4apitest.c` | `v1.4.0` | — |
+| `Installer/package/scripts/preinstall` | same | `v1.4.0` | — |
+| `Installer/package/scripts/postinstall` | same | `v1.4.0` | — |
+| `Installer/package/Distribution.xml` | same | `v1.4.0` | — |
+| `Installer/package/resources/{en,es}.lproj/{Welcome,Conclusion}.html` | same | `v1.4.0` | — |
+| `Installer/Instalar-Rane-Sixty.command` | `Installer/Instalar-Rane-SL4.command` | `v1.4.0` | — |
+| `Installer/Desinstalar-Rane-Sixty.command` | `Installer/Desinstalar-Rane-SL4.command` | `v1.4.0` | — |
+| `Installer/Panel-Control-Sixty.command` | `Installer/Panel-Control-SL4.command` | `v1.4.0` | — |
+| `Installer/LEEME-INSTRUCCIONES.txt` | same | `v1.4.0` | — |
+| `Installer/build-pkg.sh` | same | `v1.4.0` | — |
+| `docs/RELEASING.md` | same | `v1.4.0` | — |
+| `AGENTS.md`, `CLAUDE.md` | same | `v1.4.0` | — |
+| `CHANGELOG.md` | same | `v1.4.0` | — (its entries are the SL 4's history: the commit after the port starts this repository's own, in the same form) |
+| `tools/SixtyPassthrough.h`, `tools/SixtyPassthrough.m` | `tools/SL4Passthrough.h`, `tools/SL4Passthrough.m` | `v1.4.0` | — |
+| `tools/sixtydump.m` | `tools/sl4dump.m` | `v1.4.0` | — |
+| `tools/sixtypanel.m` | `tools/sl4panel.m` | `v1.4.0` | — |
+| `tools/hwtest.sh` | `tools/hwtest.sh` | `v1.4.0` | — |
+| `tools/install-sixty.sh` | `tools/install-sl4.sh` | `v1.4.0` | — |
+| `tools/restart-audio.sh` | `tools/restart-audio.sh` | `v1.4.0` | — |
+| `tools/latency/sixtydbg.c` | `tools/latency/sl4dbg.c` | `v1.4.0` | — |
+| `tools/latency/`: `README.md`, `common.h`, `chrec.c`, `chtone.c`, `devprobe.c`, `meters.c`, `rtlat.c`, `setrate.c`, `sinetest.c`, `startcheck.c`, `dptest.sh`, `logq.sh`, `restartcheck.sh`, `envelope.py` | same | `v1.4.0` | — |
+| `tools/firmware/sixtyflash.m` | `tools/firmware/sl4flash.m` | `v1.4.0` | — |
+| `tools/firmware/extract-sixty-firmware.py` | `tools/firmware/extract-sl4-firmware.py` | `v1.4.0` | — |
+| `tools/firmware/sixty-firmware-install.sh` | `tools/firmware/sl4-firmware-install.sh` | `v1.4.0` | — |
+| `tools/firmware/README.md`, `tools/firmware/.gitignore` | same | `v1.4.0` | — |
+| `tools/controlpanel/SixtyControlPanel.swift` | `tools/controlpanel/SL4ControlPanel.swift` | `v1.4.0` | — |
+| `tools/controlpanel/Info.plist`, `build-app.sh`, `make-icon.swift` | same | `v1.4.0` | — |
+| `Makefile` | `Makefile` | `v1.4.0` | the SL 4's targets, each with the file it builds: `plugin`, `check-txlists`, `install`, `api`, `panel`, `dump`, `flash`, `controlpanel`, `package`, `apitest`, `latency`, `hwtest`, `clean`. The rest are this repository's own |
 
 Not ported, because the mixers don't have what they test:
 - `tools/latency/volctl.c`, which sets the driver's output volume and mute: the driver has none (`PLAN.md`,
@@ -102,15 +102,15 @@ From the SL 3 (pepeleedj/Rane-SL3-Macos-ARM-Driver), ported the same way:
 | `tools/kit/backend_real.m`, `tools/kit/backend_sim.m`, `tools/kit/steps.m` | PR #30: `27416de`, `13775e6` | the test kit's survival checks (the mid-stream replug, the model swap) watch the driver's host as `driver-host.sh` finds it, with coreaudiod's pid as well, and the results' config records the host found at the start (SYS-09) | the SL 3 has no test kit: `driverHost` in each backend, in Objective-C, since the kit ships without `driver-host.sh`; the exact name through `/usr/bin/pgrep`, since no unentitled process can read another user's process name (`proc_name` and `KERN_PROCARGS2` can't [measured: macOS 27.0.1]) |
 | `tools/firmware/sixtyflash.m`, `tools/firmware/test-sixtyflash-args.sh`, `tools/firmware/README.md` | PR #31: `cabf1db`, `ec0add7` | the flasher acts only when told to by name: exactly one action (`--update`, `--check`/`--dry-run`, `--backup-only`); none, two or an unknown argument prints the usage and exits 2 before any image or device; `--force`/`--yes` only with an action that can change the box; an args-only build tests the parsing | `sixtyflash` also keeps `--leave-updater` as an action (with `--yes`); `--backup-only` opens the updater and reads the flash table only: this platform has no bootstrap stage, and a running mixer is refused because only 0x17, which changes the mixer, starts its updater |
 
-`35ad7ae` is the head of the SL 4's `release/1.4.0` branch, which carries the transaction-list fix and is
-waiting for its release. When 1.4.0 is released, this table moves to its tag.
+`v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
+head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and
+`README.md` and `docs/SL4-AUDIO-ENGINE.md` on the SL 4's own Serato timecode check). So every file in the table
+is the same at the tag, except `CHANGELOG.md`, whose only change is 1.4.0's release date.
 
 ## Pending upstream
 
-SL 4 changes made or planned after `35ad7ae`, to port here when they land:
+SL 4 changes made or planned after `v1.4.0`, to port here when they land:
 
-- **SL 4 1.4.0's final commit:** it sets the CHANGELOG date only, so there's no code to port. The table above
-  moves to the `v1.4.0` tag.
 - **The SL alignment's phase 1 ports to the SL 4:**
   - `chrec` and `meters` without a fixed channel count (made here too, below: compare the two when the SL 4's
     lands, and keep one);
