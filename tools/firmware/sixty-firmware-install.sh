@@ -1,19 +1,21 @@
 #!/bin/bash
-# Install the SL 4 firmware image into the default directory sixtyflash reads it from, so the
-# flasher can be run later without pointing it at the image.
+# Install Sixty-series firmware images into the default directory sixtyflash reads them from, so the
+# flasher can be run later without pointing it at an image. Give one image per model, or all four:
+# sixtyflash takes the one for the model of the mixer connected.
 #
-# The image goes to /Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware, next to the HAL driver:
-# a plain folder that coreaudiod ignores and that survives reinstalling the driver. The
-# driver itself never reads it — it only reports a box in its firmware updater; writing
-# firmware is done by sixtyflash (`sixtyflash --firmware PATH` reads from elsewhere).
+# The images go to /Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware, next to the HAL driver: a plain
+# folder that coreaudiod ignores and that survives reinstalling the driver (Desinstalar-Rane-Sixty.command
+# removes it). The driver itself never reads it — it only reports a mixer in its firmware updater;
+# writing firmware is done by sixtyflash (`sixtyflash --firmware PATH` reads from elsewhere), which has
+# never been used on a mixer.
 #
-# The image is taken from your own copy of Rane's official driver (see
-# tools/firmware/extract-sixty-firmware.py); it is not distributed with this project.
+# The images are taken from your own copy of Rane's official drivers (see
+# tools/firmware/extract-sixty-firmware.py); they are not distributed with this project.
 #
-#   sudo tools/firmware/sixty-firmware-install.sh IMAGE.bin
+#   sudo tools/firmware/sixty-firmware-install.sh IMAGE.bin...
 set -e
 FW=/Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware
-[ $# -ge 1 ] || { echo "usage: sudo $0 IMAGE.bin"; exit 2; }
+[ $# -ge 1 ] || { echo "usage: sudo $0 IMAGE.bin..."; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
 mkdir -p "$FW"
 for f in "$@"; do cp "$f" "$FW/"; done
