@@ -61,6 +61,8 @@ PASS`. It checks, without installing anything:
 - that the installer's `en.lproj` and `es.lproj` hold the same files, each with the installer's title.
 - that `tools/ui-lang.sh` picks Spanish or English from the user's first preferred language, and that every
   command in the zip holds it verbatim and prints each message in both languages.
+- that the zip holds the instructions in Spanish and English, `LEEME-INSTRUCCIONES.txt` and
+  `README-INSTRUCTIONS.txt`, each naming the other and every command.
 
 Then look at what it doesn't check:
 
@@ -122,7 +124,7 @@ published as a pre-release (`--prerelease`):
 D=$(mktemp -d)
 git show $C:Installer/RaneSixty-macOS-Universal.pkg > $D/RaneSixty-macOS-Universal.pkg
 git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
-{ echo '**Install:** download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and run `Installer/Instalar-Rane-Sixty.command`, or open `RaneSixty-macOS-Universal.pkg` directly. Universal (Apple Silicon and Intel).'
+{ echo '**Install:** download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and run `Installer/Instalar-Rane-Sixty.command`, or open `RaneSixty-macOS-Universal.pkg` directly. Universal (Apple Silicon and Intel). Instructions: `Installer/README-INSTRUCTIONS.txt` (English), `Installer/LEEME-INSTRUCCIONES.txt` (Spanish).'
   echo
   echo '**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on.'
   echo

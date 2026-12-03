@@ -4,6 +4,11 @@
        Basado en los drivers Rane SL de pepelee (PPLEE), @pepeleedj
 ========================================================================
 
+English: see README-INSTRUCTIONS.txt, in this folder.
+
+Los comandos y el instalador estan en espanol o en ingles, segun el
+idioma del Mac (Ajustes del Sistema -> General -> Idioma y region).
+
 AVISO: TODAVIA NO SE HA PROBADO CON HARDWARE
 --------------------------------------------
 No ha habido ningun mezclador de la serie Sixty con el que probar este
@@ -60,6 +65,8 @@ si tu Mac lo admite.
 - Panel-Control-Sixty.command    -> Abre la app Sixty Control Panel (o
                                     muestra el estado del mezclador en
                                     Terminal, con sixtypanel).
+- LEEME-INSTRUCCIONES.txt        -> Estas instrucciones.
+- README-INSTRUCTIONS.txt        -> Estas instrucciones, en ingles.
 - tools/firmware (junto a esta carpeta) -> Herramientas de firmware: el
                                     extractor que saca el firmware de tu
                                     copia de los drivers de Rane, y su

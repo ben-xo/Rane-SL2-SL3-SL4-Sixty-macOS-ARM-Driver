@@ -102,11 +102,13 @@ productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resource
     --package-path "$WORK/pkgs" "$OUT/RaneSixty-macOS-Universal.pkg"
 
 # The download zip: the Installer folder's user-facing files (the install, uninstall and control-panel
-# commands, and LEEME) with the new package, and tools/firmware
-# as committed (the extractor, its README and the install script; never an image, which git ignores).
+# commands, and the instructions in Spanish and English, LEEME and README) with the new package, and
+# tools/firmware as committed (the extractor, its README and the install script; never an image, which git
+# ignores).
 Z="$WORK/zip"
 mkdir -p "$Z/Installer" "$Z/tools"
-cp Installer/*.command Installer/LEEME-INSTRUCCIONES.txt "$OUT/RaneSixty-macOS-Universal.pkg" "$Z/Installer/"
+cp Installer/*.command Installer/LEEME-INSTRUCCIONES.txt Installer/README-INSTRUCTIONS.txt \
+    "$OUT/RaneSixty-macOS-Universal.pkg" "$Z/Installer/"
 git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$Z" && tar xf -)
 rm -f "$OUT/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip"
 (cd "$Z" && zip -qry "$OUT/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip" Installer tools)

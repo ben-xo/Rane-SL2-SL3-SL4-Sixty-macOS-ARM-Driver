@@ -23,6 +23,8 @@
 #   8. The end-user scripts' language: tools/ui-lang.sh, run with a stub for defaults, picks es for a
 #      Spanish first language and en otherwise; every .command in the zip holds it verbatim and prints every
 #      message through msg, in English and Spanish.
+#   9. The instructions: the zip holds LEEME-INSTRUCCIONES.txt and README-INSTRUCTIONS.txt, each naming the
+#      other and every command.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -240,5 +242,24 @@ EOF
     if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks es or en from the user's first language; the $n commands hold it and print every message in both"; fi
 }
 check_ui_lang
+
+# 9. The instructions: the zip holds them in Spanish (LEEME-INSTRUCCIONES.txt) and English
+# (README-INSTRUCTIONS.txt), and each names the other and every command in the zip, so a reader of either
+# finds the Spanish-named commands.
+check_instructions() {
+    local mark=$FAILS I="$WORK/zip/Installer" doc f
+    for doc in LEEME-INSTRUCCIONES.txt README-INSTRUCTIONS.txt; do
+        if [ ! -s "$I/$doc" ]; then
+            fail "the zip has no Installer/$doc"
+            continue
+        fi
+        for f in "$I"/*.command "$I/LEEME-INSTRUCCIONES.txt" "$I/README-INSTRUCTIONS.txt"; do
+            [ -f "$f" ] || continue
+            [ "${f##*/}" = "$doc" ] || grep -qF "${f##*/}" "$I/$doc" || fail "$doc doesn't name ${f##*/}"
+        done
+    done
+    if [ "$FAILS" = "$mark" ]; then pass "the zip holds the instructions in Spanish and English, each naming the other and every command"; fi
+}
+check_instructions
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi
