@@ -61,9 +61,14 @@ typedef struct {
 
 /* Each model has its own settings, as each model had its own kext: 'sixc' reads the attached model's,
    and a write changes only the fields it names, of the attached model, so two clients setting different
-   fields at once can't lose each other's change. */
+   fields at once can't lose each other's change. Every write counts as a set, even of the value already
+   there: Rane's kexts tell every client of every set, with no comparison [read: SixtyTwo.10.9
+   ProtectedSetMidiData stores and jumps to SendMidiDataChange, 0x6870 -> 0x687f; beat clock 0x68f6 ->
+   0x6905], so clients count sets rather than compare values. */
 typedef struct {
     uint32_t model_pid;             /* the attached model's product ID */
+    uint32_t channel_sets;          /* writes naming a channel field, since the driver started */
+    uint32_t clock_sets;            /* writes naming a beat-clock field, since the driver started */
     SixtyMidiSettings s;
 } SixtyMidiSettingsBlock;           /* 'sixc' read */
 

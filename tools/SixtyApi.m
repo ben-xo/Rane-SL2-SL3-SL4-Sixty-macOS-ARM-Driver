@@ -210,7 +210,7 @@ static dispatch_queue_t  g_poll_q;
 static dispatch_source_t g_poll_timer;
 static bool g_was_connected;             /* box connected at the last poll (g_poll_q) */
 static int  g_this_port;                 /* this computer's port number, from 0x45 at connect (g_poll_q) */
-static SixtyMidiSettings g_midi_seen;    /* the MIDI settings at the last poll (g_poll_q) */
+static SixtyMidiSettingsBlock g_midi_seen;   /* the MIDI settings and set counts at the last poll (g_poll_q) */
 static bool g_have_midi_seen;            /* ... if they could be read */
 
 /* Every exported call is logged at debug level with its result, plus what was sent to and received
@@ -360,17 +360,21 @@ static bool driver_loaded(void) {
 
 /* The MIDI settings ('sixc') the driver keeps for this model's mixer: read them; false if they can't
    be, or if the attached mixer is another model's. */
-static bool hal_get_midi_settings(AudioObjectID dev, SixtyMidiSettings *ms) {
+static bool hal_get_midi_block(AudioObjectID dev, SixtyMidiSettingsBlock *b) {
     AudioObjectPropertyAddress a = { kSixtyPropMidiSettings, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     CFDataRef d = NULL;
     UInt32 sz = sizeof(d);
     if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &d) != noErr || !d) return false;
-    SixtyMidiSettingsBlock b;
-    bool ok = CFDataGetLength(d) == (CFIndex)sizeof b;
-    if (ok) { memcpy(&b, CFDataGetBytePtr(d), sizeof b); ok = b.model_pid == PID; }
-    if (ok) *ms = b.s;
+    bool ok = CFDataGetLength(d) == (CFIndex)sizeof *b;
+    if (ok) { memcpy(b, CFDataGetBytePtr(d), sizeof *b); ok = b->model_pid == PID; }
     CFRelease(d);
     return ok;
+}
+static bool hal_get_midi_settings(AudioObjectID dev, SixtyMidiSettings *ms) {
+    SixtyMidiSettingsBlock b;
+    if (!hal_get_midi_block(dev, &b)) return false;
+    *ms = b.s;
+    return true;
 }
 
 /* Set the fields `fields` names (SIXTY_MIDI_FIELD_*) to their values in `ms`. The driver changes only
@@ -560,41 +564,57 @@ static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]) {
     free(cs);
 }
 
-/* The MIDI settings changed (another client, or this one, set them): call the callbacks for what
-   changed, with each value as Rane's kernel extension's notification carries it, its low byte [read:
-   SixtyTwoApi ASixtyTwoApiState::HandleNotificationCallback at 0x5a8c, notifications 0xE0 and 0xE1]. */
-static void notify_midi_settings(const SixtyMidiSettings *was, const SixtyMidiSettings *now) {
+/* The most callbacks of one kind a single poll makes: sets beyond this, counted since the last poll, are
+   passed on as this many. */
+#define MIDI_CALLBACKS_MAX 16
+
+/* The MIDI settings were set (by another client, or this one): for every set counted since the last
+   poll, call every handle's callback of that kind, with the current value as Rane's kernel extension's
+   notification carries it, its low byte. Rane's tells every handle of every set, even of the value
+   already there, with no comparison [read: SixtyTwo.10.9 userclient ProtectedSetMidiData, 0x6870 ->
+   SendMidiDataChange 0x687f; SixtyTwoApi ASixtyTwoApiState::HandleNotificationCallback at 0x5a8c,
+   notifications 0xE0 and 0xE1, which calls every callback]; so do these, counting sets
+   (SixtyMidiSettingsBlock) rather than comparing values. Sets that fall between two polls each get a
+   callback, but all with the value at the poll: the values in between aren't kept. */
+static void notify_midi_settings(const SixtyMidiSettingsBlock *was, const SixtyMidiSettingsBlock *now) {
+    uint32_t chan = now->channel_sets - was->channel_sets, clock = now->clock_sets - was->clock_sets;
+    if (!chan && !clock) return;
+    if (chan > MIDI_CALLBACKS_MAX) chan = MIDI_CALLBACKS_MAX;
+    if (clock > MIDI_CALLBACKS_MAX) clock = MIDI_CALLBACKS_MAX;
     int n;
     Client *cs = clients_snapshot(&n);
-    /* The channels: every handle's MIDI-channel callback. */
-    if (now->in_channel != was->in_channel || now->out_channel != was->out_channel) {
-        TRACE(": MIDI-channel callback {%d, %d}", now->in_channel, now->out_channel);
+    /* The channels: every handle's MIDI-channel callback, once per set. */
+    for (uint32_t k = 0; k < chan; k++) {
+        TRACE(": MIDI-channel callback {%d, %d}", now->s.in_channel, now->s.out_channel);
         for (int i = 0; i < n; i++) {
             if (!cs[i].midi) continue;
-            RH_midi_ch_data_t ch = { now->in_channel & 0xFF, now->out_channel & 0xFF };
+            RH_midi_ch_data_t ch = { now->s.in_channel & 0xFF, now->s.out_channel & 0xFF };
             cs[i].midi(&ch);
         }
     }
-    /* Beat clock: every handle's beat-clock callback (only the Sixty-Two's framework has them). */
-    if (now->clock_send != was->clock_send || now->clock_receive != was->clock_receive) {
-        TRACE(": beat-clock callback {%d, %d}", now->clock_send, now->clock_receive);
+    /* Beat clock: every handle's beat-clock callback, once per set (only the Sixty-Two's framework has
+       them). */
+    for (uint32_t k = 0; k < clock; k++) {
+        TRACE(": beat-clock callback {%d, %d}", now->s.clock_send, now->s.clock_receive);
         for (int i = 0; i < n; i++) {
             if (!cs[i].clock) continue;
-            MP26_midi_beat_clock_data_t bc = { now->clock_send & 0xFF, now->clock_receive & 0xFF };
+            MP26_midi_beat_clock_data_t bc = { now->s.clock_send & 0xFF, now->s.clock_receive & 0xFF };
             cs[i].clock(&bc);
         }
     }
     free(cs);
 }
 
-/* Note the MIDI settings at a poll, and pass on a change since the last one. */
-static void poll_midi_settings(AudioObjectID dev, bool connecting) {
-    SixtyMidiSettings now;
-    if (!hal_get_midi_settings(dev, &now)) return;
-    if (!connecting && g_have_midi_seen && memcmp(&now, &g_midi_seen, sizeof now) != 0)
-        notify_midi_settings(&g_midi_seen, &now);
-    g_midi_seen = now;
+/* Note the MIDI settings seen at a poll, and pass on the sets since the last one. A poll as the device
+   connects only notes them: the counts start there. */
+static void midi_settings_seen(const SixtyMidiSettingsBlock *now, bool connecting) {
+    if (!connecting && g_have_midi_seen) notify_midi_settings(&g_midi_seen, now);
+    g_midi_seen = *now;
     g_have_midi_seen = true;
+}
+static void poll_midi_settings(AudioObjectID dev, bool connecting) {
+    SixtyMidiSettingsBlock now;
+    if (hal_get_midi_block(dev, &now)) midi_settings_seen(&now, connecting);
 }
 
 /* This process's queued reports, as a CFData of 64-byte reports (NULL if none). */
@@ -980,7 +1000,7 @@ EXPORT int RH_is_boot_device(void *h, int *b) {
 /* The MIDI channels: which channel the mixer's MIDI uses each way (0 = off), a setting Rane's kernel
    extension keeps for every client [read: SixtyTwo.10.9 userclient ProtectedSetMidiData at 0x6846].
    Here the driver keeps it ('sixc', with the beat-clock setting), as it was set, and every handle's
-   callback in every process is called when it changes. Rane's MIDI drivers for the Sixty-One and
+   callback in every process is called for every set, as Rane's (notify_midi_settings). Rane's MIDI drivers for the Sixty-One and
    Sixty-Eight rewrite each message's channel to it [read]. As Rane's: 8 for a bad handle or a NULL
    pointer, 12 without a mixer. */
 EXPORT int RH_get_midi_channels(void *h, RH_midi_ch_data_t *ch) {
@@ -1070,7 +1090,7 @@ EXPORT int RH62_set_bridgepacket_callback(void *h, bridge_cb_t cb)  { return RH_
    (receive). Rane's MIDI driver for the Sixty-Two filters them by it [read]. Like the MIDI channels, a
    setting Rane's kernel extension keeps for every client [read: SixtyTwo.10.9 userclient
    ProtectedSetMidiBeatClock at 0x68cc], kept here by the driver ('sixc'), with every handle's callback
-   called when it changes. Results as Rane's: 8 for a bad handle or a NULL pointer, 12 without a mixer
+   called for every set. Results as Rane's: 8 for a bad handle or a NULL pointer, 12 without a mixer
    [read: SixtyTwoApi _RH62_get_midi_beat_clock at 0x7ce6, _RH62_set_midi_beat_clock at 0x7d4b]. */
 EXPORT int RH62_get_midi_beat_clock(void *h, MP26_midi_beat_clock_data_t *bc) {
     if (!bc || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);

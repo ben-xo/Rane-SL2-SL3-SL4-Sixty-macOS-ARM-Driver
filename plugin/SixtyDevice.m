@@ -303,6 +303,7 @@ static void in_safety_save(void) {
    survive restarts. A set value is kept as given, as Rane's kexts keep it. */
 static os_unfair_lock g_midi_lock = OS_UNFAIR_LOCK_INIT;
 static SixtyMidiSettings g_midi_settings[SIXTY_NMODELS];
+static uint32_t g_midi_channel_sets[SIXTY_NMODELS], g_midi_clock_sets[SIXTY_NMODELS];   /* SixtyMidiSettingsBlock */
 static size_t model_index(const SixtyModel *m) { return (size_t)(m - kSixtyModels); }
 static CFStringRef midi_settings_key(const SixtyModel *m) {
     return CFStringCreateWithFormat(NULL, NULL, CFSTR("midi settings %s"), m->uid);
@@ -331,12 +332,16 @@ static void midi_settings_save(const SixtyModel *m, SixtyMidiSettings ms) {
     if (d) CFRelease(d);
     if (key) CFRelease(key);
 }
-/* The attached model's settings, with the fields `fields` names changed to those in `v`; returns the
-   result. The change and the read are one step under the lock, so two writers of different fields keep
-   both changes. */
+/* The attached model's settings, with the fields `fields` names changed to those in `v`, and the write
+   counted as a set of the channels or the beat clock (or both) whatever the values; returns the result.
+   The change and the read are one step under the lock, so two writers of different fields keep both
+   changes. */
 static SixtyMidiSettings midi_settings_apply(const SixtyModel *m, uint32_t fields, SixtyMidiSettings v) {
     os_unfair_lock_lock(&g_midi_lock);
-    SixtyMidiSettings *ms = &g_midi_settings[model_index(m)];
+    size_t i = model_index(m);
+    SixtyMidiSettings *ms = &g_midi_settings[i];
+    if (fields & (SIXTY_MIDI_FIELD_IN_CHANNEL | SIXTY_MIDI_FIELD_OUT_CHANNEL))   g_midi_channel_sets[i]++;
+    if (fields & (SIXTY_MIDI_FIELD_CLOCK_SEND | SIXTY_MIDI_FIELD_CLOCK_RECEIVE)) g_midi_clock_sets[i]++;
     if (fields & SIXTY_MIDI_FIELD_IN_CHANNEL)    ms->in_channel = v.in_channel;
     if (fields & SIXTY_MIDI_FIELD_OUT_CHANNEL)   ms->out_channel = v.out_channel;
     if (fields & SIXTY_MIDI_FIELD_CLOCK_SEND)    ms->clock_send = v.clock_send;
@@ -2929,6 +2934,8 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 SixtyMidiSettingsBlock b = { .model_pid = m->pid };
                 os_unfair_lock_lock(&g_midi_lock);
                 b.s = g_midi_settings[model_index(m)];
+                b.channel_sets = g_midi_channel_sets[model_index(m)];
+                b.clock_sets = g_midi_clock_sets[model_index(m)];
                 os_unfair_lock_unlock(&g_midi_lock);
                 *(CFDataRef*)outData = CFDataCreate(kCFAllocatorDefault, (const UInt8*)&b, sizeof b);
                 *outSize = sizeof(CFDataRef);
