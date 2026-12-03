@@ -8,8 +8,7 @@
  *
  * Capabilities:
  *   - The model's channels (8 or 10 out, 12 in: plugin/SixtyModels.h), 32-bit float Isochronous
- *     USB Audio at the box's rate, 48 or 96 kHz:
- *     the SL 4 chooses its rate itself and the device follows it (docs/SIXTY-COMMANDS.md)
+ *     USB Audio at 48 kHz, the mixers' only rate (docs/SIXTY-COMMANDS.md)
  *   - Low-latency playback: transfers queued 128 ms ahead, audio written into them shortly
  *     before they play; packet sizes predicted from the box's clock and steered to match capture
  *     (docs/SIXTY-AUDIO-ENGINE.md)
@@ -63,7 +62,7 @@
 #define CAP_PKTS     8       /* 1 ms per transfer */
 #define CAP_NXF      64
 #define PLAY_PKTS    8       /* 1 ms per transfer */
-#define RING_FRAMES  131072  /* ~1.36 s at 96 kHz */
+#define RING_FRAMES  131072  /* ~2.7 s */
 #define RING_MASK    (RING_FRAMES - 1)
 
 /* Custom CoreAudio Property Selectors */
@@ -93,14 +92,12 @@ enum {
     SIXTY_CMD_HIDI           = 0x41,   /* [5] length, [6..] MIDI-style messages */
     SIXTY_CMD_PORT_STATUS    = 0x45,   /* reply [5] this port's index (0 = A, 1 = B), [6] 1 = the other
                                         port has a computer */
-    SIXTY_CMD_GET_RATE       = 0x4A,   /* reply [5..7] the box's sample rate, 24-bit big-endian */
     SIXTY_REPORT_HIDI        = 0x40,   /* unsolicited reports ([1..4] = 1C C5 00 and a product ID: the SL 4
                                           puts its own [read]; Rane's Sixty Api takes any of the mixers' as a
                                           report [read]): [5] length, [6..] messages */
     SIXTY_REPORT_BRIDGE      = 0x43,   /*   [5..63] a packet the computer on the other port sent (0x42) */
     SIXTY_REPORT_OTHER_GONE  = 0x46,   /*   [5] the other port's index: its computer went away */
     SIXTY_REPORT_OTHER_CAME  = 0x49,   /*   [5] the other port's index: a computer connected there */
-    SIXTY_REPORT_RATE        = 0x4B,   /*   [5..7] the box's new sample rate, 24-bit big-endian */
     SIXTY_REJECTED           = 0xFF,   /* reply to a command the box doesn't have */
     SIXTY_REFUSED            = 0xFE,   /* reply to a command the box refused (bad arguments) */
     SIXTY_NOTE_THRU_DECK1    = 0x5C,   /* decks 1-4 are notes 0x5C-0x5F: Note On = analogue thru, Note Off = USB audio */
@@ -113,7 +110,6 @@ enum {
 };
 #define SIXTY_NDECKS     4          /* decks with a thru switch (notes 0x5C-0x5F); the fifth pair, Aux, has none */
 #define SIXTY_RATE_48K   48000
-#define SIXTY_RATE_96K   96000
 
 enum {
     kObjPlugIn    = kAudioObjectPlugInObject,
@@ -204,14 +200,10 @@ static pthread_mutex_t g_hid_mtx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_hout_mtx = PTHREAD_MUTEX_INITIALIZER;   /* writes to the HID OUT pipe */
 static pthread_mutex_t g_unsol_mtx = PTHREAD_MUTEX_INITIALIZER;
 
-/* The sample rate: the box's own. The SL 4 chooses 48 or 96 kHz itself (its rate input; no command
-   sets it), so the device publishes only the box's rate, read with 0x4A at connect and followed when
-   the box reports a change (0x4B; rate_follow). The last rate seen is kept in the plug-in's storage
-   (rate_load / rate_save), so the device comes up at it after a restart of coreaudiod and a box that
-   stays at 96 kHz doesn't make every connect a configuration change; 48 kHz until a box is read. */
-#define RATE_STORAGE_KEY CFSTR("sample rate")
-static Float64  g_sr = SIXTY_RATE_48K;
-static bool rate_valid(double r) { return r == SIXTY_RATE_48K || r == SIXTY_RATE_96K; }
+/* The sample rate: 48 kHz, the mixers' only rate. Their clock is internal and fixed, they have no rate
+   command, and Rane's driver offers 48 kHz alone [read: the clock source descriptor, the HID dispatch
+   in each model's firmware, Rane's kexts]. */
+static const Float64 g_sr = SIXTY_RATE_48K;
 static UInt32   g_io_clients = 0;
 #define IO_CLIENTS_MAX 64
 static UInt32   g_io_cids[IO_CLIENTS_MAX];   /* the client IDs counted in g_io_clients (g_mutex); cleared with
@@ -305,23 +297,6 @@ static void in_safety_save(void) {
     g_host->WriteToStorage(g_host, IN_SAFETY_STORAGE_KEY, n);
     CFRelease(n);
 }
-/* The sample rate, from and to the plug-in's storage. */
-static void rate_load(void) {
-    CFPropertyListRef v = NULL;
-    if (!g_host || g_host->CopyFromStorage(g_host, RATE_STORAGE_KEY, &v) != 0 || !v) return;
-    double r = 0;
-    if (CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue((CFNumberRef)v, kCFNumberDoubleType, &r) &&
-        rate_valid(r))
-        g_sr = r;
-    CFRelease(v);
-}
-static void rate_save(void) {
-    if (!g_host) return;
-    CFNumberRef n = CFNumberCreate(NULL, kCFNumberDoubleType, &g_sr);
-    if (!n) return;
-    g_host->WriteToStorage(g_host, RATE_STORAGE_KEY, n);
-    CFRelease(n);
-}
 static UInt32 in_safety_frames(void) {
     return (UInt32)(atomic_load(&g_in_safety_us) * g_sr / 1e6 + 0.5);
 }
@@ -341,8 +316,8 @@ static UInt32 out_latency_frames(void) {
    OUT_STREAM_LATENCY_MS as the output stream's latency. Part of it is fixed in time rather than in
    frames, so the output stream's share is in milliseconds. [measured: an SL 4 with firmware 1.02, on its
    USB port B, connected directly to an Apple Silicon Mac, rtlat through a loopback cable, debug build]
-   The latency the HAL's timestamps don't account for is 130 frames at 48 kHz and 225 at 96 kHz; the
-   reported total is 72 + 32 + 29 = 133 and 144 + 32 + 58 = 234. */
+   The latency the HAL's timestamps don't account for is 130 frames at 48 kHz; the reported total is
+   72 + 32 + 29 = 133. */
 #define IN_DEVICE_LATENCY_FRAMES 32
 #define OUT_STREAM_LATENCY_MS    0.6
 static UInt32 out_stream_latency_frames(void) {
@@ -350,7 +325,6 @@ static UInt32 out_stream_latency_frames(void) {
 }
 static _Atomic uint64_t g_total_cap_frames = 0;
 static _Atomic uint64_t g_total_play_frames = 0;
-static _Atomic uint64_t g_zts_seed = 1;     /* GetZeroTimeStamp seed: bumped when the timeline changes */
 
 static double nominal_tpf(void) {
     return ((1e9 / g_sr) * (double)g_tb.denom) / (double)g_tb.numer;
@@ -454,7 +428,6 @@ static os_unfair_lock g_st_lock = OS_UNFAIR_LOCK_INIT;
 #define ST_LOCK()   os_unfair_lock_lock(&g_st_lock)
 #define ST_UNLOCK() os_unfair_lock_unlock(&g_st_lock)
 static _Atomic uint32_t g_thru_reports;   /* thru notes reported by the box (hid_read), to see a state dump arrive */
-static void rate_follow(uint32_t rate, const char *why);
 
 
 /* Reports for clients (see unsol_push) */
@@ -563,10 +536,6 @@ static void hid_read(void) {
                    index (0 = A, 1 = B). */
                 ST_LOCK(); g_st.port_b = b[0] == SIXTY_REPORT_OTHER_CAME ? (b[5] ? 2 : 1) : 0; ST_UNLOCK();
                 unsol_push(b);
-            } else if (!reply && b[0] == SIXTY_REPORT_RATE) {
-                /* The box changed its rate: the device follows it. */
-                unsol_push(b);
-                rate_follow((uint32_t)b[5] << 16 | (uint32_t)b[6] << 8 | b[7], "The box changed its rate");
             } else if (!reply && b[0] == SIXTY_REPORT_BRIDGE) {
                 /* A packet from the computer on the other port, for this computer's clients. */
                 unsol_push(b);
@@ -675,13 +644,6 @@ static void request_state(void) {
     hid_cmd(SIXTY_CMD_HIDI, dump, 5, NULL, NULL);
 }
 
-/* The box's sample rate (0x4A), or 0 if it doesn't answer. */
-static uint32_t read_box_rate(void) {
-    uint8_t r[HID_REPORT_LEN];
-    if (!hid_cmd(SIXTY_CMD_GET_RATE, NULL, 0, r, NULL)) return 0;
-    return (uint32_t)r[5] << 16 | (uint32_t)r[6] << 8 | r[7];
-}
-
 static void refresh_hw_status(void) {
     /* Firmware version via HID command 0x01, as Rane's SixtyApi reads it (reply[5] = major, reply[6] =
        minor, 01 02 = 1.02, a 32-bit build stamp at reply[7..10]). bcdDevice is only a mode marker
@@ -699,7 +661,6 @@ static void refresh_hw_status(void) {
     g_st.version_maj = maj; g_st.version_min = min;
     g_st.port_a = g_st.port_b = 0;
     g_st.usb_link = 0;
-    g_st.box_rate = 0;
     g_st.note60 = 0xFF;
     memset(g_st.phono, 0, sizeof g_st.phono);   /* the SL 4 doesn't report its LINE/PHONO switches */
     ST_UNLOCK();
@@ -729,10 +690,6 @@ static void refresh_hw_status(void) {
     }
     /* The reports, and the thru and note 0x60 state. */
     request_state();
-    /* The box's rate: the device follows it. */
-    uint32_t rate = read_box_rate();
-    if (rate) rate_follow(rate, "Connect");
-    else LOG("The SL 4 did not report its sample rate (0x4A): the device stays at %.0f Hz", g_sr);
 }
 
 /* Switch each deck to USB audio (Note Off) or analogue thru (Note On), notes 0x5C-0x5F through 0x41,
@@ -1571,9 +1528,9 @@ out:
 }
 
 /* Whether a capture packet of this many bytes is live audio at the stream's rate: whole frames, and
-   within one frame of the nominal count (6 at 48 kHz, so 5-7; 12 at 96 kHz, so 11-13), where the box's
+   within one frame of the nominal count (6 at 48 kHz, so 5-7), where the box's
    packet boundaries jitter against its clock. Anything else is not: a packet of backed-up data at a
-   stream's start (an odd length such as 472 bytes, or none), or the empty one a rate change leaves.
+   stream's start (an odd length such as 472 bytes, or none).
    (The stale packets the box sends when capture starts are whole frames of the nominal size: only the
    discard in cap_complete keeps them out.) Rane's kext takes the same frame counts as audio
    (docs/SIXTY-COMMANDS.md, "Sample rates and how they are set"). */
@@ -2081,11 +2038,7 @@ static bool usb_open_all(void) {
         return false;
     }
 
-    /* Select the streaming alternate settings and open the pipes. (The box chooses its rate itself,
-       and the device follows it: see rate_follow.) */
-    ST_LOCK(); uint32_t box_rate = g_st.box_rate; ST_UNLOCK();
-    if (box_rate && box_rate != (uint32_t)g_sr)
-        LOG("Streaming at %.0f Hz while the box runs at %u Hz: the device is switching to the box's rate", g_sr, box_rate);
+    /* Select the streaming alternate settings and open the pipes. */
     [g_play selectAlternateSetting:1 error:&e];
     g_ppipe = copy_isoch_pipe(g_play, kIOUSBEndpointDirectionOut, EP_PLAY, 0x02);
     [g_cap selectAlternateSetting:1 error:&e];
@@ -2213,7 +2166,6 @@ static void usb_close_all(void) {
    lists) only while a box is attached. A box in its firmware updater keeps it published so clients
    can read boot_mode from the 'sixs' status. */
 static _Atomic bool g_unlisted;   /* briefly out of the list, to be set up again (relist_device) */
-static _Atomic bool g_hal_listed; /* the HAL was last told the device is in the list (notify_device_list_changed) */
 static bool device_published(void) {
     if (atomic_load(&g_unlisted)) return false;
     return atomic_load(&g_box_present) || atomic_load(&g_boot_mode);
@@ -2254,7 +2206,6 @@ static void notify_device_list_changed(void) {
     AudioObjectPropertyAddress alive = {
         kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain
     };
-    atomic_store(&g_hal_listed, device_published());
     g_host->PropertiesChanged(g_host, kObjDevice, 1, &alive);
     g_host->PropertiesChanged(g_host, kObjPlugIn, 2, plug);
 }
@@ -2303,27 +2254,24 @@ static void relist_if_safety_changed(void) {
    deck on thru by itself if its input P0.20 is high). A while after connecting, and after the Mac
    wakes, the driver checks: with nothing streaming, that the decks' routing (read from a state dump)
    is still what the driver last knew, which is what it set or what the box last reported (a client's
-   change, e.g. sixtypanel usb, reaches it as a report, so it is left alone); and that the device's rate
-   is still the box's (0x4A), in case a rate report was missed. Each correction is logged. */
+   change, e.g. sixtypanel usb, reaches it as a report, so it is left alone). Each correction is
+   logged. */
 #define SETTLE_CHECK_MS  2000
 #define SETTLE_DUMP_MS   200     /* time for a state dump's reports to arrive */
 static void settle_check(const char *why) {
     if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
-    /* The rate, streaming or not; and, with nothing streaming, a state dump for thru. */
+    /* With nothing streaming, a state dump for thru. */
     pthread_mutex_lock(&g_mutex);
     bool idle = false;
     uint32_t seen = atomic_load(&g_thru_reports);
     /* The routing the driver last knew, one bit per deck (bit d = deck d+1 on thru), for the block below. */
     uint32_t known = 0;
     ST_LOCK(); for (int d = 0; d < SIXTY_NDECKS; d++) if (g_st.thru[d]) known |= 1u << d; ST_UNLOCK();
-    uint32_t rate = 0;
     if (usb_ensure_hid()) {
-        rate = read_box_rate();
         idle = !atomic_load(&g_io_running);
         if (idle) request_state();
     }
     pthread_mutex_unlock(&g_mutex);
-    if (rate) rate_follow(rate, why);
     if (!idle) return;
     /* Once the dump has reported every deck, still idle: if the box has lost the routing, put it back. */
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_DUMP_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
@@ -2356,7 +2304,7 @@ static void settle_check(const char *why) {
 #define CONNECT_RETRY_MS 100
 static void connect_box(int attempt) {
     if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
-    /* Open it (which reads its rate: the device follows it); unless a stream is already running, set thru. */
+    /* Open it; unless a stream is already running, set thru. */
     pthread_mutex_lock(&g_mutex);
     bool ok = usb_ensure_hid();
     bool resuming = false;
@@ -2528,7 +2476,7 @@ static void on_power(void *refcon, io_service_t svc, natural_t msg, void *arg) {
 }
 static void start_power_monitor(void) {
     g_pm_root = IORegisterForSystemPower(NULL, &g_pm_port, on_power, &g_pm_notifier);
-    if (!g_pm_root) { LOG("System wake notifications could not be set up: thru and rate aren't checked after a wake"); return; }
+    if (!g_pm_root) { LOG("System wake notifications could not be set up: thru isn't checked after a wake"); return; }
     IONotificationPortSetDispatchQueue(g_pm_port, g_hotplug_q);
 }
 
@@ -2583,7 +2531,6 @@ static OSStatus SIXTY_Initialize(AudioServerPlugInDriverRef inDriver, AudioServe
     g_log = os_log_create("com.rane.sixty", "HAL");
     g_host = inHost;
     in_safety_load();
-    rate_load();
     in_safety_apply();
     mach_timebase_info(&g_tb);
     clk_reset();
@@ -2597,61 +2544,13 @@ static OSStatus SIXTY_CreateDevice(AudioServerPlugInDriverRef d, CFDictionaryRef
 static OSStatus SIXTY_DestroyDevice(AudioServerPlugInDriverRef d, AudioObjectID id) { return kAudioHardwareUnsupportedOperationError; }
 static OSStatus SIXTY_AddDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
 static OSStatus SIXTY_RemoveDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
-/* Sample-rate changes go through the HAL's configuration-change handshake: when the box's rate is
-   not the device's, rate_follow calls RequestDeviceConfigurationChange with the box's rate as the
-   action, and the HAL calls this with IO stopped, then re-reads the device's rate and formats. The
-   HAL caches the rate, so a plug-in must not change it any other way: the HAL would keep rendering at
-   the cached rate into a box clocked at the new one. */
-static OSStatus SIXTY_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) {
-    if (id != kObjDevice || !rate_valid((double)action)) return kAudioHardwareBadObjectError;
-    pthread_mutex_lock(&g_mutex);
-    if ((Float64)action != g_sr) {
-        /* Stop any stream still running at the old rate. */
-        bool was_streaming = atomic_load(&g_io_running);
-        if (was_streaming) usb_stop_streaming(true);
-        /* Switch the rate and start a new timeline at it. */
-        g_sr = (Float64)action;
-        rate_save();
-        clk_reset();
-        atomic_fetch_add(&g_zts_seed, 1);   /* new timeline for the HAL */
-        /* Restart the stream at the new rate. */
-        if (was_streaming && !usb_open_all()) LOG("Could not restart streaming at %.0f Hz", g_sr);
-        LOG("Sample rate changed to %.0f Hz, the box's", g_sr);
-    }
-    pthread_mutex_unlock(&g_mutex);
-    return kAudioHardwareNoError;
-}
-
-/* The box reports its rate (0x4A at connect and in the settle check, 0x4B when it changes): note it,
-   and if the device runs at another rate, ask the HAL to switch the device to it (it then stops IO
-   and calls SIXTY_PerformDeviceConfigurationChange). The request is made off the caller's thread and
-   locks, as the HAL may call back at once. why says where the rate came from, for the log. */
-static void rate_follow(uint32_t rate, const char *why) {
-    if (!rate_valid((double)rate)) {
-        LOG("%{public}s: the box reported a sample rate of %u Hz, which the SL 4 doesn't have: ignored", why, rate);
-        return;
-    }
-    ST_LOCK(); g_st.box_rate = rate; ST_UNLOCK();
-    if ((Float64)rate == g_sr) return;
-    /* The device not in the HAL's list (a box connecting): the HAL reads the rate when it sets the
-       device up, so just take it. */
-    if (!atomic_load(&g_hal_listed) && !atomic_load(&g_io_running)) {
-        LOG("%{public}s: the box runs at %u Hz", why, rate);
-        g_sr = rate;
-        rate_save();
-        return;
-    }
-    LOG("%{public}s: the box runs at %u Hz: switching the device from %.0f Hz", why, rate, g_sr);
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        if (g_host) g_host->RequestDeviceConfigurationChange(g_host, kObjDevice, (UInt64)rate, NULL);
-    });
-}
-
-/* A client asks for a rate. The SL 4's rate is chosen on the box, not by the host: only the box's
-   rate, which the device already runs at, is accepted. */
+/* The device never asks the HAL for a configuration change: its rate is fixed, and its formats change
+   only with the model, while it is out of the HAL's list (on_usb_removed). */
+static OSStatus SIXTY_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) { return kAudioHardwareNoError; }
+/* A client asks for a rate: only 48 kHz, the device's, is accepted. */
 static OSStatus request_sample_rate(Float64 rate) {
     if (rate == g_sr) return kAudioHardwareNoError;
-    LOG("A client asked for %.0f Hz: the SL 4's sample rate is set on the box (now %.0f Hz)", rate, g_sr);
+    LOG("A client asked for %.0f Hz: the mixers run at %.0f Hz only", rate, g_sr);
     return kAudioDeviceUnsupportedFormatError;
 }
 static OSStatus SIXTY_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) { return kAudioHardwareNoError; }
@@ -3242,7 +3141,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             }
             case kAudioDevicePropertyNominalSampleRate: *(Float64*)outData = g_sr; *outSize = sizeof(Float64); return 0;
             case kAudioDevicePropertyAvailableNominalSampleRates: {
-                /* Only the box's rate: the SL 4 chooses it (48 or 96 kHz) and the host can't change it. */
+                /* 48 kHz only (g_sr): the mixers have no other rate. */
                 AudioValueRange *r = (AudioValueRange*)outData;
                 r[0].mMinimum = g_sr; r[0].mMaximum = g_sr;
                 *outSize = sizeof(AudioValueRange);
@@ -3394,7 +3293,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             case kAudioStreamPropertyAvailableVirtualFormats:
             case kAudioStreamPropertyAvailablePhysicalFormats: {
-                /* One format, at the box's rate (see kAudioDevicePropertyAvailableNominalSampleRates). */
+                /* One format, at 48 kHz (see kAudioDevicePropertyAvailableNominalSampleRates). */
                 AudioStreamRangedDescription *rd = (AudioStreamRangedDescription*)outData;
                 fill_asbd(&rd[0].mFormat, g_sr, stream_nch(oid));
                 rd[0].mSampleRateRange.mMinimum = g_sr; rd[0].mSampleRateRange.mMaximum = g_sr;
@@ -3604,10 +3503,10 @@ static OSStatus SIXTY_GetZeroTimeStamp(AudioServerPlugInDriverRef d, AudioObject
     double pos = s + ((double)mach_absolute_time() - (double)h) / tpf;
     double period = pos > 0 ? floor(pos / ZTS_PERIOD_FRAMES) * ZTS_PERIOD_FRAMES : 0;   /* latest period boundary */
 
-    /* That boundary, its host time on the line, and the seed (changed when the timeline restarts). */
+    /* That boundary, its host time on the line, and the seed. */
     *outSampleTime = period;
     *outHostTime   = (uint64_t)((double)h + (period - s) * tpf);
-    *outSeed       = atomic_load(&g_zts_seed);
+    *outSeed       = 1;   /* the timeline restarts only when IO starts */
     return 0;
 }
 

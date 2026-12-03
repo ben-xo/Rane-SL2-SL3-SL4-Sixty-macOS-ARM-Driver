@@ -11,7 +11,7 @@
 typedef struct {
     uint32_t connected;
     uint32_t streaming;
-    uint32_t sample_rate;    /* the device's sample rate: the box's own (the box chooses it) */
+    uint32_t sample_rate;    /* the device's sample rate: 48000, the mixers' only rate */
     uint32_t version_maj;
     uint32_t version_min;
     uint8_t  serial[32];
@@ -33,7 +33,6 @@ typedef struct {
     uint32_t usb_link;              /* the box's USB link (0x0a): 2 = high speed, 1 = full speed (no audio),
                                        0 = not known */
     /* SL 4 only, after the fields shared with the SL 2's status */
-    uint32_t box_rate;              /* the box's sample rate (0x4A, 0x4B): 48000 or 96000, 0 = not known */
     uint8_t  note60;                /* the box's note 0x60 (its input P0.20): 1 = on, 0 = off, 0xFF = not known */
     uint8_t  reserved[3];
     /* The mixer's model (plugin/SixtyModels.h), set when it connects and kept after it goes */
