@@ -49,6 +49,13 @@ English is the fallback, never the file name or the folder.
   ```
   `echo` prints only blank and ruled (`====`) lines. Text the same in both languages (a URL) is still
   given twice. A yes/no prompt accepts `y` and `s` in either language.
+- **No quotes inside a message's own text.** check-package's check 8 reads each `msg` call's two
+  strings with a simple pattern, which can't follow a quoted command substitution inside them, such as
+  `msg "Unzipped $(basename "$z")" "..."`. Put such a value in a variable first, and use the variable:
+  ```bash
+  name=$(basename "$z")
+  msg "Unzipped $name" "Descomprimido $name"
+  ```
 - **The file names stay Spanish** (`Instalar-Rane-<X>.command`, `Desinstalar-Rane-<X>.command`,
   `Panel-Control-<X>.command`, and the SL 2's and SL 3's `Firmware-<X>.command`): the SL READMEs' install
   steps, the release notes, the docs and the tools name them. English users find them through
