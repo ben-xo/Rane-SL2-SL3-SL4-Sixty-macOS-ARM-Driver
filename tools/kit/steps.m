@@ -1022,8 +1022,10 @@ static void step_aux_insert(KitRun *k) {
     }
     NSString *err = nil;
     KitCapture *cap = play(k, tone(3u << io, 440.0, k.level), 2.0, 0, &err);
-    NSString *ans = [k ask:@"out.insert.heard" en:@"While the kit played a tone to \"USB Insert Out\", did anything change at the mixer? Type it, or \"no\"."
-                        es:@"Mientras el kit tocaba un tono en \"USB Insert Out\", cambio algo en el mezclador? Escribelo, o \"no\"." kind:KitAskText];
+    NSString *ans = [k ask:@"out.insert.heard"
+                        en:[NSString stringWithFormat:@"While the kit played a tone to the Mac's USB output channels %d-%d (the USB insert's return), did anything change at the mixer? Type it, or \"no\".", io + 1, io + 2]
+                        es:[NSString stringWithFormat:@"Mientras el kit tocaba un tono en los canales de salida USB %d-%d del Mac (el retorno del USB insert), cambio algo en el mezclador? Escribelo, o \"no\".", io + 1, io + 2]
+                      kind:KitAskText];
     [k ask:@"out.insert.off" en:@"Turn the USB insert off again. Press ENTER." es:@"Desactiva otra vez el USB insert. Pulsa ENTER." kind:KitAskDo];
     if (cap) note_capture(cap);
     double pk = 0;
@@ -2044,9 +2046,11 @@ const KitStep kKitSteps[] = {
     { "out.pairs", S3, "CH-01,CH-02", KMALL, step_out_pairs, "Which channel each output pair reaches", "A que canal llega cada par de salida", GUIDED(KitPhaseMixer, 150, 0),
       PLAN("Each channel's selector on the position that plays from this Mac, every fader down; for each quiet tone, type which channel's meter moves (its place and label).",
            "El selector de cada canal en la posicion que toca desde este Mac, cada fader abajo; para cada tono suave, escribe que medidor de canal se mueve (posicion y etiqueta).") },
-    { "out.aux_insert", S3, "CH-05", KMALL, step_aux_insert, "Aux Out and the USB insert", "Aux Out y el USB insert", GUIDED(KitPhaseMixer, 90, 0),
-      PLAN("Say where the Aux Out tone shows (if the mixer has one); turn the leftmost channel's USB insert on, say what changed, turn it off.",
-           "Di donde aparece el tono de Aux Out (si lo tiene); activa el USB insert del canal de la izquierda, di que cambio, desactivalo.") },
+    { "out.aux_insert", S3, "CH-05", KMALL, step_aux_insert, "The USB aux and the USB insert", "El aux USB y el USB insert", GUIDED(KitPhaseMixer, 90, 0),
+      PLAN("{?aux.level|Turn {aux.level} up a little and say where the tone on the Mac's USB output channels 5-6 shows; }"
+           "turn the leftmost channel's USB insert on, say what changed, turn it off.",
+           "{?aux.level|Sube un poco {aux.level} y di donde aparece el tono de los canales de salida USB 5-6 del Mac; }"
+           "activa el USB insert del canal de la izquierda, di que cambio, desactivalo.") },
     { "in.channels", S4, "CH-03", KMALL, step_in_channels, "Which input pair each channel feeds", "Que par de entrada alimenta cada canal", GUIDED(KitPhaseMixer, 180, 0),
       PLAN("Play a source (a turntable, a CD player, a phone) into each channel in turn, its selector on that input, ENTER while it plays; then stop it.",
            "Reproduce una fuente (un plato, un CD, un movil) en cada canal por turno, con su selector en esa entrada, ENTER mientras suena; despues parala.") },

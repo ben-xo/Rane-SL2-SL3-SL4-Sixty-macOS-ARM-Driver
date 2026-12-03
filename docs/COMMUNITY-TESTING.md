@@ -258,7 +258,9 @@ silent.
   (`tools/sim/simdata.json`, which the debug driver's simulator uses too: `docs/SIMULATOR.md`). `make kittest`
   runs it for each model, non-interactively, and
   checks every question's record against `docs/OPEN-QUESTIONS.md` (it fails when the document gains a
-  question the kit doesn't handle), the schema, the privacy rules and every send.
+  question the kit doesn't handle), the schema, the privacy rules and every send, and that what the tester
+  reads (every prompt, hint and plan line) names no channel or control by a Serato endpoint name or deck
+  number.
 - `sixtykit --list-ids` gives each question and the steps that answer it; `--self-test` checks the safety
   gate.
 - Against a debug driver's simulated mixer (`sixtysim`, `docs/SIMULATOR.md`) the kit runs as with a mixer, and

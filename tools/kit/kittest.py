@@ -18,6 +18,10 @@
      of F0 17 04 F7, and on the Sixty-Four the handshake request's format.
    - every prompt is in the shared format (AGENTS.md, "Testing"): each line starting ">>>" matches
      PROMPT_RE and is followed by its hint line, indented; and every wait is 300 s or more, or none.
+   - what the tester reads (every prompt, its hint, every plan line) names no channel or control by one of
+     Serato's endpoint names ("Deck 1 Out", "PGM 1 In", "Record In", "USB Insert", "Aux Out"), nor by a Serato
+     deck number ("Deck 3"): those name the Mac's channels, not the mixer's (docs/SIXTY-AUDIO-ENGINE.md,
+     "Channel names are Serato's"), and a channel is named by its place and its printed labels.
    - the phases (review lens 36): the plan is printed before the first prompt; the phases run in order
      (start, auto, mac, mixer, phys, finish); no automatic step runs after the first guided one except
      those the plan names (the loopback's measurements after its set-up, the whole run's analysis), and
@@ -155,6 +159,34 @@ def check_prompts(tag, out):
     check(not nohint, f"{tag} every prompt is followed by its hint line" + (f" (not: {nohint[:3]})" if nohint else ""))
     check(not short, f"{tag} every prompt waits 300 s or more, or without limit" + (f" (not: {short[:3]})" if short else ""))
     return prompts
+
+
+# Serato's endpoint names, and a Serato deck number in its mixed case: names of the Mac's channels, never the
+# mixer's (the mixer prints its labels in capitals: DECK 1, PGM 1).
+ENDPOINT_RE = re.compile(r"\b(Deck [1-4]( (In|Out))?|PGM [1-4] (In|Out)|Record In|USB Insert|Aux Out|Insert (In|Out))\b")
+
+
+def tester_texts(out):
+    """What the tester reads of a run: each prompt's text and hint, and each plan line, as (where, text)."""
+    lines, texts, in_plan = out.splitlines(), [], False
+    for i, line in enumerate(lines):
+        if line.startswith("== [plan]"):
+            in_plan = not line.startswith("== [plan] end")
+            continue
+        if in_plan and PLAN_RE.match(line):
+            texts.append((line.split()[1], line))
+        if line.startswith(">>>"):
+            texts.append((line.split()[2], line.split("] ", 1)[-1]))
+            if i + 1 < len(lines):
+                texts.append((line.split()[2] + " (hint)", lines[i + 1]))
+    return texts
+
+
+def check_names(tag, out):
+    """No endpoint name or Serato deck number names a channel or control in what the tester reads."""
+    bad = [f"{w}: {m.group(0)}" for w, t in tester_texts(out) for m in [ENDPOINT_RE.search(t)] if m]
+    check(not bad, f"{tag} no prompt or plan line names a channel by an endpoint name or a Serato deck number"
+          + (f" (not: {bad[:3]})" if bad else ""))
 
 
 PHASES = ["start", "auto", "mac", "mixer", "phys", "finish"]
@@ -332,6 +364,7 @@ def main():
                 continue
             res = check_zip(model, zpath, schema, inits[model], private, skipped)
             check_prompts(f"{model}:", r.stdout)
+            check_names(f"{model}:", r.stdout)
             plan, steps = check_phases(f"{model}:", r.stdout)
             guided = [k for k, (ph, kind, _) in plan.items() if kind == "guided" and ph != "start"]
             print(f"      {model}: {sum(1 for k, ph, _ in steps if ph == 'auto')} automatic steps first, then {len(guided)} guided "
@@ -355,6 +388,7 @@ def main():
         tag = "the gates:"
         if check(r.returncode == 0 and zpath.exists(), f"{tag} a run with the mixer group skipped and nobody at the physical steps finishes, its zip written"):
             check_prompts(tag, r.stdout)
+            check_names(tag, r.stdout)
             plan, steps = check_phases(tag, r.stdout)
             top = zpath.stem
             res = json.loads(zipfile.ZipFile(zpath).read(f"{top}/results.json"))

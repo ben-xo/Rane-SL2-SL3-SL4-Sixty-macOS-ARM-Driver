@@ -16,13 +16,24 @@ are in the images inside Rane's 2.0.0b3 Api frameworks (for example `SIXTY-EIGHT
 |---|---|---|
 | Models | One driver for the Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight, one mixer at a time; the model comes from the product ID at attach (`plugin/SixtyModels.h`) | `PLAN.md`, section 3 |
 | Samples | 32-bit float, little-endian, ±1.0 both ways: playback clamps and stores the float; capture takes it, with any non-finite sample made silence | [read] descriptors and Rane's kext; "Capture samples" below |
-| Channels and packets | 8 or 10 out, 12 in; at most 7 frames per microframe (224 or 280 bytes out, 336 in) | [read] descriptors |
+| Channels and packets | 8 or 10 out, 12 in; at most 7 frames per microframe (224 or 280 bytes out, 336 in); named as Serato names them (below) | [read] descriptors |
 | Rate | 48 kHz only; no rate following | [read] clock descriptor, kexts |
 | Thru | none | the mixers have no thru |
 | Volume | none in the driver: the mixers have their own volume controls | Ben, 2026-12-03 |
 | Clock domain | `'RAN6'`, so a mixer and an SL box on one Mac aren't taken for one clock | bug catalogue entry 1 |
 | Early-read fill template | one constant signalling NaN, `0xFFA5A5A5`, in every 4-byte slot, compared byte by byte (c.f. the SL 2's `0xFF` low-byte mark) | "Capture samples" below; the comment at "Early read" in the code |
 | Unsolicited reports | `'sixq'` also tells its listeners when reports arrive (`unsol_notify`): one notification per burst, sent from a queue of its own, never the USB queue | the MIDI driver passes the mixer's controls on as they move (`PLAN.md`, section 6); the Api frameworks still poll |
+
+## Channel names are Serato's, not the panel's
+
+The device's channels keep Serato DJ Pro 2.5.5's endpoint names ("Deck 1 Out", "PGM 1 In", "Record In", "USB
+Insert Out"), because Serato finds the channels by them. They are not the mixer's labels, and two of them clash
+with the panel: on the Sixty-One and Sixty-Two, "Deck 1 In" (record pair 5-6) carries the input PH/CD 1 or 2,
+before the selector, while the panel's `DECK 1` channel, after its fader, is "PGM 1 In" (record pair 1-2)
+[read: Rane's Sixty-Two owner's manual, p. 12]; and "Deck n Out" reaches whichever channel's selector picks it
+(`PLAN.md`, section 2). So no prompt or user-facing doc names a control or a channel by an endpoint name: a
+channel is named by its place and its printed labels, a USB pair by its channel numbers ("the Mac's USB output
+channels 1-2"), and `make kittest` checks the kit's prompts for it.
 
 ## Capture samples
 

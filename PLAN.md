@@ -147,6 +147,12 @@ channel on the position that plays 1-2.
   in (a), deck 2 in (b); the rightmost deck 4 in both.
 - **Still open** (CH-01 to CH-03): all of the above on a mixer, and that the CCs run from the left.
 
+**Endpoint names are not panel names.** The driver keeps Serato's names for the USB pairs, because Serato finds
+the channels by them; they are names for the Mac's channels only. On the Sixty-One and Sixty-Two, "Deck 1 In"
+(record 5-6) carries input PH/CD 1 or 2 before the selector, while the panel's `DECK 1` channel is "PGM 1 In"
+(record 1-2) [read: Rane's Sixty-Two owner's manual, p. 12]. So no prompt or user-facing doc uses an endpoint
+name for a physical channel or control (`docs/SIXTY-AUDIO-ENGINE.md`, "Channel names are Serato's").
+
 A tester is told a channel by its place from the left and its labels as printed ("the leftmost channel
 (labelled 'DECK 3' above its fader, '3' at its top)" on the Sixty-Four), never by a Serato deck number alone;
 where Serato's deck matters, it is given under both numberings (`tools/latency/README.md`,
