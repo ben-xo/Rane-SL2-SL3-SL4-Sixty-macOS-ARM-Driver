@@ -32,6 +32,19 @@ miditest:
 	$(CC) $(ARCH) $(MIDI_CFLAGS) tools/tests/miditest.c -o tools/tests/miditest
 	tools/tests/miditest
 
+# the CoreMIDI driver plug-in (PLAN.md, section 6; docs/SIXTY-MIDI.md): SixtyMidiDriver.plugin in the
+# repository root, its version from VERSION, ad-hoc signed; then each slice must export the factory
+MIDI_SRC = midi/SixtyMidiDriver.c midi/transport_hal.c midi/hidi.c midi/ump.c
+midi:
+	mkdir -p SixtyMidiDriver.plugin/Contents/MacOS
+	$(CC) $(ARCH) -bundle $(MIDI_CFLAGS) -fvisibility=hidden -DSIXTY_VERSION=\"$(VERSION)\" $(MIDI_SRC) -framework CoreMIDI -framework CoreAudio -framework CoreFoundation -o SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver
+	cp midi/Info.plist SixtyMidiDriver.plugin/Contents/Info.plist
+	plutil -replace CFBundleVersion -string "$(VERSION)" SixtyMidiDriver.plugin/Contents/Info.plist
+	plutil -replace CFBundleShortVersionString -string "$(VERSION)" SixtyMidiDriver.plugin/Contents/Info.plist
+	codesign --force --sign - SixtyMidiDriver.plugin
+	@for a in arm64 x86_64; do nm -arch $$a -gU SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver | grep -q ' _SixtyMidiDriver_Create$$' || { echo "midi: the $$a slice doesn't export SixtyMidiDriver_Create"; exit 1; }; done
+	@echo "midi: SixtyMidiDriver.plugin built ($$(lipo -archs SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver | tr ' ' ','))"
+
 # the Api frameworks Serato DJ Pro 2.5.5 loads (PLAN.md, section 5): tools/SixtyApi.m built once per
 # mixer, each with Rane's install name, into the repository root as SixtyOneApi, SixtyTwoApi and
 # SIXTY-EIGHTApi; each slice's exports are then checked against Rane's (tools/api-exports/)
@@ -62,5 +75,6 @@ apisettest:
 
 clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest
+	rm -rf SixtyMidiDriver.plugin
 
-.PHONY: all plugin check-txlists captest miditest sixctest apisettest api apitest clean
+.PHONY: all plugin check-txlists captest miditest sixctest apisettest midi api apitest clean
