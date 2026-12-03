@@ -1,0 +1,153 @@
+name: Sixty-Two / Sixty-Two Z test report
+description: What you found testing this driver with a Rane Sixty-Two / Sixty-Two Z.
+title: "[Sixty-Two] "
+labels: ["test report", "sixty-two"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing. This driver has never been run on a mixer before: everything you find helps.
+        The test steps, and what each proves, are on the test page: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/docs/COMMUNITY-TESTING.md
+        Never install a test build before a gig, or on a Mac you can't afford to have misbehave. Keep the master,
+        booth and headphone levels down while testing.
+  - type: dropdown
+    id: model
+    attributes:
+      label: Which model?
+      options:
+        - Sixty-Two
+        - Sixty-Two Z
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How is the mixer connected to the Mac?
+      options:
+        - Directly
+        - Through a USB hub
+    validations:
+      required: true
+  - type: dropdown
+    id: port
+    attributes:
+      label: Which of the mixer's USB ports?
+      options:
+        - A
+        - B
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: step-install
+    attributes:
+      label: "1. Install and plug in, nothing else cabled: the control panel shows the model, its firmware, the USB port and \"running firmware\""
+      options:
+        - Pass
+        - Fail
+        - Didn't try
+  - type: dropdown
+    id: step-midi
+    attributes:
+      label: "2. MIDI: the mixer's MIDI device shows in Audio MIDI Setup, online, and its controls send messages"
+      options:
+        - Pass
+        - Fail
+        - Didn't try
+  - type: dropdown
+    id: step-audio-out
+    attributes:
+      label: "3. Audio out: a quiet tone on each output pair reaches the expected channel (by its place from the left and its label)"
+      options:
+        - Pass
+        - Fail
+        - Didn't try
+  - type: dropdown
+    id: step-audio-in
+    attributes:
+      label: "4. Audio in: a source on each channel shows on the expected input pair"
+      options:
+        - Pass
+        - Fail
+        - Didn't try
+  - type: dropdown
+    id: step-loopback
+    attributes:
+      label: "5. The loopback test (through the mixer, no cable): no glitches, and latency measured"
+      options:
+        - Pass
+        - Fail
+        - Didn't try
+  - type: dropdown
+    id: step-sleep-replug
+    attributes:
+      label: "6. Sleep, wake and replug: the mixer comes back each time"
+      options:
+        - Pass
+        - Fail
+        - Didn't try
+  - type: dropdown
+    id: step-serato
+    attributes:
+      label: "7. Serato DJ Pro 2.5.5: it finds the mixer without offering to install Rane's driver, and the mixer's controls work"
+      options:
+        - Pass
+        - Fail
+        - Didn't try
+  - type: dropdown
+    id: step-dvs
+    attributes:
+      label: "7. Serato DJ Pro 2.5.5: timecode control on the deck each channel feeds"
+      options:
+        - Pass
+        - Fail
+        - Didn't try
+  - type: dropdown
+    id: step-ab
+    attributes:
+      label: "7. With two Macs only: the USB A/B changeover"
+      options:
+        - Pass
+        - Fail
+        - Didn't try
+  - type: dropdown
+    id: step-uninstall
+    attributes:
+      label: "8. Uninstall: the diagnostic then finds nothing of the driver installed"
+      options:
+        - Pass
+        - Fail
+        - Didn't try
+  - type: dropdown
+    id: step-kit
+    attributes:
+      label: "The test kit (Pruebas-Rane-Sixty.command, sixtykit) ran to the end"
+      options:
+        - Pass
+        - Fail
+        - Didn't try
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What went wrong, in your own words
+      description: What you did, what you expected, and what happened. Name a channel by its place from the left and its label (for example "the leftmost channel, labelled Deck 3").
+  - type: textarea
+    id: results
+    attributes:
+      label: The test kit's results
+      description: Drag the zip the kit put on your Desktop (rane-sixty-results-<model>-<date>.zip) into this box.
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: The diagnostic
+      description: Double-click Diagnostico-Rane-Sixty.command (or run sixtydiag), then drag the file it writes to your Desktop (rane-sixty-diagnostic-<date>-<time>.txt) into this box.
+    validations:
+      required: true
+  - type: checkboxes
+    id: read
+    attributes:
+      label: Before you submit
+      options:
+        - label: I have read the diagnostic file and the results (summary.txt in the results folder) before attaching them.
+          required: true
+        - label: Credit me by my GitHub handle where my results are used (leave unticked to stay uncredited).

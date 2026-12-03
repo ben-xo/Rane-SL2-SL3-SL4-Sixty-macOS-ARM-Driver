@@ -1,0 +1,27 @@
+name: Something else
+description: Anything about the Sixty-series driver that doesn't fit a model's test report.
+labels: ["triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For test results with a mixer, use the form for your model. The test page: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/docs/COMMUNITY-TESTING.md
+  - type: textarea
+    id: what
+    attributes:
+      label: What is it about?
+      description: What you did, what you expected, and what happened. Name a mixer channel by its place from the left and its label.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: The diagnostic, if a mixer or the driver is involved
+      description: Double-click Diagnostico-Rane-Sixty.command (or run sixtydiag), then drag the file it writes to your Desktop into this box.
+  - type: checkboxes
+    id: read
+    attributes:
+      label: Before you submit
+      options:
+        - label: I have read anything I attach, and it holds nothing I don't want public.
+          required: true
