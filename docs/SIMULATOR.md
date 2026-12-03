@@ -68,6 +68,9 @@ guesses; `sixtysim facts` lists which. What it can never show is listed under "W
 | `sixtysim midi <hex bytes>` | Any MIDI from the mixer, 1-58 bytes, as one Hidi report: `sixtysim midi b0 53 7f` |
 | `sixtysim port A\|B` | Move the simulated cable to the other USB port: the device goes and comes back on it |
 | `sixtysim other-port on\|off` | A computer connects to the mixer's other USB port, or leaves it (the `0x49` and `0x46` reports) |
+| `sixtysim replay <zip> [--speed x] [--loop] [--audio <clip>\|all\|none]` | Play a tester's results back as their mixer (below, "Replay"): the device becomes "*model* (SIMULATED REPLAY)" |
+| `sixtysim replay status` | The replay's source (their config, scrubbed), which facts are theirs and which the facts file's, what was scrubbed or not kept, and how far it has played |
+| `sixtysim replay off` | Back to the plain simulator, as the same model on port A; the replay's cache is removed |
 
 Each event is one report from the mixer. With the mixer's reports off (in the half second after
 `sixtysim on` while it "finishes starting up", or after a client sends `0x36` with anything but 1), it is dropped,
@@ -126,6 +129,79 @@ simulator, `sixtysim` and the kit's simulation all follow. A tester's reading of
 `label`, tagged `measured`, and every prompt naming it follows. A new kind of fact needs a line in
 `gen-simdata.py`'s `FACTS` and the code that uses it.
 
+## Replay: a tester's results, as their mixer
+
+`sixtysim replay` loads a tester's results zip (`docs/KIT-RESULTS.md`) and switches the simulator on as that
+tester's mixer, so a reported problem can be looked at without the mixer (Ben, 2026-12-03). For example:
+
+```
+sixtysim replay rane-sixty-results-sixty-four-2026-12-01.zip            # their reports at their times, once
+sixtysim replay rane-sixty-results-sixty-four-2026-12-01.zip --speed 10 --loop --audio in-channel2
+sixtysim replay status
+sixtysim replay off
+```
+
+**What it presents.** Each fact the results give lies over the facts file's; each they don't give stays the
+facts file's (or the simulator's own default), and `sixtysim replay status` and the driver's log say which is
+which:
+
+| Fact | From the results | Otherwise |
+|---|---|---|
+| The model (and a Sixty-Two Z) | `config.model_key`, which must agree with `config.product_id` | — (always theirs) |
+| `0x01`: the firmware version and build stamp | `config.firmware`, `config.firmware_build_stamp` | Rane's last firmware for the model; the fake stamp |
+| `0x45`: this Mac's port, and a computer on the other port at the start | `config.usb_port`; PORT-01's `start_port` | port A; no computer |
+| `0x0a`: the port speed | `config.usb_link` (or USB-05's `0x0a`) | `port_speed` |
+| `0x13`: the boot device | FW-02's `boot_device` | `boot_device` |
+| The hub depth, in the status | `config.hub_depth` | 0 |
+| The time to answer a command | HID-02's median round trip of `0x01`, at most 100 ms (an upper bound: it includes the driver's own path) | `reply_ms` |
+| The state dump (`F0 17 04 F7`) | `captures/state-dump.txt`'s messages at their times, as captured: their controls then, not where the replayed moves leave them | every control's value, from the control map |
+| The mixer's reports | `captures/hid-reports.txt`: every `0x40`, `0x43`, `0x46` and `0x49` report, at its time | none (only what `sixtysim` sends) |
+| The capture | their clips (`captures/*.wav`) | the tones and the loopback |
+| The USB serial, the `0x37` answer, the Sixty-Four's handshake answer, the control map | never | always the facts file's: a tester's serial is never taken, and a replay never answers a challenge as a mixer would |
+
+- **The reports** go through `hid_report` as the simulator's own do, so to `'sixq'`, the MIDI driver and CoreMIDI,
+  with their original timing: times count from the first report, the kit's sessions follow one another 1 s apart,
+  and `--speed x` divides the times by x (0.01 to 1000). They start once the driver has finished connecting (its
+  settle check, 2 s after the mixer arrives); like the mixer's, one raised while the reports are off (`0x36`) is
+  dropped, and counted. `--loop` starts them again 1 s after the last. A `0x49` or `0x46` also sets what `0x45`
+  answers. A zip with no `hid-reports.txt` gives its `coremidi-in.txt` MIDI as Hidi reports instead. At most
+  100,000 reports are kept.
+- **The audio.** A clip is used if it is the kit's: 32-bit float, 48 kHz, the model's 12 capture channels; any
+  other is named in `replay status` with the reason it can't be used. `--audio` picks one clip by name
+  (`in-channel1`, `loopback-levels`, ...), `all` (the default: every usable clip in name order, one after another,
+  at most 5 s) or `none`. The clips replace the tones **and** the loopback on every channel, frame for frame
+  from each stream's start, with the tester's own bits (no bit-0 copy is added); without `--loop` they play once
+  and then the capture is silent. While they play, the latency tools and the kit's loopback steps measure nothing.
+- **What it can't reproduce**: everything under "What it can't show" below, still; the tester's USB timing and
+  glitches (the results hold their measurements, not their USB traffic); what the tester's host sent and how
+  the mixer answered it (`sent.txt` isn't replayed, and the replay answers commands from the facts, as above); a
+  state dump after the replayed moves; and anything the kit didn't capture.
+
+**How it gets there.** `sixtysim` does every file and JSON step in user space (`tools/sim/replay.m`), and hands the
+driver only numbers, timed 64-byte reports and samples, in parts, through `'sixS'` (`replay-begin`,
+`replay-events`, `replay-audio`, `replay-start`, `replay-off`; the limits both keep are in
+`tools/sim/simreplay.h`). The driver checks each part again: only reports the mixer sends, in time order, within
+the limits. Nothing in coreaudiod reads a file or parses JSON.
+
+**Personal data.** The kit never writes any (`docs/COMMUNITY-TESTING.md`, section 1), and the replay doesn't trust
+that:
+- the zip is unpacked only into the replay's cache, `~/Library/Caches/io.github.ben-xo.sixtysim/replay` (mode
+  0700), which `sixtysim replay off` removes, as do `sixtysim on` and `sixtysim off`. Once read, the unpacked zip is
+  deleted, and only the replay's summary (`replay.plist`) stays; a refused zip leaves nothing;
+- **refused**: a zip whose `results.json` doesn't match `tools/kit/results.schema.json` (built into `sixtysim`);
+  one with an absolute or `..` path, a link, more than one folder, or over 512 MB or 2,000 files; one that holds
+  a serial number other than the mixers' shared `RH.01.00`, a Mac's serial number or hardware UUID, or a MIDI
+  unique ID; and a replay's own results;
+- **scrubbed or not kept**: the replay keeps no free text from the zip. Of the config it keeps only the keys the
+  kit writes, each only in the form the kit writes it (a firmware version, a Mac model identifier, ...); a value
+  in any other form becomes `<scrubbed>`, and another key isn't kept. A home path, a host name or a computer's
+  name found anywhere in the zip is noted, by file, as not kept. Of the rest it keeps only numbers from known
+  records, the reports' bytes and times, the state dump's bytes and the clips' samples.
+
+**Marked.** A replay is still the simulator: the audio device is named "*model* (SIMULATED REPLAY)", the status's
+`simulated` is `SIXTY_SIMULATED_REPLAY` (2, where the plain simulator's is 1), so every client that shows the
+simulator's banner shows it, and `tools/hwtest.sh` refuses it. `sixtysim status` says it is a replay.
+
 ## What it can't show
 
 The simulator stands in at the USB pipe, so it shows the driver's own code and its clients, never the mixer:
@@ -175,8 +251,14 @@ The same uninstaller removes it, `sixtysim` included, and installing the release
   the simulator on through `'sixS'` and checks the device's listing, name and status; every query against the
   facts; the refusals; an injected fader move reaching `'sixq'` as a `0x40` report, and dropped with the
   reports off; the state dump; the other port's reports; the audio clock (the zero timestamp, the tones' levels
-  and frequencies, the bit-0 copy, the loopback through the fader); a model switch; and off. Then a release
-  build of the same source must have no `sim_` symbol and no marker.
+  and frequencies, the bit-0 copy, the loopback through the fader); a model switch; and off. Then a replay:
+  the kit's simulated results zips (`sixtykit --simulate`), the Sixty-Eight's with its facts changed, loaded by
+  `sixtysim`'s loader into a temporary cache and handed over as `sixtysim` does. It checks the zip's model and
+  facts in the status and the answers, the summary's account of which facts are the results', the SIMULATED
+  REPLAY marking, every report reaching `'sixq'` in order within 25 ms of its relative time (at 40x), the capture
+  frame for frame from the clips, a zip with a planted home path and names scrubbed, zips with a planted serial
+  number, MIDI unique ID or link, or a schema break refused, and replay off bringing back the facts file's facts
+  and removing the cache. Then a release build of the same source must have no `sim_` symbol and no marker.
 - `make kittest` runs `sixtykit --simulate sixty-eight --driver-simulator`, the kit's simulation standing in for
   the driver's simulator, and checks the SIMULATED stamping and that `ingest.py` refuses the zip.
 - `make package-sim` and `make package` check both packages, each against its own rules.
