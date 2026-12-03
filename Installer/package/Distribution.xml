@@ -1,18 +1,16 @@
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <!-- The installer's distribution file; Installer/build-pkg.sh replaces @VERSION@. -->
 <installer-gui-script minSpecVersion="2">
-    <title>Rane SL 4 — Driver for macOS (Apple Silicon &amp; Intel)</title>
+    <title>Rane Sixty-One, Sixty-Two, Sixty-Four &amp; Sixty-Eight — Driver for macOS (Apple Silicon &amp; Intel)</title>
     <organization>io.github.ben-xo</organization>
     <domains enable_Anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
     <options customize="never" require-scripts="true" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
-    <!-- The driver, SixtyApi and the Terminal tools are built for macOS 12 or later (the Makefile's
-         -mmacosx-version-min=12.0): on an older macOS the installer refuses, rather than removing Rane's
-         driver and installing one that can't load. -->
+    <!-- The driver, the Api frameworks and the MIDI plug-in are built for macOS 12 or later (the
+         Makefile's -mmacosx-version-min=12.0): on an older macOS the installer refuses, rather than
+         removing Rane's drivers and installing one that can't load. -->
     <allowed-os-versions>
         <os-version min="12.0"/>
     </allowed-os-versions>
-    <background file="background.png" mime-type="image/png" alignment="bottomleft" scaling="tofit"/>
-    <background-darkAqua file="background.png" mime-type="image/png" alignment="bottomleft" scaling="tofit"/>
     <welcome file="Welcome.html" mime-type="text/html"/>
     <conclusion file="Conclusion.html" mime-type="text/html"/>
     <choices-outline>
