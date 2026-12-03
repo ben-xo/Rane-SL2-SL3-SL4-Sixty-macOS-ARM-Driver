@@ -292,7 +292,7 @@ static void test_channels(void) {
 
 /* What Serato DJ Pro 2.5.5's descriptions map, through the Sixty-Eight's and Sixty-One's channel
    handling with Rane's default settings (channel 1 both ways): its Sixty-Eight description reads the
-   FlexFX on buttons as notes 80, 82, 84 and 86 on channel 2 and everything else on channel 1; its
+   channels' FLEXFX buttons as notes 80, 82, 84 and 86 on channel 2 and everything else on channel 1; its
    Sixty-One description uses channel 1 alone. Each must reach Serato on the channel it maps, and
    Serato's channel-1 lamp notes must reach the mixer as they are. */
 static void test_serato_channels(void) {

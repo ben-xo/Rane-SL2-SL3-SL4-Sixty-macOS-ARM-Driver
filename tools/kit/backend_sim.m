@@ -219,7 +219,7 @@
     else if ([key isEqual:@"end.uninstall"]) _uninstalled = YES;
     else if ([key hasPrefix:@"midi.ctl."]) {
         /* The control the prompt names moves, as the facts say it sends: a CC swept up and down, or a button
-           pressed and released (each FlexFX on button in turn). */
+           pressed and released (each channel's FLEXFX button in turn). */
         NSString *c = [key substringFromIndex:9];
         NSDictionary *names = @{ @"crossfader": @"xfader", @"fader2": @"fader2", @"eq1": @"eq-hi1", @"filter1": @"filter1",
                                  @"cue1": @"cue1", @"fx": @"fx1" };
