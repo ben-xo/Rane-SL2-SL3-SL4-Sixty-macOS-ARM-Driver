@@ -378,7 +378,8 @@
     st->cap_frames = base + (uint64_t)(fmax(0, run) * KIT_RATE);
     st->play_frames = st->cap_frames;
     st->in_safety_us = 1500;
-    st->early_read = run > 1.0 || _streams ? 1 : 0;
+    /* The driver's simulator has no USB timing to judge the early read by: never judged there. */
+    st->early_read = _driverSim ? 0 : run > 1.0 || _streams ? 1 : 0;
     st->usb_link = 2;
     st->model_pid = _sm->pid;
     st->nch_out = _sm->nch_out;

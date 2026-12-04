@@ -1308,12 +1308,16 @@ static void step_loop_start(KitRun *k) {
     [k part:@"START-01" name:@"start" status:rose >= 0 ? ANS : FLD value:@{ @"counters_rose_after_s": num(rose) } evidence:nil
       notes:@"0x36 at connect and alternate setting 1 only: the captured and played frame counts rose within a second"];
     [k check:@"a stream starts (the frame counts rise within a second)" result:rose >= 0 ? @"pass" : @"fail" detail:rose >= 0 ? [NSString stringWithFormat:@"%.2f s", rose] : @""];
-    BOOL early = s.early_read == 1;
-    [k part:@"CAP-02" name:@"early_read" status:s.early_read ? ANS : FLD
-      value:@{ @"early_read": s.early_read == 1 ? @"working" : s.early_read == 2 ? @"not working" : @"not judged",
-               @"input_dropouts_during": @(s.in_dropouts - s0.in_dropouts) } evidence:nil notes:nil];
-    [k check:@"the early capture read works, no input dropouts" result:early && s.in_dropouts == s0.in_dropouts ? @"pass" : @"fail"
-      detail:[NSString stringWithFormat:@"%llu dropouts, hub depth %u", s.in_dropouts - s0.in_dropouts, s.hub_depth]];
+    /* The driver judges the early read from the USB timing, so against the simulated mixer, which has no USB, it is
+       never judged: not a failure there, and nothing to measure (docs/SIMULATOR.md). */
+    BOOL early = s.early_read == 1, unjudgeable = k.simulatedMixer && !s.early_read;
+    NSString *state = s.early_read == 1 ? @"working" : s.early_read == 2 ? @"not working" : @"not judged";
+    [k part:@"CAP-02" name:@"early_read" status:s.early_read ? ANS : unjudgeable ? SKP : FLD
+      value:@{ @"early_read": state, @"input_dropouts_during": @(s.in_dropouts - s0.in_dropouts) } evidence:nil
+      notes:unjudgeable ? @"a simulated mixer has no USB timing for the driver to judge it by" : nil];
+    [k check:@"the early capture read works, no input dropouts" result:unjudgeable ? @"skip" : early && s.in_dropouts == s0.in_dropouts ? @"pass" : @"fail"
+      detail:unjudgeable ? @"not judged: a simulated mixer has no USB timing for the driver to judge it by"
+                         : [NSString stringWithFormat:@"the early read %@, %llu dropouts, hub depth %u", state, s.in_dropouts - s0.in_dropouts, s.hub_depth]];
 }
 
 /* Two levels 6 dB apart, the captured level, and the low bits (FMT-01, FMT-02, FMT-04). */
