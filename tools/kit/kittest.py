@@ -26,9 +26,11 @@
    - everything the kit sent (captures/sent.txt) is, by this file's own reading, what the kit may send:
      the queries 0x01, 0x0a, 0x13, 0x45 alone, and the model's init_midi_string, its messages, the halves
      of F0 17 04 F7, and on the Sixty-Four the handshake request's format.
-   - every prompt is in the shared format (AGENTS.md, "Testing"): each line starting ">>>" matches
-     PROMPT_RE and is followed by its hint line, indented; and every wait is 300 s or more, or none.
-   - what the tester reads (every prompt, its hint, every plan line) names no channel or control by one of
+   - every prompt is in the shared format (docs/TEST-DESIGN.md, goals 5 and 6; docs/LOCALISATION.md): each line
+     starting ">>>" leads with the instruction (PROMPT_RE: nothing in brackets before it) and is followed by
+     its untranslated line, "    (waits up to <n> s for the change; <key>)" or "    (waits for your answer; <key>)"
+     (WAITS_RE); and every wait is 300 s or more.
+   - what the tester reads (every prompt, and every line of sixtykit --plan) names no channel or control by one of
      Serato's endpoint names ("Deck 1 Out", "PGM 1 In", "Record In", "USB Insert", "Aux Out"), nor by a Serato
      deck number ("Deck 3"): those name the Mac's channels, not the mixer's (docs/SIXTY-AUDIO-ENGINE.md,
      "Channel names are Serato's"), and a channel is named by its place and its printed labels.
@@ -38,19 +40,24 @@
      comes asked, "(labelled 'FLEXFX MIX LEVEL'?)"; no placeholder is left unfilled; and none of this project's
      own names for controls is used ("gain", "clip", "input selector", "record source selector", "FX on",
      "monitors", "master", in English or Spanish).
-   - the phases (review lens 36): the plan is printed before the first prompt; the phases run in order
-     (start, auto, mac, mixer, phys, finish); no automatic step runs after the first guided one except
-     those the plan names (the loopback's measurements after its set-up, the whole run's analysis), and
-     no automatic step prompts; every step after the automatic checks is in the plan; each guided group
-     starts at its gate; and no prompt waits longer than the plan says for its step.
+   - the prompt and phase checks, each first seen to fail on 9 broken copies of the Sixty-Eight run's output
+     (a bracket block before the instruction, no second line, a translated or run-together one, a short wait,
+     the plan or a gate in the run, the gate wait missing or misplaced);
+   - the phases (docs/TEST-DESIGN.md, goal 2): no plan and no gate in the run (the plan is sixtykit --plan's,
+     for maintainers); the phases run in order (start, auto, mac, mixer, phys, finish); no automatic step
+     runs after the first guided one except those the plan names (the loopback's measurements after its
+     set-up, the whole run's analysis), and no automatic step prompts; every step after the automatic checks
+     is in the plan; the first prompt of each guided group that watches for a change waits the gate wait
+     (900 s), and no other prompt waits longer than the plan says for its step.
    - FMT-03, from the driver's log over the run's capture streams: answered, 0 non-finite samples (the
      simulation logs no "capture: assumption broken" line), and its evidence says there was none.
    Then a run whose simulated driver logs that line at the first stream's stop (sim.nonfinite: 3): FMT-03 is
    answered with 3 non-finite samples in one stream, the samples it captured, and the line in the record and its
    evidence.
-   Then a run where the tester skips the mixer group at its gate ("x") and nobody comes to the physical
-   steps' gate: those steps are skipped, not failed, with the reason; nothing guided runs after; the
-   whole run's analysis still runs and the zip is written.
+   Then a run where nobody comes to the physical steps (the group's first prompt, phys.idle.unplug, sees no
+   change within its 900 s): those steps and every guided one after are skipped, not failed, with the reason
+   "nobody at the mixer"; the mixer's group before them runs; the whole run's analysis still runs and the zip
+   is written.
 4. tools/kit/ingest.py on a simulated zip: it refuses it without --allow-simulated, and with it shows every
    question in the document's order, drafts the [measured] tag and names each "Used in", changes no file,
    and refuses a results.json that breaks the schema.
@@ -66,8 +73,10 @@
 Nothing here opens a device: the simulations stand in for the mixer, the driver, CoreAudio and CoreMIDI.
 Prints PASS or FAIL for each check and exits 1 if any failed.
 """
+import contextlib
 import datetime
 import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -82,8 +91,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 KIT = ROOT / "sixtykit"
 MODELS = ["sixty-one", "sixty-two", "sixty-two-z", "sixty-four", "sixty-eight"]
 FAILS = []
-# The shared prompt format: the marker line (its hint follows, indented).
-PROMPT_RE = re.compile(r"^>>> \[PROMPT [a-z0-9._-]+ wait=([0-9]+s|none)\] .+$")
+# The shared prompt format: the instruction first, then, untranslated, what it waits for and its key.
+PROMPT_RE = re.compile(r"^>>> [^\[\s].*\S$")
+WAITS_RE = re.compile(r"^    \((?:waits up to (\d+) s for the change|waits for your answer); ([a-z0-9._-]+)\)$")
+GATE_WAIT = 900
 
 
 def load(name):
@@ -177,27 +188,34 @@ def private_strings():
 
 
 def check_prompts(tag, out):
-    """Every prompt in a run's output in the shared format, with its hint, and no wait for a person under 300 s.
-    Returns the prompts, as (line number, key, wait)."""
+    """Every prompt in a run's output in the shared format, its second line after it, and no wait for a person under
+    300 s. Returns the prompts, as (line number, key, wait or None)."""
     lines = out.splitlines()
-    prompts, bad, nohint, short = [], [], [], []
+    prompts, bad, nowaits, short = [], [], [], []
     for i, line in enumerate(lines):
         if not line.startswith(">>>"):
             continue
-        m = PROMPT_RE.match(line)
-        if not m:
+        if not PROMPT_RE.match(line):
             bad.append(line)
             continue
-        key = line.split()[2]
-        prompts.append((i, key, m.group(1)))
-        if i + 1 >= len(lines) or not re.match(r"^    \S", lines[i + 1]):
-            nohint.append(key)
-        if m.group(1) != "none" and int(m.group(1)[:-1]) < 300:
-            short.append(f"{key} {m.group(1)}")
-    check(prompts and not bad, f"{tag} every prompt is in the shared format ({len(prompts)} prompts)" + (f" (not: {bad[:2]})" if bad else ""))
-    check(not nohint, f"{tag} every prompt is followed by its hint line" + (f" (not: {nohint[:3]})" if nohint else ""))
-    check(not short, f"{tag} every prompt waits 300 s or more, or without limit" + (f" (not: {short[:3]})" if short else ""))
+        w = WAITS_RE.match(lines[i + 1]) if i + 1 < len(lines) else None
+        if not w:
+            nowaits.append(line[:60])
+            continue
+        wait = int(w.group(1)) if w.group(1) else None
+        prompts.append((i, w.group(2), wait))
+        if wait is not None and wait < 300:
+            short.append(f"{w.group(2)} {wait} s")
+    check(prompts and not bad, f"{tag} every prompt leads with its instruction ({len(prompts)} prompts)" + (f" (not: {bad[:2]})" if bad else ""))
+    check(not nowaits, f"{tag} every prompt is followed by its untranslated wait and key" + (f" (not: {nowaits[:3]})" if nowaits else ""))
+    check(not short, f"{tag} every prompt waits 300 s or more, or for an answer" + (f" (not: {short[:3]})" if short else ""))
     return prompts
+
+
+def prompt_key(lines, i):
+    """The key of the prompt at line i, from its second line."""
+    w = WAITS_RE.match(lines[i + 1]) if i + 1 < len(lines) else None
+    return w.group(2) if w else None
 
 
 # Serato's endpoint names, and a Serato deck number in its mixed case: names of the Mac's channels, never the
@@ -206,7 +224,7 @@ ENDPOINT_RE = re.compile(r"\b(Deck [1-4]( (In|Out))?|PGM [1-4] (In|Out)|Record I
 
 
 def tester_texts(out):
-    """What the tester reads of a run: each prompt's text and hint, and each plan line, as (where, text)."""
+    """What the tester reads of a run (each prompt's instruction) and of sixtykit --plan (each line), as (where, text)."""
     lines, texts, in_plan = out.splitlines(), [], False
     for i, line in enumerate(lines):
         if line.startswith("== [plan]"):
@@ -216,9 +234,7 @@ def tester_texts(out):
         if m:
             texts.append((line.split()[1], line[m.end() - 1:]))
         if line.startswith(">>>"):
-            texts.append((line.split()[2], line.split("] ", 1)[-1]))
-            if i + 1 < len(lines):
-                texts.append((line.split()[2] + " (hint)", lines[i + 1]))
+            texts.append((prompt_key(lines, i) or line[:30], line[4:]))
     return texts
 
 
@@ -273,7 +289,7 @@ def check_labels(tag, model, out):
             elif q not in printed and q not in unconfirmed:
                 unknown.append(f"{where}: '{q}'")
         bare = QUOTED_RE.sub(" ", re.sub(r'"[^"]*"', " ", text))
-        caps += [f"{where}: {w}" for w in re.findall(r"\b[A-Z]{2,}\b", bare.replace(">>> [PROMPT", "")) if w not in CAPS_OK]
+        caps += [f"{where}: {w}" for w in re.findall(r"\b[A-Z]{2,}\b", bare) if w not in CAPS_OK]
         own += [f"{where}: {m.group(0)}" for m in [OWN_NAMES_RE.search(bare)] if m]
         if "{" in text or "}" in text:
             left.append(where)
@@ -288,28 +304,26 @@ PHASES = ["start", "auto", "mac", "mixer", "phys", "finish"]
 PLAN_RE = re.compile(r"^\s+- ([a-z0-9._-]+)\s+~\d+ (?:s|min)\s+(wait=(?:(\d+)s|none)|auto)\s+\S")
 
 
+def parse_plan(plan_out):
+    """sixtykit --plan's output: {key: (phase, kind, wait)}: kind "guided" or "auto", wait in seconds or None."""
+    plan, phase = {}, None
+    for line in plan_out.splitlines():
+        m = re.match(r"^\s+\[(\w+)\]", line)
+        if m:
+            phase = m.group(1)
+        m = PLAN_RE.match(line)
+        if m:
+            plan[m.group(1)] = (phase, "auto" if m.group(2) == "auto" else "guided", int(m.group(3)) if m.group(3) else None)
+    return plan
+
+
 def parse_run(out):
-    """A run's output: the plan ({key: (phase, kind, wait)}: kind "guided" or "auto", wait in seconds or None),
-    the plan's line span, and the steps as run, in order: [(key, phase, [(key, wait or None) of its prompts])].
-    A step's prompts are the ones between its "-- [key]" line and the next step or phase."""
+    """A run's output: the steps as run, in order: [(key, phase, [(key, wait or None) of its prompts])], the prompts
+    outside any step, and the phase banners. A step's prompts are the ones between its "-- [key]" line and the next
+    step or phase."""
     lines = out.splitlines()
-    plan, phase, span = {}, None, [None, None]
-    steps, gates, banners, cur = [], [], [], None
+    steps, loose, banners, cur = [], [], [], None
     for i, line in enumerate(lines):
-        if line.startswith("== [plan] end"):
-            span[1] = i
-            continue
-        if line.startswith("== [plan]"):
-            span[0] = i
-            continue
-        if span[0] is not None and span[1] is None:
-            m = re.match(r"^\s+\[(\w+)\]", line)
-            if m:
-                phase = m.group(1)
-            m = PLAN_RE.match(line)
-            if m:
-                plan[m.group(1)] = (phase, "auto" if m.group(2) == "auto" else "guided", int(m.group(3)) if m.group(3) else None)
-            continue
         m = re.match(r"^=== \[(\w+)\]", line)
         if m:
             banners.append((m.group(1), line))
@@ -320,22 +334,18 @@ def parse_run(out):
             cur = (m.group(1), banners[-1][0] if banners else None, [])
             steps.append(cur)
             continue
-        m = PROMPT_RE.match(line)
-        if m:
-            key, wait = line.split()[2], m.group(1)
-            w = None if wait == "none" else int(wait[:-1])
-            if cur is None:
-                gates.append((key, banners[-1][0] if banners else None))
-            else:
-                cur[2].append((key, w))
-    first_prompt = next((i for i, line in enumerate(lines) if line.startswith(">>>")), None)
-    return plan, span, first_prompt, steps, gates, banners
+        if line.startswith(">>>") and i + 1 < len(lines) and WAITS_RE.match(lines[i + 1]):
+            w = WAITS_RE.match(lines[i + 1])
+            p = (w.group(2), int(w.group(1)) if w.group(1) else None)
+            (cur[2] if cur is not None else loose).append(p)
+    return steps, loose, banners
 
 
-def check_phases(tag, out):
-    plan, span, first_prompt, steps, gates, banners = parse_run(out)
-    check(span[0] is not None and span[1] is not None and first_prompt is not None and span[1] < first_prompt,
-          f"{tag} the plan is printed before the first prompt ({len(plan)} steps in it)")
+def check_phases(tag, out, plan_out):
+    plan = parse_plan(plan_out)
+    steps, loose, banners = parse_run(out)
+    check(plan and "== [plan]" not in out and not any(k.endswith(".gate") for k, _ in loose + [p for _, _, pr in steps for p in pr]),
+          f"{tag} no plan and no gate in the run (sixtykit --plan has {len(plan)} steps)")
     order = [b for b, _ in banners]
     check(order == [p for p in PHASES if p in order] and len(set(order)) == len(order), f"{tag} the phases run in order ({', '.join(order)})")
     auto = [line for b, line in banners if b == "auto"]
@@ -348,13 +358,50 @@ def check_phases(tag, out):
     check(not prompting, f"{tag} no automatic step prompts" + (f" (not: {prompting[:4]})" if prompting else ""))
     misplaced = [k for k, ph, _ in steps if k in plan and plan[k][0] != ph]
     check(not misplaced, f"{tag} each step runs in the phase the plan gives it" + (f" (not: {misplaced[:4]})" if misplaced else ""))
-    want = [f"{p}.gate" for p in ("mac", "mixer", "phys") if p in order]
-    check([g for g, _ in gates] == want and all(g == f"{ph}.gate" for g, ph in gates),
-          f"{tag} each guided group starts at its gate ({', '.join(g for g, _ in gates)})")
-    longer = [f"{k}: {pk} {w} s, plan {plan[k][2]}" for k, ph, pr in steps if k in plan for pk, w in pr
-              if w is not None and (plan[k][2] is None or w > plan[k][2])]
-    check(not longer, f"{tag} no prompt waits longer than the plan says for its step" + (f" (not: {longer[:3]})" if longer else ""))
+    # Each guided group's first prompt is its gate: if it watches for a change, it waits the gate wait.
+    gates, longer, seen = [], [], set()
+    for k, ph, pr in steps:
+        for pk, w in pr:
+            first = ph in ("mac", "mixer", "phys") and ph not in seen
+            seen.add(ph)
+            if first and w is not None:
+                gates.append(f"{pk} {w} s")
+                if w != GATE_WAIT:
+                    longer.append(f"{pk}: the {ph} group's first prompt waits {w} s, not {GATE_WAIT}")
+            elif k in plan and w is not None and (plan[k][2] is None or w > plan[k][2]):
+                longer.append(f"{k}: {pk} {w} s, plan {plan[k][2]}")
+    check(gates and not longer, f"{tag} each guided group's first prompt that watches for a change waits {GATE_WAIT} s ({', '.join(gates)}), "
+          "and no other waits longer than the plan says for its step" + (f" (not: {longer[:3]})" if longer else ""))
     return plan, steps
+
+
+def check_format_mutations(run, plan):
+    """The prompt and phase checks, each first seen to fail on a broken copy of a Sixty-Eight run's output."""
+    def fails(text):
+        before = len(FAILS)
+        with contextlib.redirect_stdout(io.StringIO()):
+            check_prompts("mutant:", text)
+            check_phases("mutant:", text, plan)
+        got = FAILS[before:]
+        del FAILS[before:]
+        return got
+    quit_ = "Quit Serato DJ Pro and any other app using the mixer, then press ENTER. [ENTER when done; x and ENTER if you can't do this]"
+    replug = "(waits up to 300 s for the change; phys.idle.replug)"
+    broken = {
+        "a bracket block before the instruction": run.replace(">>> " + quit_, ">>> [PROMPT start.quit wait=none] " + quit_, 1),
+        "no second line": run.replace("\n    (waits for your answer; start.quit)", "", 1),
+        "the second line translated": run.replace(replug, "(espera hasta 300 s el cambio; phys.idle.replug)", 1),
+        "a wait under 300 s": run.replace(replug, "(waits up to 120 s for the change; phys.idle.replug)", 1),
+        "the two lines run together": run.replace(quit_ + "\n    (waits", quit_ + "    (waits", 1),
+        "the plan printed in the run": run.replace("=== [start]", "== [plan] The run\n== [plan] end\n=== [start]", 1),
+        "a gate before a group": run.replace("=== [mixer]", "\n>>> Ready?\n    (waits up to 900 s for the change; mixer.gate)\n=== [mixer]", 1),
+        "the physical group's first prompt not at the gate wait": run.replace("(waits up to 900 s for the change; phys.idle.unplug)",
+                                                                           "(waits up to 300 s for the change; phys.idle.unplug)", 1),
+        "a later prompt at the gate wait": run.replace(replug, "(waits up to 900 s for the change; phys.idle.replug)", 1),
+    }
+    missed = [what for what, text in broken.items() if text == run or not fails(text)]
+    check(not missed and not fails(run), f"the prompt and phase checks fail on each of {len(broken)} broken copies of a run's output"
+          + (f" (missed: {missed})" if missed else ""))
 
 
 def check_zip(model, zpath, schema, init, private, skipped_keys):
@@ -448,8 +495,8 @@ FLASH_PRESENCE = {
 # How the payload paths are used: only to test that each exists.
 PAYLOAD_USE = "for (NSString *p in kit_payload_paths()) paths[p] = @([fm fileExistsAtPath:p]);"
 # The kit starts programs in one place only, kit_run_program, which records each.
-LAUNCH_RE = re.compile(r"\bNSTask\b|posix_spawn|\bsystem\(|\bpopen\(|\bexec[lv]p?e?\(|\bfork\(")
-LAUNCH_OK = ("tools/kit/kit.m", "NSTask *t = [NSTask new];")
+LAUNCH_RE = re.compile(r"\[NSTask (?:new|alloc|launchedTask)|posix_spawn|\bsystem\(|\bpopen\(|\bexec[lv]p?e?\(|\bfork\(")
+LAUNCH_OK = ("tools/kit/kit.m", "NSTask *t = [NSTask new];")   # in kit_launch, which kit_run_program and kit_start_program share
 # sixtydump's options: those that only read, and --save-table, which writes the table to a file (only to a temp dir).
 DUMP_READ = {"--help", "-h", "--image"}
 TEMP_RE = re.compile(r"""^["']?(\$\{?TMPDIR|/tmp/|/private/tmp/|\$\(mktemp|\$tmp\b|\$TMP\b)""")
@@ -512,7 +559,7 @@ def flasher_static(sources):
                     rest = re.split(r"\s*(?:[;|&)]|\bthen\b|\bfi\b|\belse\b)", line[m.end():], maxsplit=1)[0]
                     args = [a for a in rest.split() if not re.match(r"^\d*[<>]", a)]
                     bad += dump_args_problems(where, args)
-            elif re.search(r"kit_run_program\(|\brun\(|NSTask|arguments", line):
+            elif re.search(r"kit_run_program\(|kit_start_program\(|\brun\(|NSTask|arguments", line):
                 bad += dump_args_problems(where, re.findall(r'@"([^"]*)"', line.split("sixtydump", 1)[1]))
     return bad
 
@@ -626,13 +673,17 @@ def main():
                 continue
             res = check_zip(model, zpath, schema, inits[model], private, skipped)
             check_prompts(f"{model}:", r.stdout)
-            check_names(f"{model}:", r.stdout)
-            check_labels(f"{model}:", model, r.stdout)
+            plan_out = subprocess.run([str(KIT), "--plan", model], capture_output=True, text=True, check=True).stdout
+            check_names(f"{model}:", plan_out + r.stdout)
+            check_labels(f"{model}:", model, plan_out + r.stdout)
             want = {f"panel.{lid}" for lid in panel_unconfirmed().get("sixty-two" if model == "sixty-two-z" else model, {})}
-            asked = {line.split()[2] for line in r.stdout.splitlines() if line.startswith(">>> [PROMPT panel.")}
+            lines = r.stdout.splitlines()
+            asked = {k for i, line in enumerate(lines) if line.startswith(">>>") for k in [prompt_key(lines, i)] if k and k.startswith("panel.")}
             check(want and want == asked, f"{model}: the tester is asked to read each label no drawing shows ({', '.join(sorted(want))})"
                   + (f" (asked: {sorted(asked)})" if want != asked else ""))
-            plan, steps = check_phases(f"{model}:", r.stdout)
+            plan, steps = check_phases(f"{model}:", r.stdout, plan_out)
+            if model == "sixty-eight":
+                check_format_mutations(r.stdout, plan_out)
             guided = [k for k, (ph, kind, _) in plan.items() if kind == "guided" and ph != "start"]
             print(f"      {model}: {sum(1 for k, ph, _ in steps if ph == 'auto')} automatic steps first, then {len(guided)} guided "
                   f"({', '.join(f'{p} {sum(1 for k in guided if plan[k][0] == p)}' for p in ('mac', 'mixer', 'phys', 'finish'))}), "
@@ -645,31 +696,33 @@ def main():
                   f"; checks {sum(c['result'] == 'pass' for c in v)} pass, {sum(c['result'] == 'fail' for c in v)} fail, "
                   f"{sum(c['result'] == 'skip' for c in v)} skip")
             check(not any(c["result"] == "fail" for c in v), f"{model}: every check of what is built passes in the simulation")
-    # 3b. Nobody at the gates: the tester skips the mixer group ("x"), and nobody comes to the physical steps.
+    # 3b. Nobody at the physical steps: the group's first prompt, which watches for the unplug, sees nothing.
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"
-        ans.write_text(json.dumps({"mixer.gate": "x", "phys.gate": "nobody"}))
+        ans.write_text(json.dumps({"phys.idle.unplug": "nobody"}))
         r = subprocess.run([str(KIT), "--simulate", "sixty-eight", "--answers", str(ans), "--out", tmp],
                            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
         zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-eight-{date}.zip"
-        tag = "the gates:"
-        if check(r.returncode == 0 and zpath.exists(), f"{tag} a run with the mixer group skipped and nobody at the physical steps finishes, its zip written"):
+        tag = "nobody at the mixer:"
+        if check(r.returncode == 0 and zpath.exists(), f"{tag} a run with nobody at the physical steps finishes, its zip written"):
+            plan_out = subprocess.run([str(KIT), "--plan", "sixty-eight"], capture_output=True, text=True, check=True).stdout
             check_prompts(tag, r.stdout)
-            check_names(tag, r.stdout)
-            check_labels(tag, "sixty-eight", r.stdout)
-            plan, steps = check_phases(tag, r.stdout)
+            check_names(tag, plan_out + r.stdout)
+            check_labels(tag, "sixty-eight", plan_out + r.stdout)
+            plan, steps = check_phases(tag, r.stdout, plan_out)
             top = zpath.stem
             res = json.loads(zipfile.ZipFile(zpath).read(f"{top}/results.json"))
             recs, st = res["records"], {s["key"]: s["status"] for s in res["steps"]}
-            ran = {k for k, ph, pr in steps if pr} & {k for k in plan if plan[k][0] in ("mixer", "phys", "finish")}
-            check(not ran, f"{tag} nothing at the mixer or after the physical gate prompts" + (f" (not: {sorted(ran)[:3]})" if ran else ""))
-            skipped = {q: recs[q] for q in ("CH-01", "CH-06", "LAT-01", "SYS-04", "SYS-07", "SYS-03")}
-            check(all(r["status"] == "skipped" for r in skipped.values()) and "skipped the mixer group" in skipped["CH-01"]["notes"]
-                  and "nobody came to the phys gate" in skipped["SYS-04"]["notes"] and "nobody came" in skipped["SYS-03"]["notes"],
-                  f"{tag} the skipped steps' questions say skipped, with the reason (" + ", ".join(f"{q} {r['status']}" for q, r in skipped.items()) + ")")
-            check(st.get("phys.replug") == "not-run" and st.get("loop.glitch") == "not-run" and st.get("end.uninstall") == "not-run"
-                  and st.get("end.analysis") == "done" and st.get("serato.open") == "done",
-                  f"{tag} the steps after the gates not run, the Mac's group and the whole run's analysis done")
+            prompted = [pk for k, ph, pr in steps for pk, _ in pr if ph in ("phys", "finish")]
+            check(prompted == ["phys.idle.unplug"], f"{tag} after the physical group's first prompt, nothing prompts"
+                  + (f" (prompted: {prompted[:4]})" if prompted != ["phys.idle.unplug"] else ""))
+            skipped = {q: recs[q] for q in ("SYS-04", "SYS-07", "SYS-03")}
+            check(all(r["status"] == "skipped" and "nobody at the mixer" in r["notes"] for r in skipped.values())
+                  and recs["CH-01"]["status"] != "skipped",
+                  f"{tag} the physical steps' questions say skipped, nobody at the mixer, and the mixer's group ran (" + ", ".join(f"{q} {r['status']}" for q, r in skipped.items()) + f", CH-01 {recs['CH-01']['status']})")
+            check(st.get("phys.replug_stream") == "not-run" and st.get("end.uninstall") == "not-run"
+                  and st.get("end.analysis") == "done" and st.get("serato.open") == "done" and st.get("loop.glitch") == "done",
+                  f"{tag} the guided steps after it not run; the Mac's and the mixer's groups and the whole run's analysis done")
             failed = [q for q, rec in recs.items() if rec["status"] == "failed"] + [c["name"] for c in res["validation"] if c["result"] == "fail"]
             check(not failed, f"{tag} nothing failed" + (f" ({failed[:3]})" if failed else ""))
         else:

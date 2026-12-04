@@ -258,18 +258,14 @@
 
 - (void)say:(NSString *)text { printf("%s\n", text.UTF8String); }
 
-/* A gate: the tester is there, unless the answers say "x" (they skip the group) or "nobody" (nobody comes). */
-- (KitGate)gate:(NSString *)key text:(NSString *)text timeout:(double)seconds readyFile:(NSString *)readyFile {
-    kit_prompt_gate(key, text, seconds, readyFile);
-    id a = _answers[key];
-    KitGate g = [a isEqual:@"nobody"] ? KitGateNobody : (a == [NSNull null] || [a isEqual:@"x"]) ? KitGateSkip : KitGateGo;
-    printf("  [simulated tester] %s -> %s\n", key.UTF8String, g == KitGateGo ? "(here)" : g == KitGateSkip ? "(skips these steps)" : "(nobody comes)");
-    [self sleep:g == KitGateNobody ? seconds : 5.0];
-    return g;
-}
-
+/* "nobody" in the answers: nobody comes, and the wait runs out. */
 - (BOOL)waitFor:(NSString *)key text:(NSString *)text until:(BOOL (^)(void))cond timeout:(double)seconds {
     kit_prompt_wait(key, text, seconds);
+    if ([_answers[key] isEqual:@"nobody"]) {
+        printf("  [simulated tester] %s -> (nobody comes)\n", key.UTF8String);
+        [self sleep:seconds];
+        return NO;
+    }
     NSString *a = [self answerFor:key kind:KitAskDo];
     printf("  [simulated tester] %s -> %s\n", key.UTF8String, a ? "(done)" : "(can't do this)");
     if (!a) return NO;
@@ -495,6 +491,9 @@
 }
 
 /* ---- The rest ---- */
+
+/* The simulation's driver log is its own, in memory: driverLogSince reads it, so there is nothing to stream. */
+- (void)startDriverLog:(NSString *)path {}
 
 - (NSString *)driverLogSince:(double)t {
     NSMutableString *s = [NSMutableString string];

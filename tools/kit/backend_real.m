@@ -156,6 +156,10 @@ static NSString *strprop(AudioObjectID d, AudioObjectPropertySelector sel) {
 @implementation KitReal {
     uint64_t _t0;
     NSDate *_wall0;
+    NSString *_logPath;          /* the streamed driver log (startDriverLog), and when its stream began */
+    NSDate *_logFrom;
+    NSTask *_logTask;
+    dispatch_source_t _logSync;
     dispatch_queue_t _q;
     dispatch_source_t _poll;
     AudioObjectID _qdev;
@@ -257,30 +261,6 @@ static NSString *read_line(void) {
     printf("    %s\n", kit_l(@"(timed out)", @"(tiempo agotado)").UTF8String);
     fflush(stdout);
     return NO;
-}
-
-- (KitGate)gate:(NSString *)key text:(NSString *)text timeout:(double)seconds readyFile:(NSString *)readyFile {
-    [[NSFileManager defaultManager] removeItemAtPath:readyFile error:nil];
-    kit_prompt_gate(key, text, seconds, readyFile);
-    double end = [self now] + seconds;
-    while ([self now] < end) {
-        if ([[NSFileManager defaultManager] fileExistsAtPath:readyFile]) {
-            [[NSFileManager defaultManager] removeItemAtPath:readyFile error:nil];
-            return KitGateGo;
-        }
-        fd_set fds;
-        FD_ZERO(&fds);
-        FD_SET(STDIN_FILENO, &fds);
-        struct timeval tv = { 0, 500000 };
-        if (select(STDIN_FILENO + 1, &fds, NULL, NULL, &tv) > 0) {
-            NSString *l = read_line();
-            if (!l) { usleep(500000); continue; }   /* no terminal: only the ready file can answer */
-            return [l.lowercaseString isEqual:@"x"] ? KitGateSkip : KitGateGo;
-        }
-    }
-    printf("    %s\n", kit_l(@"(timed out)", @"(tiempo agotado)").UTF8String);
-    fflush(stdout);
-    return KitGateNobody;
 }
 
 /* ---- The Mac ---- */
@@ -741,12 +721,47 @@ static void on_event(const HidiEvent *ev, void *ctx) { ump_from_event(ev, on_wor
 
 /* ---- The log, power, processes ---- */
 
-- (NSString *)driverLogSince:(double)t {
-    NSDate *from = [_wall0 dateByAddingTimeInterval:t];
+static NSString *log_time(NSDate *d) {
     NSDateFormatter *f = [NSDateFormatter new];
     f.dateFormat = @"yyyy-MM-dd HH:mm:ss";
-    return run(@"/usr/bin/log", @[ @"show", @"--style", @"compact", @"--start", [f stringFromDate:from],
-                                   @"--predicate", @"subsystem == \"com.rane.sixty\"" ]) ?: @"";
+    return [f stringFromDate:d];
+}
+
+- (void)startDriverLog:(NSString *)path {
+    if (_logTask) return;
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) [[NSData data] writeToFile:path atomically:NO];
+    NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:path];
+    [h seekToEndOfFile];
+    _logTask = kit_start_program(@"/usr/bin/log", @[ @"stream", @"--style", @"compact", @"--predicate", @"subsystem == \"com.rane.sixty\"" ], h);
+    if (!_logTask) return;
+    _logPath = path;
+    _logFrom = [NSDate date];
+    int fd = h.fileDescriptor;
+    _logSync = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+    dispatch_source_set_timer(_logSync, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), 5 * NSEC_PER_SEC, NSEC_PER_SEC);
+    dispatch_source_set_event_handler(_logSync, ^{ fsync(fd); (void)h; });
+    dispatch_resume(_logSync);
+    /* Stopped with the kit: log stream ends when its output is closed, or at the kit's exit. */
+    atexit_b(^{ [self->_logTask terminate]; fsync(fd); });
+}
+
+- (NSString *)driverLogSince:(double)t {
+    NSDate *from = [_wall0 dateByAddingTimeInterval:t];
+    NSMutableString *log = [NSMutableString string];
+    /* Before the stream began (or with none), the system log. */
+    if (!_logPath || [from compare:_logFrom] == NSOrderedAscending) {
+        NSMutableArray *a = [@[ @"show", @"--style", @"compact", @"--start", log_time(from), @"--predicate", @"subsystem == \"com.rane.sixty\"" ] mutableCopy];
+        if (_logPath) [a addObjectsFromArray:@[ @"--end", log_time(_logFrom) ]];
+        [log appendString:run(@"/usr/bin/log", a) ?: @""];
+        if (!_logPath) return log;
+    }
+    /* Then the stream's lines from then on: each starts with its time, as the system log's do. */
+    NSString *since = log_time(from);
+    NSString *file = [NSString stringWithContentsOfFile:_logPath encoding:NSUTF8StringEncoding error:nil] ?: @"";
+    for (NSString *line in [file componentsSeparatedByString:@"\n"])
+        if (line.length >= 19 && [[line substringToIndex:19] compare:since] != NSOrderedAscending && isdigit([line characterAtIndex:0]))
+            [log appendFormat:@"%@\n", line];
+    return log;
 }
 
 static void power_callback(void *ctx, io_service_t s, natural_t type, void *arg) {

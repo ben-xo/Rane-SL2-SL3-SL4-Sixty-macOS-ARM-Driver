@@ -107,20 +107,22 @@ typedef enum {
 #define KIT_WAIT_PERSON 300.0
 #define KIT_WAIT_FETCH  600.0
 
-/* Every prompt, whichever backend shows it, in the format shared by the kit and the hwtest scripts (AGENTS.md,
-   "Testing"): two lines, newline-terminated and flushed before the kit waits,
-       >>> [PROMPT <key> wait=<n>s] <text>        (wait=none: no limit)
-           <hint>
-   The marker is never translated; the text and the hint are in the tester's language, and the hint ends
-   with the reminder to keep the main and headphone levels down, named as the model prints them once
-   kit_prompts_for has been told the model. kit_prompt_ask is for an answer (it waits without limit);
-   kit_prompt_wait for a condition the kit watches for, up to seconds. */
+/* Every prompt, whichever backend shows it, in the format shared by the kit and the hwtest scripts
+   (docs/TEST-DESIGN.md, goals 5 and 6; docs/LOCALISATION.md): two lines from one printf, newline-terminated and
+   flushed before the kit waits,
+       >>> <instruction>
+           (waits up to <n> s for the change; <key>)      or      (waits for your answer; <key>)
+   The instruction is in the tester's language (a typed answer's keys end it); the second line is never
+   translated. kit_prompt_ask is for an answer (it waits without limit); kit_prompt_wait for a condition the kit
+   watches for, up to seconds. */
 void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind);
 void kit_prompt_wait(NSString *key, NSString *text, double seconds);
-void kit_prompt_gate(NSString *key, NSString *text, double seconds, NSString *readyFile);
-
-/* How a gate was answered. */
-typedef enum { KitGateGo, KitGateSkip, KitGateNobody } KitGate;
+/* One line before the run: what the tester will need, and the main and headphone levels down, named as the
+   model prints them once kit_prompts_for has been told the model. */
+void kit_print_intro(const KitModelName *m);
+/* How long the first prompt of a guided group that watches for a change waits: the time to walk there
+   (SIXTYKIT_GATE_WAIT, default 900 s). */
+double kit_gate_wait(void);
 
 @protocol KitBackend <NSObject>
 - (BOOL)isSimulation;
@@ -143,9 +145,6 @@ typedef enum { KitGateGo, KitGateSkip, KitGateNobody } KitGate;
 - (BOOL)waitFor:(NSString *)key text:(NSString *)text until:(BOOL (^)(void))cond timeout:(double)seconds;
 /* Say something to the tester. */
 - (void)say:(NSString *)text;
-/* A gate before a group of guided steps: wait until the tester is there (ENTER, or readyFile created), skips the
-   group ("x"), or the timeout passes (nobody came). */
-- (KitGate)gate:(NSString *)key text:(NSString *)text timeout:(double)seconds readyFile:(NSString *)readyFile;
 
 /* The Mac: macos, arch ("Apple silicon" / "Intel"), process_arch, mac_model, rosetta (bool). */
 - (NSDictionary *)macInfo;
@@ -187,8 +186,14 @@ typedef enum { KitGateGo, KitGateSkip, KitGateNobody } KitGate;
 - (NSString *)audioStart:(KitAudioSpec *)spec;
 - (KitCapture *)audioStop;
 
-/* The driver's log (subsystem com.rane.sixty) since time t, as text. */
+/* The driver's log (subsystem com.rane.sixty) since time t, as text: from the stream startDriverLog writes, and
+   before it began, from the system log. */
 - (NSString *)driverLogSince:(double)t;
+/* Stream the driver's log to path, appended, for the rest of the run, synced to disk every 5 s
+   (docs/TEST-DESIGN.md, goal 12): a crash, even of the Mac, can't take more than the last few seconds. The file
+   is the run's own, unscrubbed, so it is a hidden one, kept out of the zip; the zip gets driver-log.txt,
+   scrubbed, at the end. */
+- (void)startDriverLog:(NSString *)path;
 /* The Mac's sleeps and wakes since time t: "Sleep" / "Wake" lines from the power log. */
 - (NSArray<NSString *> *)powerEventsSince:(double)t;
 /* coreaudiod's process ID (0 if not running). */
@@ -238,6 +243,8 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
                                               so is every record */
 @property BOOL replayMixer;                /* ... and the backend's replayMixer: stamped SIMULATED REPLAY, and its
                                               files' names start SIMULATED-REPLAY- */
+@property NSString *awaitingTester;        /* the guided group whose first prompt hasn't been answered yet: its gate */
+@property NSString *nobody;                /* set once that prompt saw nobody: why every later guided step is skipped */
 @property BOOL stopped;                    /* a safety stop: no more steps */
 @property double runStart;                 /* when the run started, on this session's clock (before 0 in a run carried
                                               on from an earlier session): where a log read over the whole run starts */
@@ -295,6 +302,8 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
    arguments as a JSON array, scrubbed), which make kittest reads; then run, in cwd (nil: the kit's). Returns
    what it printed, or nil if it couldn't start or exited non-zero. */
 NSString *kit_run_program(NSString *path, NSArray<NSString *> *args, NSString *cwd);
+/* The same, for a program that runs on in the background, its output to out: started, not waited for. */
+NSTask *kit_start_program(NSString *path, NSArray<NSString *> *args, NSFileHandle *out);
 
 /* The user's home folder, user names and host names: what kit.m scrubs, whatever the backend. */
 NSArray<NSString *> *kit_user_strings(void);
@@ -311,7 +320,7 @@ typedef struct {
     const char *reason;  /* why it isn't asked (unsafe and none) */
 } KitQuestion;
 /* The phases of a run, in the order they run (review lens 36: every automatic part first, then the tester's
-   steps, grouped by where the tester is). Each guided group starts at a gate. */
+   steps, grouped by where the tester is). No gate: each guided group's first prompt is its gate. */
 typedef enum {
     KitPhaseStart,       /* at the Mac, as the run starts: nothing else may use the mixer */
     KitPhaseAuto,        /* automatic: nothing to do */
@@ -342,14 +351,15 @@ extern const size_t kKitNQuestions;
 extern const KitStep kKitSteps[];
 extern const size_t kKitNSteps;
 
-/* The plan, printed before the first prompt (sixtykit.m): every guided step for the model, by phase, each with
-   its key, a rough time, its wait and what the tester does, and the totals (review lens 36). */
+/* The plan, for a maintainer (sixtykit --plan MODEL) and make kittest, never printed in a run (docs/TEST-DESIGN.md,
+   goal 2): every guided step for the model, by phase, each with its key, a rough time, its wait and what the
+   tester does, and the totals. */
 void kit_print_plan(const KitModelName *m);
 
 /* Run every step, phase by phase, resuming from the folder's state; then the records, the results file and the
-   zip. Each guided group starts at a gate (ENTER, or the ready file; SIXTYKIT_AT_MIXER=1 skips the gates,
-   SIXTYKIT_GATE_WAIT is how long each waits, default 900 s). If nobody comes, that group's steps and every
-   later guided step are skipped, not failed. Returns the zip's path, or nil after a safety stop. */
+   zip. There is no gate: each guided group's first prompt is one (an answer, or a change seen within
+   kit_gate_wait). If nobody is there, every guided step from then on is skipped, not failed, with that reason.
+   Returns the zip's path, or nil after a safety stop. */
 NSString *kit_run_all(KitRun *k);
 /* The results file's records, from the parts recorded (kit.m). */
 NSDictionary *kit_records(KitRun *k);

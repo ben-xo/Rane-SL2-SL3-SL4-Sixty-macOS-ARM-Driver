@@ -32,45 +32,54 @@ NSArray<NSString *> *kit_user_strings(void) {
 }
 NSString *kit_l(NSString *en, NSString *es) { return g_kit_es ? es : en; }
 
-/* ---- Prompts: the shared format (kit.h) ---- */
+/* ---- Prompts: the shared format (kit.h; docs/TEST-DESIGN.md, goals 5 and 6; docs/LOCALISATION.md) ---- */
 
 static NSString *one_line(NSString *s) {
     return [[s componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]] componentsJoinedByString:@" "];
 }
 
-/* The reminder each hint ends with, in the model's words once kit_prompts_for has been told it. */
-static NSString *g_reminder_en = @"(The mixer's main and headphone levels down; raise a fader only when a step asks.)";
-static NSString *g_reminder_es = @"(Los niveles principal y de auriculares del mezclador al minimo; sube un fader solo cuando un paso lo pida.)";
+/* The intro's reminder, in the model's words once kit_prompts_for has been told it. */
+static NSString *g_reminder_en = @"Keep the mixer's main and headphone levels down; raise a fader only when a step asks.";
+static NSString *g_reminder_es = @"Deja al minimo los niveles principal y de auriculares del mezclador; sube un fader solo cuando un paso lo pida.";
 
 void kit_prompts_for(const KitModelName *m) {
-    g_reminder_en = kit_fill(m, 0, 1, @"({main.level} and {phones.level} down; raise a fader only when a step asks.)", NO);
-    g_reminder_es = kit_fill(m, 0, 1, @"({main.level} y {phones.level} al minimo; sube un fader solo cuando un paso lo pida.)", YES);
+    g_reminder_en = kit_fill(m, 0, 1, @"Keep {main.level} and {phones.level} down; raise a fader only when a step asks.", NO);
+    g_reminder_es = kit_fill(m, 0, 1, @"Deja {main.level} y {phones.level} al minimo; sube un fader solo cuando un paso lo pida.", YES);
 }
 
-static void kit_prompt(NSString *key, NSString *text, NSString *hint, double seconds) {
-    NSString *wait = seconds < 0 ? @"none" : [NSString stringWithFormat:@"%.0fs", ceil(seconds)];
-    NSString *reminder = kit_l(g_reminder_en, g_reminder_es);
-    printf("\n>>> [PROMPT %s wait=%s] %s\n    %s %s\n", key.UTF8String, wait.UTF8String, one_line(text).UTF8String,
-           one_line(hint).UTF8String, reminder.UTF8String);
+void kit_print_intro(const KitModelName *m) {
+    printf("%s %s\n", kit_l(@"You'll need the mixer connected, 30 to 60 minutes, and for the Serato part a turntable or CD player with "
+                             "Serato timecode. Each step can be skipped: type x and ENTER.",
+                             @"Necesitaras el mezclador conectado, de 30 a 60 minutos, y para la parte de Serato un tocadiscos o un "
+                             "reproductor de CD con timecode de Serato. Cada paso se puede saltar: escribe x y ENTER.").UTF8String,
+           kit_l(g_reminder_en, g_reminder_es).UTF8String);
+    fflush(stdout);
+}
+
+/* One prompt: the instruction first, ">>> <text>", in the tester's language; then, indented, what it waits for
+   and its step id, never translated (one pattern finds every prompt in any language): "(waits up to <n> s for the
+   change; <id>)" for a change the kit watches for, "(waits for your answer; <id>)" for a typed answer, whose keys
+   end the instruction. One printf, flushed at once. */
+static void kit_prompt(NSString *key, NSString *text, NSString *waits) {
+    printf("\n>>> %s\n    (%s; %s)\n", one_line(text).UTF8String, waits.UTF8String, key.UTF8String);
     fflush(stdout);
 }
 
 void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind) {
-    NSString *hint = kind == KitAskDo ? kit_l(@"[ENTER when done; x and ENTER if you can't do this]", @"[ENTER cuando termines; x y ENTER si no puedes hacerlo]")
+    NSString *keys = kind == KitAskDo ? kit_l(@"[ENTER when done; x and ENTER if you can't do this]", @"[ENTER cuando termines; x y ENTER si no puedes hacerlo]")
                    : kind == KitAskYesNo ? kit_l(@"[y or n, then ENTER; x if you can't tell]", @"[s o n, y ENTER; x si no lo sabes]")
                                          : kit_l(@"[type your answer and ENTER; x if you can't do this]", @"[escribe tu respuesta y ENTER; x si no puedes hacerlo]");
-    kit_prompt(key, text, hint, -1);
-}
-
-void kit_prompt_gate(NSString *key, NSString *text, double seconds, NSString *readyFile) {
-    kit_prompt(key, text, [NSString stringWithFormat:kit_l(@"[ENTER when you're there, or run: touch %@; x and ENTER to skip these steps]",
-                                                           @"[ENTER cuando estes alli, o ejecuta: touch %@; x y ENTER para saltar estos pasos]"), readyFile],
-               seconds);
+    kit_prompt(key, [NSString stringWithFormat:@"%@ %@", one_line(text), keys], @"waits for your answer");
 }
 
 void kit_prompt_wait(NSString *key, NSString *text, double seconds) {
-    kit_prompt(key, text, kit_l(@"[the kit carries on by itself when it sees it; x and ENTER to skip]",
-                                @"[el kit sigue solo cuando lo detecta; x y ENTER para saltarlo]"), seconds);
+    kit_prompt(key, text, [NSString stringWithFormat:@"waits up to %.0f s for the change", ceil(seconds)]);
+}
+
+double kit_gate_wait(void) {
+    const char *e = getenv("SIXTYKIT_GATE_WAIT");
+    double w = e ? atof(e) : 0;
+    return w >= KIT_WAIT_PERSON ? w : 900;
 }
 
 const KitModelName kKitModels[5] = {
@@ -170,8 +179,9 @@ static NSString *hex(const uint8_t *b, size_t n) {
 static NSFileHandle *g_programs_log;   /* captures/programs.txt, once a run has opened its logs */
 static __weak KitRun *g_programs_run;  /* that run: its clock and its scrub: */
 
-NSString *kit_run_program(NSString *path, NSArray<NSString *> *args, NSString *cwd) {
-    /* The record first, so that a program which never returns is in it too. */
+/* Record a program, then start it: the one place the kit starts one. The record comes first, so that a program
+   which never returns is in it too. out: where its output goes (nil: a pipe, returned in *pipe). */
+static NSTask *kit_launch(NSString *path, NSArray<NSString *> *args, NSString *cwd, NSFileHandle *out, NSPipe **pipe) {
     @synchronized ([KitRun class]) {
         KitRun *k = g_programs_run;
         if (g_programs_log && k) {
@@ -180,19 +190,32 @@ NSString *kit_run_program(NSString *path, NSArray<NSString *> *args, NSString *c
             [g_programs_log writeData:[[k scrub:line] dataUsingEncoding:NSUTF8StringEncoding]];
         }
     }
-    /* Then the program, its output taken. */
     NSTask *t = [NSTask new];
     t.executableURL = [NSURL fileURLWithPath:path];
     t.arguments = args ?: @[];
     if (cwd) t.currentDirectoryURL = [NSURL fileURLWithPath:cwd];
-    NSPipe *p = [NSPipe pipe];
-    t.standardOutput = p;
+    if (out) {
+        t.standardOutput = out;
+    } else {
+        *pipe = [NSPipe pipe];
+        t.standardOutput = *pipe;
+    }
     t.standardError = [NSFileHandle fileHandleWithNullDevice];
-    if (![t launchAndReturnError:nil]) return nil;
+    return [t launchAndReturnError:nil] ? t : nil;
+}
+
+NSString *kit_run_program(NSString *path, NSArray<NSString *> *args, NSString *cwd) {
+    NSPipe *p = nil;
+    NSTask *t = kit_launch(path, args, cwd, nil, &p);
+    if (!t) return nil;
     NSData *d = [p.fileHandleForReading readDataToEndOfFile];
     [t waitUntilExit];
     if (t.terminationStatus != 0) return nil;
     return [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] ?: @"";
+}
+
+NSTask *kit_start_program(NSString *path, NSArray<NSString *> *args, NSFileHandle *out) {
+    return kit_launch(path, args, nil, out, NULL);
 }
 
 /* ============================================================================
@@ -387,12 +410,23 @@ static NSArray *between(NSArray *list, NSLock *lock, double t0, double t1) {
 
 /* ---- The tester ---- */
 
+/* The first prompt of a guided group is its gate (docs/TEST-DESIGN.md, goal 2): an answer, or a change seen,
+   means the tester is there. A change the kit watches for waits up to the gate wait then; if nothing comes,
+   nobody is at the mixer, and every guided step from there on is skipped with that reason (kit_run_all). */
 - (NSString *)ask:(NSString *)key en:(NSString *)en es:(NSString *)es kind:(KitAskKind)kind {
-    return [self.be ask:key text:kit_l(en, es) kind:kind];
+    NSString *a = [self.be ask:key text:kit_l(en, es) kind:kind];
+    self.awaitingTester = nil;
+    return a;
 }
 
 - (BOOL)waitFor:(NSString *)key en:(NSString *)en es:(NSString *)es until:(BOOL (^)(void))cond timeout:(double)s {
-    return [self.be waitFor:key text:kit_l(en, es) until:cond timeout:s];
+    NSString *group = self.awaitingTester;
+    double t = group ? MAX(s, kit_gate_wait()) : s, t0 = [self.be now];
+    BOOL ok = [self.be waitFor:key text:kit_l(en, es) until:cond timeout:t];
+    if (group && !ok && [self.be now] - t0 >= t - 1)
+        self.nobody = [NSString stringWithFormat:@"not run: nobody at the mixer: nothing seen within %.0f s of the %@ steps' first prompt (%@)", t, group, key];
+    self.awaitingTester = nil;
+    return ok;
 }
 
 - (void)sayEn:(NSString *)en es:(NSString *)es { [self.be say:kit_l(en, es)]; }
@@ -689,12 +723,6 @@ static void print_phase_plan(const KitModelName *m, int port, KitPhase ph, int *
     }
 }
 
-static double gate_wait(void) {
-    const char *e = getenv("SIXTYKIT_GATE_WAIT");
-    double w = e ? atof(e) : 0;
-    return w >= KIT_WAIT_PERSON ? w : 900;
-}
-
 void kit_print_plan(const KitModelName *m) {
     int guided = 0, guidedSecs = 0, autoSecs = 0, longest = 0;
     printf("\n== [plan] %s\n", [NSString stringWithFormat:kit_l(@"The run, for the %s: what you will be asked to do, and when",
@@ -712,8 +740,8 @@ void kit_print_plan(const KitModelName *m) {
             continue;
         }
         printf("   [%s] %s%s\n", kPhases[ph].tag, kit_l(@(kPhases[ph].en), @(kPhases[ph].es)).UTF8String,
-               phase_guided(ph) ? [NSString stringWithFormat:kit_l(@" (after a gate: ENTER when you're there; it waits up to %.0f s)",
-                                                                  @" (tras una pausa: ENTER cuando estes alli; espera hasta %.0f s)"), gate_wait()].UTF8String : "");
+               phase_guided(ph) ? [NSString stringWithFormat:kit_l(@" (its first step that watches for a change waits up to %.0f s)",
+                                                                  @" (su primer paso que espera un cambio espera hasta %.0f s)"), kit_gate_wait()].UTF8String : "");
         print_phase_plan(m, 0, ph, &guided, &guidedSecs, &autoSecs, &longest);
     }
     printf("   %s\n", [NSString stringWithFormat:kit_l(@"In all: %d guided steps, about %@ of your time; about %@ of automatic checks, all before the first guided "
@@ -725,7 +753,7 @@ void kit_print_plan(const KitModelName *m) {
     fflush(stdout);
 }
 
-/* The questions a step answers get a skipped part, why in the notes: its group was skipped at its gate. */
+/* The questions a step answers get a skipped part, why in the notes: nobody was at the mixer. */
 static void skip_step(KitRun *k, const KitStep *s, NSString *why) {
     for (NSString *qid in [@(s->ids) componentsSeparatedByString:@","])
         if (qid.length) [k part:qid name:@(s->key) status:@"skipped" value:nil evidence:nil notes:why];
@@ -745,10 +773,8 @@ NSString *kit_run_all(KitRun *k) {
     if (!k.scratch[@"run_started"]) k.scratch[@"run_started"] = @(wall);
     k.runStart = [k.be now] - (wall - [k.scratch[@"run_started"] doubleValue]);
     [k openLogs];
+    [k.be startDriverLog:[k.outDir stringByAppendingPathComponent:@".driver-log-stream.txt"]];
     [k startListening];
-    NSString *ready = [[NSTemporaryDirectory() stringByAppendingPathComponent:@"sixtykit-ready"] stringByStandardizingPath];
-    BOOL atMixer = getenv("SIXTYKIT_AT_MIXER") && !strcmp(getenv("SIXTYKIT_AT_MIXER"), "1");
-    NSString *nobody = nil;   /* set once a gate's wait passes with nobody there: every later guided step is skipped */
     for (KitPhase ph = 0; ph < KitNPhases && !k.stopped; ph++) {
         /* This phase's steps for the model, not done in an earlier session of this run. */
         NSMutableArray<NSValue *> *todo = [NSMutableArray array];
@@ -765,30 +791,16 @@ NSString *kit_run_all(KitRun *k) {
         }
         printf("\n=== [%s] %s\n", kPhases[ph].tag, title.UTF8String);
         fflush(stdout);
-        /* A guided group starts at its gate: its steps again, then ENTER or the ready file. */
-        NSString *skipWhy = nobody;
-        if (phase_guided(ph) && !nobody && !atMixer) {
-            SixtyStatusPacket st;
-            print_phase_plan(k.model, [k statusNow:&st] && st.port_a <= 2 ? st.port_a : 0, ph, NULL, NULL, NULL, NULL);
-            KitGate g = [k.be gate:[NSString stringWithFormat:@"%s.gate", kPhases[ph].tag]
-                              text:kit_l(@"Ready? The steps above follow, one at a time.", @"Listo? Siguen los pasos de arriba, uno a uno.")
-                           timeout:gate_wait() readyFile:ready];
-            if (g == KitGateNobody) {
-                nobody = skipWhy = [NSString stringWithFormat:@"not run: nobody came to the %s gate within %.0f s", kPhases[ph].tag, gate_wait()];
-                printf("    %s\n", kit_l([NSString stringWithFormat:@"Nobody came within %.0f s: the guided steps from here on are skipped.", gate_wait()],
-                                         [NSString stringWithFormat:@"Nadie ha venido en %.0f s: se saltan los pasos guiados de aqui en adelante.", gate_wait()]).UTF8String);
-            } else if (g == KitGateSkip) {
-                skipWhy = [NSString stringWithFormat:@"not run: the tester skipped the %s group at its gate", kPhases[ph].tag];
-            }
-        }
+        /* No gate and no list (docs/TEST-DESIGN.md, goal 2): the group's first prompt is its gate. */
+        if (phase_guided(ph) && !k.nobody) k.awaitingTester = @(kPhases[ph].tag);
         for (NSValue *v in todo) {
             if (k.stopped) break;
             const KitStep *s = v.pointerValue;
             NSString *key = @(s->key);
-            /* Skipped at the gate: a guided step, or one that measures a guided setup. */
-            if (skipWhy && (s->kind == 'g' || s->after)) {
-                printf("\n-- [%s] %s: %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String, skipWhy.UTF8String);
-                skip_step(k, s, skipWhy);
+            /* Nobody at the mixer: a guided step, or one that measures a guided setup, is skipped. */
+            if (k.nobody && (s->kind == 'g' || s->after)) {
+                printf("\n-- [%s] %s: %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String, k.nobody.UTF8String);
+                skip_step(k, s, k.nobody);
                 [k save];
                 continue;
             }

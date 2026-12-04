@@ -2,8 +2,8 @@
 /*
  * sixtykit — the Rane Sixty-series community test kit (docs/COMMUNITY-TESTING.md).
  *
- * It does two things in one run, phase by phase (COMMUNITY-TESTING.md, section 8: the plan first, every automatic
- * step, then the guided steps grouped by where the tester is, each group after a gate): it checks
+ * It does two things in one run, phase by phase (COMMUNITY-TESTING.md, section 8: every automatic step first,
+ * then the guided steps grouped by where the tester is, with no gate: each group's first prompt is one): it checks
  * what is built (as hwtest does), and it gathers what docs/OPEN-QUESTIONS.md still asks, one record per
  * question ID. It writes one folder, zipped on the Desktop (rane-sixty-results-<model>-<date>.zip): results.json
  * (docs/KIT-RESULTS.md), summary.txt, the captures and the driver's log.
@@ -12,6 +12,7 @@
  *   sixtykit --simulate MODEL [--answers FILE] [--driver-simulator | --driver-replay] [--out DIR] [--fresh]
  *                                                      a run with everything simulated: no device is opened
  *   sixtykit --list-ids                                every question and the steps that answer it
+ *   sixtykit --plan MODEL                              every step for the model, by phase (for maintainers and kittest)
  *   sixtykit --self-test                               the safety gate's checks
  *   sixtykit --probe                                   the driver's audio and MIDI devices, for sixtydiag
  *   sixtykit --help | --version
@@ -37,15 +38,15 @@ static void help(FILE *f) {
         "\n"
         "usage: sixtykit [--out DIR] [--level DBFS] [--fresh]\n"
         "       sixtykit --simulate MODEL [--answers FILE] [--out DIR] [--fresh]\n"
-        "       sixtykit --list-ids | --self-test | --probe | --help | --version\n"
+        "       sixtykit --plan MODEL | --list-ids | --self-test | --probe | --help | --version\n"
         "\n"
         "With a mixer attached, it checks the driver step by step and asks you to do a few things (plug and unplug,\n"
-        "move controls, play a source), recording the answers to docs/OPEN-QUESTIONS.md by question ID. It prints\n"
-        "the whole plan first, runs every automatic check, then the guided steps in groups (at the Mac, at the\n"
-        "mixer, the physical steps), each group after a gate: ENTER, or touch the ready file it names.\n"
-        "SIXTYKIT_AT_MIXER=1 skips the gates; SIXTYKIT_GATE_WAIT (default 900 s) is how long each waits, after\n"
-        "which the guided steps are skipped. Each step can be skipped; a run can be stopped and started again,\n"
-        "and carries on where it was. The results go to\n"
+        "move controls, play a source), recording the answers to docs/OPEN-QUESTIONS.md by question ID. It runs\n"
+        "every automatic check first, then the guided steps in groups (at the Mac, at the mixer, the physical\n"
+        "steps). There is no gate: a group's first step that watches for a change waits up to SIXTYKIT_GATE_WAIT\n"
+        "(default 900 s) for you to get there, and if nothing comes, the guided steps from there on are skipped.\n"
+        "Each step can be skipped; a run can be stopped and started again, and carries on where it was. The\n"
+        "driver's log is written to the results as the run goes. The results go to\n"
         "~/Desktop/rane-sixty-results-<model>-<date>/ and a zip of it beside it: read them, then attach the zip to\n"
         "your GitHub issue. Nothing private is kept: home paths become ~, and no user, host or serial is recorded.\n"
         "\n"
@@ -57,13 +58,14 @@ static void help(FILE *f) {
         "  --fresh          start a new run even if an unfinished one is in the folder\n"
         "  --simulate MODEL simulate the mixer (sixty-one, sixty-two, sixty-two-z, sixty-four, sixty-eight), the\n"
         "                   driver, CoreAudio, CoreMIDI and the tester; opens no device\n"
-        "  --answers FILE   with --simulate: a JSON object of prompt keys and answers (\"x\" = can't do this; at a\n"
-        "                   gate, mac.gate, mixer.gate or phys.gate, \"x\" skips its group and \"nobody\" = nobody comes)\n"
+        "  --answers FILE   with --simulate: a JSON object of prompt keys and answers (\"x\" = can't do this;\n"
+        "                   \"nobody\" on a prompt that watches for a change = nobody comes)\n"
         "  --driver-simulator\n"
         "                   with --simulate: stand in for a debug driver's simulated mixer too, whose runs are\n"
         "                   stamped SIMULATED throughout (for make kittest)\n"
         "  --driver-replay  with --simulate: stand in for that simulator replaying another run's results\n"
         "                   (sixtysim replay), whose runs are stamped SIMULATED REPLAY throughout (for make kittest)\n"
+        "  --plan MODEL     every step for the model, by phase, with its rough time and wait (never printed in a run)\n"
         "  --list-ids       every question in docs/OPEN-QUESTIONS.md as the kit treats it, with its steps\n"
         "  --self-test      check the safety gate: what the kit may and may not send\n"
         "  --probe          print the driver's audio and MIDI devices (sends nothing to the mixer)\n"
@@ -153,7 +155,12 @@ static int self_test(void) {
     EXPECT("a 0x41 report of 59 bytes allowed", !kit_hid_allowed(r, m61, NULL));
     /* Every question the steps name is in the table. */
     EXPECT("a step names a question the table hasn't", list_ids_quiet() == 0);
-    /* The plan is printed for the Sixty-Two before the tester says whether it is a Z: the Z's must be the same. */
+    /* The intro is printed for the Sixty-Two before the tester says whether it is a Z: the Z's must read the same,
+       and so must its steps (sixtykit --plan for either gives the same list). */
+    const KitModelName *k62 = kit_model_named("sixty-two"), *k62z = kit_model_named("sixty-two-z");
+    NSString *lv = @"{main.level} {phones.level}";
+    EXPECT("the Sixty-Two's intro names its levels differently from the Sixty-Two Z's",
+           [kit_fill(k62, 0, 1, lv, NO) isEqual:kit_fill(k62z, 0, 1, lv, NO)] && [kit_fill(k62, 0, 1, lv, YES) isEqual:kit_fill(k62z, 0, 1, lv, YES)]);
     BOOL samePlan = YES;
     for (size_t i = 0; i < kKitNSteps; i++) {
         const KitStep *s = &kKitSteps[i];
@@ -330,6 +337,13 @@ int main(int argc, char **argv) {
         if (!strcmp(a, "--help") || !strcmp(a, "-h")) { help(stdout); return 0; }
         else if (!strcmp(a, "--version")) { printf("sixtykit %s\n", SIXTY_VERSION); return 0; }
         else if (!strcmp(a, "--list-ids")) return list_ids();
+        else if (!strcmp(a, "--plan") && more) {
+            const KitModelName *m = kit_model_named(argv[++i]);
+            if (!m) { fprintf(stderr, "sixtykit: --plan takes sixty-one, sixty-two, sixty-two-z, sixty-four or sixty-eight\n"); return 2; }
+            kit_prompts_for(m);
+            kit_print_plan(m);
+            return 0;
+        }
         else if (!strcmp(a, "--self-test")) return self_test();
         else if (!strcmp(a, "--probe")) return probe();
         else if (!strcmp(a, "--api-probe") && more) return api_probe(argv[++i]);
@@ -360,7 +374,7 @@ int main(int argc, char **argv) {
         }
         printf("sixtykit %s: SIMULATED %s (no mixer, no driver, no device opened)\n", SIXTY_VERSION, m->title);
         kit_prompts_for(m);
-        kit_print_plan(m);
+        kit_print_intro(m);
         return run_kit(kit_sim_backend(m, ans, driverSim), m, out ? @(out) : [[NSFileManager defaultManager] currentDirectoryPath], level, fresh);
     }
 
@@ -384,9 +398,9 @@ int main(int argc, char **argv) {
     /* The model: from the product ID, but only the tester can say whether a Sixty-Two is a Z. */
     const KitModelName *m = NULL;
     for (size_t i = 0; i < 5; i++) if (kKitModels[i].pid == sm->pid) { m = &kKitModels[i]; break; }
-    /* The plan, before the first prompt, in the model's words. The Sixty-Two's is the Z's (--self-test checks it). */
+    /* What the tester will need, in the model's words (the Sixty-Two's are the Z's: --self-test checks it). */
     kit_prompts_for(m);
-    kit_print_plan(m);
+    kit_print_intro(m);
     if (sm->pid == 0x0009) {
         NSString *z = [be ask:@"start.z" text:kit_l(@"Is your mixer a Sixty-Two Z?", @"Tu mezclador es un Sixty-Two Z?") kind:KitAskYesNo];
         if ([z isEqual:@"y"]) m = kit_model_named("sixty-two-z");
