@@ -17,6 +17,10 @@ follows and the lessons that cost real time to learn, so that later work stays c
   the kit's results file.
 - `docs/SIMULATOR.md` is the simulated mixer: a debug build's stand-in for a mixer, for running the driver and
   its clients with no mixer, its facts file, what it can't show, and a run-through walkthrough.
+- `docs/TEST-DESIGN.md` is the design goals for every test that needs a mixer or a person at one (hwtest, the
+  latency tools, the test kit), the same as the SL drivers'. Check a test change against all 13. hwtest and the
+  kit move to its prompt format (goal 5) and drop their up-front plan and Enter gate (goal 2) with the port of
+  the SL 2's reference; until then they print the format under "Testing", below.
 
 Read the plan and the engine doc before changing the driver. The driver shares its engine with the Rane SL 2,
 SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver),
