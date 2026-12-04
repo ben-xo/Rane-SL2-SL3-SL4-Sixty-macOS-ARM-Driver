@@ -12,6 +12,49 @@ uno ejecuta el comando en inglés de la carpeta de arriba, en español.
 El instalador (.pkg) sigue el idioma del Mac.
 
 
+ANTES DE EMPEZAR
+----------------
+- Es una versión de prueba: nunca se ha usado con un mezclador de la
+  serie Sixty. Nunca lo pruebes antes de una actuación, ni en un Mac
+  que no pueda permitirse fallar.
+- Mantén bajos el master, la cabina y los auriculares del mezclador
+  mientras pruebas.
+- Al instalarlo se elimina el driver propio de Rane para estos
+  mezcladores. Desinstalar.command elimina este.
+
+
+INICIO RÁPIDO: PROBAR CON TU MEZCLADOR
+--------------------------------------
+1. Haz doble clic en Instalar.command y escribe la contraseña de tu Mac
+   cuando la pida. La primera vez macOS lo bloquea, porque esta versión
+   de prueba no está firmada por Apple: mira "SI MACOS LO BLOQUEA" más
+   abajo. Después, Instalar.command desbloquea el resto de la carpeta.
+2. Conecta el mezclador al Mac con su cable USB.
+3. Haz doble clic en Pruebas.command y síguelo hasta el final (unos 40
+   a 50 minutos, según el modelo).
+4. Ve a https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
+   (hace falta una cuenta gratuita de GitHub), elige el "test report"
+   de tu mezclador, rellénalo y arrastra el zip que el kit dejó en tu
+   Escritorio.
+¿Algo va mal? Haz doble clic en Diagnostic-Capture.command, en la
+carpeta de arriba, y adjunta el archivo que escribe a un "Bug report",
+en el mismo enlace.
+
+
+SI MACOS LO BLOQUEA
+-------------------
+macOS 15 (Sequoia) y posteriores, la primera vez que abres un comando
+(o el .pkg):
+1. macOS dice que no se ha abierto. Cierra el aviso sin pulsar
+   "Trasladar a la Papelera".
+2. Abre Ajustes del Sistema -> Privacidad y seguridad, y baja hasta
+   Seguridad. Junto al aviso de que "Instalar.command" se ha bloqueado,
+   pulsa "Abrir igualmente" y confirma con tu contraseña o Touch ID.
+3. Si macOS vuelve a preguntar, pulsa "Abrir igualmente". El comando se
+   abre en Terminal.
+macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
+
+
 ¿CUÁL EJECUTO?
 --------------
 - Instalar.command instala el driver; Desinstalar.command lo elimina.
@@ -169,17 +212,16 @@ cargado el driver original de Rane):
 
 OPCIÓN A (Recomendada y más rápida):
 1. Haz doble clic en "Instalar.command".
-   (Si macOS pregunta si deseas abrirlo, haz clic derecho -> Abrir).
+   (Si macOS lo bloquea, mira "SI MACOS LO BLOQUEA", al principio).
 2. Escribe la contraseña de tu Mac cuando la pida en la ventana y pulsa ENTER.
 3. El motor de audio y el servidor MIDI se recargarán solos.
 
 OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
-1. Haz clic derecho sobre "RaneSixty-macOS-Universal.pkg", en la carpeta
-   de arriba, y selecciona "Abrir" para ver el asistente.
-2. Si macOS muestra un aviso de que el paquete no está firmado por Apple:
-   - Ve a "Ajustes del Sistema" -> "Privacidad y seguridad".
-   - Baja hasta abajo y pulsa en "Abrir igualmente" junto al aviso de
-     RaneSixty-macOS-Universal.pkg.
+1. Haz doble clic en "RaneSixty-macOS-Universal.pkg", en la carpeta de
+   arriba, para ver el asistente.
+2. Si macOS lo bloquea, porque el paquete no está firmado por Apple,
+   mira "SI MACOS LO BLOQUEA", al principio: los mismos pasos, para el
+   .pkg.
 3. Sigue los pasos del instalador e introduce tu contraseña.
 
 * NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:

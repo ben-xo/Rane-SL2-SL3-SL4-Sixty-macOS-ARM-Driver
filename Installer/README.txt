@@ -8,6 +8,47 @@ En español: la carpeta Español tiene estas instrucciones (LEEME.txt) y
 los comandos en español.
 
 
+BEFORE YOU START
+----------------
+- This is a test build: it has never been run on a Sixty-series mixer.
+  Never test before a gig, or on a Mac you can't afford to have
+  misbehave.
+- Keep the mixer's master, booth and headphone levels down while
+  testing.
+- Installing it removes Rane's own driver for these mixers.
+  Uninstall.command removes this one.
+
+
+QUICK START: TESTING WITH YOUR MIXER
+------------------------------------
+1. Double-click Install.command, and type your Mac's password when it
+   asks. The first time, macOS blocks it, because this test build isn't
+   signed by Apple: see "IF MACOS BLOCKS IT" below. Install.command then
+   unblocks the rest of this folder.
+2. Plug the mixer into the Mac with its USB cable.
+3. Double-click Test-Kit.command, and follow it to the end (about 40 to
+   50 minutes, by model).
+4. Go to https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
+   (a free GitHub account is needed), choose your mixer's "test
+   report", fill it in, and drag in the zip the kit left on your
+   Desktop.
+Something wrong instead? Double-click Diagnostic-Capture.command, and
+attach the file it writes to a "Bug report", at the same link.
+
+
+IF MACOS BLOCKS IT
+------------------
+macOS 15 (Sequoia) and later, the first time you open a command (or
+the .pkg):
+1. macOS says it was not opened. Click "Done" (not "Move to Trash").
+2. Open System Settings -> Privacy & Security, and scroll down to
+   Security. Beside the message that "Install.command" was blocked,
+   click "Open Anyway", and confirm with your password or Touch ID.
+3. If macOS asks again, click "Open Anyway". The command opens in
+   Terminal.
+macOS 12 to 14: right-click the command -> Open, then Open.
+
+
 WHICH ONE DO I RUN?
 -------------------
 - Install.command installs the driver; Uninstall.command removes it.
@@ -156,17 +197,14 @@ Rane's original driver loaded):
 
 OPTION A (Recommended and quickest):
 1. Double-click "Install.command".
-   (If macOS asks whether to open it, right-click it -> Open.)
+   (If macOS blocks it, see "IF MACOS BLOCKS IT", at the top.)
 2. Type your Mac's password when the window asks for it, and press ENTER.
 3. The audio engine and the MIDI server restart by themselves.
 
 OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
-1. Right-click "RaneSixty-macOS-Universal.pkg" and choose "Open" to see
-   the installer.
-2. If macOS warns that the package isn't signed by Apple:
-   - Go to "System Settings" -> "Privacy & Security".
-   - Scroll to the bottom and click "Open Anyway" beside the warning
-     about RaneSixty-macOS-Universal.pkg.
+1. Double-click "RaneSixty-macOS-Universal.pkg" to see the installer.
+2. If macOS blocks it, because the package isn't signed by Apple, see
+   "IF MACOS BLOCKS IT", at the top: the same steps, for the .pkg.
 3. Follow the installer's steps and type your password.
 
 * IF THE OTHER MAC BLOCKS FILES COPIED FROM A USB STICK OR A DOWNLOAD:

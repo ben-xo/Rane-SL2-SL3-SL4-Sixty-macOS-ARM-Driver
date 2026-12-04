@@ -104,6 +104,17 @@ steps that need the tester, grouped by where the tester is.
   untested, and link to the test page.
 - **Never install one before a gig, or on a Mac you can't afford to have misbehave.** Installing restarts
   macOS's audio and MIDI services, which interrupts every app using sound.
+- **macOS blocks the first command a tester opens**, because the download isn't notarized. Unzipping a
+  downloaded zip passes its quarantine to every file in it, and Gatekeeper rejects each command ("no usable
+  signature") and the pkg [measured: a quarantined copy of the zip, `ditto -x -k`, `spctl -a`, macOS 27.0.1].
+  On macOS 15 and later the right-click → Open override is gone: the tester clicks "Done", then "Open Anyway"
+  in System Settings → Privacy & Security [read: Apple's Mac User Guide for macOS 15, "Open a Mac app from an
+  unknown developer"]. Only the first command needs it: `Install.command` clears the quarantine from the whole
+  folder (`xattr -cr`), leaving none [measured: the same copy], and a Spanish twin runs its English command
+  through `bash`, which Gatekeeper doesn't check [inferred]. The dialog's buttons and the Spanish names of the settings
+  ("Ajustes del Sistema", "Privacidad y seguridad", "Abrir igualmente") are [inferred] until a person has seen
+  them. `README.txt` ("IF MACOS BLOCKS IT"), `LEEME.txt` ("SI MACOS LO BLOQUEA") and the release notes give the
+  steps.
 - The installer removes Rane's own Sixty driver. On Apple silicon that driver never worked. On an Intel Mac
   that still runs it, the tester should keep Rane's installer, to put it back.
 - `Uninstall.command` (`Español/Desinstalar.command`) removes everything the package installed, which was checked on a Mac

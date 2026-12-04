@@ -134,9 +134,17 @@ published as a pre-release (`--prerelease`):
 D=$(mktemp -d)
 git show $C:Installer/RaneSixty-macOS-Universal.pkg > $D/RaneSixty-macOS-Universal.pkg
 git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
-{ echo '**Install:** download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and open the `Rane-Sixty-Installer` folder: `README.txt` says which command to run (`Install.command`, then `Test-Kit.command` to help test, or `Diagnostic-Capture.command` if something is wrong). En español: la carpeta `Español` (`LEEME.txt`). Universal (Apple Silicon and Intel).'
+{ echo '**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on. Never test before a gig, or on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels down while testing. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
   echo
-  echo '**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on.'
+  echo '**Quick start: testing with your mixer**'
+  echo '1. Download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip` below and double-click it. In the `Rane-Sixty-Installer` folder, double-click `Install.command` and type your Mac'"'"'s password when it asks. The first time, macOS blocks it (see below); it then unblocks the rest of the folder.'
+  echo '2. Plug the mixer into the Mac with its USB cable.'
+  echo '3. Double-click `Test-Kit.command` and follow it to the end (about 40 to 50 minutes, by model).'
+  echo '4. [Open a new issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose), choose your mixer'"'"'s "test report", and drag in the zip the kit left on your Desktop.'
+  echo
+  echo 'Something wrong instead? `Diagnostic-Capture.command`, and a "Bug report" at the same link. `README.txt` in the folder has the rest. Universal (Apple Silicon and Intel), macOS 12 or later. En español: la carpeta `Español` (`LEEME.txt`, `Instalar.command`, `Pruebas.command`).'
+  echo
+  echo '**If macOS blocks it** (macOS 15 and later): click "Done" (not "Move to Trash"), open System Settings → Privacy & Security, scroll down to Security, click "Open Anyway" beside the message about the command, and confirm with your password or Touch ID. macOS 12 to 14: right-click the command → Open, then Open.'
   echo
   echo '**Stay up to date:** Watch → Custom → Releases on this page, or the feed, https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom. Your own issue is your thread: we answer there, and say there when a build fixes what you found. For one short note per test build, subscribe to the pinned issue "Sixty testing: status".'
   echo
