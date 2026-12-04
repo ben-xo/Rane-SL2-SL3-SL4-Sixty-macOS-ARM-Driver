@@ -178,6 +178,28 @@
     }
 }
 
+/* sixtysim's control commands, as the debug driver's simulator takes them: fader <channel> <v>, xfader <v>,
+   knob|switch <name> <v>, button <name> (pressed and released). The leftmost fader opens the loopback, as the
+   simulator's loop_route does. */
+- (BOOL)simulatorMove:(NSArray<NSString *> *)args {
+    if (!_driverSim || _driverSim == SIXTY_SIMULATED_REPLAY || !args.count) return NO;
+    NSString *cmd = args[0], *name = nil;
+    int v = -1;
+    if ([cmd isEqual:@"fader"] && args.count == 3) { name = [@"fader" stringByAppendingString:args[1]]; v = args[2].intValue; }
+    else if ([cmd isEqual:@"xfader"] && args.count == 2) { name = @"xfader"; v = args[1].intValue; }
+    else if (([cmd isEqual:@"knob"] || [cmd isEqual:@"switch"]) && args.count == 3) { name = args[1]; v = args[2].intValue; }
+    else if ([cmd isEqual:@"button"] && args.count == 2) name = args[1];
+    SimdataCtl ctl;
+    if (!name || !simdata_find(_sm, name.UTF8String, &ctl) || v > 127) return NO;
+    if ([name isEqual:@"fader1"]) _loopback = v > 0;
+    for (int i = 0; i < (v < 0 ? 2 : 1); i++) {
+        uint8_t msg[3] = { ctl.status, ctl.number, v < 0 ? kSimdataButtonPress[i] : (uint8_t)v };
+        [self queue:[self report:0x40 hidi:msg length:3] at:_t + 0.01 * (i + 1)];
+    }
+    [self sleep:0.05];
+    return YES;
+}
+
 /* ---- The tester ---- */
 
 - (NSString *)answerFor:(NSString *)key kind:(KitAskKind)kind {

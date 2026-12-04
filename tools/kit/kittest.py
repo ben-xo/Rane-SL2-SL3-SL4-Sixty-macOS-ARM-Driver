@@ -826,17 +826,28 @@ def main():
                   + (f" (not: {(misnamed + unheaded)[:4]})" if misnamed or unheaded else ""))
             failed = [q for q, rec in res["records"].items() if rec["status"] == "failed"] + [c["name"] for c in res["validation"] if c["result"] == "fail"]
             check(not failed, f"{what}: the run is otherwise as the kit's simulation's: nothing failed" + (f" ({failed})" if failed else ""))
-            # Against a simulated mixer only what the driver can carry is asked: the start, the loopback (one sixtysim
-            # line) and the controls (sixtysim's MIDI). Serato can't find it (no USB device), it has no cable, panel,
-            # meters or sockets, and an install would replace the debug driver: those steps are skipped, saying why.
+            # Against a simulated mixer only what the driver can carry is run, and the kit acts it out itself with
+            # sixtysim's commands (the loopback's fader, each control): only the start is asked. A replay plays a
+            # tester's reports, so there the loopback and the controls are still asked. Serato can't find it (no USB
+            # device), it has no cable, panel, meters or sockets, and an install would replace the debug driver:
+            # those steps are skipped, saying why.
             lines = r.stdout.splitlines()
             keys = [k for i, line in enumerate(lines) if line.startswith(">>>") for k in [prompt_key(lines, i)] if k]
-            asked = [k for k in keys if not (k.startswith("start.") or k == "loop.setup" or k.startswith("midi.ctl"))]
+            replay = flag != "--driver-simulator"
+            asked = [k for k in keys if not (k.startswith("start.") or (replay and (k == "loop.setup" or k.startswith("midi.ctl"))))]
             sk, ph, ch = res["records"]["SERATO-01"], res["records"]["SYS-04"], res["records"]["CH-01"]
             check(keys and not asked and sk["status"] == ph["status"] == ch["status"] == "skipped" and "no USB device" in sk["notes"]
                   and "no USB device" in ph["notes"] and "mixer itself" in ch["notes"],
-                  f"{what}: only the start, the loopback and the controls are asked ({len(keys)} prompts); Serato, the physical "
-                  f"and the panel-and-meter steps are skipped, saying why" + (f" (asked: {asked[:4]})" if asked else ""))
+                  f"{what}: only the start{', the loopback and the controls' if replay else ''} asked ({len(keys)} prompts); Serato, "
+                  f"the physical and the panel-and-meter steps are skipped, saying why" + (f" (asked: {asked[:4]})" if asked else ""))
+            if not replay:
+                # The Sixty-Eight: the loopback's fader, each control, its four selectors and its FLEXFX buttons.
+                moved = res["records"]["MIDI-01"]["value"]["controls"]
+                empty = [n for n, v in moved.items() if not (isinstance(v, dict) and v.get("raw")) and not str(v).startswith("not asked")]
+                said = [line for line in lines if re.match(r"^(loop\.setup|midi\.ctl\.[a-z0-9]+): the kit moves the simulated mixer's control itself: sixtysim ", line)]
+                check(moved and not empty and res["records"]["CH-06"]["status"] == "answered" and len(said) == 1 + sum(isinstance(v, dict) for v in moved.values()) + 4 + 1,
+                      f"{what}: the kit moves the loopback's fader and each control itself ({len(said)} lines saying so), and captures "
+                      f"what each sent" + (f" (not: {empty[:3]})" if empty else ""))
             refused = subprocess.run(ingest + [str(zpath)], capture_output=True, text=True)
             if flag == "--driver-simulator":
                 check(refused.returncode == 1 and "simulated run" in refused.stdout and "sixtysim" in refused.stdout,

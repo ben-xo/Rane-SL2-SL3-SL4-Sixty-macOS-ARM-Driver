@@ -136,6 +136,11 @@ double kit_gate_wait(void);
 /* ... replaying another run's results (its status says SIXTY_SIMULATED_REPLAY: sixtysim replay): the run is
    stamped SIMULATED REPLAY throughout instead. Once seen, for the rest of the run. */
 - (BOOL)replayMixer;
+/* A debug driver's simulated mixer (simulatedMixer): move one of its controls as sixtysim does, with sixtysim's own
+   arguments (@[@"xfader", @"127"], @[@"button", @"cue1"]), so the mixer's report reaches the driver and the kit
+   captures it as a tester's move. NO if it couldn't: sixtysim isn't installed (only the debug run-through package
+   installs it), or it refused. */
+- (BOOL)simulatorMove:(NSArray<NSString *> *)args;
 /* Seconds since the run started, on the clock every timestamp below uses. */
 - (double)now;
 - (void)sleep:(double)seconds;

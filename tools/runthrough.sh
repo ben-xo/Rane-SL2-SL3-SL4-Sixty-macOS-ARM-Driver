@@ -5,9 +5,8 @@
 #      takes a read-only snapshot of what the packages touch;
 #   2. installs the debug run-through package, and walks through the simulated mixer (docs/SIMULATOR.md,
 #      "Run-through walkthrough"): sixtysim's scripts against the installed driver, the control panel as each
-#      model, and, unless --no-kit, the test kit end to end against the simulated Sixty-Eight. The kit asks for
-#      the mixer's controls to be moved: that is the one thing done in a second Terminal window, with sixtysim
-#      (the kit names each control, and `sixtysim controls 68` gives the command for it);
+#      model, and, unless --no-kit, the test kit end to end against the simulated Sixty-Eight, which moves the
+#      simulated mixer's controls itself with sixtysim: its one prompt is the first;
 #   3. uninstalls it, and checks nothing of it is left;
 #   4. installs the release package and checks it took (docs/RELEASING.md, section 6: the receipt, every
 #      installed file against the package, the driver's and the MIDI plug-in's log lines), then uninstalls it
@@ -197,12 +196,10 @@ if [ "${SEEN:-0}" = 1 ]; then
     if [ $KIT = 1 ]; then
         "$SIM" on 68 >/dev/null 2>&1; sleep 3
         echo
-        echo "The test kit runs next, here. Against the simulated mixer it asks only what the driver can carry: the"
-        echo "loopback and the mixer's controls. It skips, saying why, Serato (it can't find a mixer with no USB"
-        echo "device), the physical steps, the steps that read the panel or watch its meters, and its own reinstall"
-        echo "and uninstall. When it asks you to move a control, type the sixtysim command for it in a second Terminal"
-        echo "window: \`sixtysim controls 68\` lists them, with the text the kit names each by (for example:"
-        echo "sixtysim fader 1 127). Any step can be skipped with x."
+        echo "The test kit runs next, here. Against the simulated mixer it runs only what the driver can carry, the"
+        echo "loopback and the mixer's controls, and moves the simulated fader and controls itself with sixtysim. It"
+        echo "skips, saying why, Serato (it can't find a mixer with no USB device), the physical steps, the steps that"
+        echo "read the panel or watch its meters, and its own reinstall and uninstall. Its one prompt is the first."
         t0=$(now)
         /usr/local/bin/sixtykit --out "$RUN" --fresh
         z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)

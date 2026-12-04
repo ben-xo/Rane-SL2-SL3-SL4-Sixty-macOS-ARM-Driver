@@ -337,39 +337,22 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    Sixty-Two and Sixty-Four. `sixtysim controls` lists each model's controls.
 5. **The kit, end to end.** With `sixtysim on 68` (or any model), run `sixtykit` (or `Pruebas-Rane-Sixty.command`).
    It says the run is SIMULATED and names its folder so, and says in one line what you'll need; it prints no
-   list of steps (`sixtykit --plan 68` does, for reading beforehand). Press ENTER at `start.quit`; the automatic
-   checks then run on their own. There is no gate: each group's first prompt is one, and the physical steps'
-   first unplug waits up to 900 s. Answer its prompts from a second Terminal:
-   - *at the Mac* (`serato.open`): `x` (Serato is never run against the simulator), which skips the rest of
-     the group;
-   The kit names each control by the text printed on the Sixty-Eight (`sixtysim controls 68` lists them, with
-   the `sixtysim` name to type for each):
-   - *at the mixer*, first *the loopback* (`loop.setup`): the fader labelled 'PGM 1' up, `sixtysim fader 1 127`,
-     then ENTER. The loopback's measurements then run on their own, and measure the simulator's own latency; at
-     `loop.done`, ENTER;
-   - *the mixer's controls* (`midi.controls`): the crossfader, `sixtysim xfader 0`, `xfader 127`, `xfader 64`;
-     the fader 'PGM 2', `fader 2 127`, `fader 2 0`; the 'HIGH' knob of 'PGM 1', `knob eq-hi1 0`, `knob eq-hi1 127`,
-     `knob eq-hi1 64`; its 'FILTER', `knob filter1 0`, `knob filter1 64`; its 'CUE' twice, `button cue1`; its
-     'FLEXFX' twice, `button fx1`; each 'PGM n SOURCE' selector,
-     `switch input<n> 2`, `switch input<n> 1`; on the Sixty-Eight, every channel's 'FLEXFX', `button fx1` to
-     `button fx4`. Press ENTER in the kit after each;
-   - *the labels no drawing shows* (`panel.labels`): type what the panel data guesses ('HEADPHONES' for the
-     Sixty-Eight's headphone jacks, 'FLEXFX MIX LEVEL' for its FlexFX level knob), or `x`;
-   - *audio out and in* (`out.pairs`, `out.aux_insert`, `in.channels`, `in.settings`, `in.clip`): the kit plays
-     tones and asks what a meter shows; every input pair already carries its own tone, so answer as the panel's
-     meters show, or type `x` to skip;
-   - *the physical steps*, *unplug and replug* (`phys.replug`, `phys.replug_stream`): `sixtysim off` for the
-     unplug, `sixtysim on 68` for the replug;
-   - *the USB jacks A and B* (`phys.ports`): at each "unplug", `sixtysim off`; at the replug into jack A,
-     `sixtysim on 68 A`, and into jack B, `sixtysim on 68 B`; *a computer on the other port*
-     (`phys.other_computer`): `sixtysim other-port on`, then `off`;
-   - *sleep*, *a USB 1.1 hub*, *two Macs*, *another model*, *an SL box*, *install again*: `x` (the simulator
-     can't stand in for them).
+   list of steps (`sixtykit --plan 68` does, for reading beforehand). Press ENTER at `start.quit`: that is the
+   one prompt. The automatic checks run on their own, then what the driver can carry, which the kit acts out
+   itself with `sixtysim`, printing each command in a line of its own instead of a prompt:
+   - *the loopback* (`loop.setup`): `sixtysim fader 1 127`, the leftmost fader up. The loopback's measurements
+     then run, and measure the simulator's own latency;
+   - *the mixer's controls* (`midi.controls`): the crossfader, `xfader 0`, `127`, `0`; the second fader,
+     `fader 2 127`, `0`; the leftmost channel's high EQ and filter knobs, `knob eq-hi1` and `knob filter1` at
+     `0`, `127`, `64`; its cue and FX buttons twice, `button cue1`, `button fx1`; each channel's selector,
+     `switch input<n> 127`, `0`; on the Sixty-Eight, every channel's FX button, `button fx1` to `button fx4`.
+     The record source, set in a menu, isn't run. Each control's capture is what the driver passed on.
 
-   Some of its checks of what is built fail against the simulator, as they should: the early capture read is
-   never judged (there is no USB), and the steps skipped above leave their questions open. At the end, check the
-   zip: `rane-sixty-results-SIMULATED-sixty-eight-<date>.zip`, every file in it named and headed SIMULATED, and
-   `python3 -I tools/kit/ingest.py <zip>` refusing it.
+   Everything else is skipped, each saying why: Serato DJ Pro (it finds a mixer by its USB device, which the
+   simulator doesn't have), every physical step (no cable, and nothing for the Mac's sleep to suspend), the
+   steps that read the panel, watch the meters, listen or plug into a socket, and the kit's own reinstall and
+   uninstall (they would replace the debug driver). At the end, check the zip: `rane-sixty-results-SIMULATED-sixty-eight-<date>.zip`, every file in it
+   named and headed SIMULATED, and `python3 -I tools/kit/ingest.py <zip>` refusing it.
 6. **Uninstall.** `sixtysim off`, then `Desinstalar-Rane-Sixty.command`: the driver, the tools and `sixtysim`
    go; Audio MIDI Setup lists no Sixty device.
 

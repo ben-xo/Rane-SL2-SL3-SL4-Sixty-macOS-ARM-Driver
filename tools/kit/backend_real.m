@@ -211,6 +211,13 @@ static NSString *strprop(AudioObjectID d, AudioObjectPropertySelector sel) {
     return _replayMixer;
 }
 
+/* sixtysim, where the debug run-through package installs it; through kit_run_program, so programs.txt records it. */
+- (BOOL)simulatorMove:(NSArray<NSString *> *)args {
+    NSString *tool = @"/usr/local/bin/sixtysim";
+    if (!_simMixer || _replayMixer || ![[NSFileManager defaultManager] isExecutableFileAtPath:tool]) return NO;
+    return kit_run_program(tool, args, nil) != nil;
+}
+
 static double host_seconds(uint64_t t, uint64_t t0) {
     static mach_timebase_info_data_t tb;
     if (!tb.denom) mach_timebase_info(&tb);

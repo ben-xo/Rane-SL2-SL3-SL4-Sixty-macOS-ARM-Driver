@@ -896,6 +896,42 @@ static double last_control_message(KitRun *k, double t0) {
     return last;
 }
 
+/* Against a debug driver's simulated mixer (not a replay) the kit moves each control itself, with sixtysim's
+   commands (docs/SIMULATOR.md): the moves a tester would make, sweeping a knob or fader end to end, pressing a
+   button twice. nil for a step it can't act out (the record source, set in a menu the simulator doesn't have). */
+static NSArray<NSArray<NSString *> *> *simulator_moves(KitRun *k, NSString *key) {
+    NSString *c = [key substringFromIndex:9];
+    NSArray *sweep = @[ @"0", @"127", @"64" ];
+    NSMutableArray *m = [NSMutableArray array];
+    if ([c isEqual:@"crossfader"]) for (NSString *v in @[ @"0", @"127", @"0" ]) [m addObject:@[ @"xfader", v ]];
+    else if ([c isEqual:@"fader2"]) for (NSString *v in @[ @"127", @"0" ]) [m addObject:@[ @"fader", @"2", v ]];
+    else if ([c isEqual:@"eq1"]) for (NSString *v in sweep) [m addObject:@[ @"knob", @"eq-hi1", v ]];
+    else if ([c isEqual:@"filter1"]) for (NSString *v in sweep) [m addObject:@[ @"knob", @"filter1", v ]];
+    else if ([c isEqual:@"cue1"]) for (int i = 0; i < 2; i++) [m addObject:@[ @"button", @"cue1" ]];
+    else if ([c isEqual:@"fx"]) for (int i = 0; i < 2; i++) [m addObject:@[ @"button", @"fx1" ]];
+    else if ([c hasPrefix:@"selector"])
+        for (NSString *v in @[ @"127", @"0" ]) [m addObject:@[ @"switch", [NSString stringWithFormat:@"input%d", [c substringFromIndex:8].intValue], v ]];
+    else if ([c isEqual:@"flexfx"]) for (int ch = 1; ch <= channels(k); ch++) [m addObject:@[ @"button", [NSString stringWithFormat:@"fx%d", ch] ]];
+    else return nil;
+    return m;
+}
+
+/* The kit acts the moves out on the simulated mixer, saying so in one line instead of a prompt; NO if it can't
+   (sixtysim missing or refusing), and the prompt is shown as for a mixer. */
+static BOOL simulator_drive(KitRun *k, NSString *key, NSArray<NSArray<NSString *> *> *moves) {
+    if (!k.simulatedMixer || k.replayMixer || !moves.count) return NO;
+    NSMutableArray *said = [NSMutableArray array];
+    for (NSArray<NSString *> *args in moves) {
+        if (![k.be simulatorMove:args]) return NO;
+        [said addObject:[args componentsJoinedByString:@" "]];
+        [k.be sleep:0.1];
+    }
+    NSString *cmds = [said componentsJoinedByString:@"; "];
+    [k sayEn:[NSString stringWithFormat:@"%@: the kit moves the simulated mixer's control itself: sixtysim %@", key, cmds]
+          es:[NSString stringWithFormat:@"%@: el kit mueve el control del mezclador simulado: sixtysim %@", key, cmds]];
+    return YES;
+}
+
 /* One control: the kit waits for it to move, and the step ends once it has sent nothing for KIT_CONTROL_QUIET s,
    with nothing to press (docs/TEST-DESIGN.md, goal 2). The kit doesn't wait for a known message: finding out
    which messages each control sends is the point (MIDI-01). Whatever came is kept, even if the wait ran out or
@@ -903,7 +939,10 @@ static double last_control_message(KitRun *k, double t0) {
    (a menu), which may send nothing at all; it ends when the tester presses ENTER instead. */
 static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSString *es, BOOL untilEnter) {
     double t0 = [k.be now];
-    if (untilEnter) {
+    if (simulator_drive(k, key, simulator_moves(k, key))) {
+        [k.be sleep:0.5];
+        untilEnter = YES;
+    } else if (untilEnter) {
         if (![k ask:key en:en es:es kind:KitAskDo]) return nil;
         [k.be sleep:0.3];
     } else {
@@ -949,6 +988,8 @@ static void step_controls(KitRun *k) {
     int done = 0, asked = 0;
     for (size_t i = 0; i < sizeof c / sizeof c[0]; i++) {
         NSString *none = !strcmp(c[i].key, "midi.ctl.recsource") ? kit_none(k.model, @"record_source") : nil;
+        if (!none && k.simulatedMixer && !k.replayMixer && !simulator_moves(k, @(c[i].key)))
+            none = @"a simulated mixer has no menu to set it in";
         if (none) { v[[@(c[i].key) substringFromIndex:9]] = [@"not asked: " stringByAppendingString:none]; continue; }
         asked++;
         NSDictionary *r = capture_control(k, @(c[i].key), te(k, 1, @(c[i].en)), ts(k, 1, @(c[i].es)), !strcmp(c[i].key, "midi.ctl.recsource"));
@@ -1199,8 +1240,13 @@ static void step_clip(KitRun *k) {
 
 static void step_loop_setup(KitRun *k) {
     int lo = loop_out(k), li = loop_in(k);
+    BOOL driven = NO;
     for (int attempt = 0; attempt < 2; attempt++) {
-        NSString *a = k.simulatedMixer && !attempt
+        /* Against the driver's simulator the kit opens the loopback itself, and there is no one to ask to check it. */
+        if (!attempt) driven = simulator_drive(k, @"loop.setup", @[ @[ @"fader", @"1", @"127" ] ]);
+        else if (driven) break;
+        NSString *a = driven ? @""
+            : k.simulatedMixer && !attempt
             /* The simulated mixer's loopback runs through the leftmost channel's fader, which starts down
                (tools/sim/simdata.json, loop_route): the one thing to set, with sixtysim. */
             ? [k ask:@"loop.setup" en:@"Simulated mixer: in the second Terminal, type `sixtysim fader 1 127` (its leftmost fader up; nothing else to set). Press ENTER."
