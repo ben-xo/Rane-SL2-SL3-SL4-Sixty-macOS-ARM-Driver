@@ -85,7 +85,7 @@ static int dump_updater(io_service_t svc, const image_t *im, const char *save) {
         printf("the table differs from a valid one only by the mark 0x17 leaves (byte 0x0A one higher): an update that\n"
                "stopped before writing anything. `sixtyflash --leave-updater` (untested) or a full sixtyflash brings it back.\n");
     else if (dev.valid_crc)
-        printf("the table itself is valid, so a section fails its CRC check (an update that did not finish): run sixtyflash\n");
+        printf("the table itself is valid, so a section fails its CRC check (an update that did not finish): run sixtyflash --update\n");
 
     if (save) {
         /* Write it; fwrite may leave the last of it in stdio's buffer: write that out, have the system
