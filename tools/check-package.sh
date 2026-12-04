@@ -37,10 +37,12 @@
 #      /usr/local/bin, the zip's tools/sim/scripts is the committed scripts, and the installer's title and both
 #      Welcome pages, English and Spanish, say so.
 #  11. hwtest's prompts (tools/hwtest.sh, not in the package; checked here because make package is where the
-#      tree's scripts are checked): its act() helper, run with a stub, prints the shared prompt format, two
-#      newline-terminated lines, `>>> [PROMPT <id> wait=<n>s|none] <text>` and its hint, indented; nothing else
-#      in hwtest prints a `>>>` line; every act call has a stable id; and every wait for a person is 300 s or
-#      more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait).
+#      tree's scripts are checked; docs/TEST-DESIGN.md, goals 2, 5 to 7): its act() helper, run with a stub,
+#      prints two newline-terminated lines from one printf, the instruction first, `>>> <text>`, then
+#      `    (waits up to <n> s for the change; <id>)`; nothing else in hwtest prints a `>>>` line; nothing of the
+#      old gate or prompt format is left (PROMPT, ack_wait, the ready file, the step list); every act call has a
+#      stable id; and every wait for a person is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given
+#      its own wait).
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
 #      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
 #      "Docs"; review lens 12a).
@@ -346,25 +348,34 @@ check_sim() {
 }
 check_sim
 
-# 11. hwtest's prompts: the shared format (AGENTS.md, "Testing"), from its one helper, and no wait for a person
-# shorter than 300 s. act() is taken out of the script and run alone; nothing else of hwtest runs.
+# 11. hwtest's prompts: the shared format (docs/TEST-DESIGN.md, goals 2, 5 to 7), from its one helper, and no wait
+# for a person shorter than 300 s. act() is taken out of the script and run alone; nothing else of hwtest runs.
 check_hwtest_prompts() {
-    local mark=$FAILS H="$ROOT/tools/hwtest.sh" out re n w calls
-    re='^>>> \[PROMPT [a-z0-9._-]+ wait=([0-9]+s|none)\] .+$'
-    out=$(WAIT_S=300; eval "$(sed -n '/^act() {/,/^}/p' "$H")"; act phys.check "a step" 300; act phys.check.none "a step" none "(a hint)")
+    local mark=$FAILS H="$ROOT/tools/hwtest.sh" out body n w calls old
+    out=$(WAIT_S=300; eval "$(sed -n '/^act() {/,/^}/p' "$H")"; act phys.check "Do a step." 900; act phys.check.default "Do another step.")
     n=$(printf '%s\n' "$out" | wc -l | tr -d ' ')
     [ "$n" = 4 ] || fail "hwtest's act() printed $n lines for two prompts, not 4"
-    printf '%s\n' "$out" | sed -n '1p;3p' | grep -vqE "$re" && fail "hwtest's act() prints a prompt not in the shared format: $(printf '%s' "$out" | head -1)"
-    printf '%s\n' "$out" | sed -n '2p;4p' | grep -vqE '^    [^ ]' && fail "hwtest's act() prints no indented hint after its prompt"
-    grep -nE '>>>' "$H" | grep -vE "^[0-9]+:#|printf '>>> \[PROMPT " >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "^[0-9]+:#|printf '>>> \[PROMPT " | head -1)"
-    # The prompt ids at every call of act and ack_wait; ack_wait's own call of act passes its id on ("$1").
-    calls=$(grep -oE '^ *(act|ack_wait) [^ ]+' "$H" | awk '{ print $2 }' | grep -vxF '"$1"' || true)
+    # The instruction first: ">>> <text>", nothing in brackets before it.
+    printf '%s\n' "$out" | sed -n '1p;3p' | grep -vqE '^>>> [^[ ].*[^ ]$' && fail "hwtest's act() prints a prompt that doesn't lead with the instruction: $(printf '%s' "$out" | head -1)"
+    # Then the wait and the step id, as given (the default wait is HWTEST_WAIT's).
+    [ "$(printf '%s\n' "$out" | sed -n 2p)" = "    (waits up to 900 s for the change; phys.check)" ] &&
+    [ "$(printf '%s\n' "$out" | sed -n 4p)" = "    (waits up to 300 s for the change; phys.check.default)" ] ||
+        fail "hwtest's act() doesn't print '    (waits up to <n> s for the change; <id>)' after its instruction: $(printf '%s\n' "$out" | sed -n 2p)"
+    # Both lines from one printf, so they go out whole and at once (goal 6).
+    body=$(sed -n '/^act() {/,/^}/p' "$H")
+    [ "$(printf '%s\n' "$body" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 1 ] || fail "hwtest's act() prints its two lines with more than one printf"
+    grep -nE '>>>' "$H" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "^[0-9]+:#|printf '>>> %s" | head -1)"
+    # No up-front list and no Enter gate (goal 2): the first step's own wait is the gate.
+    old=$(grep -nE 'PROMPT|ack_wait|READY_FILE|HWTEST_AT_BOX|physical_plan|at_box_gate|read -r -t' "$H" | grep -vE '^[0-9]+: *#' || true)
+    [ -z "$old" ] || fail "hwtest still has the old gate or prompt format: $(printf '%s\n' "$old" | head -1)"
+    # The prompt ids at every call of act.
+    calls=$(grep -oE '^ *act [^ ]+' "$H" | awk '{ print $2 }' || true)
     [ -n "$calls" ] || fail "hwtest calls act() nowhere"
     printf '%s\n' "$calls" | grep -vqE '^[a-z0-9._-]+$' && fail "hwtest has an act() id that isn't a stable id: $(printf '%s\n' "$calls" | grep -vE '^[a-z0-9._-]+$' | head -1)"
     for w in $(sed -nE 's/.*HWTEST_(GATE_)?WAIT:-([0-9]+).*/\2/p' "$H") $(grep -E '^ *act ' "$H" | grep -oE '" [0-9]+( |$)' | tr -d '" '); do
         [ "$w" -ge 300 ] || fail "hwtest waits $w s for a person: under 300 s"
     done
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's prompts: the shared format from act(), $(printf '%s\n' "$calls" | wc -l | tr -d ' ') act and ack_wait calls with stable ids, every wait 300 s or more"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') act calls with stable ids; no gate or step list; every wait 300 s or more"; fi
 }
 check_hwtest_prompts
 

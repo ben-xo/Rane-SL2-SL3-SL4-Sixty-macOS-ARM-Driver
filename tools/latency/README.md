@@ -82,9 +82,9 @@ What the route means for the results:
   one played in its lowest mantissa bit, and a silent channel can arrive as the smallest denormal instead
   of 0. Any comparison of captured samples must allow that (`same_but_lsb` and `is_silence` in
   `common.h`); the tools that use thresholds are far above it.
-- **No feedback loop:** the mixers have no thru, so nothing has to be unplugged afterwards. Set the mixer
-  channel back to its usual input when the tests are done (hwtest says when: at its gate before the steps
-  at the mixer).
+- **No feedback loop:** the mixers have no thru, so nothing has to be unplugged afterwards, and hwtest's
+  steps at the mixer leave the loopback as it is. Set the mixer channel back to its usual input when you
+  have finished testing.
 
 ## Setup
 
@@ -115,16 +115,19 @@ runs them in the order that needs the fewest physical steps:
    heartbeat sent), IO buffer sizes, the level meters, and with a debug build `dptest.sh`, the capture
    packet sizes and the `sixtydbg` fault hooks (a USB stall, errored capture packets);
 3. steps for someone at the mixer: sleeping and waking the Mac, and unplugging and replugging while idle
-   (a MIDI setting must survive it) and while a (silent) stream runs. They all come last, behind one gate.
-   The run prints the whole list of steps at the start and again at the gate, then waits there until
-   someone is at the mixer: press Enter, or `touch` the ready file it names. `HWTEST_AT_BOX=1` skips the
-   gate, and `HWTEST_GATE_WAIT` (default 900 s) is how long it waits there; if nobody comes, the steps are
-   skipped, not failed. After the gate, each step waits (`HWTEST_WAIT`, default 300 s) until it sees the
-   change, so nothing more needs typing. After a `--loopback` run, the gate is the moment to set the mixer
-   channel back to its usual input. `ARGS="--no-physical"` skips the steps at the mixer.
-   Each instruction is two lines, `>>> [PROMPT <id> wait=<n>s] <text>` and its hint, indented: the format
-   the SL and Sixty test scripts and the test kit share (`AGENTS.md`, "Testing"), so a watcher can grep for
-   it.
+   (a MIDI setting must survive it) and while a (silent) stream runs. They all come last, and the loopback
+   stays as it is. There is no separate gate: the first step waits up to `HWTEST_GATE_WAIT` (default 900 s)
+   for someone to walk to the mixer, and if nobody does it, every step at the mixer is skipped. Each later
+   step waits up to `HWTEST_WAIT` (default 300 s) until it sees the change, so nothing needs typing. A step
+   nobody does is reported as SKIP with the reason, not as a failure; the unplug and replug are seen in the
+   USB registry, so only what the driver does with them can fail. `ARGS="--no-physical"` skips the steps at
+   the mixer.
+   Each instruction is two lines: the instruction first, `>>> <text>`, then
+   `    (waits up to <n> s for the change; <id>)`. It's the format the SL and Sixty test scripts and the test
+   kit share (`docs/TEST-DESIGN.md`, goal 5), so a watcher can grep for `>>>`. The summary at the end gives
+   the counts, each failure with its reason, what wasn't tested and why, and the test configuration (model,
+   firmware, rate, link, USB port, hubs, build, macOS). The driver's log streams to a file beside hwtest's
+   own for the whole run, synced to disk every few seconds; both are named at the end.
 
 Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that need
 the debug build's counters and hooks; run it again with a debug build to cover those. `dptest.sh` (and so
@@ -137,7 +140,7 @@ the debug build's counters and hooks; run it again with a debug build to cover t
 | `bin/rtlat <device> <out-ch> <in-ch> [clicks] [buffer]` | Round-trip latency. Plays clicks, finds them in the input, and reports the latency the HAL's timestamps don't account for ("hidden") and the estimated DVS round trip | every click found; hidden latency close to the driver's reported total |
 | `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second | "0 glitches, 0 level drops" |
 | `dptest.sh <seconds>` | `sinetest` idle, then with every core busy, plus the driver's counters from its log (debug build) | prints PASS |
-| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them | prints PASS |
+| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them. It reads the device and its rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS |
 | `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SixtyDevice.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid |
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
 | `bin/sixtydbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF5` through the driver's `sixh` property, never sent to the mixer) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sixtypanel safety <ms>`.) | — |
