@@ -32,17 +32,17 @@ msg "   RANE SIXTY-SERIES DRIVER UNINSTALLER                   " \
 echo "=========================================================="
 echo ""
 msg "This removes the SixtyDevice.driver driver, the SixtyMidiDriver.plugin MIDI driver," \
-    "Se eliminaran el driver SixtyDevice.driver, el driver MIDI SixtyMidiDriver.plugin,"
+    "Se eliminarán el driver SixtyDevice.driver, el driver MIDI SixtyMidiDriver.plugin,"
 msg "SixtyOneApi, SixtyTwoApi and SIXTY-EIGHTApi.framework, the empty extensions" \
-    "SixtyOneApi, SixtyTwoApi y SIXTY-EIGHTApi.framework, las extensiones vacias"
+    "SixtyOneApi, SixtyTwoApi y SIXTY-EIGHTApi.framework, las extensiones vacías"
 msg "Serato DJ Pro 2.5.5 looks for in /Library/Extensions, the Sixty Control Panel app," \
     "que Serato DJ Pro 2.5.5 busca en /Library/Extensions, la app Sixty Control Panel,"
 msg "the sixtypanel, sixtydump, sixtyflash, sixtydiag and sixtykit tools (and sixtysim, from a debug" \
     "las utilidades sixtypanel, sixtydump, sixtyflash, sixtydiag y sixtykit (y sixtysim, de un paquete de"
 msg "run-through package), and the firmware images installed for sixtyflash." \
-    "depuracion), y las imagenes de firmware instaladas para sixtyflash."
+    "depuración), y las imágenes de firmware instaladas para sixtyflash."
 msg "(It will ask for your Mac's login password)" \
-    "(Te pedira la contrasena de inicio de sesion de tu Mac)"
+    "(Te pedirá la contraseña de inicio de sesión de tu Mac)"
 echo ""
 
 sudo rm -rf "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"

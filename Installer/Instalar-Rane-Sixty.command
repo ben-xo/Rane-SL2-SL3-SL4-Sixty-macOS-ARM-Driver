@@ -42,11 +42,11 @@ msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
 echo "=========================================================="
 echo ""
 msg "WARNING: this driver has not been tested on hardware yet." \
-    "AVISO: este driver todavia no se ha probado con hardware."
+    "AVISO: este driver todavía no se ha probado con hardware."
 msg "No Sixty-series mixer has been available to test it on," \
-    "No ha habido ningun mezclador de la serie Sixty con el que"
+    "No ha habido ningún mezclador de la serie Sixty con el que"
 msg "so it may not work yet. If it doesn't work," \
-    "probarlo, asi que puede que aun no funcione. Si no funciona,"
+    "probarlo, así que puede que aún no funcione. Si no funciona,"
 msg "Desinstalar-Rane-Sixty.command (uninstall) removes it." \
     "Desinstalar-Rane-Sixty.command lo elimina."
 echo ""
@@ -63,9 +63,9 @@ msg "Removing macOS's quarantine block (Gatekeeper)..." \
 xattr -cr "$DIR" 2>/dev/null || true
 
 msg "Installing the Rane Sixty-series CoreAudio and MIDI driver and its libraries for Serato DJ..." \
-    "Instalando el driver CoreAudio y MIDI de Rane serie Sixty y sus librerias para Serato DJ..."
+    "Instalando el driver CoreAudio y MIDI de Rane serie Sixty y sus librerías para Serato DJ..."
 msg "(It will ask for your Mac's login password)" \
-    "(Te pedira la contrasena de inicio de sesion de tu Mac)"
+    "(Te pedirá la contraseña de inicio de sesión de tu Mac)"
 echo ""
 sudo installer -pkg "$PKG" -target /
 
@@ -79,7 +79,7 @@ msg " - CoreAudio driver: /Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" \
 msg " - MIDI driver: /Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin" \
     " - Driver MIDI: /Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
 msg " - Serato DJ (2.5.5) libraries: SixtyOneApi, SixtyTwoApi and" \
-    " - Librerias Serato DJ (2.5.5): SixtyOneApi, SixtyTwoApi y"
+    " - Librerías Serato DJ (2.5.5): SixtyOneApi, SixtyTwoApi y"
 msg "   SIXTY-EIGHTApi.framework, in /Library/Frameworks" \
     "   SIXTY-EIGHTApi.framework, en /Library/Frameworks"
 msg " - The audio engine (coreaudiod) and MIDI server (MIDIServer) were restarted." \

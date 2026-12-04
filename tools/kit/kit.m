@@ -40,11 +40,11 @@ static NSString *one_line(NSString *s) {
 
 /* The intro's reminder, in the model's words once kit_prompts_for has been told it. */
 static NSString *g_reminder_en = @"Keep the mixer's main and headphone levels down; raise a fader only when a step asks.";
-static NSString *g_reminder_es = @"Deja al minimo los niveles principal y de auriculares del mezclador; sube un fader solo cuando un paso lo pida.";
+static NSString *g_reminder_es = @"Deja al mínimo los niveles principal y de auriculares del mezclador; sube un fader solo cuando un paso lo pida.";
 
 void kit_prompts_for(const KitModelName *m) {
     g_reminder_en = kit_fill(m, 0, 1, @"Keep {main.level} and {phones.level} down; raise a fader only when a step asks.", NO);
-    g_reminder_es = kit_fill(m, 0, 1, @"Deja {main.level} y {phones.level} al minimo; sube un fader solo cuando un paso lo pida.", YES);
+    g_reminder_es = kit_fill(m, 0, 1, @"Deja {main.level} y {phones.level} al mínimo; sube un fader solo cuando un paso lo pida.", YES);
 }
 
 static BOOL applies(const KitStep *s, const KitModelName *m);
@@ -61,20 +61,20 @@ void kit_print_intro(const KitModelName *m, BOOL simulated) {
         printf("%s\n%s\n",
                [NSString stringWithFormat:kit_l(@"What to expect: about %@ against the simulated mixer: the automatic checks, then the loopback and the "
                                                 "controls, which the kit does itself. What needs a real mixer, Serato or a person at it is skipped, saying why.",
-                                                @"Que esperar: unos %@ con el mezclador simulado: las pruebas automaticas, despues el bucle y los controles, "
-                                                "que el kit hace el mismo. Lo que necesita un mezclador de verdad, Serato o una persona se salta, diciendo por que."),
+                                                @"Qué esperar: unos %@ con el mezclador simulado: las pruebas automáticas, después el bucle y los controles, "
+                                                "que el kit hace él mismo. Lo que necesita un mezclador de verdad, Serato o una persona se salta, diciendo por qué."),
                                      minutes(automatic)].UTF8String,
-               kit_l(@"What to do: press ENTER at the first prompt. To stop: Ctrl-C.", @"Que hacer: pulsa ENTER en la primera pregunta. Para parar: Ctrl-C.").UTF8String);
+               kit_l(@"What to do: press ENTER at the first prompt. To stop: Ctrl-C.", @"Qué hacer: pulsa ENTER en la primera pregunta. Para parar: Ctrl-C.").UTF8String);
     } else {
         printf("%s\n%s\n%s %s %s\n",
                [NSString stringWithFormat:kit_l(@"What to expect: about %@: about %@ of automatic checks first, then about %@ of steps for you, at the Mac, "
                                                 "at the mixer and with its cable; the last ones are optional.",
-                                                @"Que esperar: unos %@: primero unos %@ de pruebas automaticas, despues unos %@ de pasos para ti, en el Mac, "
-                                                "en el mezclador y con su cable; los ultimos son opcionales."),
+                                                @"Qué esperar: unos %@: primero unos %@ de pruebas automáticas, después unos %@ de pasos para ti, en el Mac, "
+                                                "en el mezclador y con su cable; los últimos son opcionales."),
                                      minutes(automatic + guided), minutes(automatic), minutes(guided)].UTF8String,
                kit_l(@"What you need: the mixer connected; for Serato, a turntable or CD player with Serato timecode.",
-                     @"Que necesitas: el mezclador conectado; para Serato, un tocadiscos o un reproductor de CD con timecode de Serato.").UTF8String,
-               kit_l(@"What to do: follow each line that starts >>>.", @"Que hacer: sigue cada linea que empieza por >>>.").UTF8String,
+                     @"Qué necesitas: el mezclador conectado; para Serato, un tocadiscos o un reproductor de CD con timecode de Serato.").UTF8String,
+               kit_l(@"What to do: follow each line that starts >>>.", @"Qué hacer: sigue cada línea que empieza por >>>.").UTF8String,
                kit_l(g_reminder_en, g_reminder_es).UTF8String,
                kit_l(@"To skip a step: x and ENTER. To stop: Ctrl-C; run the kit again to carry on.",
                      @"Para saltar un paso: x y ENTER. Para parar: Ctrl-C; vuelve a ejecutar el kit para seguir.").UTF8String);
@@ -416,24 +416,24 @@ static NSArray *between(NSArray *list, NSLock *lock, double t0, double t1) {
     NSArray *devs = [self.be usbDevices];
     NSString *w = nil;
     if (devs.count == 0)
-        w = kit_l(@"No Sixty-series mixer is connected.", @"No hay ningun mezclador de la serie Sixty conectado.");
+        w = kit_l(@"No Sixty-series mixer is connected.", @"No hay ningún mezclador de la serie Sixty conectado.");
     else if (devs.count > 1)
         w = kit_l(@"More than one Sixty-series USB device is connected (both of a mixer's USB ports, or two mixers): connect only one.",
-                  @"Hay mas de un dispositivo USB de la serie Sixty conectado (los dos puertos USB de un mezclador, o dos mezcladores): conecta solo uno.");
+                  @"Hay más de un dispositivo USB de la serie Sixty conectado (los dos puertos USB de un mezclador, o dos mezcladores): conecta solo uno.");
     else {
         NSDictionary *p = devs[0][@"props"];
         int pid = [p[@"idProduct"] intValue], bcd = [p[@"bcdDevice"] intValue];
         if (!sixty_model_for_pid(pid))
             w = kit_l(@"The mixer is connected under its alternate USB identity: power it off and on again, then run the kit again.",
-                      @"El mezclador esta conectado con su identidad USB alternativa: apagalo y vuelve a encenderlo, y ejecuta el kit de nuevo.");
+                      @"El mezclador está conectado con su identidad USB alternativa: apágalo y vuelve a encenderlo, y ejecuta el kit de nuevo.");
         else if (bcd == 0x9900)
             w = kit_l(@"The mixer is in its firmware updater (bcdDevice 0x9900): it has no firmware running. The kit stops here; "
                       "say so in your GitHub issue.",
-                      @"El mezclador esta en su actualizador de firmware (bcdDevice 0x9900): no tiene firmware en marcha. El kit se "
-                      "detiene aqui; indicalo en tu issue de GitHub.");
+                      @"El mezclador está en su actualizador de firmware (bcdDevice 0x9900): no tiene firmware en marcha. El kit se "
+                      "detiene aquí; indícalo en tu issue de GitHub.");
         else if (![self.be driverDevice:NULL])
             w = kit_l(@"A mixer is connected, but the driver has no device for it: is the driver installed?",
-                      @"Hay un mezclador conectado, pero el driver no tiene dispositivo para el: esta instalado el driver?");
+                      @"Hay un mezclador conectado, pero el driver no tiene dispositivo para él: ¿está instalado el driver?");
     }
     if (why) *why = w;
     return w == nil;
@@ -725,11 +725,11 @@ static NSArray *folder_files(NSString *dir) {
 /* Each phase: its tag (never translated: kittest and a watcher read it), and its title. */
 static const struct { const char *tag, *en, *es; } kPhases[KitNPhases] = {
     [KitPhaseStart]    = { "start", "At the start, at the Mac", "Al empezar, en el Mac" },
-    [KitPhaseAuto]     = { "auto", "Automatic checks: nothing to do yet", "Pruebas automaticas: aun no hay nada que hacer" },
+    [KitPhaseAuto]     = { "auto", "Automatic checks: nothing to do yet", "Pruebas automáticas: aún no hay nada que hacer" },
     [KitPhaseMac]      = { "mac", "1. At the Mac: typed answers and Serato DJ Pro", "1. En el Mac: respuestas escritas y Serato DJ Pro" },
     [KitPhaseMixer]    = { "mixer", "2. At the mixer: controls, faders and tones", "2. En el mezclador: controles, faders y tonos" },
     [KitPhasePhysical] = { "phys", "3. Physical steps: unplug and replug, the jacks, sleep, and the optional ones",
-                           "3. Pasos fisicos: desconectar y reconectar, los conectores, el reposo y los opcionales" },
+                           "3. Pasos físicos: desconectar y reconectar, los conectores, el reposo y los opcionales" },
     [KitPhaseFinish]   = { "finish", "To finish, at the Mac", "Para terminar, en el Mac" },
 };
 
@@ -762,9 +762,9 @@ static void print_phase_plan(const KitModelName *m, int port, KitPhase ph, int *
 void kit_print_plan(const KitModelName *m) {
     int guided = 0, guidedSecs = 0, autoSecs = 0, longest = 0;
     printf("\n== [plan] %s\n", [NSString stringWithFormat:kit_l(@"The run, for the %s: what you will be asked to do, and when",
-                                                               @"La prueba, para el %s: lo que se te pedira, y cuando"), m->title].UTF8String);
+                                                               @"La prueba, para el %s: lo que se te pedirá, y cuando"), m->title].UTF8String);
     printf("   %s\n", kit_l(@"Each line: the step, its rough time, how long it waits for you (none: until you answer), what you do.",
-                            @"Cada linea: el paso, su tiempo aproximado, cuanto te espera (none: hasta que respondas), lo que haces.").UTF8String);
+                            @"Cada línea: el paso, su tiempo aproximado, cuánto te espera (none: hasta que respondas), lo que haces.").UTF8String);
     for (KitPhase ph = 0; ph < KitNPhases; ph++) {
         if (ph == KitPhaseAuto) {
             int a = 0;
@@ -782,8 +782,8 @@ void kit_print_plan(const KitModelName *m) {
     }
     printf("   %s\n", [NSString stringWithFormat:kit_l(@"In all: %d guided steps, about %@ of your time; about %@ of automatic checks, all before the first guided "
                                                       "group except the measurements named above. The longest wait for you: %d s; a typed answer waits until you give it.",
-                                                      @"En total: %d pasos guiados, unos %@ de tu tiempo; unos %@ de pruebas automaticas, todas antes del primer grupo "
-                                                      "guiado salvo las medidas indicadas arriba. La espera mas larga: %d s; una respuesta escrita espera hasta que la des."),
+                                                      @"En total: %d pasos guiados, unos %@ de tu tiempo; unos %@ de pruebas automáticas, todas antes del primer grupo "
+                                                      "guiado salvo las medidas indicadas arriba. La espera más larga: %d s; una respuesta escrita espera hasta que la des."),
                                 guided, minutes(guidedSecs), minutes(autoSecs), longest].UTF8String);
     printf("== [plan] end\n");
     fflush(stdout);
@@ -928,7 +928,7 @@ NSString *kit_run_all(KitRun *k) {
             if (![k mixerReady:&why]) {
                 printf("\n%s\n", why.UTF8String);
                 [k sayEn:@"The kit has stopped. What it has found so far is saved: run it again to carry on from here."
-                      es:@"El kit se ha detenido. Lo encontrado hasta ahora esta guardado: ejecutalo otra vez para seguir desde aqui."];
+                      es:@"El kit se ha detenido. Lo encontrado hasta ahora está guardado: ejecútalo otra vez para seguir desde aquí."];
                 k.stopped = YES;
                 [k check:@"a Sixty-series mixer, running its firmware, with the driver" result:@"fail" detail:[k scrub:why]];
                 [k save];

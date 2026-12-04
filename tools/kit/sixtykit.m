@@ -284,7 +284,7 @@ static NSString *results_folder(NSString *dir, const KitModelName *m, BOOL fresh
             if (![n hasPrefix:base] || [n hasSuffix:@".zip"] || ![fm fileExistsAtPath:[p stringByAppendingPathComponent:@".kit-state.json"]]) continue;
             if ([fm fileExistsAtPath:[p stringByAppendingPathExtension:@"zip"]]) continue;
             NSString *a = [be ask:@"start.resume" text:kit_l([NSString stringWithFormat:@"An unfinished run is in %@. Carry on with it?", n],
-                                                            [NSString stringWithFormat:@"Hay una prueba sin terminar en %@. Quieres continuarla?", n])
+                                                            [NSString stringWithFormat:@"Hay una prueba sin terminar en %@. ¿Quieres continuarla?", n])
                              kind:KitAskYesNo];
             if ([a isEqual:@"y"]) { *resume = YES; return p; }
             break;
@@ -322,7 +322,7 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
     printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done.\nWhat to do now: read summary.txt in %@, then attach %@ to a new issue for your mixer at "
                             "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues\n"
                             "A Finder window opens with the zip selected.", k.outDir, zip],
-                           [NSString stringWithFormat:@"Terminado.\nQue hacer ahora: lee summary.txt en %@, y adjunta %@ a un issue nuevo para tu "
+                           [NSString stringWithFormat:@"Terminado.\nQué hacer ahora: lee summary.txt en %@, y adjunta %@ a un issue nuevo para tu "
                             "mezclador en https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues\n"
                             "Se abre una ventana del Finder con el zip seleccionado.", k.outDir, zip]).UTF8String);
     fflush(stdout);
@@ -393,7 +393,7 @@ int main(int argc, char **argv) {
 
     /* A real run: say what it is, then find the mixer; stop if there's none, or it can't be used. */
     printf("%s\n", kit_l(@"Rane Sixty-series test kit: not yet tested on a mixer. Thank you for trying it.",
-                         @"Kit de pruebas Rane serie Sixty: aun no probado con un mezclador. Gracias por probarlo.").UTF8String);
+                         @"Kit de pruebas Rane serie Sixty: aún no probado con un mezclador. Gracias por probarlo.").UTF8String);
     id<KitBackend> be = kit_real_backend();
     KitRun *probeRun = [KitRun new];
     probeRun.be = be;
@@ -401,7 +401,7 @@ int main(int argc, char **argv) {
     NSArray *devs = [be usbDevices];
     const SixtyModel *sm = devs.count == 1 ? sixty_model_for_pid([devs[0][@"props"][@"idProduct"] intValue]) : NULL;
     if (![probeRun mixerReady:&why] || !sm) {
-        printf("\n%s\n", (why ?: kit_l(@"No Sixty-series mixer is connected.", @"No hay ningun mezclador de la serie Sixty conectado.")).UTF8String);
+        printf("\n%s\n", (why ?: kit_l(@"No Sixty-series mixer is connected.", @"No hay ningún mezclador de la serie Sixty conectado.")).UTF8String);
         return 1;
     }
     /* The model: from the product ID, but only the tester can say whether a Sixty-Two is a Z. */
@@ -411,7 +411,7 @@ int main(int argc, char **argv) {
     kit_prompts_for(m);
     kit_print_intro(m, [be simulatedMixer]);
     if (sm->pid == 0x0009) {
-        NSString *z = [be ask:@"start.z" text:kit_l(@"Is your mixer a Sixty-Two Z?", @"Tu mezclador es un Sixty-Two Z?") kind:KitAskYesNo];
+        NSString *z = [be ask:@"start.z" text:kit_l(@"Is your mixer a Sixty-Two Z?", @"¿Tu mezclador es un Sixty-Two Z?") kind:KitAskYesNo];
         if ([z isEqual:@"y"]) m = kit_model_named("sixty-two-z");
     }
     NSString *dir = out ? @(out) : [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop"];

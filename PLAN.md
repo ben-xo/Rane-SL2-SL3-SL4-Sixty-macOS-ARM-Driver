@@ -531,7 +531,7 @@ these must be true. Status as of 2026-12-03, each with its evidence; nothing her
    first is `CHANGELOG.md`'s "Known gaps: read this first", in `[Unreleased]`, so it becomes 0.1.0's release
    notes: what has never been tried, what isn't there on purpose, and what to send back. The same list, worded
    the same, opens both instruction files in the zip ("KNOWN GAPS: READ THIS FIRST" in `README-INSTRUCTIONS.txt`,
-   "LO QUE AUN FALTA: LEELO PRIMERO" in `LEEME-INSTRUCCIONES.txt`), each pointing to the other. Done when Ben has
+   "LO QUE AÚN FALTA: LÉELO PRIMERO" in `LEEME-INSTRUCCIONES.txt`), each pointing to the other. Done when Ben has
    read it.
 4. **The release notes say it is untested: done, in the procedure.** `docs/RELEASING.md` section 5 writes
    "**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on." into every

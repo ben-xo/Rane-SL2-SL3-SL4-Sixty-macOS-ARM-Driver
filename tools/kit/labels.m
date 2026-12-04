@@ -37,11 +37,11 @@ static NSString *kind_noun(const char *kind, BOOL es) {
     static const struct { const char *kind, *en, *es; } k[] = {
         { "fader", "the fader", "el fader" }, { "crossfader", "the crossfader", "el crossfader" },
         { "knob", "the knob", "el mando" }, { "selector", "the selector", "el selector" },
-        { "switch", "the switch", "el interruptor" }, { "button", "the button", "el boton" },
+        { "switch", "the switch", "el interruptor" }, { "button", "the button", "el botón" },
         { "slider", "the slider", "el deslizador" }, { "joystick", "the joystick", "el joystick" },
         { "meter", "the meter", "el medidor" }, { "display", "the display", "la pantalla" },
         { "jack", "the jack", "el conector" }, { "jacks", "the jacks", "los conectores" },
-        { "heading", "the heading", "el titulo" },
+        { "heading", "the heading", "el título" },
     };
     for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) if (!strcmp(k[i].kind, kind)) return @(es ? k[i].es : k[i].en);
     return @(kind);
@@ -57,24 +57,24 @@ NSString *kit_place(const KitModelName *m, int ch, BOOL es) {
     if (nch_of(m) == 2) return es ? (ch == 1 ? @"el canal de la izquierda" : @"el canal de la derecha")
                                   : (ch == 1 ? @"the left channel" : @"the right channel");
     NSArray *en = @[ @"the leftmost channel", @"the second channel from the left", @"the third channel from the left", @"the rightmost channel" ];
-    NSArray *sp = @[ @"el canal de mas a la izquierda", @"el segundo canal por la izquierda", @"el tercer canal por la izquierda", @"el canal de mas a la derecha" ];
+    NSArray *sp = @[ @"el canal de más a la izquierda", @"el segundo canal por la izquierda", @"el tercer canal por la izquierda", @"el canal de más a la derecha" ];
     return (es ? sp : en)[MAX(1, MIN(ch, 4)) - 1];
 }
 
 /* A label as printed, quoted: 'DECK 1'; with the USB symbol, "the USB symbol and '1'". */
 static NSString *quoted(const char *label, BOOL es) {
-    if (!strncmp(label, "<USB> ", 6)) return [NSString stringWithFormat:es ? @"el simbolo USB y '%s'" : @"the USB symbol and '%s'", label + 6];
+    if (!strncmp(label, "<USB> ", 6)) return [NSString stringWithFormat:es ? @"el símbolo USB y '%s'" : @"the USB symbol and '%s'", label + 6];
     return [NSString stringWithFormat:@"'%s'", label];
 }
 /* A position of a selector or switch: "'PH/CD 3'", "the position marked with the USB symbol and '3A'". */
 static NSString *position(const char *pos, BOOL es) {
     if (!strncmp(pos, "<USB> ", 6))
-        return [NSString stringWithFormat:es ? @"la posicion marcada con el simbolo USB y '%s'" : @"the position marked with the USB symbol and '%s'", pos + 6];
+        return [NSString stringWithFormat:es ? @"la posición marcada con el símbolo USB y '%s'" : @"the position marked with the USB symbol and '%s'", pos + 6];
     return [NSString stringWithFormat:@"'%s'", pos];
 }
 /* A position in a list of them: "'PH/CD 3'", "the USB symbol with '3A'". */
 static NSString *position_short(const char *pos, BOOL es) {
-    if (!strncmp(pos, "<USB> ", 6)) return [NSString stringWithFormat:es ? @"el simbolo USB con '%s'" : @"the USB symbol with '%s'", pos + 6];
+    if (!strncmp(pos, "<USB> ", 6)) return [NSString stringWithFormat:es ? @"el símbolo USB con '%s'" : @"the USB symbol with '%s'", pos + 6];
     return [NSString stringWithFormat:@"'%s'", pos];
 }
 /* "a, b and c" / "a, b y c"; or with "or". */
@@ -137,7 +137,7 @@ static NSString *control(const KitModelName *m, NSString *id, int ch, BOOL es) {
     if (ch) of = [NSString stringWithFormat:es ? @" de %@" : @" of %@", channel(m, ch, es)];
     /* No drawing shows it: the manual's own name, asked. */
     if (!strcmp(l->label, "?"))
-        return [NSString stringWithFormat:es ? @"%s (con la etiqueta '%s'?)" : @"%s (labelled '%s'?)", es ? l->desc_es : l->desc_en, l->guess];
+        return [NSString stringWithFormat:es ? @"%s (¿con la etiqueta '%s'?)" : @"%s (labelled '%s'?)", es ? l->desc_es : l->desc_en, l->guess];
     NSMutableString *s;
     if (!l->label[0]) {
         /* Nothing printed on it: what is printed beside it, or where it is. */
@@ -160,7 +160,7 @@ static NSString *control(const KitModelName *m, NSString *id, int ch, BOOL es) {
     if (l->under[0]) [s appendFormat:es ? @" bajo %@" : @" under %@", quoted(l->under, es)];
     if (l->by[0]) [s appendFormat:@" %@ %@", rel_word(l->rel, es), quoted(l->by, es)];
     if (l->section[0]) {
-        if (!strncmp(l->section, "<USB> ", 6)) [s appendFormat:es ? @" en la seccion con %@" : @" in the section headed by %@", quoted(l->section, es)];
+        if (!strncmp(l->section, "<USB> ", 6)) [s appendFormat:es ? @" en la sección con %@" : @" in the section headed by %@", quoted(l->section, es)];
         else [s appendFormat:es ? @" en %@" : @" in %@", quoted(l->section, es)];
     }
     if (ch) {
@@ -193,7 +193,7 @@ static NSString *usb_position(const KitModelName *m, int ch, int pair, int port,
     if (port == 2 && b) return position(b.UTF8String, es);
     if (!a || !b) return nil;
     const SimdataLabel *ja = label_of(m, @"rear.usb_a"), *jb = label_of(m, @"rear.usb_b");
-    return [NSString stringWithFormat:es ? @"%@ si este Mac esta en el conector '%s', o %@ si esta en '%s'"
+    return [NSString stringWithFormat:es ? @"%@ si este Mac está en el conector '%s', o %@ si está en '%s'"
                                          : @"%@ if this Mac is on the jack '%s', or %@ if it is on '%s'",
             position(a.UTF8String, es), ja ? ja->label : "A", position(b.UTF8String, es), jb ? jb->label : "B"];
 }

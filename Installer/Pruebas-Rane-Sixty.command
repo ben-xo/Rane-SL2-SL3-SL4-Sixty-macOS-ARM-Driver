@@ -30,7 +30,7 @@ msg "   RANE SIXTY-SERIES TEST KIT                             " \
 echo "=========================================================="
 echo ""
 msg "WARNING: this driver has not been tested on hardware yet. Never test before a gig." \
-    "AVISO: este driver todavia no se ha probado con hardware. Nunca lo pruebes antes de una actuacion."
+    "AVISO: este driver todavía no se ha probado con hardware. Nunca lo pruebes antes de una actuación."
 msg "The kit checks the driver step by step and asks you to do a few things: plug and unplug the mixer," \
     "El kit comprueba el driver paso a paso y te pide hacer algunas cosas: conectar y desconectar el mezclador,"
 msg "move its controls, play a source." \
@@ -40,7 +40,7 @@ if [ -x /usr/local/bin/sixtykit ]; then
     /usr/local/bin/sixtykit
 else
     msg "The test kit isn't installed yet: run Instalar-Rane-Sixty.command (install) first." \
-        "El kit de pruebas aun no esta instalado: ejecuta primero Instalar-Rane-Sixty.command."
+        "El kit de pruebas aún no está instalado: ejecuta primero Instalar-Rane-Sixty.command."
 fi
 echo ""
 read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"

@@ -6,40 +6,40 @@
 
 English: see README-INSTRUCTIONS.txt, in this folder.
 
-Los comandos y el instalador estan en espanol o en ingles, segun el
-idioma del Mac (Ajustes del Sistema -> General -> Idioma y region).
+Los comandos y el instalador están en español o en inglés, según el
+idioma del Mac (Ajustes del Sistema -> General -> Idioma y región).
 
-AVISO: TODAVIA NO SE HA PROBADO CON HARDWARE
+AVISO: TODAVÍA NO SE HA PROBADO CON HARDWARE
 --------------------------------------------
-No ha habido ningun mezclador de la serie Sixty con el que probar este
-driver, asi que puede que aun no funcione. Lo que sabe de los
+No ha habido ningún mezclador de la serie Sixty con el que probar este
+driver, así que puede que aún no funcione. Lo que sabe de los
 mezcladores sale de los drivers y el firmware de la propia Rane, no de
 un mezclador. Si no funciona, "Desinstalar-Rane-Sixty.command" lo
-elimina; despues puedes volver a instalar el driver original de Rane
+elimina; después puedes volver a instalar el driver original de Rane
 si tu Mac lo admite.
 
 
-LO QUE AUN FALTA: LEELO PRIMERO
+LO QUE AÚN FALTA: LÉELO PRIMERO
 -------------------------------
-(La misma lista en ingles: README-INSTRUCTIONS.txt.)
+(La misma lista en inglés: README-INSTRUCTIONS.txt.)
 
-Es una version de prueba. Nadie lo ha usado todavia con un mezclador de
-la serie Sixty, asi que puede que no funcione en absoluto.
+Es una versión de prueba. Nadie lo ha usado todavía con un mezclador de
+la serie Sixty, así que puede que no funcione en absoluto.
 
-Sin probar todavia:
-- ninguno de los cuatro mezcladores, en ningun Mac;
+Sin probar todavía:
+- ninguno de los cuatro mezcladores, en ningún Mac;
 - que Serato DJ Pro 2.5.5 encuentre tu mezclador, y pinchar con
   timecode (DVS);
-- el Sixty-Four con Serato: parte de como Serato comprueba que habla
-  con un Sixty-Four es una suposicion nuestra;
-- el Sixty-Two Z: tu Mac deberia verlo como un Sixty-Two, pero nadie
+- el Sixty-Four con Serato: parte de cómo Serato comprueba que habla
+  con un Sixty-Four es una suposición nuestra;
+- el Sixty-Two Z: tu Mac debería verlo como un Sixty-Two, pero nadie
   lo ha comprobado;
 - un segundo ordenador en el otro puerto USB del mezclador a la vez;
 - los Mac Intel;
-- la herramienta de actualizacion de firmware (sixtyflash): nunca se
+- la herramienta de actualización de firmware (sixtyflash): nunca se
   ha usado con un mezclador. No la uses salvo que te lo pidamos.
 
-No esta, a proposito:
+No está, a propósito:
 - no hay control de volumen en el Mac: usa los faders y el nivel
   master del mezclador;
 - solo 48 kHz;
@@ -47,12 +47,12 @@ No esta, a proposito:
 - las versiones de Serato DJ Pro posteriores a la 2.5.5 no admiten
   estos mezcladores para DVS;
 - al instalarlo se elimina el driver propio de Rane para estos
-  mezcladores. Al desinstalarlo se elimina este, y despues puedes
+  mezcladores. Al desinstalarlo se elimina este, y después puedes
   volver a poner el de Rane si tu Mac puede usarlo.
 
 Si lo pruebas: conecta tu mezclador y abre el kit de pruebas,
 "Pruebas-Rane-Sixty.command". Solo toca tonos suaves y nunca modifica
-el firmware del mezclador. Deja un zip en tu Escritorio: adjuntalo a un
+el firmware del mezclador. Deja un zip en tu Escritorio: adjúntalo a un
 issue nuevo en GitHub, con el formulario de tu mezclador, en
 https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 Si algo va mal, "Diagnostico-Rane-Sixty.command" escribe un archivo que
@@ -65,8 +65,8 @@ el driver.
 - Mezcladores: Rane Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four y
   Sixty-Eight. Un solo instalador para los cuatro.
 - Procesadores: Cualquier Mac con procesador Apple Silicon de la serie M
-  (M1, M2, M3, M4 y sus variantes Pro, Max, Ultra), asi como Macs Intel.
-  Todos los binarios estan compilados como Universal (arm64 + x86_64).
+  (M1, M2, M3, M4 y sus variantes Pro, Max, Ultra), así como Macs Intel.
+  Todos los binarios están compilados como Universal (arm64 + x86_64).
 - Sistema Operativo: macOS Monterey (12), Ventura (13), Sonoma (14),
   Sequoia (15), Tahoe (26) & Golden Gate (27).
 - Compatibilidad con Serato DJ Pro y DAWs:
@@ -76,30 +76,30 @@ el driver.
     Live, Traktor, Mixxx, Logic Pro y el audio del sistema de macOS,
     y como dispositivo MIDI.
 - Arquitectura: Driver CoreAudio en espacio de usuario (HAL Plug-In sobre
-  IOUSBHost), driver MIDI (SixtyMidiDriver.plugin) y las librerias
+  IOUSBHost), driver MIDI (SixtyMidiDriver.plugin) y las librerías
   SixtyOneApi, SixtyTwoApi y SIXTY-EIGHTApi.framework para Serato. NO
   utiliza extensiones de kernel (.kext) activas, por lo que NO requiere
   desactivar la seguridad del Mac (SIP / Reduced Security). En
-  /Library/Extensions instala una extension vacia por mezclador, sin
-  codigo, porque Serato DJ Pro 2.5.5 la busca ahi.
+  /Library/Extensions instala una extensión vacía por mezclador, sin
+  código, porque Serato DJ Pro 2.5.5 la busca ahí.
 - Si estaba instalado el driver original de Rane para alguno de los
   cuatro mezcladores (su kext, su panel "Audio Control Panel", su
-  servicio de ajustes, su libreria Api y su driver MIDI), el instalador
+  servicio de ajustes, su librería Api y su driver MIDI), el instalador
   lo elimina: este driver lo sustituye.
 
 
 2. CONTENIDO DE ESTA CARPETA
 ----------------------------
-- RaneSixty-macOS-Universal.pkg  -> Instalador grafico de macOS. Instala
+- RaneSixty-macOS-Universal.pkg  -> Instalador gráfico de macOS. Instala
                                     el driver CoreAudio, el driver MIDI,
-                                    las librerias SixtyOneApi,
+                                    las librerías SixtyOneApi,
                                     SixtyTwoApi y SIXTY-EIGHTApi para
                                     Serato DJ Pro 2.5.5, la app Sixty
                                     Control Panel (en Aplicaciones) y las
                                     utilidades sixtypanel, sixtydump,
                                     sixtyflash, sixtydiag y sixtykit (en
                                     /usr/local/bin).
-- Instalar-Rane-Sixty.command    -> Instalador automatico en 1 clic
+- Instalar-Rane-Sixty.command    -> Instalador automático en 1 clic
                                     (elimina la cuarentena de Gatekeeper
                                     e instala todo).
 - Desinstalar-Rane-Sixty.command -> Elimina el driver y sus componentes
@@ -110,49 +110,49 @@ el driver.
 - Diagnostico-Rane-Sixty.command -> Escribe un archivo de texto en tu
                                     Escritorio con lo que informan el
                                     Mac, el driver y el mezclador, para
-                                    un issue de GitHub. Tambien funciona
+                                    un issue de GitHub. También funciona
                                     antes de instalar.
 - Pruebas-Rane-Sixty.command     -> Kit de pruebas: prueba el driver
                                     con tu mezclador, paso a paso, y
                                     deja un zip de resultados en tu
                                     Escritorio (apartado 6).
 - LEEME-INSTRUCCIONES.txt        -> Estas instrucciones.
-- README-INSTRUCTIONS.txt        -> Estas instrucciones, en ingles.
+- README-INSTRUCTIONS.txt        -> Estas instrucciones, en inglés.
 - tools/firmware (junto a esta carpeta) -> Herramientas de firmware: el
                                     extractor que saca el firmware de tu
                                     copia de los drivers de Rane, y su
-                                    README (en ingles). El firmware de
+                                    README (en inglés). El firmware de
                                     Rane no se incluye.
-- tools/sixtydiag.sh             -> El diagnostico que ejecuta
+- tools/sixtydiag.sh             -> El diagnóstico que ejecuta
                                     Diagnostico-Rane-Sixty.command.
 
-* sixtyflash (la actualizacion de firmware por USB) NUNCA SE HA USADO CON
+* sixtyflash (la actualización de firmware por USB) NUNCA SE HA USADO CON
   UN MEZCLADOR: no ha habido ninguno con el que probarlo. Si una
-  actualizacion se interrumpe, el mezclador deberia quedarse en su modo
-  de actualizacion y poder escribirse otra vez, pero eso se ha deducido
-  del codigo de Rane y no se ha probado nunca con un Sixty.
+  actualización se interrumpe, el mezclador debería quedarse en su modo
+  de actualización y poder escribirse otra vez, pero eso se ha deducido
+  del código de Rane y no se ha probado nunca con un Sixty.
 
 
-3. COMO INSTALARLO EN CUALQUIER MAC
+3. CÓMO INSTALARLO EN CUALQUIER MAC
 -----------------------------------
 Tienes dos formas de instalarlo (ambas instalan exactamente lo mismo y NO
 requieren reiniciar el ordenador, salvo en un Mac Intel que tuviera
 cargado el driver original de Rane):
 
-OPCION A (Recomendada y mas rapida):
+OPCIÓN A (Recomendada y más rápida):
 1. Haz doble clic en "Instalar-Rane-Sixty.command".
    (Si macOS pregunta si deseas abrirlo, haz clic derecho -> Abrir).
-2. Escribe la contrasena de tu Mac cuando la pida en la ventana y pulsa ENTER.
-3. El motor de audio y el servidor MIDI se recargaran solos.
+2. Escribe la contraseña de tu Mac cuando la pida en la ventana y pulsa ENTER.
+3. El motor de audio y el servidor MIDI se recargarán solos.
 
-OPCION B (Con el asistente grafico RaneSixty-macOS-Universal.pkg):
+OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
 1. Haz clic derecho sobre "RaneSixty-macOS-Universal.pkg" y selecciona
    "Abrir" para ver el asistente.
-2. Si macOS muestra un aviso de que el paquete no esta firmado por Apple:
+2. Si macOS muestra un aviso de que el paquete no está firmado por Apple:
    - Ve a "Ajustes del Sistema" -> "Privacidad y seguridad".
    - Baja hasta abajo y pulsa en "Abrir igualmente" junto al aviso de
      RaneSixty-macOS-Universal.pkg.
-3. Sigue los pasos del instalador e introduce tu contrasena.
+3. Sigue los pasos del instalador e introduce tu contraseña.
 
 * NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:
   Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de Apple,
@@ -162,7 +162,7 @@ OPCION B (Con el asistente grafico RaneSixty-macOS-Universal.pkg):
   pulsa ENTER. Luego abre "Instalar-Rane-Sixty.command" o el ".pkg".
 
 * El instalador y el desinstalador reinician el servidor MIDI de macOS
-  (MIDIServer) de todos los usuarios con sesion abierta: cierra antes
+  (MIDIServer) de todos los usuarios con sesión abierta: cierra antes
   las apps que usen MIDI.
 
 
@@ -171,60 +171,60 @@ OPCION B (Con el asistente grafico RaneSixty-macOS-Universal.pkg):
 - Las versiones de Serato DJ Pro posteriores a la 2.5.5 no admiten estos
   mezcladores para DVS. Descarga e instala Serato DJ Pro 2.5.5.
 - En Macs con procesador M1/M2/M3/M4, si es la primera vez que abres una app
-  Intel como Serato DJ Pro 2.5.5, macOS te instalara Rosetta 2 en un clic si
-  aun no lo tenias instalado.
+  Intel como Serato DJ Pro 2.5.5, macOS te instalará Rosetta 2 en un clic si
+  aún no lo tenías instalado.
 - Serato se comunica con el Sixty-One, el Sixty-Two y el Sixty-Eight a
-  traves de su libreria Api (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi),
+  través de su librería Api (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi),
   y con el Sixty-Four por MIDI.
 - Conecta tu mezclador por USB y abre Serato DJ Pro 2.5.5. Como el driver
-  no se ha probado con hardware, no se sabe todavia si Serato lo
-  detectara: si lo pruebas, cuenta lo que veas en la pagina del
+  no se ha probado con hardware, no se sabe todavía si Serato lo
+  detectará: si lo pruebas, cuenta lo que veas en la página del
   proyecto en GitHub:
   https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
-5. COMO FUNCIONA EL DRIVER EN EL DIA A DIA
+5. CÓMO FUNCIONA EL DRIVER EN EL DÍA A DÍA
 ------------------------------------------
-- Conexion en caliente: Puedes enchufar y desenchufar el mezclador por USB
+- Conexión en caliente: Puedes enchufar y desenchufar el mezclador por USB
   en cualquier momento.
 - Canales de Audio, a 48 kHz:
     * Sixty-One y Sixty-Two: 8 salidas y 12 entradas.
     * Sixty-Four y Sixty-Eight: 10 salidas y 12 entradas.
-  Que senal lleva cada entrada (phono/linea, PGM, Aux) se elige en el
+  Qué señal lleva cada entrada (phono/línea, PGM, Aux) se elige en el
   propio mezclador.
 - Frecuencia de muestreo: siempre 48 kHz.
 - MIDI: los controles del mezclador aparecen como dispositivo MIDI, con
-  el nombre de Rane, en "Configuracion de Audio MIDI" y en tus apps.
-- Volumen: el driver no anade control de volumen; usa los faders y el
+  el nombre de Rane, en "Configuración de Audio MIDI" y en tus apps.
+- Volumen: el driver no añade control de volumen; usa los faders y el
   nivel master del propio mezclador.
 - App Sixty Control Panel (en Aplicaciones, macOS 12 o posterior) y
   "sixtypanel" en Terminal: el modelo conectado, su firmware, el puerto
-  USB, los niveles de cada canal y, segun el modelo, los canales MIDI
+  USB, los niveles de cada canal y, según el modelo, los canales MIDI
   (Sixty-One, Sixty-Eight) y el beat clock (Sixty-Two, Sixty-Four).
   Sin controles de volumen, thru ni frecuencia: los mezcladores no los
   necesitan.
 - Con dos puertos USB (Sixty-Two, Sixty-Four, Sixty-Eight), cada Mac ve
-  el mezclador por el puerto al que esta conectado. Un solo mezclador
+  el mezclador por el puerto al que está conectado. Un solo mezclador
   por Mac.
 
 
 6. PROBAR E INFORMAR
 --------------------
-Este driver aun no se ha probado con un mezclador: tus resultados
-ayudan. Nunca lo pruebes antes de una actuacion. La pagina de pruebas,
+Este driver aún no se ha probado con un mezclador: tus resultados
+ayudan. Nunca lo pruebes antes de una actuación. La página de pruebas,
 con cada paso y lo que demuestra, es docs/COMMUNITY-TESTING.md en el
-proyecto en GitHub (en ingles).
+proyecto en GitHub (en inglés).
 
 - "Pruebas-Rane-Sixty.command" (el kit de pruebas) comprueba el driver
   paso a paso y te pide hacer algunas cosas: conectar y desconectar el
   mezclador, mover sus controles, reproducir una fuente. Tarda unos 45
   minutos, cada paso se puede saltar, y se puede parar y volver a
-  ejecutar para seguir. Solo toca tonos de prueba suaves: manten bajos
+  ejecutar para seguir. Solo toca tonos de prueba suaves: mantén bajos
   el master, la cabina y los auriculares. Nunca actualiza el firmware.
   Deja rane-sixty-results-<modelo>-<fecha>.zip en tu Escritorio.
-- "Diagnostico-Rane-Sixty.command" (el diagnostico) deja
+- "Diagnostico-Rane-Sixty.command" (el diagnóstico) deja
   rane-sixty-diagnostic-<fecha>-<hora>.txt en tu Escritorio.
-- Ninguno guarda tu nombre, el nombre de tu Mac, numeros de serie ni
+- Ninguno guarda tu nombre, el nombre de tu Mac, números de serie ni
   archivos personales. Lee lo que han escrito y adjunta los dos a un
   issue en GitHub, con el formulario de tu mezclador.
 

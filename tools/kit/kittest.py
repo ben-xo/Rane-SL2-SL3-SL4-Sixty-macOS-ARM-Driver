@@ -272,7 +272,7 @@ QUOTED_RE = re.compile(r"(?<![A-Za-z])'([^']+?)'(?![A-Za-z])")
 CAPS_OK = {"ENTER", "USB", "MIDI", "BPM", "DJ", "CD", "SL", "DVS"}
 # This project's own names for controls, which no Sixty prints (English and Spanish).
 OWN_NAMES_RE = re.compile(r"\b(gain|trim|clip|input selector|record source selector|FX on|monitors?|master|ganancia|piloto de clip|"
-                          r"selector de entrada|selector de fuente de grabacion|monitores)\b", re.I)
+                          r"selector de entrada|selector de fuente de grabación|monitores)\b", re.I)
 
 
 def panel_texts(model):

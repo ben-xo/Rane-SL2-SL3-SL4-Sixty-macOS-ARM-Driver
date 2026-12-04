@@ -36,7 +36,7 @@ msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
 echo "=========================================================="
 echo ""
 msg "WARNING: this driver has not been tested on hardware yet." \
-    "AVISO: este driver todavia no se ha probado con hardware."
+    "AVISO: este driver todavía no se ha probado con hardware."
 echo ""
 # The Sixty Control Panel app if it is installed; if not, the status in Terminal.
 if [ -d "/Applications/Sixty Control Panel.app" ]; then
@@ -46,7 +46,7 @@ elif [ -x "/usr/local/bin/sixtypanel" ]; then
     /usr/local/bin/sixtypanel status
 else
     msg "The sixtypanel tool isn't installed yet at /usr/local/bin/sixtypanel." \
-        "La herramienta sixtypanel aun no esta instalada en /usr/local/bin/sixtypanel."
+        "La herramienta sixtypanel aún no está instalada en /usr/local/bin/sixtypanel."
     msg "Run Instalar-Rane-Sixty.command (install) or RaneSixty-macOS-Universal.pkg first." \
         "Ejecuta primero Instalar-Rane-Sixty.command o RaneSixty-macOS-Universal.pkg"
 fi

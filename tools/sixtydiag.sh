@@ -267,9 +267,9 @@ if [ $TO_STDOUT = 1 ]; then
 fi
 mkdir -p "$OUTDIR" || exit 1
 REPORT="$OUTDIR/rane-sixty-diagnostic-$(date '+%Y-%m-%d-%H%M%S').txt"
-msg "Collecting the diagnostic (this takes a few seconds)..." "Recogiendo el diagnostico (tarda unos segundos)..."
+msg "Collecting the diagnostic (this takes a few seconds)..." "Recogiendo el diagnóstico (tarda unos segundos)..."
 report | scrub > "$REPORT"
 msg "Written: $REPORT" "Escrito: $REPORT"
-msg "Read it, then drag it into your GitHub issue." "Leelo, y despues arrastralo a tu issue de GitHub."
+msg "Read it, then drag it into your GitHub issue." "Léelo, y después arrástralo a tu issue de GitHub."
 [ -z "$SIM" ] && open -t "$REPORT" 2>/dev/null
 exit 0

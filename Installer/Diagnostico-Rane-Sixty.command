@@ -26,13 +26,13 @@ msg() {
 clear 2>/dev/null || true   # no screen to clear (TERM=dumb or none: sudo from a script, ssh) is no reason to stop
 echo "=========================================================="
 msg "   RANE SIXTY-SERIES DIAGNOSTIC                           " \
-    "   DIAGNOSTICO RANE SERIE SIXTY                           "
+    "   DIAGNÓSTICO RANE SERIE SIXTY                           "
 echo "=========================================================="
 echo ""
 msg "This writes one text file on your Desktop with what this Mac, the driver and the mixer report." \
     "Esto escribe un archivo de texto en tu Escritorio con lo que informan este Mac, el driver y el mezclador."
 msg "It keeps no names, serial numbers or personal files. Read it, then attach it to your GitHub issue." \
-    "No guarda nombres, numeros de serie ni archivos personales. Leelo y adjuntalo a tu issue de GitHub."
+    "No guarda nombres, números de serie ni archivos personales. Léelo y adjúntalo a tu issue de GitHub."
 echo ""
 # The copy in this download, which works before the driver is installed; else the installed one.
 DIR=$(cd "$(dirname "$0")" && pwd)
@@ -42,7 +42,7 @@ elif [ -x /usr/local/bin/sixtydiag ]; then
     /usr/local/bin/sixtydiag
 else
     msg "The diagnostic isn't here: keep this command in the download's Installer folder, or install the driver first." \
-        "El diagnostico no esta aqui: deja este comando en la carpeta Installer de la descarga, o instala antes el driver."
+        "El diagnóstico no está aquí: deja este comando en la carpeta Installer de la descarga, o instala antes el driver."
 fi
 echo ""
 read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"
