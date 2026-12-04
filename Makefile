@@ -28,10 +28,15 @@ $(SCHEMA_H): tools/kit/results.schema.json tools/sim/gen-schema.py
 
 plugin: $(if $(DEBUG),$(SIMDATA_H))
 	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o SixtyDevice
-	tools/check-txlists.sh SixtyDevice
+	tools/check-kernel-buffers.sh SixtyDevice
 
-# the driver's isochronous transaction lists don't cross a memory page (the engine doc's bug catalogue);
-# make plugin runs it too
+# every buffer the driver and sixtyflash hand to the kernel is page-safe: the transaction lists aligned in
+# the built driver (check-txlists, the engine doc's bug catalogue), and no IO buffer made on the heap
+# (AGENTS.md, "Platform lessons"); make plugin runs it too
+check-kernel-buffers:
+	tools/check-kernel-buffers.sh SixtyDevice
+
+# the transaction lists' alignment alone (part of check-kernel-buffers)
 check-txlists:
 	tools/check-txlists.sh SixtyDevice
 
@@ -206,4 +211,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: all plugin check-kernel-buffers check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
