@@ -551,6 +551,11 @@
               "coremidi_lists_rane_device: no\n\n== end\n", NSHomeDirectory()] ];
 }
 
+- (NSString *)diagnosticNow {
+    return [NSString stringWithFormat:@"Rane Sixty-series diagnostic (SIMULATED)\nsixtydiag_version: 0.0.0\ndriver_installed: yes\n"
+            "arch: Apple silicon\nhome: %@\n\n== end\n", NSHomeDirectory()];
+}
+
 - (void)reveal:(NSString *)path {}
 
 @end

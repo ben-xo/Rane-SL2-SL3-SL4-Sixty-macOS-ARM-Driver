@@ -864,6 +864,8 @@ static NSArray<NSNumber *> *pids_named(const char *name) {
     return out;
 }
 
+- (NSString *)diagnosticNow { return run(@"/usr/local/bin/sixtydiag", @[ @"--stdout" ]); }
+
 /* A Finder window on the file's folder, with the file selected. */
 - (void)reveal:(NSString *)path { run(@"/usr/bin/open", @[ @"-R", path ]); }
 

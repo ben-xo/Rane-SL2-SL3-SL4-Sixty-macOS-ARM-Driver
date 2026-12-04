@@ -112,16 +112,14 @@ body:
   - type: textarea
     id: diagnostic
     attributes:
-      label: The diagnostic
-      description: Double-click Diagnostico-Rane-Sixty.command (or run sixtydiag), then drag the file it writes to your Desktop (rane-sixty-diagnostic-<date>-<time>.txt) into this box.
-    validations:
-      required: true
+      label: The diagnostic, only if the test kit couldn't finish
+      description: The kit's zip holds it (diagnostic.txt). If the kit couldn't finish, double-click Diagnostico-Rane-Sixty.command (or run sixtydiag), then drag the file it writes to your Desktop (rane-sixty-diagnostic-<date>-<time>.txt) into this box.
   - type: checkboxes
     id: read
     attributes:
       label: Before you submit
       options:
-        - label: I have read the diagnostic file and the results (summary.txt in the results folder) before attaching them.
+        - label: I have read the results (summary.txt and diagnostic.txt in the results folder) before attaching them.
           required: true
         - label: These results are from a real mixer, not the simulator.
           required: true

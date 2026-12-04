@@ -219,7 +219,9 @@ double kit_gate_wait(void);
 - (NSDictionary *)apiProbe:(const KitModelName *)m arch:(NSString *)arch;
 /* The text of each diagnostic file (rane-sixty-diagnostic-*.txt) on the Desktop, newest first. */
 - (NSArray<NSString *> *)diagnostics;
-/* Show the results folder in the Finder. */
+/* A diagnostic taken now (sixtydiag --stdout: read-only, scrubbed), or nil if it couldn't be. */
+- (NSString *)diagnosticNow;
+/* A Finder window on the file's folder, with the file selected. */
 - (void)reveal:(NSString *)path;
 @end
 

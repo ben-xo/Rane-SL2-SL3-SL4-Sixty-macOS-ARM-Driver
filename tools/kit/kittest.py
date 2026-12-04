@@ -479,6 +479,9 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
     leaks += [u for u in users if re.search(r"(?<![A-Za-z0-9])" + re.escape(u) + r"(?![A-Za-z0-9])", text)]
     leaks += ["the Mac's serial or UUID" for s in serials if s in text]
     check(not leaks, f"{tag} nothing private in the results" + (f" (found {len(leaks)})" if leaks else ""))
+    # The diagnostic, in the results, so an issue needs only the zip.
+    check(any(re.fullmatch(re.escape(top) + r"/(SIMULATED-)?diagnostic\.txt", n) for n in names),
+          f"{tag} the diagnostic is in the results")
     # Everything sent, read again here.
     sent = z.read(f"{top}/captures/sent.txt").decode().splitlines()
     wrong = []

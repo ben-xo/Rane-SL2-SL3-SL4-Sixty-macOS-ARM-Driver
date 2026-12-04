@@ -46,8 +46,9 @@ One GitHub issue form per model (`Sixty-One`, `Sixty-Two` / `Sixty-Two Z`, `Sixt
 for:
 - the USB connection: direct or through a hub, and port A or B on the two-port models;
 - what went wrong, in the tester's words, naming a channel by its place from the left and its label;
-- the test kit's results zip and the diagnostic file, with a box ticked to say they have read them, and another,
-  required, to say the results are from a real mixer, not the simulator (`docs/SIMULATOR.md`);
+- the test kit's results zip, which holds the diagnostic, with a box ticked to say they have read it, and
+  another, required, to say the results are from a real mixer, not the simulator (`docs/SIMULATOR.md`); a
+  separate diagnostic file only if the kit couldn't finish;
 - whether the tester wants to be credited by GitHub handle.
 
 A separate "something else" form takes everything that doesn't fit. Blank issues are off. The forms are
@@ -212,8 +213,9 @@ It has never been run on a mixer.
      for its handshake), sleep and wake, the USB jacks A and B, and the optional steps for testers with
      more gear (a USB 1.1 hub, a second computer or Mac, a second model, an SL box).
 - **To finish, at the Mac:** an optional reinstall; then, automatic, since each needs the whole run: the
-  capture streams' non-finite samples, from the driver's log (FMT-03), and the whole run's MIDI; and an
-  optional uninstall.
+  capture streams' non-finite samples, from the driver's log (FMT-03), and the whole run's MIDI; the
+  diagnostic, taken with the driver still installed and saved in the results (`diagnostic.txt`), so an issue
+  needs only the zip; and an optional uninstall.
 - A guided step asks one short thing at a time, and **names every control by the text printed on the mixer**
   (review lens 36), quoted exactly and never translated: "move the fader labelled 'DECK 1' (for the second
   channel from the left) all the way up and down" on a Sixty-Four, "press the button labelled 'FLEXFX' of the

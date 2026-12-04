@@ -2146,6 +2146,17 @@ static void step_uninstall(KitRun *k) {
       detail:left.count ? [left componentsJoinedByString:@", "] : [NSString stringWithFormat:@"%lu paths checked", (unsigned long)paths.count]];
 }
 
+/* The diagnostic, taken now with the driver installed, in the results folder: the zip then holds everything an issue
+   needs, and no separate diagnostic is asked for. */
+static void step_diagnostic(KitRun *k) {
+    NSString *d = [k.be diagnosticNow];
+    if (!d.length) {
+        [k check:@"the diagnostic, in the results" result:@"fail" detail:@"sixtydiag --stdout gave nothing"];
+        return;
+    }
+    [k check:@"the diagnostic, in the results" result:@"pass" detail:[k writeText:d name:@"diagnostic.txt"]];
+}
+
 /* ============================================================================
  * The tables
  * ============================================================================ */
@@ -2349,6 +2360,10 @@ const KitStep kKitSteps[] = {
       .phase = KitPhaseFinish, .kind = 'a', .est = 10,
       PLAN("Automatic: the whole run's MIDI, which needs every report of the run, so it comes last. Nothing to do.",
            "Automático: el MIDI de toda la prueba, que necesita todos sus informes, así que va al final. Nada que hacer.") },
+    { "end.diagnostic", S8, "", KMALL, step_diagnostic, "The diagnostic, in the results", "El diagnóstico, en los resultados",
+      .phase = KitPhaseFinish, .kind = 'a', .est = 15,
+      PLAN("Automatic: the diagnostic, with the driver still installed, saved in the results. Nothing to do.",
+           "Automático: el diagnóstico, con el driver aún instalado, guardado en los resultados. Nada que hacer.") },
     { "end.uninstall", S8, "", KMALL, step_uninstall, "Uninstall", "Desinstalar", GUIDED(KitPhaseFinish, 60, 0),
       PLAN("Optional (x to keep the driver): run Desinstalar-Rane-Sixty.command (uninstall); ENTER when it has finished.",
            "Opcional (x para conservar el driver): ejecuta Desinstalar-Rane-Sixty.command; ENTER cuando termine.") },

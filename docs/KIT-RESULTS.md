@@ -15,6 +15,7 @@ the same day takes `-2`, `-3`… Everything in it is English, whatever language 
 |---|---|
 | `results.json` | The results, below |
 | `summary.txt` | The same, for the tester to read before attaching the zip |
+| `diagnostic.txt` | The diagnostic (`sixtydiag --stdout`), taken near the run's end with the driver still installed and scrubbed as every file here is, so an issue needs only the zip |
 | `driver-log.txt` | The driver's log (subsystem `com.rane.sixty`: the HAL plug-in and the MIDI driver), from 30 minutes before the run |
 | `captures/hid-reports.txt` | Every report the kit read from the driver's `'sixq'`, with its time: the mixer's `0x40` (Hidi), `0x43`, `0x46` and `0x49` reports, 64 bytes in hex |
 | `captures/coremidi-in.txt` | Every MIDI message from the mixer's CoreMIDI source, with its time |
