@@ -12,10 +12,9 @@ has never seen the code; the goals are the same for both.
    back.
 2. **Automatic parts first.** Nothing asks for the person until the physical part begins, and the first physical
    step's own wait is the gate: no separate "ready?" Enter, and no up-front list for them to read and then act on.
-3. **Physical steps are minimised.** Every step must test something the change needs; steps that disturb
-   everything else (sleeping the Mac) are opt-in, for batches that touch them. Never add one for a condition that
-   doesn't matter: the loopback cable stays in (a loop through it is harmless), and the wiring and hub depth stay
-   as they are.
+3. **Physical steps are minimised.** Every step must test something the change needs. Never add one for a
+   condition that doesn't matter: the loopback cable stays in (a loop through it is harmless), and the wiring and
+   hub depth stay as they are.
 4. **Safe with whatever is attached.** Nothing writes to a mixer's firmware in a test run. A flasher runs only as
    an approved step, behind the attached-device guard (`tools/firmware/rane-attached.sh`) where a script runs it.
 
