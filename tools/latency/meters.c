@@ -13,6 +13,7 @@ int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: meters <device> [seconds]\n"); return 2; }
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "no device matching \"%s\"\n", argv[1]); return 1; }
+    stop_if_device_changes(d, "meters");   // a replug or a rate change stops it (common.h)
     double secs = argc > 2 ? atof(argv[2]) : 1.0;
     // 'sixm' holds the inputs' peaks, then the outputs': as many as the device has channels each way.
     UInt32 nin = device_channels(d, kAudioObjectPropertyScopeInput), nout = device_channels(d, kAudioObjectPropertyScopeOutput);

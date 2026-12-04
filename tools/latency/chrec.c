@@ -33,6 +33,7 @@ int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: chrec <device> <seconds> <out.wav>\n"); return 2; }
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "device not found\n"); return 1; }
+    stop_if_device_changes(d, "chrec");   // a replug or a rate change stops it (common.h)
     // Read the sample rate and the input channels, and allocate room for the requested time.
     Float64 sr = 48000; UInt32 s = sizeof sr;
     AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
