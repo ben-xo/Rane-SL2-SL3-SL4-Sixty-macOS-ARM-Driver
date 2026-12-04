@@ -92,6 +92,24 @@ Later SL 4 commits, ported on top of the table above:
 | File here | SL 4 commit | What | Adapted to the mixers |
 |---|---|---|---|
 | `tools/hwtest.sh` | `9fc4aff`, `43677fc` | the steps at the box last, behind one gate (`phys.gate`: Enter or the ready file, `HWTEST_AT_BOX`, `HWTEST_GATE_WAIT`, default 900 s), skipped rather than failed if nobody comes; the whole list printed at the start and at the gate (`physical_plan`); every instruction from one helper, `act`, in the shared prompt format (`AGENTS.md`, "Testing"), with the same step ids; from `43677fc`, the gate through `ack_wait` (Enter or the ready file) and the mid-stream replug's recording lasting the prompt's wait plus 10 s | the mixers' steps (no rate switch: `phys.sleep`, `phys.replug.idle.*`, `phys.replug.stream.*`); the ready file `sixty-hwtest-ready`; no loopback cable to unplug, so the loopback's channel goes back to its usual input at the gate, with no step of its own; `HWTEST_WAIT` 300 s, not 120 s (review lens 36: no wait for a person under 300 s); `act` prints its hint line itself (an optional fourth argument, with a default), so every prompt has one; `tools/check-package.sh` check 11 checks the prompts |
+| `plugin/SixtyMix.h`, `plugin/SixtyDevice.m`, `tools/tests/test-mix.c`, `Makefile` | `v1.4.1`: `625c48e` | in ProcessMix, a channel whose samples in the IO buffer include one not finite or beyond +24 dBFS is silenced for the buffer; one error line at stream stop if any was; `make mixtest` | the mixers take floats: `mix_to_mixer` clips and maps a NaN to silence, with no integer conversion (the SL 4's `mix_to_s32`); no volume, so the mute comes before the meters alone; the test covers 8 and 10 channels, built into `tools/tests` as the other host tests are |
+| `plugin/SixtyDevice.m`, `tools/firmware/sixtyflash.m`, `tools/check-kernel-buffers.sh`, `Makefile`, `AGENTS.md` | `v1.4.1`, #8: `ef108c3`, `be9a05e`, `e6a7590`, `0614fd3`, `8aaec78`, `8aa1a39` | every IO buffer from IOUSBHost's `ioDataWithCapacity:`: capture's per stream (released once the early reader is out of them), the HID IN and OUT buffers for the connection, the flasher's; `make check-kernel-buffers`, run by `make plugin`; the `TxList` comment on Apple's KernelUserShared lists | names only (the capture buffers are `CAP_PKTS` x 336 bytes); `sixtydump` reads through `sixtyflash`'s buffers too |
+| `plugin/SixtyDevice.m` ("Early read") | `v1.4.1`, #9: `34a2b65` | the SL 4 marks capture slots as the SL 2 does | nothing to port: `CAP_FILL_MARK`'s cross-reference names the SL 4 beside the SL 2 |
+| `tools/sixtydump.m` | `v1.4.1`, #14: `eaf422b` | `sl4dump`'s advice names `sl4flash --update` | the same in `sixtydump`; the rest of #14 came here earlier from the SL 3's #31 |
+
+Compared with `v1.4.1` and not ported:
+- #13 (`837e0b2`, `ac5ccb2`): the SL 4 counts its capture's non-zero pad bytes and logs one line at stop. This
+  driver's equivalent counts non-finite float samples (`d504aed`, `88f9ce7`), in the same line template; the
+  pad byte doesn't exist in float samples, so this driver keeps its own.
+- #12 (`a01cc9b`): hwtest and restartcheck watch the driver's host; here since the SL 3's #30, the same.
+- #14's flasher change (`eaf422b`, `501119d`): here since the SL 3's #31; `sixtyflash` also keeps
+  `--backup-only`, which the SL 4's has no counterpart for.
+- #15, the thru wait (`0bcaa86`, `ea099a8`, `638836d`, `8ef8627`, `b377325`, `33a78a8`, `2013eb0`): all about
+  thru, which the mixers don't have; `usb_open_hid`'s restructure goes with it.
+- The rate gap (`a00e988`): the mixers run at 48 kHz only.
+- #11 (`9fc4aff`, `4bd9677`, `43677fc`): superseded by the SL 2's `190876d` (below), ported here first.
+- #10 (channel names in the SL 4's docs), `8476b5e` (the CHANGELOG's one-line rule, here already) and
+  `fe4d43c` (PHONO/CD wording): nothing for the mixers.
 
 From the SL 3 (pepeleedj/Rane-SL3-Macos-ARM-Driver), ported the same way:
 
@@ -115,33 +133,16 @@ is the same at the tag, except `CHANGELOG.md`, whose only change is 1.4.0's rele
 
 ## Pending upstream
 
-SL 4 changes made or planned after `v1.4.0`, to port here when they land:
+SL 4 changes to port here: one in `v1.4.1` still to do, and those made or planned after it:
 
-- **SL 4 1.4.1 (`release/1.4.1`, its PR #16, open on 2026-12-03):** when it merges, compare file by file. From
-  its file list [read: `gh pr view 16`]:
-  - muting samples from clients that aren't audio in `ProcessMix` (`plugin/SL4Mix.h`, tested by `tools/test-mix.c`,
-    `make mixtest`): to port;
-  - its #8, the buffer safety (below): to port; its #13, the assumption line: compare with this driver's own
-    capture assumption count (`d504aed`, `88f9ce7`), and keep one; its #15, the thru wait: only what isn't
-    about thru, which these mixers don't have;
-  - `sl4flash`'s explicit actions and `driver-host.sh`: already here, from the SL 3's PRs #31 and #30 (above);
-    compare, and keep one;
-  - the rate gap: doesn't apply, as the mixers run at 48 kHz only.
+- **SL 4 1.4.1's #4 (`d4f8148`, `a015efe`):** `dptest.sh` loads the memory system with `memload`, where this
+  repository's loads every core: to port.
 - **The SL alignment's phase 1 ports to the SL 4:**
   - `chrec` and `meters` without a fixed channel count (made here too, below: compare the two when the SL 4's
     lands, and keep one);
   - hwtest's early stops (also made here, below);
   - the uninstaller removing `SL4Device.firmware` (this repo's already removes `SixtyDevice.firmware`);
   - the rest of that phase.
-- **Buffer safety, after 1.4.0 (SL 4 issue #7, its PR #8; passed its hardware tests on 2026-12-03):**
-  - every IO buffer from `ioDataWithCapacity:`, the flashers' included;
-  - a `check-kernel-buffers` build check.
-- **The SL 4's capture fill mark (its PR #9):** the SL 4 moves to the SL 2's mark, `0xFF` in the low byte of
-  each 4-byte slot, which its samples always leave 0 [measured on an SL 4: 0 of 1.9M samples at 48 kHz and
-  3.8M at 96]. It has no DSP: its FPGA packs the codecs' samples. Nothing to port: this driver's mark is its
-  own (`CAP_FILL_MARK`, a signalling NaN, as float samples need). When #9 merges, add the SL 4 to
-  `CAP_FILL_MARK`'s cross-reference in `plugin/SixtyDevice.m` ("Early read") beside the SL 2.
-- **A `TxList` comment about KernelUserShared lists.**
 
 ## Made here, to carry back to the SL 4
 

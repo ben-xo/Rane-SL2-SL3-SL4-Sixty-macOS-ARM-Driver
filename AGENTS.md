@@ -96,7 +96,8 @@ target in the `Makefile` says what it builds.
   git-ignored or local directories (`debug/`, `sixty-fw-out/`).
 - **A transaction list that crossed a memory page crashed macOS** inside Apple's XHCI driver (the SL 4 engine
   doc's bug catalogue, entry 11). The driver aligns its lists so none can cross one, and `make check-txlists`
-  (also run by `make plugin` and `make hwtest`) enforces it on both slices. Keep it passing.
+  (run by `make plugin`, through `make check-kernel-buffers`, and by `make hwtest`) enforces it on both
+  slices. Keep it passing.
 - **Know what a command does to the rest of the Mac before running it.** `make install`,
   `tools/install-sixty.sh`, `tools/restart-audio.sh` and the package restart coreaudiod, which stops every
   audio device; the package and `install-sixty.sh --midi` restart MIDIServer, which stops MIDI in every app;
@@ -158,6 +159,15 @@ that shape the design:
   the kernel wires or maps for a user client. The driver puts each list in a 256-byte block aligned to 256
   (`TxList`), with `_Static_assert`s, and `make check-txlists` checks every slice (x86_64 has 4 KiB pages,
   arm64 16 KiB).
+  - **Every IO buffer comes from IOUSBHost's `ioDataWithCapacity:`**, never the heap or the stack. That
+    covers isochronous data, interrupt IN and OUT, and control requests. Apple recommends it: kernel memory
+    the controller uses without bouncing (the SL 4's 1.4.1, its #8).
+    - Allocate each buffer on the interface it's used with, and release it with that interface's pipes:
+      capture and playback per stream, HID for the connection, `sixtyflash`'s with the updater's interface.
+    - A buffer the IO thread reads is released only once that thread is out of it (`cap_release` waits
+      for the early reader).
+    - `make check-kernel-buffers` (run by `make plugin`) fails if `plugin/` or `tools/firmware/` makes an
+      `NSMutableData` itself.
 - **MIDIServer runs MIDI driver plug-ins in its own sandbox.** Reading the HAL's devices from there works
   [measured: a probe plug-in, no mixer]; custom properties and notifications from there are [inferred]. The
   MIDI driver reaches the HAL through one file, `midi/transport_hal.c`, so a fallback can replace it.

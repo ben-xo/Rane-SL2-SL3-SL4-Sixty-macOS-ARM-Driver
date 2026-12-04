@@ -1343,8 +1343,9 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  *   sample slot, CAP_FILL_MARK (0xFFA5A5A5): a signalling NaN (exponent all ones, quiet bit clear,
  *   payload 0x25A5A5), compared byte by byte from the packet's end, never as "any NaN". It is the
  *   simplest mark a 32-bit float allows, as a byte the samples never use is for 24-bit ones (c.f. the
- *   SL 2, which marks each 4-byte slot's low byte with 0xFF, a byte its 24-bit samples always leave 0;
- *   the SL 3's packed 3-byte samples leave no such byte, so it fills with a pattern). Why
+ *   SL 2 and, from its 1.4.1, the SL 4, which mark each 4-byte slot's low byte with 0xFF, a byte their
+ *   24-bit samples always leave 0; the SL 3's packed 3-byte samples leave no such byte, so it fills with
+ *   a pattern). Why
  *   no sample matches it:
  *   - The mixer's samples are finite audio at a full scale of +-1.0 [read: its DSP converts the ADCs'
  *     integers to floats, and sends finite ones unless a fault inside it makes a NaN or infinity:
