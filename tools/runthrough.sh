@@ -157,7 +157,10 @@ echo "snapshot taken: $RUN/snapshot-before.txt"
 
 # ------------------------------------------------------------------------------- 2. the debug run-through
 echo; echo "== 2. the simulated mixer (the debug run-through package)"
-if install_pkg "$SIM_PKG"; then
+SIM=""
+if ! install_pkg "$SIM_PKG"; then
+    result FAIL "run-through package installed" "the install failed, or the driver didn't load within 60 s: $RUN/installer.txt"
+else
     result PASS "run-through package installed"
     SIM=/usr/local/bin/sixtysim
     "$SIM" off >/dev/null 2>&1
@@ -170,8 +173,19 @@ if install_pkg "$SIM_PKG"; then
             result FAIL "sixtysim script $(basename "$f")" "$(grep -m1 'FAIL' "$RUN/script-$(basename "$f" .sim).txt")"
         fi
     done
+    # CoreAudio's clients must see the simulated mixer (sixtypanel finds the driver's device through the HAL):
+    # if they don't, nothing a person looks at below can show it, so it isn't asked.
+    "$SIM" on 68 >/dev/null 2>&1; sleep 3
+    if /usr/local/bin/sixtypanel status 2>/dev/null | grep -q 'SIMULATED MIXER'; then
+        result PASS "CoreAudio lists the simulated mixer" "sixtypanel status shows the SIMULATED MIXER banner"
+        SEEN=1
+    else
+        result FAIL "CoreAudio lists the simulated mixer" "sixtypanel status: $(/usr/local/bin/sixtypanel status 2>&1 | head -1)"
+        SEEN=0
+    fi
+fi
+if [ "${SEEN:-0}" = 1 ]; then
     # The control panel, as a person sees it: the banner, then each model in turn.
-    "$SIM" on 68 >/dev/null 2>&1
     open "/Applications/Sixty Control Panel.app" 2>/dev/null
     ask_result "the control panel: the SIMULATED MIXER banner and the Sixty-Eight" panel.sim68 \
         "The Sixty Control Panel has opened: does it show the red SIMULATED MIXER banner and a SIXTY-EIGHT, with 10 channels out?"
@@ -199,8 +213,9 @@ if install_pkg "$SIM_PKG"; then
         result SKIP "the test kit, end to end, against the simulated mixer" "--no-kit"
     fi
     "$SIM" off >/dev/null 2>&1
-else
-    result FAIL "run-through package installed" "the install failed, or the driver didn't load within 60 s: $RUN/installer.txt"
+elif [ -n "${SIM:-}" ]; then
+    result SKIP "the control panel and the test kit" "CoreAudio didn't list the simulated mixer"
+    "$SIM" off >/dev/null 2>&1
 fi
 # ---------------------------------------------------------------------------------- 3. uninstall it
 echo; echo "== 3. the run-through package uninstalled"
