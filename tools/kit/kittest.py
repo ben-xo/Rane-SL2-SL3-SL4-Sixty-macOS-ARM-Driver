@@ -812,12 +812,17 @@ def main():
                   + (f" (not: {(misnamed + unheaded)[:4]})" if misnamed or unheaded else ""))
             failed = [q for q, rec in res["records"].items() if rec["status"] == "failed"] + [c["name"] for c in res["validation"] if c["result"] == "fail"]
             check(not failed, f"{what}: the run is otherwise as the kit's simulation's: nothing failed" + (f" ({failed})" if failed else ""))
-            # Serato can't find a simulated mixer (no USB device): its steps aren't asked, and their questions say why.
+            # Against a simulated mixer only what the driver can carry is asked: the start, the loopback (one sixtysim
+            # line) and the controls (sixtysim's MIDI). Serato can't find it (no USB device), it has no cable, panel,
+            # meters or sockets, and an install would replace the debug driver: those steps are skipped, saying why.
             lines = r.stdout.splitlines()
-            asked = [k for i, line in enumerate(lines) if line.startswith(">>>") for k in [prompt_key(lines, i)] if k and k.startswith("serato.")]
-            sk = res["records"]["SERATO-01"]
-            check(not asked and sk["status"] == "skipped" and "no USB device" in sk["notes"],
-                  f"{what}: no Serato step is asked, and SERATO-01 says why ({sk['status']})" + (f" (asked: {asked[:3]})" if asked else ""))
+            keys = [k for i, line in enumerate(lines) if line.startswith(">>>") for k in [prompt_key(lines, i)] if k]
+            asked = [k for k in keys if not (k.startswith("start.") or k == "loop.setup" or k.startswith("midi.ctl"))]
+            sk, ph, ch = res["records"]["SERATO-01"], res["records"]["SYS-04"], res["records"]["CH-01"]
+            check(keys and not asked and sk["status"] == ph["status"] == ch["status"] == "skipped" and "no USB device" in sk["notes"]
+                  and "no USB device" in ph["notes"] and "mixer itself" in ch["notes"],
+                  f"{what}: only the start, the loopback and the controls are asked ({len(keys)} prompts); Serato, the physical "
+                  f"and the panel-and-meter steps are skipped, saying why" + (f" (asked: {asked[:4]})" if asked else ""))
             refused = subprocess.run(ingest + [str(zpath)], capture_output=True, text=True)
             if flag == "--driver-simulator":
                 check(refused.returncode == 1 and "simulated run" in refused.stdout and "sixtysim" in refused.stdout,

@@ -197,10 +197,12 @@ if [ "${SEEN:-0}" = 1 ]; then
     if [ $KIT = 1 ]; then
         "$SIM" on 68 >/dev/null 2>&1; sleep 3
         echo
-        echo "The test kit runs next, here. When it asks you to move one of the mixer's controls, open a second"
-        echo "Terminal window and type the sixtysim command for it: \`sixtysim controls 68\` lists them, with the text"
-        echo "the kit names each by (for example: sixtysim fader 1 127). Its steps can be skipped with x. At its"
-        echo "optional reinstall and uninstall steps, type x: this script uninstalls afterwards, and checks it."
+        echo "The test kit runs next, here. Against the simulated mixer it asks only what the driver can carry: the"
+        echo "loopback and the mixer's controls. It skips, saying why, Serato (it can't find a mixer with no USB"
+        echo "device), the physical steps, the steps that read the panel or watch its meters, and its own reinstall"
+        echo "and uninstall. When it asks you to move a control, type the sixtysim command for it in a second Terminal"
+        echo "window: \`sixtysim controls 68\` lists them, with the text the kit names each by (for example:"
+        echo "sixtysim fader 1 127). Any step can be skipped with x."
         t0=$(now)
         /usr/local/bin/sixtykit --out "$RUN" --fresh
         z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)

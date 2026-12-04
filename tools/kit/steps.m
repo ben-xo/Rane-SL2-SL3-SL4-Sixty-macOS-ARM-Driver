@@ -1178,7 +1178,13 @@ static void step_clip(KitRun *k) {
 static void step_loop_setup(KitRun *k) {
     int lo = loop_out(k), li = loop_in(k);
     for (int attempt = 0; attempt < 2; attempt++) {
-        NSString *a = attempt
+        NSString *a = k.simulatedMixer && !attempt
+            /* The simulated mixer's loopback runs through the leftmost channel's fader, which starts down
+               (tools/sim/simdata.json, loop_route): the one thing to set, with sixtysim. */
+            ? [k ask:@"loop.setup" en:@"Simulated mixer: in the second Terminal, type `sixtysim fader 1 127` (its leftmost fader up; nothing else to set). Press ENTER."
+                  es:@"Mezclador simulado: en la segunda Terminal, escribe `sixtysim fader 1 127` (su fader de la izquierda arriba; nada mas que ajustar). Pulsa ENTER."
+                kind:KitAskDo]
+            : attempt
             ? ask_t(k, @"loop.setup.again", 1, @"The kit's tone didn't come back to the Mac through the mixer. Check the set-up, then press ENTER to try again.",
                     @"El tono del kit no ha vuelto al Mac a traves del mezclador. Revisa la configuracion y pulsa ENTER para probar otra vez.", KitAskDo)
             : ask_t(k, @"loop.setup", 1, @"Set up the loopback: {ch1.source} on {ch1.source.usb}; {ch1.fader} all the way up; its {q:ch.eq_high}, "
@@ -1361,8 +1367,9 @@ static void step_loop_latency(KitRun *k) {
       notes:@"rtlat's method: hidden = latency the HAL's timestamps don't account for; round trip = hidden + the cycle gap; it includes the mixer's own channel-to-record path"];
     [k check:@"IO buffer sizes 32-512: every click found" result:ok == n ? @"pass" : @"fail" detail:[NSString stringWithFormat:@"%d of %d sizes", ok, n]];
     [k check:@"restarts: each stream starts and finds its clicks" result:ok == n ? @"pass" : @"fail" detail:[NSString stringWithFormat:@"%d streams", n]];
-    ask_t(k, @"loop.done", 1, @"The loopback tests are done: turn {ch1.source} back to its usual position. Press ENTER.",
-          @"Las pruebas de bucle han terminado: vuelve a poner {ch1.source} en su posicion habitual. Pulsa ENTER.", KitAskDo);
+    if (!k.simulatedMixer)   /* a simulated mixer has no selector to put back */
+        ask_t(k, @"loop.done", 1, @"The loopback tests are done: turn {ch1.source} back to its usual position. Press ENTER.",
+              @"Las pruebas de bucle han terminado: vuelve a poner {ch1.source} en su posicion habitual. Pulsa ENTER.", KitAskDo);
 }
 
 /* ============================================================================

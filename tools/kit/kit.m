@@ -797,10 +797,28 @@ NSString *kit_run_all(KitRun *k) {
             if (k.stopped) break;
             const KitStep *s = v.pointerValue;
             NSString *key = @(s->key);
+            /* Against a simulated mixer, none of the physical steps can test anything: the kit sees the mixer in the
+               USB registry, and the simulated mixer has no USB device (docs/SIMULATOR.md). There is no cable to
+               unplug or move, and nothing for the Mac's sleep to suspend: a real mixer is suspended over USB with
+               the Mac, and the simulator models none of that (Ben, 2026-12-04). */
+            NSString *simSkip = k.simulatedMixer && ph == KitPhasePhysical
+                ? @"not run: a simulated mixer has no USB device: no cable to unplug or move, and nothing for the Mac's sleep to suspend" : nil;
+            /* Nor, against one, the optional reinstall and the uninstall: either would replace or remove the debug
+               driver the simulated mixer runs in, in the middle of the run (a run-through installs and uninstalls
+               it itself: tools/runthrough.sh). */
+            if (!simSkip && k.simulatedMixer && (!strcmp(s->key, "end.reinstall") || !strcmp(s->key, "end.uninstall")))
+                simSkip = @"not run: against a simulated mixer, installing or uninstalling would replace the debug driver it runs in";
+            /* And at the mixer, every guided step but the loopback's (the simulator models it) and the controls'
+               (sixtysim sends their MIDI): the others ask the tester to read the panel, watch the meters, listen,
+               or play a source into a socket, and a simulated mixer has none of those. */
+            if (!simSkip && k.simulatedMixer && ph == KitPhaseMixer && s->kind == 'g' &&
+                strncmp(s->key, "loop.", 5) && strcmp(s->key, "midi.controls"))
+                simSkip = @"not run: it asks you to read, watch, listen to or plug into the mixer itself, which a simulated mixer doesn't have";
             /* Nobody at the mixer: a guided step, or one that measures a guided setup, is skipped. */
-            if (k.nobody && (s->kind == 'g' || s->after)) {
-                printf("\n-- [%s] %s: %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String, k.nobody.UTF8String);
-                skip_step(k, s, k.nobody);
+            if ((k.nobody && (s->kind == 'g' || s->after)) || simSkip) {
+                NSString *why = simSkip ?: k.nobody;
+                printf("\n-- [%s] %s: %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String, why.UTF8String);
+                skip_step(k, s, why);
                 [k save];
                 continue;
             }
