@@ -29,7 +29,7 @@ from; open them there for the detail. As of 2026-12-04, main at `db1fbee`.
 
 - **That it works with any mixer.** What it knows about the mixers comes from Rane's drivers, Api frameworks
   and firmware, and from Serato DJ Pro 2.5.5's files, marked [read] or [inferred]; nothing is [measured] on a
-  mixer (`CHANGELOG.md`, `[Unreleased]`; `PLAN.md`, section 9, lists the facts that need one).
+  mixer (`CHANGELOG.md`, `[0.1.0]`; `PLAN.md`, section 9, lists the facts that need one).
 - **That Serato DJ Pro 2.5.5 finds the mixer or plays timecode.** Its Api frameworks are checked only the way
   Serato calls them, with no mixer (`make apitest`; `CHANGELOG.md`, "Known gaps").
 - **Any latency or glitch figure.** The latency tools and `hwtest` are ready but have never run on a mixer

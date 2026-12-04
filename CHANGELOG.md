@@ -4,7 +4,9 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
-The first version, not yet released. It ports the Rane SL 4 driver ([pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver), at its 1.4.0 release, `v1.4.0`) to the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and Sixty-Eight, which share its platform (`PLAN.md`, `docs/UPSTREAM.md`).
+## [0.1.0] — 2026-12-04
+
+The first version, a test build. It ports the Rane SL 4 driver ([pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver), at its 1.4.0 release, `v1.4.0`) to the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and Sixty-Eight, which share its platform (`PLAN.md`, `docs/UPSTREAM.md`).
 
 **Not tested on hardware.** No Sixty-series mixer has been available, so none of this has been run on a mixer. What it knows about the mixers comes from Rane's drivers, Api frameworks and firmware and from Serato DJ Pro 2.5.5, and is marked [read] or [inferred] in the docs; nothing is [measured]. Every part has been built for arm64 and x86_64 and checked without a mixer (the host-side tests, `make package`'s checks).
 
