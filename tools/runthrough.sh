@@ -187,10 +187,20 @@ if [ "${SEEN:-0}" = 1 ]; then
     # The control panel, as a person sees it: the banner, then each model in turn.
     open "/Applications/Sixty Control Panel.app" 2>/dev/null
     ask_result "the control panel: the SIMULATED MIXER banner and the Sixty-Eight" panel.sim68 \
-        "The Sixty Control Panel has opened: does it show the red SIMULATED MIXER banner and a SIXTY-EIGHT, with 10 channels out?"
-    for m in 61 62 64 68; do "$SIM" on "$m" >/dev/null 2>&1; sleep 4; done
+        "The Sixty Control Panel has opened: does it show the red SIMULATED MIXER banner and Rane Sixty-Eight, with 10 channels out?"
+    # Each model in turn: what to watch is said first, and each change as it happens, so the question after it
+    # asks about something the person knew to look for.
+    echo
+    echo "Watch the panel's title, at the top left: in 5 s the simulated mixer becomes each model in turn, 4 s each,"
+    echo "and the title follows: Rane Sixty-One, Rane Sixty-Two, Rane Sixty-Four, then Rane Sixty-Eight again."
+    sleep 5
+    for m in "61 Sixty-One (one USB port, and its MIDI channels)" "62 Sixty-Two" "64 Sixty-Four" "68 Sixty-Eight"; do
+        "$SIM" on "${m%% *}" >/dev/null 2>&1
+        echo "      now: Rane ${m#* }"
+        sleep 4
+    done
     ask_result "the control panel follows each model" panel.models \
-        "It has just shown a Sixty-One (one USB port, MIDI channels), a Sixty-Two, a Sixty-Four, then the SIXTY-EIGHT again, 4 s each. Did it change each time?"
+        "Did the panel's title follow each line above, from Rane Sixty-One to Rane Sixty-Eight?"
     osascript -e 'quit app "Sixty Control Panel"' >/dev/null 2>&1
     # The test kit end to end, against the simulated Sixty-Eight: its results must say SIMULATED.
     if [ $KIT = 1 ]; then
