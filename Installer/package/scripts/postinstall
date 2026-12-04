@@ -44,6 +44,10 @@ xattr -dr com.apple.quarantine "/Applications/Sixty Control Panel.app" 2>/dev/nu
 
 # Restart CoreAudio daemon so the HAL driver loads immediately without rebooting
 killall -9 coreaudiod 2>/dev/null || launchctl kickstart -kp system/com.apple.audio.coreaudiod 2>/dev/null || true
+# Restart AirPlayXPCHelper with it: one that was running before can loop re-registering with the new coreaudiod,
+# keeping coreaudiod busy and every app that uses audio slow, the keyboard and mouse with them, until both are
+# restarted (tools/restart-audio.sh). launchd starts it again; it ignores SIGTERM.
+killall -9 AirPlayXPCHelper 2>/dev/null || true
 
 # Restart MIDIServer, so that it loads SixtyMidiDriver.plugin and lets go of Rane's MIDI plug-ins, which the
 # preinstall removed. MIDIServer runs once for each logged-in user, and this script runs as root, so this

@@ -99,7 +99,8 @@ grep -i sixty Installer/package/payload.txt | sed 's#^\./#/#' | while IFS= read 
     [ -e "$f" ] || [ -L "$f" ] && echo "left: $f"; done                 # nothing
 ```
 
-Installing and uninstalling restart `coreaudiod` and every logged-in user's `MIDIServer`.
+Installing and uninstalling restart `coreaudiod`, with `AirPlayXPCHelper` (one left running can keep the new
+`coreaudiod` busy: `tools/restart-audio.sh`), and every logged-in user's `MIDIServer`.
 
 With a mixer, where one is available: `make hwtest` (`tools/latency/README.md`), the mixer in Audio MIDI
 Setup (audio and MIDI), the Sixty Control Panel and `sixtypanel`, playback and capture, and Serato DJ Pro

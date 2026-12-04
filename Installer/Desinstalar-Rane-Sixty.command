@@ -60,6 +60,9 @@ sudo rm -f "/usr/local/bin/sixtydiag" "/usr/local/bin/sixtykit" "/usr/local/bin/
 sudo rm -rf "/Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware"
 sudo pkgutil --forget io.github.ben-xo.ranesixty.driver >/dev/null 2>&1 || true
 sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod >/dev/null 2>&1 || sudo killall coreaudiod >/dev/null 2>&1 || true
+# AirPlayXPCHelper with it: one that was running before can loop re-registering with the new coreaudiod, keeping
+# coreaudiod busy and every app that uses audio slow. launchd starts it again; it ignores SIGTERM.
+sudo killall -9 AirPlayXPCHelper >/dev/null 2>&1 || true
 # MIDIServer runs once for each logged-in user; as root, this stops every user's, so none keeps the MIDI
 # driver loaded. launchd starts it again when an app next uses MIDI.
 sudo killall MIDIServer >/dev/null 2>&1 || true
