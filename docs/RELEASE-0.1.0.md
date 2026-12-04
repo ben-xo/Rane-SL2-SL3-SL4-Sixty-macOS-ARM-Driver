@@ -9,7 +9,7 @@ from; open them there for the detail. As of 2026-12-04.
 - **That it builds, installs its files and passes its checks, with no mixer.** `make package` builds it, and
   `tools/check-package.sh` checks it: every binary in both architectures for macOS 12, signed in both slices, the
   payload as listed, the stub kexts passing Serato's version check, the installer's two languages, the end-user
-  scripts, no firmware image anywhere (`tools/check-package.sh`, checks 1 to 12; `make package` passes on main).
+  scripts, no firmware image anywhere (`tools/check-package.sh`, checks 1 to 13; `make package` passes on main).
 - **That the host-side tests pass:** the capture and playback paths, the MIDI conversion, the Api frameworks as
   Serato calls them, the test kit run against a simulation of every model, the debug driver's simulated mixer
   end to end (`AGENTS.md`, "Testing", lists them; all pass on main).

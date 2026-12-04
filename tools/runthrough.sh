@@ -103,8 +103,8 @@ install_pkg() {   # <pkg>: installed, and the driver loaded again (its "Initiali
     done
     sleep 2
 }
-# The end-user uninstaller, answered with ENTER. It runs with the terminal's TERM: it starts with clear, which
-# fails under TERM=dumb or none, and the uninstaller stops at its first failure (set -e). Its exit status is kept.
+# The end-user uninstaller, answered with ENTER, with the terminal's TERM, so its output is what a tester sees (it
+# gets past its screen clear with none too: check-package.sh, check 13). Its exit status is kept.
 uninstall() {
     local rc
     echo | TERM=${TERM:-xterm-256color} sudo bash "$UNINSTALL" >> "$RUN/uninstall.txt" 2>&1
