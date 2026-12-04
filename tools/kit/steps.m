@@ -498,10 +498,28 @@ static void no_loopback(KitRun *k, NSArray *ids) {
  * 0. Start
  * ============================================================================ */
 
+/* Ask the tester to quit Serato DJ Pro, then check it has: Serato talks to the mixer, which nothing may do while the
+   kit does. After the tester's ENTER, wait up to 10 s for Serato to finish quitting; while it still runs, say so
+   and ask again, until it has quit or the tester types x. */
+static void ask_serato_quit(KitRun *k, NSString *key, NSString *en, NSString *es) {
+    for (NSString *a = [k ask:key en:en es:es kind:KitAskDo]; a; ) {
+        /* Serato takes a moment to quit after Cmd-Q. */
+        double t0 = [k.be now];
+        while ([k.be seratoRunning] && [k.be now] - t0 < 10) [k.be sleep:0.5];
+        if (![k.be seratoRunning]) return;
+        a = [k ask:key en:@"Serato DJ Pro is still running. Quit it (Cmd-Q in its window), then press ENTER."
+                es:@"Serato DJ Pro sigue abierto. Ciérralo (Cmd-Q en su ventana) y pulsa ENTER." kind:KitAskDo];
+    }
+    /* The tester can't quit it: the run goes on, and says so. */
+    if ([k.be seratoRunning])
+        [k sayEn:@"Serato DJ Pro is still running: what it sends the mixer may show in the results."
+              es:@"Serato DJ Pro sigue abierto: lo que envía al mezclador puede aparecer en los resultados."];
+}
+
 static void step_start(KitRun *k) {
     /* Nothing else may talk to the mixer meanwhile: asked first, before the kit sends anything. */
-    [k ask:@"start.quit" en:@"Quit Serato DJ Pro and any other app using the mixer, then press ENTER."
-        es:@"Cierra Serato DJ Pro y cualquier otra app que use el mezclador, y pulsa ENTER." kind:KitAskDo];
+    ask_serato_quit(k, @"start.quit", @"Quit Serato DJ Pro and any other app using the mixer, then press ENTER.",
+                    @"Cierra Serato DJ Pro y cualquier otra app que use el mezclador, y pulsa ENTER.");
     SixtyStatusPacket st;
     [k statusNow:&st];
     NSDictionary *mac = [k.be macInfo], *inst = [k.be installed];
@@ -1958,8 +1976,8 @@ static void step_serato_bpm(KitRun *k) {
 
 /* Serato quits before the steps at the mixer, on every model: nothing else may talk to the mixer while the kit does. */
 static void step_serato_quit(KitRun *k) {
-    if (!serato_tried(k)) { [k resultLine:@"SKIP" text:kit_l(@"Serato DJ Pro wasn't opened", @"Serato DJ Pro no se abrio")]; return; }
-    [k ask:@"serato.quit" en:@"Quit Serato DJ Pro now. Press ENTER." es:@"Cierra ahora Serato DJ Pro. Pulsa ENTER." kind:KitAskDo];
+    if (!serato_tried(k)) { [k resultLine:@"SKIP" text:kit_l(@"Serato DJ Pro wasn't opened", @"Serato DJ Pro no se abrió")]; return; }
+    ask_serato_quit(k, @"serato.quit", @"Quit Serato DJ Pro now. Press ENTER.", @"Cierra ahora Serato DJ Pro. Pulsa ENTER.");
 }
 
 /* ============================================================================

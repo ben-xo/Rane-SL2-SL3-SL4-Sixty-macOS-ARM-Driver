@@ -815,6 +815,8 @@ static NSArray<NSNumber *> *pids_named(const char *name) {
 
 - (int)coreaudiodPid { return [pids_named("coreaudiod").firstObject intValue]; }
 
+- (BOOL)seratoRunning { return pids_named("Serato DJ Pro").count > 0; }
+
 /* The driver's bundle, which CoreAudio names its host process after: "Core Audio Driver (<bundle>)". (A host
    test may supply another driver's, to see the lookup find a host.) */
 #ifndef KIT_DRIVER_BUNDLE

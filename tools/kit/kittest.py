@@ -822,6 +822,26 @@ def main():
                   "the line in the record and its evidence")
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
+    # 3c2. Serato still running after the tester's ENTER: the kit says so and asks again, at the start and after the
+    # Serato steps, until it has quit (sim.serato_stays: how many ENTERs each prompt takes).
+    with tempfile.TemporaryDirectory() as tmp:
+        ans = pathlib.Path(tmp) / "answers.json"
+        ans.write_text(json.dumps({"sim.serato_stays": {"start.quit": 1, "serato.quit": 2}}))
+        r = subprocess.run([str(KIT), "--simulate", "sixty-eight", "--answers", str(ans), "--out", tmp],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-eight-{date}.zip"
+        tag = "Serato still running:"
+        if check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
+            check_prompts(tag, r.stdout)
+            asked = {key: len(re.findall(rf"^    \(waits for your answer; {re.escape(key)}\)$", r.stdout, re.M))
+                     for key in ("start.quit", "serato.quit")}
+            still = r.stdout.count(">>> Serato DJ Pro is still running. Quit it")
+            check(asked == {"start.quit": 2, "serato.quit": 3} and still == 3,
+                  f"{tag} asked again while it runs: start.quit {asked['start.quit']} times, serato.quit {asked['serato.quit']}, "
+                  f"'still running' {still} (want 2, 3, 3)")
+            check("what it sends the mixer may show" not in r.stdout, f"{tag} once it has quit, no warning that it still runs")
+        else:
+            print(r.stdout[-2000:], r.stderr[-2000:])
     # 3d. The language, and the kit's time as the download gives it.
     check_language_and_time()
     # 4. The ingest helper on a simulated zip: every question shown, a [measured] tag drafted, nothing changed.

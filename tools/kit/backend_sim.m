@@ -53,6 +53,10 @@
     KitAudioSpec *_spec;
     double _audioStart;
     int _streams;
+    /* Serato DJ Pro: running, and how many more times each quit prompt leaves it running (the answer
+       sim.serato_stays: {"start.quit": n, "serato.quit": n}). */
+    BOOL _seratoUp;
+    NSMutableDictionary *_seratoStays;
 }
 
 - (instancetype)initWithModel:(const KitModelName *)m answers:(NSDictionary *)answers driverSim:(uint32_t)driverSim {
@@ -61,6 +65,9 @@
         _driverSim = driverSim;
         _sm = sixty_model_for_pid(m->pid);
         _answers = answers ?: @{};
+        _seratoStays = [_answers[@"sim.serato_stays"] isKindOfClass:[NSDictionary class]] ? [_answers[@"sim.serato_stays"] mutableCopy]
+                                                                                        : [NSMutableDictionary dictionary];
+        _seratoUp = [_seratoStays[@"start.quit"] intValue] > 0;
         _attached = YES;
         _connectedAt = -600;
         _due = [NSMutableArray array];
@@ -243,6 +250,12 @@
     else if ([key isEqual:@"out.insert"]) _insert = YES;
     else if ([key isEqual:@"out.insert.off"]) _insert = NO;
     else if ([key isEqual:@"end.uninstall"]) _uninstalled = YES;
+    else if ([key isEqual:@"serato.open"]) _seratoUp = YES;
+    else if ([key isEqual:@"start.quit"] || [key isEqual:@"serato.quit"]) {
+        int n = [_seratoStays[key] intValue];
+        if (n > 0) _seratoStays[key] = @(n - 1);
+        else _seratoUp = NO;
+    }
     else if ([key hasPrefix:@"midi.ctl."]) {
         /* The control the prompt names moves, as the facts say it sends: a CC swept up and down, or a button
            pressed and released (each channel's FLEXFX button in turn). */
@@ -535,6 +548,7 @@
 }
 
 - (int)coreaudiodPid { return 123; }
+- (BOOL)seratoRunning { return _seratoUp; }
 /* A host of its own, as macOS 27 runs it, marked simulated. */
 - (NSDictionary *)driverHost {
     return @{ @"case": @"own", @"pid": @456, @"name": @"Core Audio Driver (SixtyDevice.driver)", @"simulated": @YES };

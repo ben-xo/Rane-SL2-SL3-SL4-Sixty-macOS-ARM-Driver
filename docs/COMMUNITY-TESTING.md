@@ -205,7 +205,9 @@ It has never been run on a mixer.
   38 minutes of the tester's time (the Sixty-One) to 25 steps and about 46 minutes (the Sixty-Two and the
   Sixty-Eight), after about 2 minutes of automatic checks.
 - **At the start, at the Mac:** quit Serato DJ Pro and any other app using the mixer. Nothing else is
-  asked until the automatic checks are done.
+  asked until the automatic checks are done. Here and when Serato's steps end, the kit checks that Serato DJ
+  Pro has quit (by its process, `Serato DJ Pro` in every version [read: its `Info.plist`]), and while it still
+  runs, says so and asks again; a tester who can't quit it types x, and the run goes on with a warning.
 - **The automatic checks: nothing to do** ("Automatic checks: nothing to do yet (about 2 min)"): no
   cables, MIDI, a stream starting, the diagnostic taken before installing (for SYS-08). The tester can walk
   away.

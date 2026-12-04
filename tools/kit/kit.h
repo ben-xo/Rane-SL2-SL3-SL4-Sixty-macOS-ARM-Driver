@@ -212,6 +212,9 @@ double kit_gate_wait(void);
    coreaudiod, on a macOS that runs no such process for any driver [inferred]; none, hosts for other drivers but
    not this one (the driver isn't loaded), pid 0. name: the process name it was found by. */
 - (NSDictionary *)driverHost;
+/* Serato DJ Pro is running: a process whose executable is named "Serato DJ Pro", as every version names it
+   [read: CFBundleExecutable in 2.5.5's and 5.1.0's Info.plist]. */
+- (BOOL)seratoRunning;
 
 /* The model's Api framework as Serato DJ Pro 2.5.5 loads it, probed in a child process (its own 'sixq'
    reader), in the given architecture: {loaded, opened, port_callback, port_status, hidimsg_reports, error}.
