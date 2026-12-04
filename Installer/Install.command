@@ -78,4 +78,4 @@ msg " - No need to restart the Mac, except an Intel Mac that had" \
 msg "   Rane's original driver loaded." \
     "   tuviera cargado el driver original de Rane."
 echo ""
-read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"
+read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")" || true

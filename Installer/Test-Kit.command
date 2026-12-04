@@ -34,4 +34,4 @@ else
         "El kit de pruebas aún no está instalado: ejecuta primero Instalar.command."
 fi
 echo ""
-read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"
+read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")" || true

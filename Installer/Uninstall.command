@@ -58,4 +58,4 @@ echo ""
 msg "The Rane Sixty-series driver has been uninstalled." \
     "Driver Rane serie Sixty desinstalado correctamente."
 echo ""
-read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"
+read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")" || true

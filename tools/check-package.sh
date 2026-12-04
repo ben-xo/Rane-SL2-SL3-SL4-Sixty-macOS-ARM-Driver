@@ -57,6 +57,7 @@
 #      install and uninstall commands' set -e it stopped them before they printed or did anything. The cut that
 #      runs ends at the clear's line number and is refused if it would run sudo, installer, pkgutil, rm,
 #      launchctl or killall; stand-ins check that a bare clear ends it at the clear and that both refusals work.
+#      And they end with exit status 0 at the end of input: a closing "Press ENTER" read is `read ... || true`.
 #  14. The zip's layout: one folder, Rane-Sixty-Installer, holding exactly the English commands (Install,
 #      Uninstall, Control-Panel, Test-Kit, Diagnostic-Capture), README.txt, the package, Español/ (LEEME.txt
 #      and Instalar, Desinstalar, Panel-de-Control and Pruebas), tools/sixtydiag.sh, the committed
@@ -273,7 +274,7 @@ check_lproj
 # message in English and Spanish; Diagnostic-Capture.command is English only. The scripts aren't run.
 snippet() { sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$1"; }
 check_ui_lang() {
-    local mark=$FAILS SNIP="$WORK/ui-lang.sh" in want got f name n=0 bad calls ok
+    local mark=$FAILS SNIP="$WORK/ui-lang.sh" in want got f name n=0 dc=0 bad calls ok
     snippet "$TOP/Install.command" > "$SNIP" 2>/dev/null || true
     if [ ! -s "$SNIP" ]; then fail "Install.command holds no ui-lang snippet"; return; fi
     # The snippet with each UI_LANG, under set -euo pipefail ("-" for unset); what it exports.
@@ -297,13 +298,14 @@ EOF
     # to each msg. Diagnostic-Capture.command instead: English only, UI_LANG=en, no snippet and no msg.
     for f in "$TOP"/*.command; do
         [ -f "$f" ] || continue
-        n=$((n + 1))
         name=${f##*/}
         if [ "$name" = Diagnostic-Capture.command ]; then
+            dc=$((dc + 1))
             grep -qx 'export UI_LANG=en' "$f" || fail "$name doesn't set UI_LANG=en"
             grep -qE '(^|[^[:alnum:]_])msg([[:space:]]|$)|ui-lang' "$f" && fail "$name, English only, has a msg or the ui-lang snippet"
             continue
         fi
+        n=$((n + 1))
         snippet "$f" | cmp -s - "$SNIP" || fail "$name's ui-lang snippet isn't Install.command's"
         sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | { grep -v '^[[:space:]]*#' || true; } \
             | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
@@ -315,7 +317,7 @@ EOF
         ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
-    [ "$n" -gt 0 ] || fail "no .command at the top of the zip's $TOPNAME folder"
+    [ $((n + dc)) -gt 0 ] || fail "no .command at the top of the zip's $TOPNAME folder"
     # The diagnostic, in the package and the zip: the snippet, and every msg in both languages.
     for f in "$P/usr/local/bin/sixtydiag" "$TOP/tools/sixtydiag.sh"; do
         [ -f "$f" ] || continue
@@ -443,12 +445,15 @@ launcher_prefix() {
     echo 'echo "PAST-CLEAR"' >> "$out"
 }
 check_launchers_clear() {
-    local f name n=0 prefix why
+    local f name n=0 prefix why last
     LAUNCHERS_CHECKED=0
     prefix="$WORK/launcher-prefix.sh"
     for f in "$TOP"/*.command "$TOP/$ES"/*.command; do
         [ -f "$f" ] || continue
         n=$((n + 1)); name=${f#"$TOP"/}
+        # Its closing "Press ENTER" read: at the end of input (stdin closed, or run from a script) it still exits 0.
+        last=$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)
+        case $last in (read\ *) case $last in (*'|| true') ;; (*) fail "$name: its closing read isn't followed by || true, so it exits 1 at the end of input" ;; esac ;; esac
         grep -qE '^[[:space:]]*clear([[:space:]]|$)' "$f" || continue   # no screen clear (the SL 2's and SL 3's firmware launchers): nothing to stop on
         LAUNCHERS_CHECKED=$((LAUNCHERS_CHECKED + 1))
         if [ "$(grep -cE '^[[:space:]]*clear([[:space:]]|$)' "$f")" != 1 ] || ! grep -qE '^[[:space:]]*clear 2>/dev/null \|\| true([[:space:]]|$)' "$f"; then
@@ -480,7 +485,7 @@ check_launcher_prefix_cut() {
 mark=$FAILS
 check_launcher_prefix_cut
 check_launchers_clear
-[ "$FAILS" = "$mark" ] && pass "the $LAUNCHERS_CHECKED launchers with a screen clear get past it with TERM=dumb and with no TERM (the cut ends at the clear, and refuses anything that would act)"
+[ "$FAILS" = "$mark" ] && pass "the $LAUNCHERS_CHECKED launchers with a screen clear get past it with TERM=dumb and with no TERM (the cut ends at the clear, and refuses anything that would act); every closing read exits 0 at the end of input"
 
 # 14. The zip's layout, exactly, and the Español/ commands: each only sets the language and runs its English twin.
 check_layout() {
