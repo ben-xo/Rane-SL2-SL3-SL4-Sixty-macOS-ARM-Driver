@@ -176,6 +176,24 @@ needs that no drawing shows. Its prompts give each as the manual names it, marke
 | FW-09 | Does `0x1a` drop the mixer off USB and bring it back under its alternate product ID (`0012`, `000A`, `0005`) until a power cycle or `0x1b`; does the Sixty-Four answer `0xFF`; and what is it for? | The IDs and opcodes [read: the FX2 tables and descriptors]; the behaviour [read on the SL 4; inferred for the Sixties]; its purpose [unknown] | `PLAN.md:73`, `AGENTS.md:61-66`, `docs/SIXTY-COMMANDS.md:67`, `docs/SIXTY-COMMANDS.md:172`, `plugin/SixtyModels.h:23-24`, `tools/firmware/sixtyflash.m:148-149`, `tools/firmware/README.md:81-83` | unsafe: needs `0x1a` | all | — (not asked) |
 | FW-10 | What are flash sections 1, 3 and 4, and in what format is the Sixty-One's FPGA section? | Section 1 a copy of the boot program [inferred: the SL 4]. The DSP's AIS boot script is section 3 at `0x38000`, and the Sixty-Four's section 4 at `0x50000` [read: each image's table, the section's first word]; the other one (section 4 at `0x60000`, the Sixty-Four's section 3 at `0x30000`) is not identified; the Sixty-One's FPGA part [unknown] | `docs/SIXTY-COMMANDS.md:106-119`, `docs/SIXTY-AUDIO-ENGINE.md:44-47`, `docs/SIXTY-AUDIO-ENGINE.md:79-81` | none: static analysis of the images | all | — (not asked) |
 
+**Firmware in the field** (FW-01; a priority: which firmware owners' mixers run decides what the driver must
+handle, Ben, 2026-12-04). `0x01` is the one version query a running mixer answers, read-only: the ARM
+application's major.minor and build stamp. The USB controllers' (FX2), DSP and FPGA code are sections of the
+same image, with no version query of their own [read: the FX2 HID dispatch tables, `docs/SIXTY-COMMANDS.md`];
+the updater's own version answers only in the updater, which a running mixer reaches only by `0x17`, a write.
+The test kit (`config.firmware`, `firmware_build_stamp`, `firmware_mode`) and the diagnostic (its first section)
+record it, with bcdDevice; the issue forms ask for it when neither could run.
+
+| Model | Rane's last firmware | Seen in the field (version, build stamp, issue) |
+|---|---|---|
+| Sixty-One | 1.20 [read: the image in `RaneSixtyOne_2.0.0b3.pkg`'s `SixtyOneApi`; `tools/firmware/README.md`] | none reported yet |
+| Sixty-Two (and Z) | 2.53 [read: `RaneSixtyTwo_2.0.0b3.pkg`, `SixtyTwoApi`] | none reported yet |
+| Sixty-Four | 1.11 [read: `RaneSixtyFour_2.0.0b3.pkg`, `SixtyFourApi`] | none reported yet |
+| Sixty-Eight | 1.40 [read: `RaneSixtyEight_2.0.0b3.pkg`, `SIXTY-EIGHTApi`] | none reported yet |
+
+Rane's last is also each model's `fw_maj`/`fw_min` in `plugin/SixtyModels.h`, which `sixtypanel`, `sixtydump` and
+the control panel compare a mixer's version with.
+
 **Later: a guided flasher test with a volunteer.** FW-03 to FW-07 need a firmware write, so no tester's run
 answers them: the test builds hold no firmware tool (`PLAN.md`, decision 5). They wait for one volunteer's run of
 `sixtyflash`, guided and supervised by a maintainer under a run plan Ben approves, with the mixer's own image

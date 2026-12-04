@@ -62,7 +62,10 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
   refuses them all, and a replay even with `--allow-simulated`.
 - **`config`**: the test configuration a [measured] fact names (`docs/OPEN-QUESTIONS.md`):
   - `model` (as the tester named it: only the tester can say a Sixty-Two is a Z), `model_key`, `product_id`;
-  - `firmware` (`0x01`'s major.minor) and `firmware_build_stamp`;
+  - `firmware` (`0x01`'s major.minor) and `firmware_build_stamp`; `firmware_mode`, running firmware or the
+    updater, from bcdDevice; and `firmware_rane_last`, the firmware in Rane's last driver for the model
+    (`plugin/SixtyModels.h`), to compare with. `0x01` is the mixers' one version query: the USB, DSP and FPGA
+    code are sections of the same image (`docs/SIXTY-COMMANDS.md`);
   - `macos`, `arch` (`Apple silicon` or `Intel`), `process_arch`, `mac_model` (the model identifier, e.g.
     `Mac14,2`);
   - `usb_port` (`A` or `B`, from `0x45`), `hub_depth` (0 = connected directly), `usb_link`;

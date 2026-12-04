@@ -13,6 +13,12 @@ body:
       description: What you did, what you expected, and what happened. Name a mixer channel by its place from the left and its label.
     validations:
       required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: The mixer's model and firmware version, if a mixer is involved
+      description: The diagnostic's first section shows both, and so do the Sixty Control Panel ("Firmware") and sixtypanel ("Firmware Ver"). Rane's last firmware is 1.20 for the Sixty-One, 2.53 for the Sixty-Two, 1.11 for the Sixty-Four and 1.40 for the Sixty-Eight.
+      placeholder: "Sixty-Eight, 1.40"
   - type: textarea
     id: diagnostic
     attributes:

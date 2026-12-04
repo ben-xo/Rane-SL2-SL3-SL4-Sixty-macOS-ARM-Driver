@@ -5,7 +5,9 @@
 # by Diagnostic-Capture.command (from the download, so it also works before installing).
 #
 # It needs no sudo, and sends the mixer nothing but the read-only queries sixtydump makes (through sixtydump).
-# It collects: macOS, Apple silicon or Intel, the Mac's model identifier; this driver's version and which of
+# It collects, first, the firmware the mixer reports (its model, whether it runs its firmware or its updater,
+# from bcdDevice, and the version and build stamp it answers to 0x01, through sixtydump, with Rane's last
+# release for the model); then macOS, Apple silicon or Intel, the Mac's model identifier; this driver's version and which of
 # its files and of Rane's own Sixty components are installed; for the Sixty-series USB devices only (vendor
 # 0x1cc5): product ID, bcdDevice, strings, link speed and their interfaces; sixtypanel status and channels;
 # sixtydump; the driver's CoreAudio and CoreMIDI devices (sixtykit --probe); the driver's log for the last 30
@@ -139,6 +141,24 @@ probe_dump() {
     if [ -x "$TOOLS/sixtydump" ]; then "$TOOLS/sixtydump" 2>&1; else printf 'sixtydump: not installed\n'; fi
 }
 
+# The firmware, first in the report, from sixtydump's output ($DUMP): the mixer's line (model, product ID,
+# bcdDevice: running firmware or its updater) and every version it answered (0x01: the firmware's, or in the
+# updater the updater's own), with Rane's last for the model. 0x01 is the one version query the mixers have:
+# the USB (FX2), DSP and FPGA code are sections of the same image [read: docs/SIXTY-COMMANDS.md]. sixtydump
+# reads it through the driver, so before the driver is installed only the registry's bcdDevice is known.
+probe_firmware() {
+    local lines bcd
+    lines=$(printf '%s\n' "$DUMP" | grep -E '^[A-Za-z-]+ +1cc5:|^firmware version|^updater version' || true)
+    if [ -n "$lines" ]; then
+        printf '%s\n' "$lines"
+    else
+        printf 'firmware version: not read (%s)\n' "$(printf '%s\n' "$DUMP" | head -n 1)"
+        bcd=$(probe_usb | sed -nE 's/^ *"bcdDevice" = ([0-9]+)$/\1/p' | while read -r b; do
+            case $b in 256) printf '0x0100 (running firmware) ' ;; 39168) printf '0x9900 (firmware updater) ' ;; *) printf '%s ' "$b" ;; esac; done)
+        printf 'bcdDevice (registry): %s\n' "${bcd:-no Sixty-series mixer on USB}"
+    fi
+}
+
 # The driver's audio and MIDI devices: names, rate, channels, latency and safety offsets; endpoints and
 # whether online; the Mac's other devices only counted. sixtykit sends the mixer nothing for this.
 probe_devices() {
@@ -193,10 +213,10 @@ if [ -n "$SIM" ]; then
     # Canned answers, as a mixer of that model would give them [inferred]; nothing here reads this Mac, except
     # the names to keep out (private_strings), which a planted log line checks.
     case "$SIM" in
-        sixty-one) S_PID=17; S_PROD="Rane SIXTY-ONE"; S_FW="1.20" ;;
-        sixty-two) S_PID=9; S_PROD="Rane SIXTY-TWO"; S_FW="2.53" ;;
-        sixty-four) S_PID=23; S_PROD="Rane Sixty-Four"; S_FW="1.11" ;;
-        sixty-eight) S_PID=4; S_PROD="Rane SIXTY-EIGHT"; S_FW="1.40" ;;
+        sixty-one) S_PID=17; S_PROD="Rane SIXTY-ONE"; S_NAME=Sixty-One; S_FW="1.20" ;;
+        sixty-two) S_PID=9; S_PROD="Rane SIXTY-TWO"; S_NAME=Sixty-Two; S_FW="2.53" ;;
+        sixty-four) S_PID=23; S_PROD="Rane Sixty-Four"; S_NAME=Sixty-Four; S_FW="1.11" ;;
+        sixty-eight) S_PID=4; S_PROD="Rane SIXTY-EIGHT"; S_NAME=Sixty-Eight; S_FW="1.40" ;;
     esac
     probe_mac() { printf 'macos: 27.0.1\narch: Apple silicon\nmac_model: Mac14,2\n'; }
     probe_installed() { printf 'driver_installed: yes\ndriver_version: %s\n  present: /usr/local/bin/sixtykit\n' "$VERSION"; printf "Rane's own Sixty components:\n"; }
@@ -205,7 +225,8 @@ if [ -n "$SIM" ]; then
         printf '  IOUSBHostInterface:\n    "bInterfaceNumber" = 3\n    "bInterfaceClass" = 3\n    "bNumEndpoints" = 2\n'
     }
     probe_panel() { printf '  Model         : %s\n  Firmware Ver  : %s\n  Serial Number : RH.01.00\n  USB Port      : A\n' "$S_PROD" "$S_FW"; }
-    probe_dump() { printf 'firmware version  %s (build stamp 5f1e2210)\n' "$S_FW"; }
+    probe_dump() { printf '%-17s 1cc5:%04x, bcdDevice 0x0100 (running firmware)\nfirmware version  %s (build stamp 5f1e2210); Rane'"'"'s 2.0.0b3 driver carries %s\n' \
+                          "$S_NAME" "$S_PID" "$S_FW" "$S_FW"; }
     probe_devices() { printf 'driver_device: yes (product ID 0x%04x)\naudio_device:\n  rate: 48000\nmidi_device:\n  manufacturer: Rane\n  other_devices: 2\n' "$S_PID"; }
     probe_log() { printf '2026-12-03 10:00:00.000 Df coreaudiod[123:456] [com.rane.sixty:HAL] %s USB connected\n' "$S_PROD"
                   printf '2026-12-03 10:00:01.000 Df MIDIServer[124:457] [com.rane.sixty:MIDI] read from %s/Library on %s for %s\n' "$HOME" "$(hostname -s)" "$(id -un)"; }
@@ -228,6 +249,8 @@ scrub() {
     sed -E "${args[@]}"
 }
 
+print_dump() { printf '%s\n' "$DUMP"; }
+
 section() {   # <title> <probe>
     printf '\n== %s\n' "$1"
     "$2"
@@ -236,11 +259,14 @@ section() {   # <title> <probe>
 report() {
     printf 'Rane Sixty-series diagnostic%s\n' "${SIM:+ (SIMULATED: $SIM, no mixer)}"
     printf 'sixtydiag_version: %s\ndate: %s\n' "$VERSION" "$(date '+%Y-%m-%d %H:%M')"
+    # sixtydump runs once: its output gives the firmware section and its own.
+    DUMP=$(probe_dump)
+    section "Firmware (read-only: bcdDevice, and 0x01 through the driver)" probe_firmware
     section "The Mac" probe_mac
     section "Installed" probe_installed
     section "Sixty-series USB devices (registry)" probe_usb
     section "sixtypanel" probe_panel
-    section "sixtydump" probe_dump
+    section "sixtydump" print_dump
     section "The driver's audio and MIDI devices" probe_devices
     section "Serato DJ Pro" probe_serato
     section "Rane's MIDI plug-ins (SYS-08)" probe_sys08

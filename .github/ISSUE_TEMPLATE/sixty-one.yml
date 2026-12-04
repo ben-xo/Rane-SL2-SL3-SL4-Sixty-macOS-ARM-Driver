@@ -19,6 +19,12 @@ body:
         - Through a USB hub
     validations:
       required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: The mixer's firmware version, only if the test kit couldn't finish
+      description: The kit's zip records it. Otherwise the Sixty Control Panel ("Firmware") and sixtypanel ("Firmware Ver") show it, and so does the first section of the diagnostic. Rane's last firmware for the Sixty-One is 1.20.
+      placeholder: "1.20"
   - type: dropdown
     id: step-install
     attributes:

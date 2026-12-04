@@ -72,8 +72,10 @@
    and ingest refuses it, naming the simulator. And a run standing in for a replay in that simulator
    (--driver-replay, as the kit sees sixtysim replay's): the same, stamped SIMULATED REPLAY and SIMULATED-REPLAY-,
    and ingest refuses it even with --allow-simulated.
-5. sixtydiag --simulate, for each model: the report has every section, and the home path, user and host
-   names planted in its simulated log are scrubbed.
+5. sixtydiag --simulate, for each model: the report has every section, the firmware first (the mode, and the
+   version 0x01 gave), and the home path, user and host names planted in its simulated log are scrubbed.
+In each model's run, the config records the firmware: its version and build stamp, its mode (running firmware,
+from bcdDevice) and Rane's last for the model (plugin/SixtyModels.h).
 Nothing here opens a device: the simulations stand in for the mixer, the driver, CoreAudio and CoreMIDI.
 Prints PASS or FAIL for each check and exits 1 if any failed.
 """
@@ -443,6 +445,12 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
     check(not any("/." in n for n in names), f"{tag} the kit's own state file isn't in the zip")
     check(res["simulated"] is True and res["config"]["model_key"] == model, f"{tag} the results say simulated, for this model")
     check(res["config"].get("serato_deck_numbering"), f"{tag} the tester's Serato deck numbering is in the config")
+    last = {"sixty-one": "1.20", "sixty-two": "2.53", "sixty-two-z": "2.53", "sixty-four": "1.11", "sixty-eight": "1.40"}[model]
+    check(res["config"].get("firmware_mode", "").startswith("running firmware") and res["config"].get("firmware_rane_last") == last
+          and re.fullmatch(r"\d+\.\d\d", res["config"].get("firmware", "")) and re.fullmatch(r"[0-9a-f]{8}", res["config"].get("firmware_build_stamp", "")),
+          f"{tag} the firmware in the config: version, build stamp, mode, and Rane's last for the model ({last})"
+          + ("" if res["config"].get("firmware_mode", "").startswith("running firmware") else
+             f" (config: {[res['config'].get(k) for k in ('firmware', 'firmware_build_stamp', 'firmware_mode', 'firmware_rane_last')]})"))
     # The driver's host (SYS-09): found at the start, by name, and watched by the survival checks.
     cfg, recs = res["config"], res["records"]
     check(cfg.get("driver_host") == "own" and cfg.get("driver_host_name") == "Core Audio Driver (SixtyDevice.driver)"
@@ -926,10 +934,14 @@ def main():
                 print(r.stdout[-1000:], r.stderr[-1000:])
                 continue
             text = files[0].read_text()
-            heads = ["== The Mac", "== Installed", "== Sixty-series USB devices (registry)", "== sixtypanel", "== sixtydump",
+            heads = ["== Firmware (read-only: bcdDevice, and 0x01 through the driver)", "== The Mac", "== Installed", "== Sixty-series USB devices (registry)", "== sixtypanel", "== sixtydump",
                      "== The driver's audio and MIDI devices", "== Serato DJ Pro", "== Rane's MIDI plug-ins (SYS-08)",
                      "== The driver's log, last 30 minutes", "== end"]
             check(all(h in text for h in heads) and "SIMULATED" in text, f"sixtydiag {model}: every section, marked simulated")
+            fw = {"sixty-one": "1.20", "sixty-two": "2.53", "sixty-four": "1.11", "sixty-eight": "1.40"}[model]
+            first = text.split("\n== ")[1] if "\n== " in text else ""
+            check(first.startswith("Firmware") and "(running firmware)" in first and f"firmware version  {fw} (build stamp" in first,
+                  f"sixtydiag {model}: the firmware first, with the mode and the version 0x01 gave ({fw})")
             leaks = [x for x in [home, "/Users/"] if x in text]
             leaks += [u for u in users if re.search(r"(?<![A-Za-z0-9])" + re.escape(u) + r"(?![A-Za-z0-9])", text)]
             leaks += ["serial" for x in serials if x in text]

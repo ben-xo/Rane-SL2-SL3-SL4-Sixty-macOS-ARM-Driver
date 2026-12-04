@@ -16,6 +16,9 @@ writes one plain-text file to the Desktop: `rane-sixty-diagnostic-<date>-<time>.
 file and says: "read it, then drag it into your GitHub issue".
 
 **What it collects:**
+- first, the firmware: the mixer's model, whether it runs its firmware or its updater (bcdDevice), and the
+  version and build stamp it answers to `0x01` (through `sixtydump`, so only with the driver installed), with
+  Rane's last for the model (`docs/OPEN-QUESTIONS.md`, FW, "Firmware in the field");
 - macOS version, Apple silicon or Intel, and the Mac's model identifier (e.g. `Mac14,2`);
 - this driver's installed version, and which of Rane's own Sixty components are still installed;
 - for the Sixty-series USB devices only (vendor `0x1cc5`, a Sixty product ID): product ID, bcdDevice

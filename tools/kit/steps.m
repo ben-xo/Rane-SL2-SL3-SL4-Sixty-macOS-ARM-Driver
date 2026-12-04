@@ -513,9 +513,16 @@ static void step_start(KitRun *k) {
         fw = [NSString stringWithFormat:@"%u.%02u", r[5], r[6]];
         build = [NSString stringWithFormat:@"%02x%02x%02x%02x", r[7], r[8], r[9], r[10]];
     }
+    /* Running firmware or the updater, from the registry's bcdDevice; 0x01 is the mixer's one version query (the
+       USB, DSP and FPGA code are sections of the same image [read: docs/SIXTY-COMMANDS.md]). */
+    int bcd = [props[@"bcdDevice"] intValue];
+    const SixtyModel *sm = sixty_model_for_pid(k.model->pid);
+    NSString *mode = bcd == 0x0100 ? @"running firmware (bcdDevice 0x0100)" : bcd == 0x9900 ? @"firmware updater (bcdDevice 0x9900)"
+                   : [NSString stringWithFormat:@"bcdDevice 0x%04x", bcd];
     [k.config addEntriesFromDictionary:@{
         @"model": @(k.model->title), @"model_key": @(k.model->key), @"product_id": [NSString stringWithFormat:@"0x%04x", [props[@"idProduct"] intValue]],
-        @"firmware": fw, @"firmware_build_stamp": build,
+        @"firmware": fw, @"firmware_build_stamp": build, @"firmware_mode": mode,
+        @"firmware_rane_last": sm ? [NSString stringWithFormat:@"%u.%02u", sm->fw_maj, sm->fw_min] : @"not known",
         @"macos": mac[@"macos"] ?: @"", @"arch": mac[@"arch"] ?: @"", @"process_arch": mac[@"process_arch"] ?: @"",
         @"mac_model": mac[@"mac_model"] ?: @"",
         @"usb_port": st.port_a == 1 ? @"A" : st.port_a == 2 ? @"B" : @"not known", @"hub_depth": @(st.hub_depth),

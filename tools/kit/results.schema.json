@@ -20,6 +20,8 @@
         "product_id": { "type": "string", "pattern": "^0x[0-9a-f]{4}$" },
         "firmware": { "type": "string" },
         "firmware_build_stamp": { "type": "string" },
+        "firmware_mode": { "type": "string" },
+        "firmware_rane_last": { "type": "string" },
         "macos": { "type": "string" },
         "arch": { "enum": ["Apple silicon", "Intel", ""] },
         "process_arch": { "type": "string" },
