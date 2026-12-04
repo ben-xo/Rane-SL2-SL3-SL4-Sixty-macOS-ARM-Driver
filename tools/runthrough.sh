@@ -94,9 +94,14 @@ install_pkg() {   # <pkg>: installed, and the driver loaded again (its "Initiali
     done
     sleep 2
 }
+# The end-user uninstaller, answered with ENTER. It runs with the terminal's TERM: it starts with clear, which
+# fails under TERM=dumb or none, and the uninstaller stops at its first failure (set -e). Its exit status is kept.
 uninstall() {
-    echo | TERM=dumb sudo bash "$UNINSTALL" >> "$RUN/uninstall.txt" 2>&1
+    local rc
+    echo | TERM=${TERM:-xterm-256color} sudo bash "$UNINSTALL" >> "$RUN/uninstall.txt" 2>&1
+    rc=$?
     sleep 3
+    return $rc
 }
 # The driver's log, streamed to disk with a periodic sync for the whole run (goal 12).
 capture_start() {
@@ -225,8 +230,9 @@ elif [ -n "${SIM:-}" ]; then
 fi
 # ---------------------------------------------------------------------------------- 3. uninstall it
 echo; echo "== 3. the run-through package uninstalled"
-uninstall
-out=$(nothing_left) && result PASS "run-through package uninstalled" "$out" || result FAIL "run-through package uninstalled" "$out"
+uninstall; rc=$?
+out=$(nothing_left) && [ $rc = 0 ] && result PASS "run-through package uninstalled" "$out" ||
+    result FAIL "run-through package uninstalled" "$out$([ $rc = 0 ] || echo "; the uninstaller stopped with exit status $rc: $RUN/uninstall.txt")"
 
 # ------------------------------------------------------------------------ 4. the release package's install
 echo; echo "== 4. the release package (docs/RELEASING.md, sections 4 and 6)"
@@ -251,8 +257,9 @@ if install_pkg "$REL_PKG"; then
 else
     result FAIL "release package installed" "the install failed, or the driver didn't load within 60 s: $RUN/installer.txt"
 fi
-uninstall
-out=$(nothing_left) && result PASS "release package uninstalled" "$out" || result FAIL "release package uninstalled" "$out"
+uninstall; rc=$?
+out=$(nothing_left) && [ $rc = 0 ] && result PASS "release package uninstalled" "$out" ||
+    result FAIL "release package uninstalled" "$out$([ $rc = 0 ] || echo "; the uninstaller stopped with exit status $rc: $RUN/uninstall.txt")"
 
 # ------------------------------------------------------------------------------------ 5. the Mac as it was
 snapshot after
