@@ -136,8 +136,8 @@ RUN="$ROOT/build/runthrough-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$RUN"
 exec > >(tee "$RUN/runthrough.txt") 2>&1
 echo "Sixty-series run-through: $(git rev-parse --short HEAD 2>/dev/null)$(git diff --quiet 2>/dev/null || echo ' (with local changes)'), version $VERSION, $(date '+%Y-%m-%d %H:%M')"
-echo "What to expect: it builds both packages, asks for your password, then runs for about 8 minutes (7 min 15 s on"
-echo "  2026-12-04). The Mac's audio stops for a few seconds at each of its two installs and two uninstalls."
+echo "What to expect: it builds both packages, asks for your password, then runs for about 8 minutes. The Mac's audio"
+echo "  stops for a few seconds at each of its two installs and two uninstalls."
 echo "What to do: answer two questions about the control panel, and press ENTER once when the test kit starts."
 echo "Run folder: $RUN"
 
