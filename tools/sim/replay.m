@@ -222,7 +222,9 @@ static NSDictionary *scrub_config(NSDictionary *cfg, NSMutableArray *notes) {
         forms = @{
             @"model": @"Sixty-(One|Two|Two Z|Four|Eight)", @"model_key": @"sixty-(one|two|two-z|four|eight)",
             @"product_id": @"0x[0-9a-f]{4}", @"firmware": @"[0-9]{1,3}\\.[0-9]{1,3}|not known",
-            @"firmware_build_stamp": @"[0-9a-f]{8}|", @"macos": @"[0-9]{1,3}(\\.[0-9]{1,3}){0,2}|",
+            @"firmware_build_stamp": @"[0-9a-f]{8}|",
+            @"firmware_mode": @"running firmware \\(bcdDevice 0x0100\\)|firmware updater \\(bcdDevice 0x9900\\)|bcdDevice 0x[0-9a-f]{4}",
+            @"firmware_rane_last": @"[0-9]{1,3}\\.[0-9]{2}|not known", @"macos": @"[0-9]{1,3}(\\.[0-9]{1,3}){0,2}|",
             @"arch": @"Apple silicon|Intel|", @"process_arch": @"arm64e?|x86_64|", @"mac_model": @"[A-Za-z]{2,16}[0-9]{1,3},[0-9]{1,3}|",
             @"usb_port": @"A|B|not known", @"hub_depth": @"#integer", @"usb_link": @"high speed|full speed|not known",
             @"driver_version": @"[0-9]+\\.[0-9]+\\.[0-9]+|not installed", @"driver_build": @"release|debug",

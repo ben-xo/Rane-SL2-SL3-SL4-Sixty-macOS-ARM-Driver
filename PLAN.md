@@ -528,7 +528,7 @@ these must be true. Status as of 2026-12-03, each with its evidence; nothing her
 3. **The known gaps, listed for testers: drafted, for Ben to read.** Every unknown is in
    `docs/OPEN-QUESTIONS.md` (89 questions, each with the kit step that answers it), and the README, the
    installer's pages and both instruction files say it is untested on hardware. The short list a tester reads
-   first is `CHANGELOG.md`'s "Known gaps: read this first", in `[Unreleased]`, so it becomes 0.1.0's release
+   first is `CHANGELOG.md`'s "Known gaps: read this first", in `[0.1.0]`, so it becomes 0.1.0's release
    notes: what has never been tried, what isn't there on purpose, and what to send back. The same list, worded
    the same, opens both instruction files in the zip ("KNOWN GAPS: READ THIS FIRST" in `README.txt`,
    "LO QUE AÚN FALTA: LÉELO PRIMERO" in `Español/LEEME.txt`), each pointing to the other. Done when Ben has
@@ -537,8 +537,8 @@ these must be true. Status as of 2026-12-03, each with its evidence; nothing her
    "**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on." into every
    release's notes until one is tested, and publishes it with `--prerelease` [read]. The README's banner, the
    installer's Welcome pages and `README.txt`/`Español/LEEME.txt` say the same [read]. For
-   0.1.0 itself: `VERSION` is still `0.0.0`, and the CHANGELOG's section is still `[Unreleased]`; the notes take
-   the `## [0.1.0]` section, so both change in the release PR (`docs/RELEASING.md` section 2).
+   0.1.0 itself, the release PR sets `VERSION` to `0.1.0` and closes the CHANGELOG's section as `## [0.1.0]`,
+   which the notes take (`docs/RELEASING.md` section 2).
 5. **Install and uninstall verified: open.** Done once, on 2026-12-03, from the phase 6 package, on a Mac with no
    mixer [measured: macOS 27.0.1, Apple silicon]: the receipt listed exactly the payload, and the uninstaller left
    the Mac as it was (phase 5, above). Since then the package has gained the control panel, `sixtypanel`, the kit

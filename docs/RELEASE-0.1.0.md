@@ -29,7 +29,7 @@ from; open them there for the detail. As of 2026-12-04, main at `db1fbee`.
 
 - **That it works with any mixer.** What it knows about the mixers comes from Rane's drivers, Api frameworks
   and firmware, and from Serato DJ Pro 2.5.5's files, marked [read] or [inferred]; nothing is [measured] on a
-  mixer (`CHANGELOG.md`, `[Unreleased]`; `PLAN.md`, section 9, lists the facts that need one).
+  mixer (`CHANGELOG.md`, `[0.1.0]`; `PLAN.md`, section 9, lists the facts that need one).
 - **That Serato DJ Pro 2.5.5 finds the mixer or plays timecode.** Its Api frameworks are checked only the way
   Serato calls them, with no mixer (`make apitest`; `CHANGELOG.md`, "Known gaps").
 - **Any latency or glitch figure.** The latency tools and `hwtest` are ready but have never run on a mixer
@@ -49,8 +49,8 @@ notes, and opens both instruction files in English and Spanish. In short:
 - the Sixty-Four's link with Serato rests partly on a guess, and the Sixty-Two Z is expected to look like a
   Sixty-Two, unchecked (`PLAN.md`: the Sixty-Four's handshake, "one link inferred"; the Sixty-Two Z's PID,
   [inferred]);
-- there's no volume, thru or rate control on the Mac; 48 kHz only; macOS 12 or later; Serato after 2.5.5
-  doesn't support these mixers for DVS;
+- they need macOS 12 or later, and Serato DJ Pro 2.5.5 to test DVS (later versions don't support these mixers
+  for DVS); there's no volume, thru or rate control on the Mac, and 48 kHz only;
 - installing it removes Rane's own driver for these mixers;
 - if they try it: the quick start that opens `README.txt`, `Español/LEEME.txt` and the release notes: install,
   plug in, the test kit (`Test-Kit.command`), its zip dragged into their mixer's test report form
@@ -87,9 +87,8 @@ typed in a second window.
    issue created from `docs/TESTING-STATUS.md`, its text shown to the maintainers first.
 5. **Decide on branch protection** for `main`, as every change becomes a PR from 0.1.0 on (readiness item 6:
    `main` has none today).
-6. **The issue forms' labels**: the forms add "test report", "triage" and one label per model, and none of them
-   exists on GitHub yet [measured: `gh label list`, 2026-12-04]; a form's label that doesn't exist isn't added
-   to the issue [read: GitHub's issue template docs]. Creating them is a repository setting, Ben's call.
 
-Nothing else blocks it. The test kit, the diagnostic and the issue forms are done as far as they can be without
+The issue forms' labels ("test report", "triage" and one per model) exist on GitHub since 2026-12-04 (Ben's
+call), so each form's issue gets them; a form's label that doesn't exist isn't added [read: GitHub's issue
+template docs]. Nothing else blocks it. The test kit, the diagnostic and the issue forms are done as far as they can be without
 a mixer (readiness item 2); the model swap's driver-host check (SYS-06) is the one part no simulation runs.

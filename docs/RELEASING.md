@@ -21,17 +21,18 @@ which is Rane's `2.0.0b3`, not this one.
 
 `VERSION` is the one source of the version. The Makefile passes it to the driver, the Api frameworks and
 the MIDI plug-in (`-DSIXTY_VERSION`, the frameworks' `-current_version`, and the MIDI plug-in's
-`Info.plist`), and `Installer/build-pkg.sh` reads it; all of them stop if it is missing. Two files still
+`Info.plist`), and `Installer/build-pkg.sh` reads it; all of them stop if it is missing. Three files still
 carry a copy, and must match:
 
 | File | Why |
 |---|---|
 | `plugin/Device-Info.plist` | `CFBundleShortVersionString`, `CFBundleVersion`. The package stamps the version itself, so this copy is only kept in step. |
 | `midi/Info.plist` | The same two keys. `make midi` stamps them from `VERSION`, so this copy is only kept in step. |
+| `tools/controlpanel/Info.plist` | The same two keys. `build-app.sh` stamps them from `VERSION`, so this copy is only kept in step. |
 
 ```
 echo X.Y.Z > VERSION
-sed -i '' 's/OLD/X.Y.Z/g' plugin/Device-Info.plist midi/Info.plist
+sed -i '' 's/OLD/X.Y.Z/g' plugin/Device-Info.plist midi/Info.plist tools/controlpanel/Info.plist
 git grep -n 'OLD' -- ':!CHANGELOG.md' ':!docs'     # nothing should be left
 ```
 
@@ -125,9 +126,10 @@ git tag -v vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-The release's files come from the merge commit, so they are exactly what is committed. Its notes are an
-install line, whether the release has been tested on hardware, the version's CHANGELOG section and the
-files' SHA-256. Until a release has been tested on a mixer, its notes say plainly that it hasn't, and it is
+The release's files come from the merge commit, so they are exactly what is committed. Its notes are short,
+for a stranger to read first: whether the release has been tested on hardware, the quick start, what to do if
+macOS blocks it, how to stay up to date, the version's CHANGELOG section down to its known gaps (what is new
+in it is left to the CHANGELOG, linked at the tag), and the files' SHA-256. Until a release has been tested on a mixer, its notes say plainly that it hasn't, and it is
 published as a pre-release (`--prerelease`):
 
 ```
@@ -142,13 +144,14 @@ git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-M
   echo '3. Double-click `Test-Kit.command` and follow it to the end (about 40 to 50 minutes, by model).'
   echo '4. [Open a new issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose), choose your mixer'"'"'s "test report", and drag in the zip the kit left on your Desktop.'
   echo
-  echo 'Something wrong instead? `Diagnostic-Capture.command`, and a "Bug report" at the same link. `README.txt` in the folder has the rest. Universal (Apple Silicon and Intel), macOS 12 or later. En español: la carpeta `Español` (`LEEME.txt`, `Instalar.command`, `Pruebas.command`).'
+  echo 'Something wrong instead? `Diagnostic-Capture.command`, and a "Bug report" at the same link. `README.txt` in the folder has the rest. En español: la carpeta `Español` (`LEEME.txt`, `Instalar.command`, `Pruebas.command`).'
   echo
   echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command (with your password or Touch ID, if asked). macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
   echo
   echo '**Stay up to date:** Watch → Custom → Releases on this page, or the feed, https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom. Your own issue is your thread: we answer there, and say there when a build fixes what you found. For one short note per test build, subscribe to the pinned issue "Sixty testing: status".'
   echo
-  git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f'
+  git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f && /^### Added/{exit} f'
+  echo 'Everything in this build: [CHANGELOG.md](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/vX.Y.Z/CHANGELOG.md).'
   echo; echo '**SHA-256**'; echo '```'
   (cd $D && shasum -a 256 RaneSixty-macOS-Universal.pkg Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip)
   echo '```'; } > $D/notes.md
@@ -157,8 +160,8 @@ gh release create vX.Y.Z -R ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver --ver
     $D/RaneSixty-macOS-Universal.pkg $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
 ```
 
-Download links in the README point at the committed installers on `main` (`raw/main/<file>`), so that they
-serve the new release as soon as its PR is merged; the file names must stay the same.
+The README sends testers to the Releases page, whose newest pre-release carries these two files; their names
+stay the same from release to release.
 
 ## 6. Install it
 

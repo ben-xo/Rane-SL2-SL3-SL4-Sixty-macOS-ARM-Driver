@@ -75,6 +75,14 @@ drivers and firmware, not from a mixer. If it doesn't work,
 Rane's original driver if your Mac supports it.
 
 
+YOU NEED
+--------
+- a Mac on macOS 12 (Monterey) or later, Apple Silicon or Intel;
+- the mixer and its USB cable;
+- Serato DJ Pro 2.5.5, if you want to test DVS (later versions don't
+  support these mixers for DVS).
+
+
 KNOWN GAPS: READ THIS FIRST
 ---------------------------
 (The same list in Spanish: Español/LEEME.txt.)
@@ -98,19 +106,17 @@ Not there, on purpose:
   level;
 - 48 kHz only;
 - no firmware updates: keep the firmware your mixer has (the test kit
-  records its version);
-- macOS 12 (Monterey) or later;
-- Serato DJ Pro versions after 2.5.5 don't support these mixers for
-  DVS;
-- installing it removes Rane's own driver for these mixers.
-  Uninstalling removes this one, and you can then put Rane's back if
-  your Mac can run it.
+  records its version).
+
+Installing it removes Rane's own driver for these mixers. Uninstalling
+removes this one, and you can then put Rane's back if your Mac can run
+it.
 
 If you try it: plug in your mixer and run the test kit,
 "Test-Kit.command". It plays only quiet tones and never touches the
 mixer's firmware. It saves a zip on your Desktop, with the diagnostic
 in it: attach it to a new issue for your mixer at
-https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
+https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
 If something goes wrong, "Diagnostic-Capture.command" writes one file
 for a Bug report, and "Uninstall.command" removes the driver.
 

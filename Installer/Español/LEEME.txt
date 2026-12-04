@@ -84,6 +84,14 @@ elimina; después puedes volver a instalar el driver original de Rane
 si tu Mac lo admite.
 
 
+LO QUE NECESITAS
+----------------
+- un Mac con macOS 12 (Monterey) o posterior, Apple Silicon o Intel;
+- el mezclador y su cable USB;
+- Serato DJ Pro 2.5.5, si quieres probar DVS (las versiones
+  posteriores no admiten estos mezcladores para DVS).
+
+
 LO QUE AÚN FALTA: LÉELO PRIMERO
 -------------------------------
 (La misma lista en inglés: README.txt, en la carpeta de arriba.)
@@ -107,20 +115,18 @@ No está, a propósito:
   master del mezclador;
 - solo 48 kHz;
 - no se actualiza el firmware: conserva el que tiene tu mezclador (el
-  kit de pruebas anota su versión);
-- macOS 12 (Monterey) o posterior;
-- las versiones de Serato DJ Pro posteriores a la 2.5.5 no admiten
-  estos mezcladores para DVS;
-- al instalarlo se elimina el driver propio de Rane para estos
-  mezcladores. Al desinstalarlo se elimina este, y después puedes
-  volver a poner el de Rane si tu Mac puede usarlo.
+  kit de pruebas anota su versión).
+
+Al instalarlo se elimina el driver propio de Rane para estos
+mezcladores. Al desinstalarlo se elimina este, y después puedes volver
+a poner el de Rane si tu Mac puede usarlo.
 
 Si lo pruebas: conecta tu mezclador y abre el kit de pruebas,
 "Pruebas.command". Solo toca tonos suaves y nunca modifica el firmware
 del mezclador. Deja un zip en tu Escritorio, con el diagnóstico dentro:
 adjúntalo a un issue nuevo en GitHub, con el formulario de tu
 mezclador, en
-https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
+https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
 Si algo va mal, "Diagnostic-Capture.command" (en la carpeta de arriba)
 escribe un archivo para un "Bug report", y "Desinstalar.command"
 elimina el driver.

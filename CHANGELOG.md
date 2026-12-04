@@ -4,9 +4,13 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
-The first version, not yet released. It ports the Rane SL 4 driver ([pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver), at its 1.4.0 release, `v1.4.0`) to the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and Sixty-Eight, which share its platform (`PLAN.md`, `docs/UPSTREAM.md`).
+## [0.1.0] — 2026-12-04
 
-**Not tested on hardware.** No Sixty-series mixer has been available, so none of this has been run on a mixer. What it knows about the mixers comes from Rane's drivers, Api frameworks and firmware and from Serato DJ Pro 2.5.5, and is marked [read] or [inferred] in the docs; nothing is [measured]. Every part has been built for arm64 and x86_64 and checked without a mixer (the host-side tests, `make package`'s checks).
+The first version, a test build. It ports the Rane SL 4 driver ([pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver), at its 1.4.0 release, `v1.4.0`) to the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and Sixty-Eight, which share its platform (`PLAN.md`, `docs/UPSTREAM.md`).
+
+**Where its facts come from.** What it knows about the mixers comes from Rane's drivers, Api frameworks and firmware and from Serato DJ Pro 2.5.5, and is marked [read] or [inferred] in the docs; nothing is [measured] on a mixer. Every part has been built for arm64 and x86_64 and checked without one (the host-side tests, `make package`'s checks).
+
+**You need:** a Mac on macOS 12 (Monterey) or later, Apple Silicon or Intel; the mixer and its USB cable; and Serato DJ Pro 2.5.5 if you want to test DVS (later versions don't support these mixers for DVS).
 
 ### Known gaps: read this first
 
@@ -23,12 +27,11 @@ This is a test build. Nobody has used it with a Sixty-series mixer yet, so it ma
 **Not there, on purpose:**
 - no volume control on the Mac: use the mixer's faders and master level;
 - 48 kHz only;
-- no firmware updates: keep the firmware your mixer has (the test kit records its version);
-- macOS 12 (Monterey) or later;
-- Serato DJ Pro versions after 2.5.5 don't support these mixers for DVS;
-- installing it removes Rane's own driver for these mixers. Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
+- no firmware updates: keep the firmware your mixer has (the test kit records its version).
 
-**If you try it:** plug in your mixer and run the test kit, `Test-Kit.command` (in Spanish, `Español/Pruebas.command`). It plays only quiet tones and never touches the mixer's firmware. It saves a zip on your Desktop, with the diagnostic in it: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues>. If something goes wrong, `Diagnostic-Capture.command` writes one file for a Bug report, and `Uninstall.command` removes the driver.
+**Installing it removes Rane's own driver** for these mixers. Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
+
+**If you try it:** plug in your mixer and run the test kit, `Test-Kit.command` (in Spanish, `Español/Pruebas.command`). It plays only quiet tones and never touches the mixer's firmware. It saves a zip on your Desktop, with the diagnostic in it: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose>. If something goes wrong, `Diagnostic-Capture.command` writes one file for a Bug report, and `Uninstall.command` removes the driver.
 
 ### Added
 - **One CoreAudio driver for all four mixers** (`SixtyDevice.driver`): the SL 4 driver's low-latency engine (deep-scheduled late-write playback, early-read capture, the clock, hot-plug, the level meters, the HID passthrough, page-aligned transaction lists checked by `make check-txlists`), with a model table (`plugin/SixtyModels.h`) for what differs: the product IDs, 8 or 10 channels out and 12 in with Rane's device and channel names, 32-bit float samples, 48 kHz only, its own clock domain. No thru, and no driver-side volume: the mixers have their own faders and master level.
