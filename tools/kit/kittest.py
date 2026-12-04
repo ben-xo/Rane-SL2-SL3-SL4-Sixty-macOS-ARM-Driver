@@ -947,7 +947,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for model in ["sixty-one", "sixty-two", "sixty-four", "sixty-eight"]:
             out = pathlib.Path(tmp) / model
-            r = subprocess.run(["bash", str(ROOT / "tools" / "sixtydiag.sh"), "--simulate", model, "--out", str(out)],
+            r = subprocess.run(["/bin/bash", str(ROOT / "tools" / "sixtydiag.sh"), "--simulate", model, "--out", str(out)],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
             files = list(out.glob("rane-sixty-diagnostic-*.txt")) if out.exists() else []
             if not check(r.returncode == 0 and len(files) == 1, f"sixtydiag {model}: writes one rane-sixty-diagnostic-<date>-<time>.txt"):

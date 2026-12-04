@@ -154,7 +154,7 @@ probe_firmware() {
     else
         printf 'firmware version: not read (%s)\n' "$(printf '%s\n' "$DUMP" | head -n 1)"
         bcd=$(probe_usb | sed -nE 's/^ *"bcdDevice" = ([0-9]+)$/\1/p' | while read -r b; do
-            case $b in 256) printf '0x0100 (running firmware) ' ;; 39168) printf '0x9900 (firmware updater) ' ;; *) printf '%s ' "$b" ;; esac; done)
+            case $b in (256) printf '0x0100 (running firmware) ' ;; (39168) printf '0x9900 (firmware updater) ' ;; (*) printf '%s ' "$b" ;; esac; done)
         printf 'bcdDevice (registry): %s\n' "${bcd:-no Sixty-series mixer on USB}"
     fi
 }
