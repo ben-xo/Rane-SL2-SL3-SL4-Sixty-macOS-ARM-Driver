@@ -32,7 +32,7 @@ USB_ID="7365 17  7365 9  7365 23  7365 4"    # the mixers' USB vendor and produc
                                              # 0x0004); any one
 USB_FIRMWARE=bcdDevice                       # how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
 USB_BOOT_BCD=39168                           # a bcdDevice meaning no firmware: the updater's, 0x9900
-TOOLS="panel apitest latency"                # make targets built first, before the pre-checks
+TOOLS="panel dump apitest latency"           # make targets built first, before the pre-checks (dump: hwtest's live reads)
 PANEL=./sixtypanel                           # the status tool (make panel): "Driver Build : release|DEBUG"
 RATES="48000"                                # the mixers' one rate
 LOOPBACK="the loopback through the mixer, as tools/latency/README.md sets it up (a channel's selector on a USB position, its fader up, to the record bus)"

@@ -120,7 +120,9 @@ runs them in the order that needs the fewest physical steps:
    for someone to walk to the mixer, and if nobody does it, every step at the mixer is skipped. Each later
    step waits up to `HWTEST_WAIT` (default 300 s) until it sees the change, so nothing needs typing. A step
    nobody does is reported as SKIP with the reason, not as a failure; the unplug and replug are seen in the
-   USB registry, so only what the driver does with them can fail. `ARGS="--no-physical"` skips the steps at
+   USB registry, so only what the driver does with them can fail. After the idle replug, 1000 reads through
+   the driver (`sixtydump`'s read-only queries) must each be answered, with the driver's host kept; while
+   the mixer is unplugged there, `HWTEST_UNPLUGGED_HOOK`, if set, is run as a check of its own. `ARGS="--no-physical"` skips the steps at
    the mixer.
    Each instruction is two lines: the instruction first, `>>> <text>`, then
    `    (waits up to <n> s for the change; <id>)`. It's the format the SL and Sixty test scripts and the test
