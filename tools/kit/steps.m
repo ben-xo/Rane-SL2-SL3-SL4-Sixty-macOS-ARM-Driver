@@ -1721,6 +1721,18 @@ static void step_sl_box(KitRun *k) {
 
 static void step_serato_open(KitRun *k) {
     double t0 = [k.be now];
+    /* Against a debug driver's simulated mixer, Serato can't find the mixer: it pairs one by the product string
+       and the USB device's idVendor and idProduct in the IORegistry (PLAN.md, "Pairing with the device
+       description" [read]), and the simulated mixer has no USB device (docs/SIMULATOR.md). So the Serato
+       steps aren't asked, and say why. */
+    if (k.simulatedMixer) {
+        [k sayEn:@"Serato DJ Pro: not asked. It finds a mixer by its USB device, which the simulated mixer doesn't have."
+              es:@"Serato DJ Pro: no se pregunta. Encuentra un mezclador por su dispositivo USB, que el mezclador simulado no tiene."];
+        for (NSString *q in @[ @"SERATO-01", @"HS-07", @"SERATO-03" ])
+            [k part:q name:@"serato" status:SKP value:nil evidence:nil notes:@"not run: a simulated mixer has no USB device, which Serato needs to find a mixer"];
+        k.scratch[@"serato_tried"] = @NO;
+        return;
+    }
     if (![k ask:@"serato.open" en:@"Open Serato DJ Pro 2.5.5 now, with the mixer connected. Press ENTER as soon as its window shows (or type x if you don't use Serato)."
               es:@"Abre ahora Serato DJ Pro 2.5.5, con el mezclador conectado. Pulsa ENTER en cuanto aparezca su ventana (o escribe x si no usas Serato)." kind:KitAskDo]) {
         for (NSString *q in @[ @"SERATO-01", @"HS-07", @"SERATO-03" ]) [k part:q name:@"serato" status:SKP value:nil evidence:nil notes:@"Serato not tried"];

@@ -812,6 +812,12 @@ def main():
                   + (f" (not: {(misnamed + unheaded)[:4]})" if misnamed or unheaded else ""))
             failed = [q for q, rec in res["records"].items() if rec["status"] == "failed"] + [c["name"] for c in res["validation"] if c["result"] == "fail"]
             check(not failed, f"{what}: the run is otherwise as the kit's simulation's: nothing failed" + (f" ({failed})" if failed else ""))
+            # Serato can't find a simulated mixer (no USB device): its steps aren't asked, and their questions say why.
+            lines = r.stdout.splitlines()
+            asked = [k for i, line in enumerate(lines) if line.startswith(">>>") for k in [prompt_key(lines, i)] if k and k.startswith("serato.")]
+            sk = res["records"]["SERATO-01"]
+            check(not asked and sk["status"] == "skipped" and "no USB device" in sk["notes"],
+                  f"{what}: no Serato step is asked, and SERATO-01 says why ({sk['status']})" + (f" (asked: {asked[:3]})" if asked else ""))
             refused = subprocess.run(ingest + [str(zpath)], capture_output=True, text=True)
             if flag == "--driver-simulator":
                 check(refused.returncode == 1 and "simulated run" in refused.stdout and "sixtysim" in refused.stdout,
