@@ -217,8 +217,8 @@ proyecto en GitHub (en ingles).
 
 - "Pruebas-Rane-Sixty.command" (el kit de pruebas) comprueba el driver
   paso a paso y te pide hacer algunas cosas: conectar y desconectar el
-  mezclador, mover sus controles, reproducir una fuente. Tarda de 30 a
-  60 minutos, cada paso se puede saltar, y se puede parar y volver a
+  mezclador, mover sus controles, reproducir una fuente. Tarda unos 45
+  minutos, cada paso se puede saltar, y se puede parar y volver a
   ejecutar para seguir. Solo toca tonos de prueba suaves: manten bajos
   el master, la cabina y los auriculares. Nunca actualiza el firmware.
   Deja rane-sixty-results-<modelo>-<fecha>.zip en tu Escritorio.

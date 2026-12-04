@@ -47,24 +47,41 @@ void kit_prompts_for(const KitModelName *m) {
     g_reminder_es = kit_fill(m, 0, 1, @"Deja {main.level} y {phones.level} al minimo; sube un fader solo cuando un paso lo pida.", YES);
 }
 
+static BOOL applies(const KitStep *s, const KitModelName *m);
+static NSString *minutes(int secs);
+
+/* The intro, before the first step: what to expect (the run's time, from the steps' estimates for the model, as
+   sixtykit --plan adds them up), what is needed, what to do. Against the driver's simulator the kit does the guided
+   steps it runs itself, in seconds, so only the automatic steps' estimates count, and nothing is needed. */
 void kit_print_intro(const KitModelName *m, BOOL simulated) {
-    if (simulated)
-        printf("%s\n", kit_l(@"Simulated mixer: the kit moves its controls itself, and skips what needs a real one.",
-                             @"Mezclador simulado: el kit mueve sus controles el mismo, y salta lo que necesita uno de verdad.").UTF8String);
-    else
-        printf("%s\n%s\n", kit_l(@"You'll need: the mixer connected, 30 to 60 minutes, and for Serato a turntable or CD player with Serato timecode.",
-                                  @"Necesitaras: el mezclador conectado, de 30 a 60 minutos, y para Serato un tocadiscos o un reproductor de CD con "
-                                  "timecode de Serato.").UTF8String,
-               kit_l(g_reminder_en, g_reminder_es).UTF8String);
-    printf("%s\n", kit_l(@"To skip a step: x and ENTER. To stop: Ctrl-C; run the kit again to carry on.",
-                         @"Para saltar un paso: x y ENTER. Para parar: Ctrl-C; vuelve a ejecutar el kit para seguir.").UTF8String);
+    int guided = 0, automatic = 0;
+    for (size_t i = 0; i < kKitNSteps; i++)
+        if (applies(&kKitSteps[i], m)) { if (kKitSteps[i].kind == 'g') guided += kKitSteps[i].est; else automatic += kKitSteps[i].est; }
+    if (simulated) {
+        printf("%s\n%s\n",
+               [NSString stringWithFormat:kit_l(@"What to expect: about %@ against the simulated mixer: the automatic checks, then the loopback and the "
+                                                "controls, which the kit does itself. What needs a real mixer, Serato or a person at it is skipped, saying why.",
+                                                @"Que esperar: unos %@ con el mezclador simulado: las pruebas automaticas, despues el bucle y los controles, "
+                                                "que el kit hace el mismo. Lo que necesita un mezclador de verdad, Serato o una persona se salta, diciendo por que."),
+                                     minutes(automatic)].UTF8String,
+               kit_l(@"What to do: press ENTER at the first prompt. To stop: Ctrl-C.", @"Que hacer: pulsa ENTER en la primera pregunta. Para parar: Ctrl-C.").UTF8String);
+    } else {
+        printf("%s\n%s\n%s %s %s\n",
+               [NSString stringWithFormat:kit_l(@"What to expect: about %@: about %@ of automatic checks first, then about %@ of steps for you, at the Mac, "
+                                                "at the mixer and with its cable; the last ones are optional.",
+                                                @"Que esperar: unos %@: primero unos %@ de pruebas automaticas, despues unos %@ de pasos para ti, en el Mac, "
+                                                "en el mezclador y con su cable; los ultimos son opcionales."),
+                                     minutes(automatic + guided), minutes(automatic), minutes(guided)].UTF8String,
+               kit_l(@"What you need: the mixer connected; for Serato, a turntable or CD player with Serato timecode.",
+                     @"Que necesitas: el mezclador conectado; para Serato, un tocadiscos o un reproductor de CD con timecode de Serato.").UTF8String,
+               kit_l(@"What to do: follow each line that starts >>>.", @"Que hacer: sigue cada linea que empieza por >>>.").UTF8String,
+               kit_l(g_reminder_en, g_reminder_es).UTF8String,
+               kit_l(@"To skip a step: x and ENTER. To stop: Ctrl-C; run the kit again to carry on.",
+                     @"Para saltar un paso: x y ENTER. Para parar: Ctrl-C; vuelve a ejecutar el kit para seguir.").UTF8String);
+    }
     fflush(stdout);
 }
 
-/* One prompt: the instruction first, ">>> <text>", in the tester's language; then, indented, what it waits for
-   and its step id, never translated (one pattern finds every prompt in any language): "(waits up to <n> s for the
-   change; <id>)" for a change the kit watches for, "(waits for your answer; <id>)" for a typed answer, whose keys
-   end the instruction. One printf, flushed at once. */
 /* Whether the last line printed was a result line (a check's, or a step's own): a step whose last line isn't gets one
    that sums it up (kit_run_all). */
 static BOOL g_lastWasResult;
@@ -846,7 +863,6 @@ NSString *kit_run_all(KitRun *k) {
     /* Against the driver's simulator: stamped from the first file on; against a replay, both ways. */
     k.simulatedMixer = k.simulatedMixer || [k.be simulatedMixer];
     k.replayMixer = k.replayMixer || [k.be replayMixer];
-    if (k.simulatedMixer) printf("\n%s\n", [k stamp].UTF8String);
     [[NSFileManager defaultManager] createDirectoryAtPath:k.outDir withIntermediateDirectories:YES attributes:nil error:nil];
     /* When the run started, on this session's clock: the wall clock's start of the first session, kept for a
        resume, against this session's. */

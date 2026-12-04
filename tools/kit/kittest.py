@@ -217,10 +217,10 @@ RESULT_RE = re.compile(r"^    (PASS|FAIL|SKIP|DONE)  \S")
 
 def check_results(tag, out):
     """Every step a run prints ends with its result line (docs/TEST-DESIGN.md, goal 8): each "-- [key]" or "-- <n> steps"
-    block has one, and nothing but blank lines follows its last. The run's closing lines ("Done.") end the last block."""
+    block has one, and nothing but blank lines follows its last. The run's closing lines ("Done." or "Done: SIMULATED") end the last block."""
     blocks, cur = [], None
     for line in out.splitlines():
-        if line.startswith("=== ") or line.startswith("Done.") or line.startswith("Terminado."):
+        if line.startswith("=== ") or re.match(r"^(Done|Terminado)[.:]", line):
             cur = None
             continue
         if line.startswith("-- "):

@@ -336,7 +336,7 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    one USB port on the Sixty-One, the MIDI channels on the Sixty-One and Sixty-Eight, the beat clock on the
    Sixty-Two and Sixty-Four. `sixtysim controls` lists each model's controls.
 5. **The kit, end to end.** With `sixtysim on 68` (or any model), run `sixtykit` (or `Pruebas-Rane-Sixty.command`).
-   It says the run is SIMULATED and names its folder so, and says in one line what you'll need; it prints no
+   It says what to expect against the simulated mixer and what to do, and names its folder SIMULATED; it prints no
    list of steps (`sixtykit --plan 68` does, for reading beforehand). Press ENTER at `start.quit`: that is the
    one prompt. The automatic checks run on their own, then what the driver can carry, which the kit acts out
    itself with `sixtysim`, with no prompt: each control's line gives what the kit sent and what came back

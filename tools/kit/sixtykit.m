@@ -309,10 +309,18 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
                          [NSString stringWithFormat:@"Resultados: %@%@", k.outDir, resume ? @" (continuando)" : @""]).UTF8String);
     NSString *zip = kit_run_all(k);
     if (!zip) return 1;
-    printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done. Your results are in %@ and %@.\nRead summary.txt (and results.json) first: "
-                            "then drag the zip into your GitHub issue.", k.outDir, zip.lastPathComponent],
-                           [NSString stringWithFormat:@"Terminado. Tus resultados estan en %@ y %@.\nLee primero summary.txt (y results.json); "
-                            "despues arrastra el zip a tu issue de GitHub.", k.outDir, zip.lastPathComponent]).UTF8String);
+    /* The last lines: what to do now. A run against the driver's simulator is for checking the kit, never for an issue
+       (ingest.py refuses it). */
+    if (k.simulatedMixer)
+        printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done: SIMULATED, for checking the kit; never attach it to an issue.\nResults: %@ and %@",
+                                k.outDir, zip.lastPathComponent],
+                               [NSString stringWithFormat:@"Terminado: SIMULADO, para comprobar el kit; no lo adjuntes nunca a un issue.\nResultados: %@ y %@",
+                                k.outDir, zip.lastPathComponent]).UTF8String);
+    else
+        printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done.\nWhat to do now: read summary.txt in %@, then attach %@ to a new issue for your mixer at "
+                                "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues", k.outDir, zip.lastPathComponent],
+                               [NSString stringWithFormat:@"Terminado.\nQue hacer ahora: lee summary.txt en %@, y adjunta %@ a un issue nuevo para tu "
+                                "mezclador en https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues", k.outDir, zip.lastPathComponent]).UTF8String);
     [be reveal:k.outDir];
     return 0;
 }

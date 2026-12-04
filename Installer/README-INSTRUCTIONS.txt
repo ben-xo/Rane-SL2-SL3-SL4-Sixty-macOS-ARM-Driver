@@ -222,7 +222,7 @@ proves, is docs/COMMUNITY-TESTING.md in the project on GitHub.
 
 - "Pruebas-Rane-Sixty.command" (the test kit) checks the driver step by
   step and asks you to do a few things: plug and unplug the mixer, move
-  its controls, play a source. It takes 30 to 60 minutes, every step can
+  its controls, play a source. It takes about 45 minutes, every step can
   be skipped, and it can be stopped and run again to carry on. It plays
   only quiet test tones: keep the master, booth and headphone levels
   down. It never updates the firmware. It writes

@@ -175,9 +175,14 @@ It has never been run on a mixer.
   it). Every `unsafe:` and `none:` question is recorded "not asked", with the reason, and stays open.
 
 **How it runs** (review lens 36; `docs/TEST-DESIGN.md`: physical test steps respect the tester's time).
-- **One line first, no list.** The kit says in one line what the tester will need (the mixer connected, 30 to
-  60 minutes, a turntable or CD player with Serato timecode for the Serato part, every step skippable) and to
-  keep the main and headphone levels down, named as the model prints them. It prints no list of steps to
+- **What to expect, what you need, what to do; no list.** The kit says first what to expect: its time, from
+  the steps' estimates for the model as `sixtykit --plan` adds them up (41 minutes for a Sixty-One, 46 for a
+  Sixty-Four, 49 for a Sixty-Two or Sixty-Eight: estimates, not yet timed on a mixer), the automatic checks
+  first, the last steps optional; what the tester will need (the mixer connected, a turntable or CD player
+  with Serato timecode for the Serato part); and what to do (follow each `>>>` line, keep the main and
+  headphone levels down, named as the model prints them, x to skip, Ctrl-C to stop). Against the driver's
+  simulated mixer it says only what to expect (the automatic steps' estimates: the kit does the rest itself)
+  and to press ENTER at the first prompt. It ends with what to do now. It prints no list of steps to
   read before acting: the steps come one at a time. It finds the mixer and asks for the model only where the
   product ID can't tell (a Sixty-Two or a Z; their steps are the same). For a maintainer, `sixtykit --plan
   MODEL` prints every step by group, with its key, a rough time and its wait: from 21 guided steps and about
@@ -235,7 +240,7 @@ It has never been run on a mixer.
   tester's Serato uses (four decks: 1-2 on the leftmost pair of channels, or on the centre pair) and
   records it.
 - Every step can be skipped ("x": I can't do this), and the skip is recorded. A step that fails or is
-  skipped never stops the run. It takes 30 to 60 minutes; a run stopped at any point carries on from
+  skipped never stops the run. It takes about 40 to 50 minutes, by its estimates; a run stopped at any point carries on from
   there when the kit is run again, at the step it stopped in.
 
 **What it writes.** One folder on the Desktop, zipped beside it: `rane-sixty-results-<model>-<date>.zip`,
