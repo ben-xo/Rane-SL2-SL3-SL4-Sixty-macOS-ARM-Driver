@@ -308,6 +308,10 @@ The same uninstaller removes it, `sixtysim` included, and installing the release
 
 ## Run-through walkthrough
 
+`make runthrough` (`tools/runthrough.sh`) does all of this in one window, with one sudo prompt, and the release
+package's install and uninstall after it (`docs/RELEASE-0.1.0.md`): only the kit's control moves are typed in a
+second window. By hand:
+
 A whole run-through on a Mac with no mixer: install, every model's view, the kit end to end, uninstall. Installing
 restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for a moment.
 

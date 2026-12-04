@@ -1,0 +1,261 @@
+#!/bin/bash
+# runthrough.sh [--no-kit] — the 0.1.0 run-through on a Mac with no Sixty-series mixer, in one terminal window
+# with one sudo prompt (docs/TEST-DESIGN.md, goal 1a; docs/RELEASE-0.1.0.md, items 1 and 2). It:
+#   1. builds the debug run-through package and the release package (make package-sim, make package), and
+#      takes a read-only snapshot of what the packages touch;
+#   2. installs the debug run-through package, and walks through the simulated mixer (docs/SIMULATOR.md,
+#      "Run-through walkthrough"): sixtysim's scripts against the installed driver, the control panel as each
+#      model, and, unless --no-kit, the test kit end to end against the simulated Sixty-Eight. The kit asks for
+#      the mixer's controls to be moved: that is the one thing done in a second Terminal window, with sixtysim
+#      (the kit names each control, and `sixtysim controls 68` gives the command for it);
+#   3. uninstalls it, and checks nothing of it is left;
+#   4. installs the release package and checks it took (docs/RELEASING.md, section 6: the receipt, every
+#      installed file against the package, the driver's and the MIDI plug-in's log lines), then uninstalls it
+#      and checks nothing is left (section 4);
+#   5. takes the snapshot again and compares it with the first, and prints one summary to paste.
+# Everything goes to build/runthrough-<date>-<time>/ too: this run's output, the driver's log, the kit's results.
+# It installs, so it restarts coreaudiod and MIDIServer (each install and uninstall), which stops every audio
+# device on the Mac for a few seconds: run it only when nothing else needs audio. It never runs beside a
+# Sixty-series mixer (the simulator never stands in beside one).
+# Exit status: 0 = nothing failed, 1 = something failed, 2 = not run.
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT" || exit 2
+KIT=1
+for a in "$@"; do
+    case "$a" in
+        --no-kit) KIT=0 ;;
+        *) echo "usage: tools/runthrough.sh [--no-kit]"; exit 2 ;;
+    esac
+done
+VERSION=$(tr -d '[:space:]' < VERSION)
+PKG_ID=io.github.ben-xo.ranesixty.driver
+SIM_PKG="$ROOT/build/sim/RaneSixty-macOS-Universal.pkg"
+REL_PKG="$ROOT/build/RaneSixty-macOS-Universal.pkg"
+UNINSTALL="$ROOT/Installer/Desinstalar-Rane-Sixty.command"
+WAIT_S=900                                   # how long a question waits for the person at the Mac
+
+# ---------------------------------------------------------------------------------------------------- helpers
+
+# A Sixty-series mixer on USB (1CC5 with a Sixty product ID), from the USB registry.
+mixer_on_usb() {
+    ioreg -p IOUSB -l -w0 2>/dev/null | awk '/\+-o /{ v = 0; p = 0 } /"idVendor" = /{ v = $NF } /"idProduct" = /{ p = $NF }
+        v == 7365 && (p == 17 || p == 18 || p == 9 || p == 10 || p == 23 || p == 4 || p == 5) { f = 1 } END { exit !f }'
+}
+now() { date '+%Y-%m-%d %H:%M:%S'; }
+RESULTS=()
+result() {   # <PASS|FAIL|SKIP> <step> [detail]
+    RESULTS+=("$1|$2|${3:-}")
+    printf '%-4s  %s%s\n' "$1" "$2" "${3:+  ($3)}"
+}
+# A question for the person at the Mac, in the shared prompt format (TEST-DESIGN.md, goals 5 and 6): y or n.
+ask() {   # <id> <question>: 0 for y, 1 for n, 2 for no answer
+    printf '>>> %s [y or n, then ENTER]\n    (waits for your answer; %s)\n' "$2" "$1"
+    local a
+    read -r -t "$WAIT_S" a || return 2
+    case "$a" in y*|Y*|s*|S*) return 0 ;; n*|N*) return 1 ;; *) return 2 ;; esac
+}
+ask_result() {   # <step> <id> <question>
+    ask "$2" "$3"
+    case $? in 0) result PASS "$1" ;; 1) result FAIL "$1" "answered no" ;; *) result SKIP "$1" "no answer within ${WAIT_S} s" ;; esac
+}
+
+# What the packages touch, read-only: the payload's paths that exist, the receipt, the installed tools, the
+# HAL and MIDI driver folders, and the MIDI setup. Compared before and after.
+snapshot() {   # writes $RUN/snapshot-<name>.txt
+    local out="$RUN/snapshot-$1.txt" p
+    {
+        echo "== payload paths present"
+        while IFS= read -r p; do
+            p=${p#.}; [ -n "$p" ] && [ -e "$p" ] && echo "$p"
+        done < Installer/package/payload.txt
+        echo "== receipts"; pkgutil --pkgs | grep -i -E 'sixty|rane' | sort
+        echo "== HAL drivers"; ls /Library/Audio/Plug-Ins/HAL 2>/dev/null
+        echo "== MIDI drivers"; ls "/Library/Audio/MIDI Drivers" 2>/dev/null
+        echo "== /usr/local/bin sixty*"; ls /usr/local/bin 2>/dev/null | grep -i sixty
+        echo "== the firmware folder"; ls -d /Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware 2>/dev/null
+        echo "== MIDI configurations (hash)"; find "$HOME/Library/Audio/MIDI Configurations" -type f -print0 2>/dev/null | xargs -0 shasum 2>/dev/null | shasum | cut -c1-16
+    } > "$out"
+}
+# Nothing of the package left: no receipt, no payload path but the folders every Mac has.
+nothing_left() {
+    local left
+    pkgutil --pkg-info "$PKG_ID" >/dev/null 2>&1 && { echo "the receipt is still there"; return 1; }
+    left=$(grep -i sixty Installer/package/payload.txt | sed 's#^\./#/#' | while IFS= read -r f; do [ -e "$f" ] || [ -L "$f" ] && echo "$f"; done)
+    [ -z "$left" ] || { echo "left: $(printf '%s\n' "$left" | head -3 | tr '\n' ' ')"; return 1; }
+    [ ! -e /usr/local/bin/sixtysim ] || { echo "left: /usr/local/bin/sixtysim"; return 1; }
+    echo "no receipt, none of the payload's Sixty paths, no sixtysim"
+}
+install_pkg() {   # <pkg>: installed, and the driver loaded again (its "Initialized" line logged since), up to 60 s
+    local since t=0
+    since=$(now)
+    sudo installer -pkg "$1" -target / >> "$RUN/installer.txt" 2>&1 || return 1
+    until log_since "$since" 'AudioServerPlugIn Initialized' >/dev/null; do
+        sleep 1; t=$((t + 1)); [ $t -ge 60 ] && return 1
+    done
+    sleep 2
+}
+uninstall() {
+    echo | TERM=dumb sudo bash "$UNINSTALL" >> "$RUN/uninstall.txt" 2>&1
+    sleep 3
+}
+# The driver's log, streamed to disk with a periodic sync for the whole run (goal 12).
+capture_start() {
+    /usr/bin/log stream --style compact --predicate 'subsystem == "com.rane.sixty"' > "$RUN/driver.log" 2>&1 </dev/null &
+    CAPTURE_PID=$!
+    ( while kill -0 $$ 2>/dev/null; do sync; sleep 2; done ) &
+    SYNC_PID=$!
+}
+log_since() {   # <time> <pattern>: the driver's log lines since then
+    awk -v s="$1" 'substr($0, 1, 19) >= s' "$RUN/driver.log" | grep -E "$2"
+}
+
+# ------------------------------------------------------------------------------------------- before anything
+
+if mixer_on_usb; then
+    echo "not run: a Sixty-series mixer is on USB. The run-through is for a Mac with none: the simulator never stands in"
+    echo "beside a mixer, and the install test is for a Mac without one. Unplug it and run again."
+    exit 2
+fi
+[ -x "$UNINSTALL" ] || [ -f "$UNINSTALL" ] || { echo "not run: no $UNINSTALL"; exit 2; }
+
+RUN="$ROOT/build/runthrough-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$RUN"
+exec > >(tee "$RUN/runthrough.txt") 2>&1
+echo "Sixty-series run-through, $(date); this checkout at $(git rev-parse --short HEAD 2>/dev/null)$(git diff --quiet 2>/dev/null || echo ' (with local changes)'), version $VERSION"
+echo "Run folder: $RUN"
+echo "It installs and uninstalls twice: each restarts coreaudiod and MIDIServer, stopping the Mac's audio for a few seconds."
+
+# The packages, before the sudo prompt.
+echo; echo "== 1. the packages"
+if make package-sim > "$RUN/make-package-sim.txt" 2>&1 && grep -qx 'check-package: PASS' "$RUN/make-package-sim.txt"; then
+    result PASS "run-through package built" "make package-sim: check-package PASS"
+else
+    result FAIL "run-through package built" "make package-sim: see $RUN/make-package-sim.txt"
+fi
+if make package > "$RUN/make-package.txt" 2>&1 && grep -qx 'check-package: PASS' "$RUN/make-package.txt"; then
+    result PASS "release package built" "make package: check-package PASS"
+else
+    result FAIL "release package built" "make package: see $RUN/make-package.txt"
+fi
+[ -f "$SIM_PKG" ] && [ -f "$REL_PKG" ] || { echo "stopping: a package is missing"; exit 1; }
+
+# One sudo prompt, kept alive for the run, and dropped at the end.
+sudo -v || { echo "not run: sudo is needed to install"; exit 2; }
+( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) >/dev/null 2>&1 &
+SUDO_PID=$!
+cleanup() {
+    [ -n "${CAPTURE_PID:-}" ] && kill "$CAPTURE_PID" 2>/dev/null
+    [ -n "${SYNC_PID:-}" ] && kill "$SYNC_PID" 2>/dev/null
+    sync
+    kill "$SUDO_PID" 2>/dev/null; sudo -k
+}
+trap cleanup EXIT
+capture_start
+snapshot before
+echo "snapshot taken: $RUN/snapshot-before.txt"
+
+# ------------------------------------------------------------------------------- 2. the debug run-through
+echo; echo "== 2. the simulated mixer (the debug run-through package)"
+if install_pkg "$SIM_PKG"; then
+    result PASS "run-through package installed"
+    SIM=/usr/local/bin/sixtysim
+    "$SIM" off >/dev/null 2>&1
+    # sixtysim's scripts against the installed driver: each model on and off, the controls reaching the
+    # driver's clients, the other USB port, the cable moved (tools/sim/scripts).
+    for f in tools/sim/scripts/*.sim; do
+        if "$SIM" script "$f" > "$RUN/script-$(basename "$f" .sim).txt" 2>&1; then
+            result PASS "sixtysim script $(basename "$f")" "$(tail -1 "$RUN/script-$(basename "$f" .sim).txt")"
+        else
+            result FAIL "sixtysim script $(basename "$f")" "$(grep -m1 'FAIL' "$RUN/script-$(basename "$f" .sim).txt")"
+        fi
+    done
+    # The control panel, as a person sees it: the banner, then each model in turn.
+    "$SIM" on 68 >/dev/null 2>&1
+    open "/Applications/Sixty Control Panel.app" 2>/dev/null
+    ask_result "the control panel: the SIMULATED MIXER banner and the Sixty-Eight" panel.sim68 \
+        "The Sixty Control Panel has opened: does it show the red SIMULATED MIXER banner and a SIXTY-EIGHT, with 10 channels out?"
+    for m in 61 62 64 68; do "$SIM" on "$m" >/dev/null 2>&1; sleep 4; done
+    ask_result "the control panel follows each model" panel.models \
+        "It has just shown a Sixty-One (one USB port, MIDI channels), a Sixty-Two, a Sixty-Four, then the SIXTY-EIGHT again, 4 s each. Did it change each time?"
+    osascript -e 'quit app "Sixty Control Panel"' >/dev/null 2>&1
+    # The test kit end to end, against the simulated Sixty-Eight: its results must say SIMULATED.
+    if [ $KIT = 1 ]; then
+        "$SIM" on 68 >/dev/null 2>&1; sleep 3
+        echo
+        echo "The test kit runs next, here. When it asks you to move one of the mixer's controls, open a second"
+        echo "Terminal window and type the sixtysim command for it: \`sixtysim controls 68\` lists them, with the text"
+        echo "the kit names each by (for example: sixtysim fader 1 127). Its steps can be skipped with x. At its"
+        echo "optional reinstall and uninstall steps, type x: this script uninstalls afterwards, and checks it."
+        t0=$(now)
+        /usr/local/bin/sixtykit --out "$RUN" --fresh
+        z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)
+        if [ -n "$z" ] && unzip -p "$z" '*/results.json' 2>/dev/null | grep -qE '"simulated" *: *true'; then
+            result PASS "the test kit, end to end, against the simulated mixer" "$(basename "$z"): stamped SIMULATED"
+        else
+            result FAIL "the test kit, end to end, against the simulated mixer" "no SIMULATED results zip in $RUN"
+        fi
+    else
+        result SKIP "the test kit, end to end, against the simulated mixer" "--no-kit"
+    fi
+    "$SIM" off >/dev/null 2>&1
+else
+    result FAIL "run-through package installed" "the install failed, or the driver didn't load within 60 s: $RUN/installer.txt"
+fi
+# ---------------------------------------------------------------------------------- 3. uninstall it
+echo; echo "== 3. the run-through package uninstalled"
+uninstall
+out=$(nothing_left) && result PASS "run-through package uninstalled" "$out" || result FAIL "run-through package uninstalled" "$out"
+
+# ------------------------------------------------------------------------ 4. the release package's install
+echo; echo "== 4. the release package (docs/RELEASING.md, sections 4 and 6)"
+since=$(now)
+if install_pkg "$REL_PKG"; then
+    result PASS "release package installed"
+    # The receipt's version, and every installed file the package's.
+    v=$(pkgutil --pkg-info "$PKG_ID" 2>/dev/null | sed -n 's/^version: //p')
+    x="$RUN/payload"; n=0; bad=0
+    pkgutil --expand-full "$REL_PKG" "$x" >/dev/null 2>&1
+    while IFS= read -r f; do
+        n=$((n + 1)); cmp -s "$f" "/${f#*/Payload/}" || bad=$((bad + 1))
+    done < <(find "$x" -path '*/Payload/*' -type f)
+    [ "$v" = "$VERSION" ] && [ $n -gt 0 ] && [ $bad = 0 ] && result PASS "release package: receipt and files" "version $v; all $n installed files are the package's" \
+        || result FAIL "release package: receipt and files" "receipt version ${v:-none} (want $VERSION); $bad of $n files differ or are missing"
+    # The driver's and the MIDI plug-in's log lines (a CoreMIDI client starts MIDIServer, which loads the plug-in).
+    /usr/local/bin/sixtykit --probe >/dev/null 2>&1; sleep 3
+    log_since "$since" "SixtyDevice $VERSION \(release\) AudioServerPlugIn Initialized" >/dev/null &&
+    log_since "$since" "SixtyMidiDriver $VERSION started" >/dev/null &&
+        result PASS "release package: the driver and the MIDI plug-in load" "\"SixtyDevice $VERSION (release) AudioServerPlugIn Initialized\" and \"SixtyMidiDriver $VERSION started\" logged" ||
+        result FAIL "release package: the driver and the MIDI plug-in load" "driver line: $(log_since "$since" 'AudioServerPlugIn Initialized' | tail -1 | cut -c1-80); MIDI line: $(log_since "$since" 'SixtyMidiDriver .* started' | tail -1 | cut -c1-60)"
+else
+    result FAIL "release package installed" "the install failed, or the driver didn't load within 60 s: $RUN/installer.txt"
+fi
+uninstall
+out=$(nothing_left) && result PASS "release package uninstalled" "$out" || result FAIL "release package uninstalled" "$out"
+
+# ------------------------------------------------------------------------------------ 5. the Mac as it was
+snapshot after
+if diff "$RUN/snapshot-before.txt" "$RUN/snapshot-after.txt" > "$RUN/snapshot-diff.txt"; then
+    result PASS "the Mac as it was" "the snapshot before and after are the same"
+else
+    result FAIL "the Mac as it was" "the snapshots differ: $(head -3 "$RUN/snapshot-diff.txt" | tr '\n' ' ')"
+fi
+
+# ------------------------------------------------------------------------------------------------ summary
+echo
+echo "== run-through summary"
+pass=0; fail=0; skip=0
+for r in "${RESULTS[@]}"; do
+    IFS='|' read -r s name detail <<< "$r"
+    printf '%-4s  %s\n' "$s" "$name"
+    case $s in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; *) skip=$((skip + 1)) ;; esac
+done
+echo
+echo "$pass passed, $fail failed, $skip not run."
+[ $fail -gt 0 ] && { echo "Failed:"; for r in "${RESULTS[@]}"; do IFS='|' read -r s name detail <<< "$r"; [ "$s" = FAIL ] && echo "  $name: $detail"; done; }
+[ $skip -gt 0 ] && { echo "Not tested:"; for r in "${RESULTS[@]}"; do IFS='|' read -r s name detail <<< "$r"; [ "$s" = SKIP ] && echo "  $name: $detail"; done; }
+echo "Not tested in any run-through: a mixer (none is attached by design), Serato DJ Pro, the firmware tools."
+echo "Configuration: no mixer; version $VERSION; macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
+echo "Driver log: $RUN/driver.log"
+echo "Run folder: $RUN"
+[ $fail = 0 ] && { echo "PASS"; exit 0; } || { echo "FAIL"; exit 1; }

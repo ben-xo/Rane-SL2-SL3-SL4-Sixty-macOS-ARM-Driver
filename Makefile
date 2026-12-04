@@ -194,6 +194,14 @@ hwtest: plugin api panel dump apitest latency
 validate: panel dump apitest latency
 	tools/validate.sh $(ARGS)
 
+# the 0.1.0 run-through on a Mac with no mixer, in one window with one sudo prompt (tools/runthrough.sh;
+# docs/RELEASE-0.1.0.md, items 1 and 2): it builds both packages, installs the debug run-through package and
+# walks through the simulated mixer (sixtysim's scripts, the control panel, the test kit), uninstalls it, then
+# installs and checks the release package and uninstalls it, and compares a snapshot of the Mac before and
+# after. It restarts coreaudiod and MIDIServer at each install and uninstall. ARGS="--no-kit" leaves out the kit.
+runthrough:
+	tools/runthrough.sh $(ARGS)
+
 # mixtest: what the driver does to the clients' mix (plugin/SixtyMix.h: data that isn't audio silenced, the
 # clip to the mixer's samples), on the host: no mixer needed (tools/tests/test-mix.c; the SL 4's, from its 1.4.1)
 mixtest:
@@ -219,4 +227,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-kernel-buffers check-txlists install validate captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: all plugin check-kernel-buffers check-txlists install validate runthrough captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest

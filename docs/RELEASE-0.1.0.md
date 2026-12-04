@@ -49,7 +49,10 @@ notes, and opens both instruction files in English and Spanish. In short:
 
 ## What is left before 0.1.0
 
-From `PLAN.md`'s readiness checklist (phase 8) and `docs/RELEASING.md`:
+From `PLAN.md`'s readiness checklist (phase 8) and `docs/RELEASING.md`. Items 1 and 2 are one run: `make
+runthrough` (`tools/runthrough.sh`) builds both packages, does the run-through, then the release package's
+install and uninstall, and prints one summary, in one window with one sudo prompt; the kit's control moves are
+typed in a second window.
 
 1. **Ben's run-through, with the simulated mixer** (`PLAN.md`, readiness item 1): install the debug run-through
    package and follow `docs/SIMULATOR.md`, "Run-through walkthrough" (install, the panel, each model, the test
