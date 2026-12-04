@@ -76,13 +76,22 @@ snapshot() {   # writes $RUN/snapshot-<name>.txt
         echo "== MIDI configurations (hash)"; find "$HOME/Library/Audio/MIDI Configurations" -type f -print0 2>/dev/null | xargs -0 shasum 2>/dev/null | shasum | cut -c1-16
     } > "$out"
 }
-# Nothing of the package left: no receipt, no payload path but the folders every Mac has.
+# Paths on stdin, one a line, as the names of the outermost ones, comma-separated: an app's or a bundle's contents
+# aren't listed under it, and a name seen twice is given once. At most 6, then how many more.
+names() {
+    awk '{ for (i = 1; i <= n; i++) if (index($0, top[i] "/") == 1) next; top[++n] = $0
+           k = $0; sub(/.*\//, "", k); if (!seen[k]++) out[++m] = k }
+         END { for (i = 1; i <= m && i <= 6; i++) printf "%s%s", (i > 1 ? ", " : ""), out[i]
+               if (m > 6) printf " and %d more", m - 6 }'
+}
+# Nothing of the package left: no receipt, no payload path but the folders every Mac has, no sixtysim. Says what is
+# left, by name.
 nothing_left() {
     local left
-    pkgutil --pkg-info "$PKG_ID" >/dev/null 2>&1 && { echo "the receipt is still there"; return 1; }
-    left=$(grep -i sixty Installer/package/payload.txt | sed 's#^\./#/#' | while IFS= read -r f; do [ -e "$f" ] || [ -L "$f" ] && echo "$f"; done)
-    [ -z "$left" ] || { echo "left: $(printf '%s\n' "$left" | head -3 | tr '\n' ' ')"; return 1; }
-    [ ! -e /usr/local/bin/sixtysim ] || { echo "left: /usr/local/bin/sixtysim"; return 1; }
+    left=$( { pkgutil --pkg-info "$PKG_ID" >/dev/null 2>&1 && echo "$PKG_ID (the receipt)"
+              grep -i sixty Installer/package/payload.txt | sed 's#^\./#/#' | while IFS= read -r f; do [ -e "$f" ] || [ -L "$f" ] && echo "$f"; done
+              [ -e /usr/local/bin/sixtysim ] && echo /usr/local/bin/sixtysim; } | names)
+    [ -z "$left" ] || { echo "left installed: $left"; return 1; }
     echo "no receipt, none of the payload's Sixty paths, no sixtysim"
 }
 install_pkg() {   # <pkg>: installed, and the driver loaded again (its "Initialized" line logged since), up to 60 s
@@ -106,9 +115,9 @@ uninstall() {
 # The driver's log, streamed to disk with a periodic sync for the whole run (goal 12).
 capture_start() {
     /usr/bin/log stream --style compact --predicate 'subsystem == "com.rane.sixty"' > "$RUN/driver.log" 2>&1 </dev/null &
-    CAPTURE_PID=$!
+    CAPTURE_PID=$!; disown
     ( while kill -0 $$ 2>/dev/null; do sync; sleep 2; done ) &
-    SYNC_PID=$!
+    SYNC_PID=$!; disown
 }
 log_since() {   # <time> <pattern>: the driver's log lines since then
     awk -v s="$1" 'substr($0, 1, 19) >= s' "$RUN/driver.log" | grep -E "$2"
@@ -126,9 +135,11 @@ fi
 RUN="$ROOT/build/runthrough-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$RUN"
 exec > >(tee "$RUN/runthrough.txt") 2>&1
-echo "Sixty-series run-through, $(date); this checkout at $(git rev-parse --short HEAD 2>/dev/null)$(git diff --quiet 2>/dev/null || echo ' (with local changes)'), version $VERSION"
+echo "Sixty-series run-through: $(git rev-parse --short HEAD 2>/dev/null)$(git diff --quiet 2>/dev/null || echo ' (with local changes)'), version $VERSION, $(date '+%Y-%m-%d %H:%M')"
+echo "What to expect: it builds both packages, asks for your password, then runs for about 8 minutes (7 min 15 s on"
+echo "  2026-12-04). The Mac's audio stops for a few seconds at each of its two installs and two uninstalls."
+echo "What to do: answer two questions about the control panel, and press ENTER once when the test kit starts."
 echo "Run folder: $RUN"
-echo "It installs and uninstalls twice: each restarts coreaudiod and MIDIServer, stopping the Mac's audio for a few seconds."
 
 # The packages, before the sudo prompt.
 echo; echo "== 1. the packages"
@@ -147,7 +158,7 @@ fi
 # One sudo prompt, kept alive for the run, and dropped at the end.
 sudo -v || { echo "not run: sudo is needed to install"; exit 2; }
 ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) >/dev/null 2>&1 &
-SUDO_PID=$!
+SUDO_PID=$!; disown
 cleanup() {
     [ -n "${CAPTURE_PID:-}" ] && kill "$CAPTURE_PID" 2>/dev/null
     [ -n "${SYNC_PID:-}" ] && kill "$SYNC_PID" 2>/dev/null
@@ -266,7 +277,8 @@ snapshot after
 if diff "$RUN/snapshot-before.txt" "$RUN/snapshot-after.txt" > "$RUN/snapshot-diff.txt"; then
     result PASS "the Mac as it was" "the snapshot before and after are the same"
 else
-    result FAIL "the Mac as it was" "the snapshots differ: $(head -3 "$RUN/snapshot-diff.txt" | tr '\n' ' ')"
+    added=$(sed -n 's/^> //p' "$RUN/snapshot-diff.txt" | names); gone=$(sed -n 's/^< //p' "$RUN/snapshot-diff.txt" | names)
+    result FAIL "the Mac as it was" "${added:+added: $added}${added:+${gone:+; }}${gone:+gone: $gone}; $RUN/snapshot-diff.txt"
 fi
 
 # ------------------------------------------------------------------------------------------------ summary
@@ -286,4 +298,10 @@ echo "Not tested in any run-through: a mixer (none is attached by design), Serat
 echo "Configuration: no mixer; version $VERSION; macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
 echo "Driver log: $RUN/driver.log"
 echo "Run folder: $RUN"
+echo
+echo "What to do now:"
+nothing_left >/dev/null || echo "  - Remove what is still installed: echo | sudo bash Installer/Desinstalar-Rane-Sixty.command"
+z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)
+[ -n "$z" ] && echo "  - The kit's results, SIMULATED (for checking the kit; never for an issue): $z"
+echo "  - Paste everything from \"== run-through summary\" down to whoever asked for this run."
 [ $fail = 0 ] && { echo "PASS"; exit 0; } || { echo "FAIL"; exit 1; }
