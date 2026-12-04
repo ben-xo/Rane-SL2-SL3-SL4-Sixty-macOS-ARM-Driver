@@ -6,7 +6,8 @@
 #   2. installs the debug run-through package, and walks through the simulated mixer (docs/SIMULATOR.md,
 #      "Run-through walkthrough"): sixtysim's scripts against the installed driver, the control panel as each
 #      model, and, unless --no-kit, the test kit end to end against the simulated Sixty-Eight, which moves the
-#      simulated mixer's controls itself with sixtysim: its one prompt is the first;
+#      simulated mixer's controls itself with sixtysim: its one prompt is the first; its zip must hold the
+#      diagnostic;
 #   3. uninstalls it, and checks nothing of it is left;
 #   4. installs the release package and checks it took (docs/RELEASING.md, section 6: the receipt, every
 #      installed file against the package, the driver's and the MIDI plug-in's log lines), then uninstalls it
@@ -320,6 +321,12 @@ if [ "${SEEN:-0}" = 1 ]; then
             result PASS "the test kit, end to end, against the simulated mixer" "$(basename "$z"): stamped SIMULATED"
         else
             result FAIL "the test kit, end to end, against the simulated mixer" "no SIMULATED results zip in $RUN"
+        fi
+        # The diagnostic the kit puts in its zip: the installed sixtydiag, run through macOS's own bash.
+        if [ -n "$z" ] && unzip -p "$z" '*diagnostic.txt' 2>/dev/null | grep -q '^== Firmware'; then
+            result PASS "the test kit's zip holds the diagnostic" "$(basename "$z"): its diagnostic, the firmware section first"
+        else
+            result FAIL "the test kit's zip holds the diagnostic" "no diagnostic with its firmware section in ${z:-$RUN}"
         fi
     else
         result SKIP "the test kit, end to end, against the simulated mixer" "--no-kit"
