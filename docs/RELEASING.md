@@ -21,17 +21,18 @@ which is Rane's `2.0.0b3`, not this one.
 
 `VERSION` is the one source of the version. The Makefile passes it to the driver, the Api frameworks and
 the MIDI plug-in (`-DSIXTY_VERSION`, the frameworks' `-current_version`, and the MIDI plug-in's
-`Info.plist`), and `Installer/build-pkg.sh` reads it; all of them stop if it is missing. Two files still
+`Info.plist`), and `Installer/build-pkg.sh` reads it; all of them stop if it is missing. Three files still
 carry a copy, and must match:
 
 | File | Why |
 |---|---|
 | `plugin/Device-Info.plist` | `CFBundleShortVersionString`, `CFBundleVersion`. The package stamps the version itself, so this copy is only kept in step. |
 | `midi/Info.plist` | The same two keys. `make midi` stamps them from `VERSION`, so this copy is only kept in step. |
+| `tools/controlpanel/Info.plist` | The same two keys. `build-app.sh` stamps them from `VERSION`, so this copy is only kept in step. |
 
 ```
 echo X.Y.Z > VERSION
-sed -i '' 's/OLD/X.Y.Z/g' plugin/Device-Info.plist midi/Info.plist
+sed -i '' 's/OLD/X.Y.Z/g' plugin/Device-Info.plist midi/Info.plist tools/controlpanel/Info.plist
 git grep -n 'OLD' -- ':!CHANGELOG.md' ':!docs'     # nothing should be left
 ```
 

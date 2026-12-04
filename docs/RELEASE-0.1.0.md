@@ -87,9 +87,8 @@ typed in a second window.
    issue created from `docs/TESTING-STATUS.md`, its text shown to the maintainers first.
 5. **Decide on branch protection** for `main`, as every change becomes a PR from 0.1.0 on (readiness item 6:
    `main` has none today).
-6. **The issue forms' labels**: the forms add "test report", "triage" and one label per model, and none of them
-   exists on GitHub yet [measured: `gh label list`, 2026-12-04]; a form's label that doesn't exist isn't added
-   to the issue [read: GitHub's issue template docs]. Creating them is a repository setting, Ben's call.
 
-Nothing else blocks it. The test kit, the diagnostic and the issue forms are done as far as they can be without
+The issue forms' labels ("test report", "triage" and one per model) exist on GitHub since 2026-12-04 (Ben's
+call), so each form's issue gets them; a form's label that doesn't exist isn't added [read: GitHub's issue
+template docs]. Nothing else blocks it. The test kit, the diagnostic and the issue forms are done as far as they can be without
 a mixer (readiness item 2); the model swap's driver-host check (SYS-06) is the one part no simulation runs.
