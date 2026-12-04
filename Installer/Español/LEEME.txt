@@ -120,7 +120,7 @@ Si lo pruebas: conecta tu mezclador y abre el kit de pruebas,
 del mezclador. Deja un zip en tu Escritorio, con el diagnóstico dentro:
 adjúntalo a un issue nuevo en GitHub, con el formulario de tu
 mezclador, en
-https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
+https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
 Si algo va mal, "Diagnostic-Capture.command" (en la carpeta de arriba)
 escribe un archivo para un "Bug report", y "Desinstalar.command"
 elimina el driver.

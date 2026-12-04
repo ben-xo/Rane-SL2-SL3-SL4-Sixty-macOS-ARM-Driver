@@ -110,7 +110,7 @@ If you try it: plug in your mixer and run the test kit,
 "Test-Kit.command". It plays only quiet tones and never touches the
 mixer's firmware. It saves a zip on your Desktop, with the diagnostic
 in it: attach it to a new issue for your mixer at
-https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
+https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
 If something goes wrong, "Diagnostic-Capture.command" writes one file
 for a Bug report, and "Uninstall.command" removes the driver.
 
