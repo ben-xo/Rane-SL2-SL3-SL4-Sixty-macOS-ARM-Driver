@@ -34,6 +34,9 @@ file it writes to a Bug report. Never test before a gig. `Uninstall.command` rem
 **What we most want to know first:** whether your Mac sees the mixer and plays through it, and which firmware
 your mixer runs (the test kit and the diagnostic record it).
 
+**You need:** a Mac on macOS 12 (Monterey) or later, Apple Silicon or Intel; the mixer and its USB cable; and
+Serato DJ Pro 2.5.5 if you want to test DVS (later versions don't support these mixers for DVS).
+
 **Known problems in 0.1.0:**
 - never tried on any of the four mixers, on any Mac;
 - Serato DJ Pro 2.5.5 finding the mixer, and playing with timecode (DVS): never tried;
@@ -41,8 +44,7 @@ your mixer runs (the test kit and the diagnostic record it).
 - the Sixty-Two Z should look like a Sixty-Two to your Mac, but nobody has checked;
 - a second computer on the mixer's other USB port at the same time, and Intel Macs: never tried;
 - not there, on purpose: no volume control on the Mac (use the mixer's faders and master level), 48 kHz only,
-  no firmware updates (keep the firmware your mixer has), and Serato DJ Pro versions after 2.5.5 don't support
-  these mixers for DVS;
+  and no firmware updates (keep the firmware your mixer has);
 - installing it removes Rane's own driver for these mixers. Uninstalling removes this one, and you can then put
   Rane's back if your Mac can run it.
 

@@ -143,7 +143,7 @@ git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-M
   echo '3. Double-click `Test-Kit.command` and follow it to the end (about 40 to 50 minutes, by model).'
   echo '4. [Open a new issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose), choose your mixer'"'"'s "test report", and drag in the zip the kit left on your Desktop.'
   echo
-  echo 'Something wrong instead? `Diagnostic-Capture.command`, and a "Bug report" at the same link. `README.txt` in the folder has the rest. Universal (Apple Silicon and Intel), macOS 12 or later. En español: la carpeta `Español` (`LEEME.txt`, `Instalar.command`, `Pruebas.command`).'
+  echo 'Something wrong instead? `Diagnostic-Capture.command`, and a "Bug report" at the same link. `README.txt` in the folder has the rest. En español: la carpeta `Español` (`LEEME.txt`, `Instalar.command`, `Pruebas.command`).'
   echo
   echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command (with your password or Touch ID, if asked). macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
   echo

@@ -49,8 +49,8 @@ notes, and opens both instruction files in English and Spanish. In short:
 - the Sixty-Four's link with Serato rests partly on a guess, and the Sixty-Two Z is expected to look like a
   Sixty-Two, unchecked (`PLAN.md`: the Sixty-Four's handshake, "one link inferred"; the Sixty-Two Z's PID,
   [inferred]);
-- there's no volume, thru or rate control on the Mac; 48 kHz only; macOS 12 or later; Serato after 2.5.5
-  doesn't support these mixers for DVS;
+- they need macOS 12 or later, and Serato DJ Pro 2.5.5 to test DVS (later versions don't support these mixers
+  for DVS); there's no volume, thru or rate control on the Mac, and 48 kHz only;
 - installing it removes Rane's own driver for these mixers;
 - if they try it: the quick start that opens `README.txt`, `Español/LEEME.txt` and the release notes: install,
   plug in, the test kit (`Test-Kit.command`), its zip dragged into their mixer's test report form
