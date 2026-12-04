@@ -72,6 +72,10 @@
    and ingest refuses it, naming the simulator. And a run standing in for a replay in that simulator
    (--driver-replay, as the kit sees sixtysim replay's): the same, stamped SIMULATED REPLAY and SIMULATED-REPLAY-,
    and ingest refuses it even with --allow-simulated.
+   Then the run-through's answer limit (SIXTYKIT_ASK_WAIT, tools/runthrough.sh): against the driver's simulator,
+   with nobody typing at start.quit and the terminal left open, the prompt's limit runs out, the kit says so
+   after the prompt in its usual format, and the run finishes; without the driver's simulator the same prompt
+   still waits for the person.
 5. sixtydiag --simulate, for each model: the report has every section, the firmware first (the mode, and the
    version 0x01 gave), and the home path, user and host names planted in its simulated log are scrubbed.
 In each model's run, the config records the firmware: its version and build stamp, its mode (running firmware,
@@ -941,6 +945,34 @@ def main():
                 allowed = subprocess.run(ingest + [str(zpath), "--allow-simulated"], capture_output=True, text=True)
                 check(refused.returncode == 1 and allowed.returncode == 1 and "replay" in allowed.stdout and "[measured" not in allowed.stdout,
                       "ingest refuses a run against a replay, even with --allow-simulated, and drafts no tag")
+
+    # 4b. The run-through's answer limit: honoured against the driver's simulator, ignored otherwise. The terminal
+    # stays open (a pipe nobody writes), so only the limit can end the wait.
+    with tempfile.TemporaryDirectory() as tmp:
+        ans = pathlib.Path(tmp) / "answers.json"
+        ans.write_text(json.dumps({"start.quit": "nobody"}))
+        env = dict(os.environ, SIXTYKIT_ASK_WAIT="1")
+        tag = "the run-through's answer limit:"
+        for flag in ("--driver-simulator", None):
+            rfd, wfd = os.pipe()
+            try:
+                r = subprocess.run([str(KIT), "--simulate", "sixty-eight"] + ([flag] if flag else []) + ["--answers", str(ans), "--out", tmp],
+                                   capture_output=True, text=True, stdin=rfd, timeout=300 if flag else 10, env=env)
+                out, finished = r.stdout, r.returncode == 0
+            except subprocess.TimeoutExpired as e:
+                out, finished = (e.stdout.decode() if isinstance(e.stdout, bytes) else e.stdout or ""), False
+            finally:
+                os.close(rfd)
+                os.close(wfd)
+            lines = out.splitlines()
+            at = next((i for i, line in enumerate(lines) if line == "    (waits for your answer; start.quit)"), None)
+            late = at is not None and at + 1 < len(lines) and lines[at + 1] == "    (no answer within 1 s: the run goes on as if x was typed)"
+            if flag:
+                check(finished and late, f"{tag} against the driver's simulator, start.quit's wait runs out after 1 s, says so after the prompt, and the run finishes")
+                check_prompts(tag, out)
+            else:
+                check(not finished and at is not None and not late and "no answer within" not in out,
+                      f"{tag} without the driver's simulator, start.quit still waits for the person")
 
     # 5. The diagnostic, simulated: its sections, and nothing private.
     home, users, serials = private

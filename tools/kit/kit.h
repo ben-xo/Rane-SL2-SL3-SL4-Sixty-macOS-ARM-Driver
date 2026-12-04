@@ -116,8 +116,8 @@ typedef enum {
        >>> <instruction>
            (waits up to <n> s for the change; <key>)      or      (waits for your answer; <key>)
    The instruction is in the tester's language (a typed answer's keys end it); the second line is never
-   translated. kit_prompt_ask is for an answer (it waits without limit); kit_prompt_wait for a condition the kit
-   watches for, up to seconds. */
+   translated. kit_prompt_ask is for an answer (it waits without limit, except as kit_ask_wait says);
+   kit_prompt_wait for a condition the kit watches for, up to seconds. */
 void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind);
 void kit_prompt_wait(NSString *key, NSString *text, double seconds);
 /* One line before the run: what the tester will need, and the main and headphone levels down, named as the
@@ -236,6 +236,16 @@ id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers,
 /* The USB registry's view of a simulated mixer of model sm on port (0 = A), marked simulated: the kit's
    simulation's, and the real backend's for a debug driver's simulator, which has no USB device. */
 NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, NSString *serial);
+
+/* How long a typed answer waits, in seconds; 0 is without limit, as in every run with a mixer. Only in a run
+   against a debug driver's simulator, and only when SIXTYKIT_ASK_WAIT is set (make runthrough sets it to its own
+   questions' limit, tools/runthrough.sh), does it run out: nobody answering is then taken as x. */
+double kit_ask_wait(id<KitBackend> be);
+/* A line typed at the terminal, without its newline; nil at the end of input, or once limit seconds (> 0) pass
+   with nothing typed, *late then set. */
+NSString *kit_read_line(double limit, BOOL *late);
+/* Says that nobody answered within limit seconds, and that the run goes on as if x had been typed. */
+void kit_say_no_answer(double limit);
 
 /* ---- The run ---- */
 

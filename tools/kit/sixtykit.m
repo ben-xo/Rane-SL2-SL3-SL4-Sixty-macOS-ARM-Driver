@@ -45,6 +45,8 @@ static void help(FILE *f) {
         "every automatic check first, then the guided steps in groups (at the Mac, at the mixer, the physical\n"
         "steps). There is no gate: a group's first step that watches for a change waits up to SIXTYKIT_GATE_WAIT\n"
         "(default 900 s) for you to get there, and if nothing comes, the guided steps from there on are skipped.\n"
+        "A typed answer waits until you give it (against a debug driver's simulated mixer, SIXTYKIT_ASK_WAIT\n"
+        "seconds, if set: then no answer is taken as x).\n"
         "Each step can be skipped; a run can be stopped and started again, and carries on where it was. The\n"
         "driver's log is written to the results as the run goes. The results go to\n"
         "~/Desktop/rane-sixty-results-<model>-<date>/ and a zip of it beside it: read them, then attach the zip to\n"

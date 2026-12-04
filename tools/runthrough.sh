@@ -308,14 +308,15 @@ if [ "${SEEN:-0}" = 1 ]; then
     ask_result "the control panel follows each model" panel.models \
         "Did the panel's title follow each line above, from Rane Sixty-One to Rane Sixty-Eight?"
     asks_audio 20 "the control panel quits" osascript -e 'quit app "Sixty Control Panel"'
-    # The test kit end to end, against the simulated Sixty-Eight: its results must say SIMULATED. It has no time
-    # limit here, as it waits for a person.
+    # The test kit end to end, against the simulated Sixty-Eight: its results must say SIMULATED. Its typed answers
+    # wait up to WAIT_S, as the questions here do, then go on as if x was typed (SIXTYKIT_ASK_WAIT, which the kit
+    # honours only against the driver's simulator).
     if [ $KIT = 1 ]; then
         asks_audio 20 "sixtysim on 68, for the kit" "$SIM" on 68; sleep 3
         echo
         echo "Next: the test kit, against the simulated Sixty-Eight. Press ENTER at its first prompt; the rest runs on its own."
         t0=$(now)
-        /usr/local/bin/sixtykit --out "$RUN" --fresh
+        SIXTYKIT_ASK_WAIT=$WAIT_S /usr/local/bin/sixtykit --out "$RUN" --fresh
         z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)
         if [ -n "$z" ] && unzip -p "$z" '*/results.json' 2>/dev/null | grep -qE '"simulated" *: *true'; then
             result PASS "the test kit, end to end, against the simulated mixer" "$(basename "$z"): stamped SIMULATED"

@@ -228,20 +228,15 @@ static double host_seconds(uint64_t t, uint64_t t0) {
 
 /* ---- The tester ---- */
 
-/* A line from the terminal, without its newline; nil at end of input. */
-static NSString *read_line(void) {
-    char buf[1024];
-    if (!fgets(buf, sizeof buf, stdin)) return nil;
-    NSString *s = [@(buf) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    return s ?: @"";
-}
-
 - (void)say:(NSString *)text { printf("%s\n", text.UTF8String); fflush(stdout); }
 
 - (NSString *)ask:(NSString *)key text:(NSString *)text kind:(KitAskKind)kind {
+    double limit = kit_ask_wait(self);
     for (;;) {
         kit_prompt_ask(key, text, kind);
-        NSString *a = read_line();
+        BOOL late;
+        NSString *a = kit_read_line(limit, &late);
+        if (late) { kit_say_no_answer(limit); return nil; }
         if (!a || [a.lowercaseString isEqual:@"x"]) return nil;
         if (kind == KitAskDo) return @"";
         if (kind == KitAskText) { if (a.length) return a; continue; }
@@ -261,7 +256,7 @@ static NSString *read_line(void) {
         FD_SET(STDIN_FILENO, &fds);
         struct timeval tv = { 0, 200000 };
         if (select(STDIN_FILENO + 1, &fds, NULL, NULL, &tv) > 0) {
-            NSString *l = read_line();
+            NSString *l = kit_read_line(0, NULL);
             if (!l || [l.lowercaseString isEqual:@"x"]) return NO;
         }
     }
