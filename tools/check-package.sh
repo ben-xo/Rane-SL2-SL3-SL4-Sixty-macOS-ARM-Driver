@@ -15,7 +15,9 @@
 #      signature, both slices signed; the driver is a release build (no debug log lines).
 #   4. Each stub kext's CFBundleVersion passes Serato DJ Pro 2.5.5's check: at least 2.0.0b3, with each
 #      dotted part read as hex (PLAN.md, section 5).
-#   5. bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones).
+#   5. /bin/bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones):
+#      macOS's own bash, 3.2, which a tester's Terminal runs, whatever bash is first on this Mac's PATH. (A
+#      newer bash parses a case pattern without its opening parenthesis inside $(...); 3.2 doesn't.)
 #   6. The tools: sixtypanel, sixtydump, sixtydiag and sixtykit are in /usr/local/bin, sixtydump and the test
 #      kit say they have never been run on a mixer, and the diagnostic carries the version; the zip holds the
 #      commands, the instructions, the package and the diagnostic (check 14 checks it holds nothing else);
@@ -195,18 +197,18 @@ for k in SixtyOne SixtyTwo SixtyFour SIXTY-EIGHT; do
     fi
 done
 
-# 5. Every script parses.
+# 5. Every script parses, in macOS's own bash.
 mark=$FAILS
 nscripts=0
 while IFS= read -r -d '' s; do
     head -n 1 "$s" | grep -q '^#!.*sh' || continue
     nscripts=$((nscripts + 1))
-    bash -n "$s" 2>"$WORK/err" || fail "bash -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
+    /bin/bash -n "$s" 2>"$WORK/err" || fail "/bin/bash -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
     if head -n 1 "$s" | grep -q '^#! */bin/sh'; then
         sh -n "$s" 2>"$WORK/err" || fail "sh -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
     fi
 done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
-[ "$FAILS" = "$mark" ] && pass "$nscripts scripts parse (bash -n, and sh -n for /bin/sh ones)"
+[ "$FAILS" = "$mark" ] && pass "$nscripts scripts parse (/bin/bash -n, macOS's bash $(/bin/bash -c 'echo ${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}'), and sh -n for /bin/sh ones)"
 
 # 6. The tools, the zip, and no firmware image anywhere.
 mark=$FAILS
