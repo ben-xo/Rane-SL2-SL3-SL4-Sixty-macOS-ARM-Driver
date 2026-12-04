@@ -18,9 +18,7 @@ follows and the lessons that cost real time to learn, so that later work stays c
 - `docs/SIMULATOR.md` is the simulated mixer: a debug build's stand-in for a mixer, for running the driver and
   its clients with no mixer, its facts file, what it can't show, and a run-through walkthrough.
 - `docs/TEST-DESIGN.md` is the design goals for every test that needs a mixer or a person at one (hwtest, the
-  latency tools, the test kit), the same as the SL drivers'. Check a test change against all 13. hwtest and the
-  kit move to its prompt format (goal 5) and drop their up-front plan and Enter gate (goal 2) with the port of
-  the SL 2's reference; until then they print the format under "Testing", below.
+  latency tools, the test kit), the same as the SL drivers'. Check a test change against all 13.
 
 Read the plan and the engine doc before changing the driver. The driver shares its engine with the Rane SL 2,
 SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver),
@@ -306,29 +304,31 @@ three drivers", read the SL drivers and this one: the same rules hold here.
   monitor, moving the mixer's controls.
 - Client changes: `sixtyapitest 61|62|68` (both slices: `arch -x86_64` for the one Serato loads), and Serato DJ
   Pro 2.5.5 where possible, which loads the model's Api framework (or, for the Sixty-Four, connects over MIDI).
-- **Physical test steps respect the tester's time** (review lens 36, Ben, 2026-12-03). Run every automatic part
-  first, and call the person only when the physical part is near. Give the whole sequence of physical actions
-  up front, with timings, not one prompt at a time. Nothing that needs a person to move waits less than 300 s;
-  a typed answer waits without limit. `make hwtest` and the test kit work this way: the steps for the person
-  come last, behind a gate (Enter, or `touch` the ready file it names), and are skipped, not failed, if
-  nobody comes (`docs/COMMUNITY-TESTING.md`, section 8).
+- **Physical test steps respect the tester's time** (review lens 36; `docs/TEST-DESIGN.md`). Run every automatic
+  part first, and call the person only when the physical part begins. There is no up-front list and no Enter
+  gate: the first physical step's own wait is the gate (`HWTEST_GATE_WAIT`, `SIXTYKIT_GATE_WAIT`, 900 s), and
+  if nobody does it, every step for the person is skipped, not failed, with that reason. Nothing that needs a
+  person to move waits less than 300 s; a typed answer waits without limit. A step nobody does is SKIP, not
+  FAIL; an unplug or a replug is seen in the USB registry, without the driver, so only what the driver does
+  with it can fail. `make hwtest` and the test kit work this way (`docs/COMMUNITY-TESTING.md`, section 8).
 - **Every control, switch and port a prompt names is named by the text printed on the mixer** (review lens 36,
   Ben, 2026-12-03), from Rane's manuals, never by this project's own names or Serato's endpoint names: the
   test kit builds its prompts from the panel data in `tools/sim/simdata.json`, each label with its page, and a
   label no drawing shows is given as the manual names it, marked unconfirmed, "(labelled 'PHONES'?)", and the
   tester's reading of it is recorded (`docs/OPEN-QUESTIONS.md`, PANEL).
-- **The shared prompt format**, the same in the test kit and every `hwtest` of the four drivers (the SL 2,
-  SL 3 and SL 4 copy it from here). Every instruction that waits on a person is two lines, each
-  newline-terminated and flushed at once, before the tool blocks on input or on a condition:
+- **The shared prompt format** (`docs/TEST-DESIGN.md`, goals 5 and 6), the same in the test kit and every
+  `hwtest` of the four drivers, as the SL 2's reference (its `190876d`) gives it. Every instruction that waits
+  on a person is two lines from one printf, each newline-terminated and flushed at once, before the tool
+  blocks on input or on a condition: the instruction first, then what it waits for and its step id:
 
   ```
-  >>> [PROMPT <id> wait=<n>s] <text>
-      <answer hint>
+  >>> Unplug the SIXTY-EIGHT's USB cable.
+      (waits up to 300 s for the change; phys.replug.idle.unplug)
   ```
 
-  `wait=none` for a prompt that waits without limit. `<id>` is the step's stable key (`[a-z0-9._-]+`, e.g.
-  `phys.replug.idle.unplug`). The text and the hint are in the tester's language (English or Spanish,
-  `docs/LOCALISATION.md`); the marker, `>>> [PROMPT <id> wait=…]`, is never translated, so one pattern finds
-  every prompt in any language: `^>>> \[PROMPT [a-z0-9._-]+ wait=([0-9]+s|none)\] .+$`. Nothing else
-  starts a line with `>>>`. `tools/check-package.sh` (check 11) checks hwtest's prompts, and `make kittest`
-  the kit's, in every simulated model's run.
+  The test kit's typed answers end their instruction with the keys to press, and their second line is
+  `    (waits for your answer; <id>)`. `<id>` is the step's stable key (`[a-z0-9._-]+`). The instruction is in
+  the tester's language (English or Spanish, `docs/LOCALISATION.md`); the second line is never translated,
+  so one pattern finds every prompt in any language. Nothing else starts a line with `>>>`.
+  `tools/check-package.sh` (check 11) checks hwtest's prompts, and `make kittest` the kit's, in every
+  simulated model's run; each check is first seen to fail on broken copies.

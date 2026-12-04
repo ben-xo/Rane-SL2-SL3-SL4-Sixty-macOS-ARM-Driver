@@ -332,10 +332,10 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    one USB port on the Sixty-One, the MIDI channels on the Sixty-One and Sixty-Eight, the beat clock on the
    Sixty-Two and Sixty-Four. `sixtysim controls` lists each model's controls.
 5. **The kit, end to end.** With `sixtysim on 68` (or any model), run `sixtykit` (or `Pruebas-Rane-Sixty.command`).
-   It says the run is SIMULATED and names its folder so, and prints its plan: every step it will ask for, by
-   group, with times and waits. Press ENTER at `start.quit`; the automatic checks then run on their own. At
-   each group's gate (`mac.gate`, `mixer.gate`, `phys.gate`) press ENTER, or `touch` the ready file it names.
-   Answer its prompts from a second Terminal:
+   It says the run is SIMULATED and names its folder so, and says in one line what you'll need; it prints no
+   list of steps (`sixtykit --plan 68` does, for reading beforehand). Press ENTER at `start.quit`; the automatic
+   checks then run on their own. There is no gate: each group's first prompt is one, and the physical steps'
+   first unplug waits up to 900 s. Answer its prompts from a second Terminal:
    - *at the Mac* (`serato.open`): `x` (Serato is never run against the simulator), which skips the rest of
      the group;
    The kit names each control by the text printed on the Sixty-Eight (`sixtysim controls 68` lists them, with

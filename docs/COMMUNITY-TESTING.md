@@ -174,24 +174,25 @@ It has never been run on a mixer.
   step that answers it, placed where it belongs in section 3's order (the "Kit step" column there names
   it). Every `unsafe:` and `none:` question is recorded "not asked", with the reason, and stays open.
 
-**How it runs** (review lens 36, Ben, 2026-12-03: physical test steps respect the tester's time).
-- **The plan, first.** Before its first question, the kit prints the whole run for the model: every step
-  the tester will do, by group, each with its key (e.g. `phys.replug`), a rough time, how long it waits
-  (`wait=300s`, or `none` for a typed answer, which waits until it's given) and what to do, then the
-  totals: from 21 guided steps and about 38 minutes of the tester's time (the Sixty-One) to 25 steps and
-  about 46 minutes (the Sixty-Two and the Sixty-Eight), after about 2 minutes of automatic checks. It finds the mixer and asks for the model only where the product ID can't tell (a
-  Sixty-Two or a Z; the plan is the same for both).
+**How it runs** (review lens 36; `docs/TEST-DESIGN.md`: physical test steps respect the tester's time).
+- **One line first, no list.** The kit says in one line what the tester will need (the mixer connected, 30 to
+  60 minutes, a turntable or CD player with Serato timecode for the Serato part, every step skippable) and to
+  keep the main and headphone levels down, named as the model prints them. It prints no list of steps to
+  read before acting: the steps come one at a time. It finds the mixer and asks for the model only where the
+  product ID can't tell (a Sixty-Two or a Z; their steps are the same). For a maintainer, `sixtykit --plan
+  MODEL` prints every step by group, with its key, a rough time and its wait: from 21 guided steps and about
+  38 minutes of the tester's time (the Sixty-One) to 25 steps and about 46 minutes (the Sixty-Two and the
+  Sixty-Eight), after about 2 minutes of automatic checks.
 - **At the start, at the Mac:** quit Serato DJ Pro and any other app using the mixer. Nothing else is
   asked until the automatic checks are done.
 - **The automatic checks: nothing to do** ("Automatic checks: nothing to do yet (about 2 min)"): no
   cables, MIDI, a stream starting, the diagnostic taken before installing (for SYS-08). The tester can walk
   away.
-- **Then the guided steps, in three groups, by where the tester is.** Each group starts at a gate: the
-  kit prints the group's steps again and waits until the tester presses ENTER (or a session relaying them
-  runs `touch` on the ready file it names; "x" skips the group). `SIXTYKIT_AT_MIXER=1` skips the gates;
-  `SIXTYKIT_GATE_WAIT` (default 900 s) is how long each waits. If nobody comes, the group and every guided
-  step after it are skipped, not failed, with the reason in their records; the run still finishes and
-  writes its zip.
+- **Then the guided steps, in three groups, by where the tester is.** There is no gate: a group's first
+  prompt is one. If it watches for a change (the physical steps' first unplug), it waits up to
+  `SIXTYKIT_GATE_WAIT` (default 900 s) for the tester to get there; a typed answer waits until it is given.
+  If nothing comes, every guided step from there on is skipped, not failed, with "nobody at the mixer" in
+  their records; the run still finishes and writes its zip.
   1. **At the Mac:** Serato DJ Pro 2.5.5, with typed answers: does it offer a driver, its deck numbering,
      timecode on each deck, the controls (on the Sixty-Two, then moving the USB cable to jack B), the BPM;
      then quit Serato.
@@ -219,16 +220,18 @@ It has never been run on a mixer.
   from it, never typed per prompt. A label no drawing shows (the front panels') is given as the manual names
   it, marked unconfirmed, "the headphone jacks on the front (labelled 'PHONES'?)", and the kit asks the tester
   to read it off the mixer (`docs/OPEN-QUESTIONS.md`, PANEL). Every prompt is two lines in the format the kit shares with `hwtest`
-  (`AGENTS.md`, "Testing"): `>>> [PROMPT <id> wait=<n>s] <text>`, or `wait=none` for a typed answer, which
-  waits without limit, then its hint, which reminds the tester to keep the main and headphone levels down,
-  named as the model prints them. A step that waits for the tester to do something gives them 300 s, or
-  600 s where an optional step may mean fetching another device. A channel is always named by its place
+  (`AGENTS.md`, "Testing"; `docs/TEST-DESIGN.md`, goals 5 and 6): the instruction first, `>>> <instruction>`,
+  then, never translated, `    (waits up to <n> s for the change; <id>)`, or `    (waits for your answer;
+  <id>)` for a typed answer, which waits without limit and whose keys end the instruction. A step that waits
+  for the tester to do something gives them 300 s (900 s as its group's first prompt), or 600 s where an
+  optional step may mean fetching another device. The driver's log is streamed to the results folder for the
+  whole run, synced to disk every 5 s, and the zip gets it scrubbed (`driver-log.txt`). A channel is always named by its place
   from the left and its labels, never by a Serato deck number; the kit asks which deck numbering the
   tester's Serato uses (four decks: 1-2 on the leftmost pair of channels, or on the centre pair) and
   records it.
 - Every step can be skipped ("x": I can't do this), and the skip is recorded. A step that fails or is
   skipped never stops the run. It takes 30 to 60 minutes; a run stopped at any point carries on from
-  there when the kit is run again, at the gate of the group it stopped in.
+  there when the kit is run again, at the step it stopped in.
 
 **What it writes.** One folder on the Desktop, zipped beside it: `rane-sixty-results-<model>-<date>.zip`,
 with `results.json` (one record per question ID, the test configuration, the checks), `summary.txt`, the raw
