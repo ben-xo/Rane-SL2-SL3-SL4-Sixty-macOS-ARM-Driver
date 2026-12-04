@@ -12,7 +12,7 @@
 #      @VERSION@; the installer's background (drawn from the app's icon) is a PNG in its resources.
 #   3. Every Mach-O file has an arm64 and an x86_64 slice, each built for macOS 12.0 (the Makefile's
 #      -mmacosx-version-min, and build-app.sh's -target for the control panel app), and a valid
-#      signature on each slice; the driver is a release build (no debug log lines).
+#      signature, both slices signed; the driver is a release build (no debug log lines).
 #   4. Each stub kext's CFBundleVersion passes Serato DJ Pro 2.5.5's check: at least 2.0.0b3, with each
 #      dotted part read as hex (PLAN.md, section 5).
 #   5. bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones).
@@ -120,10 +120,9 @@ while IFS= read -r -d '' f; do
     want=12.0
     minos=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2}' | sort -u | tr '\n' ' ')
     [ "$minos" = "$want " ] || fail "$rel: built for macOS ${minos:-unknown}, not $want"
-    # Each slice's signature, by name: a slice the linker left unsigned (x86_64, when only arm64 is signed
-    # by default) fails here, as the default all-architectures verify would, but saying which.
+    codesign --verify --strict "$f" 2>/dev/null || fail "$rel: no valid signature"
     for a in arm64 x86_64; do
-        codesign --verify --strict --arch "$a" "$f" 2>/dev/null || fail "$rel: no valid signature on its $a slice"
+        codesign -dv --arch "$a" "$f" >/dev/null 2>&1 || fail "$rel: its $a slice isn't signed"
     done
 done < <(find "$P" -type f -print0)
 DRV_BIN="$P/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/MacOS/SixtyDevice"
@@ -138,7 +137,7 @@ for b in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" "Library/Audio/MIDI Dri
     codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
 done
 [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
-[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, each slice signed; the driver is a $([ $SIM = 1 ] && echo debug || echo release) build"
+[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, both slices signed; the driver is a $([ $SIM = 1 ] && echo debug || echo release) build"
 
 # 4. The stub kexts' CFBundleVersion, by Serato's rule: split on '.', each part read as hex (its leading hex
 # digits; none reads as 0), up to four parts, compared in order with 2.0.0b3 = (2, 0, 0xb3, 0). Serato also
