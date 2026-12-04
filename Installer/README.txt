@@ -73,6 +73,18 @@ If something goes wrong, "Diagnostic-Capture.command" writes one file
 for a Bug report, and "Uninstall.command" removes the driver.
 
 
+STAY UP TO DATE
+---------------
+- New test builds: on the project's GitHub page, Watch -> Custom ->
+  Releases. Or follow the feed:
+  https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom
+- Your own issue is your thread: we answer there, and say there when a
+  build fixes what you found.
+- "Sixty testing: status", the pinned issue at the top of the Issues
+  page: subscribe to it for one short note per test build, what
+  changed and what to test.
+
+
 1. COMPATIBILITY
 ----------------
 - Mixers: Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and

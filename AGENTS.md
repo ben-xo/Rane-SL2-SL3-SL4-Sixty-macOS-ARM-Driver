@@ -17,6 +17,8 @@ follows and the lessons that cost real time to learn, so that later work stays c
   the kit's results file.
 - `docs/SIMULATOR.md` is the simulated mixer: a debug build's stand-in for a mixer, for running the driver and
   its clients with no mixer, its facts file, what it can't show, and a run-through walkthrough.
+- `docs/TESTING-STATUS.md` is the draft of the pinned "Sixty testing: status" issue testers subscribe to, and
+  its per-release comment; `docs/RELEASING.md`, section 7, says when each is posted.
 - `docs/RELEASE-0.1.0.md` is what the first test build will and won't claim, what testers should expect, and
   what is left before it, each with its source.
 - `docs/TEST-DESIGN.md` is the design goals for every test that needs a mixer or a person at one (hwtest, the

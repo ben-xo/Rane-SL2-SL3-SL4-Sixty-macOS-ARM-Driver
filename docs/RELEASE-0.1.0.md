@@ -71,7 +71,8 @@ typed in a second window.
    instruction files.
 4. **The release itself** (`docs/RELEASING.md`): `VERSION` to 0.1.0 and the CHANGELOG's `[Unreleased]` closed as
    `[0.1.0]` (section 2), the installers built and checked (section 3), the PR, the signed tag and the
-   pre-release (sections 4 and 5).
+   pre-release (sections 4 and 5), then the testers told (section 7): the pinned, locked "Sixty testing: status"
+   issue created from `docs/TESTING-STATUS.md`, its text shown to the maintainers first.
 5. **Decide on branch protection** for `main`, as every change becomes a PR from 0.1.0 on (readiness item 6:
    `main` has none today).
 

@@ -82,6 +82,18 @@ escribe un archivo para un "Bug report", y "Desinstalar.command"
 elimina el driver.
 
 
+ENTÉRATE DE LO NUEVO
+--------------------
+- Versiones de prueba nuevas: en la página del proyecto en GitHub,
+  Watch -> Custom -> Releases. O sigue el feed:
+  https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom
+- Tu propio issue es tu conversación: contestamos ahí, y decimos ahí
+  cuándo una versión arregla lo que encontraste.
+- "Sixty testing: status", el issue fijado arriba en la página de
+  Issues: suscríbete para recibir una nota corta por cada versión de
+  prueba, con lo que cambia y qué probar.
+
+
 1. COMPATIBILIDAD
 -----------------
 - Mezcladores: Rane Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four y

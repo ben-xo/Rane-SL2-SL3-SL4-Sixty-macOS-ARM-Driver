@@ -138,6 +138,8 @@ git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-M
   echo
   echo '**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on.'
   echo
+  echo '**Stay up to date:** Watch → Custom → Releases on this page, or the feed, https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom. Your own issue is your thread: we answer there, and say there when a build fixes what you found. For one short note per test build, subscribe to the pinned issue "Sixty testing: status".'
+  echo
   git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f'
   echo; echo '**SHA-256**'; echo '```'
   (cd $D && shasum -a 256 RaneSixty-macOS-Universal.pkg Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip)
@@ -159,3 +161,15 @@ Install the released package (`open Installer/RaneSixty-macOS-Universal.pkg`) an
 - the log (`log show --last 5m --predicate 'subsystem == "com.rane.sixty"'`) shows `SixtyDevice X.Y.Z
   (release) AudioServerPlugIn Initialized`, and `SixtyMidiDriver X.Y.Z started` once MIDIServer has loaded the
   MIDI plug-in (opening Audio MIDI Setup starts it).
+
+## 7. Tell the testers
+
+Each release, once published:
+- **One comment on the pinned "Sixty testing: status" issue**, from the template at the end of
+  `docs/TESTING-STATUS.md`: what is fixed (with its issues), what to test, what is still known. On 0.1.0's
+  release day the issue is created instead, from that document's first post, shown to the maintainers before it
+  is posted, then pinned and locked (Issues → the issue → Pin issue, Lock conversation), so that only maintainers
+  post there and a subscriber gets one notification per release.
+- **On each issue the release fixes**, one comment: "Fixed in X.Y.Z, please run Test-Kit again", with the
+  release's link, so the tester who reported it hears in their own thread. Close it only when their new zip
+  shows the fix, or they say so.
