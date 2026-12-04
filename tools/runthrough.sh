@@ -14,8 +14,9 @@
 #   5. takes the snapshot again and compares it with the first, and prints one summary to paste.
 # Everything goes to build/runthrough-<date>-<time>/ too: this run's output, the driver's log, the kit's results.
 # It installs, so it restarts coreaudiod and MIDIServer (each install and uninstall), which stops every audio
-# device on the Mac for a few seconds: run it only when nothing else needs audio. It never runs beside a
-# Sixty-series mixer (the simulator never stands in beside one).
+# device on the Mac for a few seconds: run it only when nothing else needs audio. It waits for coreaudiod to be
+# idle before it starts and after each install and uninstall, and stops if it isn't; a step that asks CoreAudio
+# has a time limit. It never runs beside a Sixty-series mixer (the simulator never stands in beside one).
 # Exit status: 0 = nothing failed, 1 = something failed, 2 = not run.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -112,6 +113,33 @@ uninstall() {
     sleep 3
     return $rc
 }
+# The summary, and what to do now, last; then the exit status. A run CoreAudio stopped ends here too.
+finish() {
+    local pass=0 fail=0 skip=0 r s name detail z
+    echo
+    echo "== run-through summary"
+    for r in "${RESULTS[@]}"; do
+        IFS='|' read -r s name detail <<< "$r"
+        printf '%-4s  %s\n' "$s" "$name"
+        case $s in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; *) skip=$((skip + 1)) ;; esac
+    done
+    echo
+    echo "$pass passed, $fail failed, $skip not run."
+    [ $fail -gt 0 ] && { echo "Failed:"; for r in "${RESULTS[@]}"; do IFS='|' read -r s name detail <<< "$r"; [ "$s" = FAIL ] && echo "  $name: $detail"; done; }
+    [ $skip -gt 0 ] && { echo "Not tested:"; for r in "${RESULTS[@]}"; do IFS='|' read -r s name detail <<< "$r"; [ "$s" = SKIP ] && echo "  $name: $detail"; done; }
+    echo "Not tested in any run-through: a mixer (none is attached by design), Serato DJ Pro, the firmware tools."
+    echo "Configuration: no mixer; version $VERSION; macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
+    echo "Driver log: $RUN/driver.log"
+    echo "Run folder: $RUN"
+    echo
+    echo "What to do now:"
+    [ "${STUCK:-0}" = 1 ] && echo "  - First, unstick CoreAudio: sudo tools/restart-audio.sh, then wait until the Mac responds normally."
+    nothing_left >/dev/null || echo "  - Remove what is still installed: echo | sudo bash Installer/Desinstalar-Rane-Sixty.command"
+    z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)
+    [ -n "$z" ] && echo "  - The kit's results, SIMULATED (for checking the kit; never for an issue): $z"
+    echo "  - Paste everything from \"== run-through summary\" down to whoever asked for this run."
+    [ $fail = 0 ] && { echo "PASS"; exit 0; } || { echo "FAIL"; exit 1; }
+}
 # The driver's log, streamed to disk with a periodic sync for the whole run (goal 12).
 capture_start() {
     /usr/bin/log stream --style compact --predicate 'subsystem == "com.rane.sixty"' > "$RUN/driver.log" 2>&1 </dev/null &
@@ -123,6 +151,53 @@ log_since() {   # <time> <pattern>: the driver's log lines since then
     awk -v s="$1" 'substr($0, 1, 19) >= s' "$RUN/driver.log" | grep -E "$2"
 }
 
+# CoreAudio stuck. After a coreaudiod restart (each install and uninstall), AirPlayXPCHelper can loop re-registering
+# with the new coreaudiod, keeping it busy, and every app that uses audio slows with it, the keyboard and mouse
+# included (tools/restart-audio.sh, which clears it). So the run waits for coreaudiod to be idle after each install
+# and uninstall, and stops if it isn't, rather than restart it again; and a step that asks CoreAudio has a time
+# limit, rather than blocking.
+AUDIO_BUSY=20                                # coreaudiod above this % CPU is busy
+AUDIO_WAIT=60                                # how long it has to become idle
+audio_cpu() {   # coreaudiod's CPU, whole %, over 2 s (top's second sample: the first has no interval)
+    local p
+    p=$(pgrep -x coreaudiod | head -n 1)
+    [ -n "$p" ] || return 1
+    top -l 2 -s 2 -pid "$p" -stats cpu 2>/dev/null | tail -n 1 | awk '{ printf "%d", $1 }'
+}
+audio_idle() {   # 0 once coreaudiod is idle, 1 if it isn't within AUDIO_WAIT s; AUDIO_CPU is its last reading
+    local end=$((SECONDS + AUDIO_WAIT))
+    while :; do
+        AUDIO_CPU=$(audio_cpu) && [ -n "$AUDIO_CPU" ] && [ "$AUDIO_CPU" -lt $AUDIO_BUSY ] && return 0
+        [ $SECONDS -ge $end ] && return 1
+        sleep 1
+    done
+}
+settled() {   # <after what>: goes on once coreaudiod is idle, or stops the run (a FAIL, then the summary)
+    audio_idle && return 0
+    result FAIL "CoreAudio idle after $1" "coreaudiod still at ${AUDIO_CPU:-?}% CPU after ${AUDIO_WAIT} s"
+    STUCK=1
+    result SKIP "the rest of the run-through" "stopped: CoreAudio was still busy after $1"
+    finish
+}
+limit() {   # <seconds> <command...>: the command's status, or 124 if it was stopped at the time limit
+    local s=$1 m="$RUN/.limit.$$.$RANDOM" pid w rc; shift
+    "$@" & pid=$!
+    ( sleep "$s"; touch "$m"; kill -TERM "$pid"; sleep 3; kill -KILL "$pid" ) >/dev/null 2>&1 &
+    w=$!
+    wait "$pid"; rc=$?
+    kill "$w" 2>/dev/null; wait "$w" 2>/dev/null
+    [ -e "$m" ] && { rm -f "$m"; return 124; }
+    return $rc
+}
+asks_audio() {   # <seconds> <step> <command...>: a step with no result of its own that asks CoreAudio (sixtysim on and
+                 # off, quitting the panel); one that isn't answered in time fails, and the run waits for coreaudiod
+    local s=$1 step=$2; shift 2
+    limit "$s" "$@" >/dev/null 2>&1
+    [ $? = 124 ] || return 0
+    result FAIL "$step" "no answer within $s s"
+    settled "$step had no answer"
+}
+
 # ------------------------------------------------------------------------------------------- before anything
 
 if mixer_on_usb; then
@@ -131,6 +206,11 @@ if mixer_on_usb; then
     exit 2
 fi
 [ -x "$UNINSTALL" ] || [ -f "$UNINSTALL" ] || { echo "not run: no $UNINSTALL"; exit 2; }
+if ! audio_idle; then
+    echo "not run: coreaudiod is busy (${AUDIO_CPU:-?}% CPU for ${AUDIO_WAIT} s), and an install would restart it. Run"
+    echo "sudo tools/restart-audio.sh, wait until the Mac responds normally, and run again."
+    exit 2
+fi
 
 RUN="$ROOT/build/runthrough-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$RUN"
@@ -177,25 +257,34 @@ if ! install_pkg "$SIM_PKG"; then
     result FAIL "run-through package installed" "the install failed, or the driver didn't load within 60 s: $RUN/installer.txt"
 else
     result PASS "run-through package installed"
+    settled "the run-through package's install"
     SIM=/usr/local/bin/sixtysim
-    "$SIM" off >/dev/null 2>&1
+    asks_audio 20 "sixtysim off, before the scripts" "$SIM" off
     # sixtysim's scripts against the installed driver: each model on and off, the controls reaching the
-    # driver's clients, the other USB port, the cable moved (tools/sim/scripts).
+    # driver's clients, the other USB port, the cable moved (tools/sim/scripts). Each takes under 10 s.
     for f in tools/sim/scripts/*.sim; do
-        if "$SIM" script "$f" > "$RUN/script-$(basename "$f" .sim).txt" 2>&1; then
-            result PASS "sixtysim script $(basename "$f")" "$(tail -1 "$RUN/script-$(basename "$f" .sim).txt")"
-        else
-            result FAIL "sixtysim script $(basename "$f")" "$(grep -m1 'FAIL' "$RUN/script-$(basename "$f" .sim).txt")"
-        fi
+        out="$RUN/script-$(basename "$f" .sim).txt"
+        limit 60 "$SIM" script "$f" > "$out" 2>&1
+        case $? in
+            0) result PASS "sixtysim script $(basename "$f")" "$(tail -n 1 "$out")" ;;
+            124) result FAIL "sixtysim script $(basename "$f")" "no answer within 60 s: $out"
+                 settled "sixtysim script $(basename "$f") had no answer" ;;
+            *) result FAIL "sixtysim script $(basename "$f")" "$(grep -m1 'FAIL' "$out")" ;;
+        esac
     done
     # CoreAudio's clients must see the simulated mixer (sixtypanel finds the driver's device through the HAL):
     # if they don't, nothing a person looks at below can show it, so it isn't asked.
-    "$SIM" on 68 >/dev/null 2>&1; sleep 3
-    if /usr/local/bin/sixtypanel status 2>/dev/null | grep -q 'SIMULATED MIXER'; then
+    asks_audio 20 "sixtysim on 68" "$SIM" on 68; sleep 3
+    limit 20 /usr/local/bin/sixtypanel status > "$RUN/sixtypanel-status.txt" 2>&1; rc=$?
+    if [ $rc = 0 ] && grep -q 'SIMULATED MIXER' "$RUN/sixtypanel-status.txt"; then
         result PASS "CoreAudio lists the simulated mixer" "sixtypanel status shows the SIMULATED MIXER banner"
         SEEN=1
+    elif [ $rc = 124 ]; then
+        result FAIL "CoreAudio lists the simulated mixer" "sixtypanel status: no answer within 20 s"
+        SEEN=0
+        settled "sixtypanel status had no answer"
     else
-        result FAIL "CoreAudio lists the simulated mixer" "sixtypanel status: $(/usr/local/bin/sixtypanel status 2>&1 | head -1)"
+        result FAIL "CoreAudio lists the simulated mixer" "sixtypanel status: $(head -n 1 "$RUN/sixtypanel-status.txt")"
         SEEN=0
     fi
 fi
@@ -211,16 +300,17 @@ if [ "${SEEN:-0}" = 1 ]; then
     echo "and the title follows: Rane Sixty-One, Rane Sixty-Two, Rane Sixty-Four, then Rane Sixty-Eight again."
     sleep 5
     for m in "61 Sixty-One (one USB port, and its MIDI channels)" "62 Sixty-Two" "64 Sixty-Four" "68 Sixty-Eight"; do
-        "$SIM" on "${m%% *}" >/dev/null 2>&1
+        asks_audio 20 "sixtysim on ${m%% *}" "$SIM" on "${m%% *}"
         echo "      now: Rane ${m#* }"
         sleep 4
     done
     ask_result "the control panel follows each model" panel.models \
         "Did the panel's title follow each line above, from Rane Sixty-One to Rane Sixty-Eight?"
-    osascript -e 'quit app "Sixty Control Panel"' >/dev/null 2>&1
-    # The test kit end to end, against the simulated Sixty-Eight: its results must say SIMULATED.
+    asks_audio 20 "the control panel quits" osascript -e 'quit app "Sixty Control Panel"'
+    # The test kit end to end, against the simulated Sixty-Eight: its results must say SIMULATED. It has no time
+    # limit here, as it waits for a person.
     if [ $KIT = 1 ]; then
-        "$SIM" on 68 >/dev/null 2>&1; sleep 3
+        asks_audio 20 "sixtysim on 68, for the kit" "$SIM" on 68; sleep 3
         echo
         echo "Next: the test kit, against the simulated Sixty-Eight. Press ENTER at its first prompt; the rest runs on its own."
         t0=$(now)
@@ -234,22 +324,24 @@ if [ "${SEEN:-0}" = 1 ]; then
     else
         result SKIP "the test kit, end to end, against the simulated mixer" "--no-kit"
     fi
-    "$SIM" off >/dev/null 2>&1
+    asks_audio 20 "sixtysim off, at the end" "$SIM" off
 elif [ -n "${SIM:-}" ]; then
     result SKIP "the control panel and the test kit" "CoreAudio didn't list the simulated mixer"
-    "$SIM" off >/dev/null 2>&1
+    asks_audio 20 "sixtysim off, at the end" "$SIM" off
 fi
 # ---------------------------------------------------------------------------------- 3. uninstall it
 echo; echo "== 3. the run-through package uninstalled"
 uninstall; rc=$?
 out=$(nothing_left) && [ $rc = 0 ] && result PASS "run-through package uninstalled" "$out" ||
     result FAIL "run-through package uninstalled" "$out$([ $rc = 0 ] || echo "; the uninstaller stopped with exit status $rc: $RUN/uninstall.txt")"
+settled "the run-through package's uninstall"
 
 # ------------------------------------------------------------------------ 4. the release package's install
 echo; echo "== 4. the release package (docs/RELEASING.md, sections 4 and 6)"
 since=$(now)
 if install_pkg "$REL_PKG"; then
     result PASS "release package installed"
+    settled "the release package's install"
     # The receipt's version, and every installed file the package's.
     v=$(pkgutil --pkg-info "$PKG_ID" 2>/dev/null | sed -n 's/^version: //p')
     x="$RUN/payload"; n=0; bad=0
@@ -260,7 +352,7 @@ if install_pkg "$REL_PKG"; then
     [ "$v" = "$VERSION" ] && [ $n -gt 0 ] && [ $bad = 0 ] && result PASS "release package: receipt and files" "version $v; all $n installed files are the package's" \
         || result FAIL "release package: receipt and files" "receipt version ${v:-none} (want $VERSION); $bad of $n files differ or are missing"
     # The driver's and the MIDI plug-in's log lines (a CoreMIDI client starts MIDIServer, which loads the plug-in).
-    /usr/local/bin/sixtykit --probe >/dev/null 2>&1; sleep 3
+    asks_audio 30 "the test kit's probe starts MIDIServer" /usr/local/bin/sixtykit --probe; sleep 3
     log_since "$since" "SixtyDevice $VERSION \(release\) AudioServerPlugIn Initialized" >/dev/null &&
     log_since "$since" "SixtyMidiDriver $VERSION started" >/dev/null &&
         result PASS "release package: the driver and the MIDI plug-in load" "\"SixtyDevice $VERSION (release) AudioServerPlugIn Initialized\" and \"SixtyMidiDriver $VERSION started\" logged" ||
@@ -271,6 +363,7 @@ fi
 uninstall; rc=$?
 out=$(nothing_left) && [ $rc = 0 ] && result PASS "release package uninstalled" "$out" ||
     result FAIL "release package uninstalled" "$out$([ $rc = 0 ] || echo "; the uninstaller stopped with exit status $rc: $RUN/uninstall.txt")"
+settled "the release package's uninstall"
 
 # ------------------------------------------------------------------------------------ 5. the Mac as it was
 snapshot after
@@ -281,27 +374,4 @@ else
     result FAIL "the Mac as it was" "${added:+added: $added}${added:+${gone:+; }}${gone:+gone: $gone}; $RUN/snapshot-diff.txt"
 fi
 
-# ------------------------------------------------------------------------------------------------ summary
-echo
-echo "== run-through summary"
-pass=0; fail=0; skip=0
-for r in "${RESULTS[@]}"; do
-    IFS='|' read -r s name detail <<< "$r"
-    printf '%-4s  %s\n' "$s" "$name"
-    case $s in PASS) pass=$((pass + 1)) ;; FAIL) fail=$((fail + 1)) ;; *) skip=$((skip + 1)) ;; esac
-done
-echo
-echo "$pass passed, $fail failed, $skip not run."
-[ $fail -gt 0 ] && { echo "Failed:"; for r in "${RESULTS[@]}"; do IFS='|' read -r s name detail <<< "$r"; [ "$s" = FAIL ] && echo "  $name: $detail"; done; }
-[ $skip -gt 0 ] && { echo "Not tested:"; for r in "${RESULTS[@]}"; do IFS='|' read -r s name detail <<< "$r"; [ "$s" = SKIP ] && echo "  $name: $detail"; done; }
-echo "Not tested in any run-through: a mixer (none is attached by design), Serato DJ Pro, the firmware tools."
-echo "Configuration: no mixer; version $VERSION; macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
-echo "Driver log: $RUN/driver.log"
-echo "Run folder: $RUN"
-echo
-echo "What to do now:"
-nothing_left >/dev/null || echo "  - Remove what is still installed: echo | sudo bash Installer/Desinstalar-Rane-Sixty.command"
-z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)
-[ -n "$z" ] && echo "  - The kit's results, SIMULATED (for checking the kit; never for an issue): $z"
-echo "  - Paste everything from \"== run-through summary\" down to whoever asked for this run."
-[ $fail = 0 ] && { echo "PASS"; exit 0; } || { echo "FAIL"; exit 1; }
+finish
