@@ -58,6 +58,8 @@
 #      runs ends at the clear's line number and is refused if it would run sudo, installer, pkgutil, rm,
 #      launchctl or killall; stand-ins check that a bare clear ends it at the clear and that both refusals work.
 #      And they end with exit status 0 at the end of input: a closing "Press ENTER" read is `read ... || true`.
+#      Every bash a launcher runs is /bin/bash, macOS's own (3.2), never the first bash on PATH (a tester's
+#      Homebrew bash 5 would run what these checks never did); the checks here run /bin/bash too.
 #  14. The zip's layout: one folder, Rane-Sixty-Installer, holding exactly the English commands (Install,
 #      Uninstall, Control-Panel, Test-Kit, Diagnostic-Capture), README.txt, the package, Español/ (LEEME.txt
 #      and Instalar, Desinstalar, Panel-de-Control and Pruebas), tools/sixtydiag.sh, the committed
@@ -280,9 +282,9 @@ check_ui_lang() {
     # The snippet with each UI_LANG, under set -euo pipefail ("-" for unset); what it exports.
     while IFS='|' read -r in want; do
         if [ "$in" = - ]; then
-            got=$(env -u UI_LANG bash -c 'set -euo pipefail; . "$1"; echo "$UI_LANG $(msg en es) $(bash -c '\''echo $UI_LANG'\'')"' _ "$SNIP" 2>&1 || true)
+            got=$(env -u UI_LANG /bin/bash -c 'set -euo pipefail; . "$1"; echo "$UI_LANG $(msg en es) $(/bin/bash -c '\''echo $UI_LANG'\'')"' _ "$SNIP" 2>&1 || true)
         else
-            got=$(UI_LANG="$in" bash -c 'set -euo pipefail; . "$1"; echo "$UI_LANG $(msg en es) $(bash -c '\''echo $UI_LANG'\'')"' _ "$SNIP" 2>&1 || true)
+            got=$(UI_LANG="$in" /bin/bash -c 'set -euo pipefail; . "$1"; echo "$UI_LANG $(msg en es) $(/bin/bash -c '\''echo $UI_LANG'\'')"' _ "$SNIP" 2>&1 || true)
         fi
         [ "$got" = "$want $want $want" ] || fail "the ui-lang snippet: UI_LANG '$in' gives '$got', not '$want $want $want'"
     done <<'EOF'
@@ -451,6 +453,8 @@ check_launchers_clear() {
     for f in "$TOP"/*.command "$TOP/$ES"/*.command; do
         [ -f "$f" ] || continue
         n=$((n + 1)); name=${f#"$TOP"/}
+        # Every bash it runs is macOS's own, /bin/bash, the one the checks here parse and run with.
+        grep -v '^[[:space:]]*#' "$f" | grep -qE '(^|[^/[:alnum:]_.-])bash([[:space:]]|$)' && fail "$name runs bash from PATH, not /bin/bash"
         # Its closing "Press ENTER" read: at the end of input (stdin closed, or run from a script) it still exits 0.
         last=$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)
         case $last in (read\ *) case $last in (*'|| true') ;; (*) fail "$name: its closing read isn't followed by || true, so it exits 1 at the end of input" ;; esac ;; esac
@@ -463,8 +467,8 @@ check_launchers_clear() {
         # Its lines up to the clear, then a marker: nothing after the clear runs, and nothing is run if the cut would
         # do anything.
         why=$(launcher_prefix "$f" "$prefix") || { fail "$name: not run: $why"; continue; }
-        [ "$(TERM=dumb bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with TERM=dumb"
-        [ "$(env -u TERM bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with no TERM"
+        [ "$(TERM=dumb /bin/bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with TERM=dumb"
+        [ "$(env -u TERM /bin/bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with no TERM"
     done
     [ "$n" -gt 0 ] || fail "no .command in the zip's $TOPNAME folder"
 }
@@ -485,7 +489,7 @@ check_launcher_prefix_cut() {
 mark=$FAILS
 check_launcher_prefix_cut
 check_launchers_clear
-[ "$FAILS" = "$mark" ] && pass "the $LAUNCHERS_CHECKED launchers with a screen clear get past it with TERM=dumb and with no TERM (the cut ends at the clear, and refuses anything that would act); every closing read exits 0 at the end of input"
+[ "$FAILS" = "$mark" ] && pass "the $LAUNCHERS_CHECKED launchers with a screen clear get past it with TERM=dumb and with no TERM (the cut ends at the clear, and refuses anything that would act); every closing read exits 0 at the end of input, and every bash they run is /bin/bash"
 
 # 14. The zip's layout, exactly, and the Español/ commands: each only sets the language and runs its English twin.
 check_layout() {
@@ -511,7 +515,7 @@ check_layout() {
             || fail "$ES/$es.command isn't its shebang, one comment and UI_LANG=es exec /bin/bash on ../$en.command"
         cp "$f" "$d/$ES/"
         printf '#!/bin/bash\necho "ran $0 UI_LANG=$UI_LANG"\n' > "$d/$en.command"
-        out=$(cd / && env -u UI_LANG bash "$d/$ES/$es.command" 2>&1 </dev/null || true)
+        out=$(cd / && env -u UI_LANG /bin/bash "$d/$ES/$es.command" 2>&1 </dev/null || true)
         [ "$out" = "ran $d/$en.command UI_LANG=es" ] || fail "$ES/$es.command, run, gives '$out', not 'ran $d/$en.command UI_LANG=es'"
     done
     if [ "$FAILS" = "$mark" ]; then pass "the zip is the layout ($(printf '%s\n' "$want" | wc -l | tr -d ' ') files in $TOPNAME, $ES in NFC), and each $ES command only runs its English twin with UI_LANG=es"; fi

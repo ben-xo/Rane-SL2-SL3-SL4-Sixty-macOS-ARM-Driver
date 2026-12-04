@@ -40,12 +40,13 @@ IF MACOS BLOCKS IT
 ------------------
 macOS 15 (Sequoia) and later, the first time you open a command (or
 the .pkg):
-1. macOS says it was not opened. Click "Done" (not "Move to Trash").
+1. macOS says the command was not opened. Click "Done".
 2. Open System Settings -> Privacy & Security, and scroll down to
    Security. Beside the message that "Install.command" was blocked,
-   click "Open Anyway", and confirm with your password or Touch ID.
-3. If macOS asks again, click "Open Anyway". The command opens in
-   Terminal.
+   click "Open Anyway". If macOS asks for your password or Touch ID,
+   give it.
+3. macOS asks once more whether to open it, with three buttons: click
+   "Open Anyway". The command opens in Terminal.
 macOS 12 to 14: right-click the command -> Open, then Open.
 
 

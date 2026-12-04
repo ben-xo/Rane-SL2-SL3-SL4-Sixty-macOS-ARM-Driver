@@ -109,7 +109,7 @@ install_pkg() {   # <pkg>: installed, and the driver loaded again (its "Initiali
 # gets past its screen clear with none too: check-package.sh, check 13). Its exit status is kept.
 uninstall() {
     local rc
-    echo | TERM=${TERM:-xterm-256color} sudo bash "$UNINSTALL" >> "$RUN/uninstall.txt" 2>&1
+    echo | TERM=${TERM:-xterm-256color} sudo /bin/bash "$UNINSTALL" >> "$RUN/uninstall.txt" 2>&1
     rc=$?
     sleep 3
     return $rc
@@ -135,7 +135,7 @@ finish() {
     echo
     echo "What to do now:"
     [ "${STUCK:-0}" = 1 ] && echo "  - First, unstick CoreAudio: sudo tools/restart-audio.sh, then wait until the Mac responds normally."
-    nothing_left >/dev/null || echo "  - Remove what is still installed: echo | sudo bash Installer/Uninstall.command"
+    nothing_left >/dev/null || echo "  - Remove what is still installed: echo | sudo /bin/bash Installer/Uninstall.command"
     z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)
     [ -n "$z" ] && echo "  - The kit's results, SIMULATED (for checking the kit; never for an issue): $z"
     echo "  - Paste everything from \"== run-through summary\" down to whoever asked for this run."

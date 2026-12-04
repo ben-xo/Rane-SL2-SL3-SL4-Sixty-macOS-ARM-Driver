@@ -107,13 +107,17 @@ steps that need the tester, grouped by where the tester is.
 - **macOS blocks the first command a tester opens**, because the download isn't notarized. Unzipping a
   downloaded zip passes its quarantine to every file in it, and Gatekeeper rejects each command ("no usable
   signature") and the pkg [measured: a quarantined copy of the zip, `ditto -x -k`, `spctl -a`, macOS 27.0.1].
-  On macOS 15 and later the right-click → Open override is gone: the tester clicks "Done", then "Open Anyway"
-  in System Settings → Privacy & Security [read: Apple's Mac User Guide for macOS 15, "Open a Mac app from an
-  unknown developer"]. Only the first command needs it: `Install.command` clears the quarantine from the whole
-  folder (`xattr -cr`), leaving none [measured: the same copy], and a Spanish twin runs its English command
-  through `bash`, which Gatekeeper doesn't check [inferred]. The dialog's buttons and the Spanish names of the settings
-  ("Ajustes del Sistema", "Privacidad y seguridad", "Abrir igualmente") are [inferred] until a person has seen
-  them. `README.txt` ("IF MACOS BLOCKS IT"), `LEEME.txt` ("SI MACOS LO BLOQUEA") and the release notes give the
+  On macOS 15 and later the right-click → Open override is gone [read: Apple's Mac User Guide for macOS 15,
+  "Open a Mac app from an unknown developer"]. What the tester sees [measured: a quarantined copy of the
+  download's `Diagnostic-Capture.command`, macOS 27, British English, 2026-12-04]: a dialog, "“…command” Not
+  Opened", with "Done" and "Move to Bin" ("Move to Trash" in US English); then, in System Settings → Privacy &
+  Security, "Open Anyway"; then a second dialog, "Open “…command”?", with "Move to Bin", "Open Anyway" and
+  "Done"; "Open Anyway" runs it in Terminal. No password was asked that time, so the steps say "if asked". Only
+  the first command needs it: `Install.command` clears the quarantine from the whole folder (`xattr -cr`),
+  leaving none [measured: the same copy], and a Spanish twin runs its English command through `/bin/bash`,
+  which Gatekeeper doesn't check [inferred]. The Spanish names ("Ajustes del Sistema", "Privacidad y
+  seguridad", "Abrir igualmente") are [inferred] until a person has seen them, so `LEEME.txt` names no dialog
+  button but "Abrir igualmente". `README.txt` ("IF MACOS BLOCKS IT"), `LEEME.txt` ("SI MACOS LO BLOQUEA") and the release notes give the
   steps.
 - The installer removes Rane's own Sixty driver. On Apple silicon that driver never worked. On an Intel Mac
   that still runs it, the tester should keep Rane's installer, to put it back.

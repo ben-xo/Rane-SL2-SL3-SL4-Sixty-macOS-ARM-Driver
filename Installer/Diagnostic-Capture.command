@@ -16,7 +16,7 @@ echo ""
 # The copy in this download, which works before the driver is installed; else the installed one.
 DIR=$(cd "$(dirname "$0")" && pwd)
 if [ -f "$DIR/tools/sixtydiag.sh" ]; then
-    bash "$DIR/tools/sixtydiag.sh"
+    /bin/bash "$DIR/tools/sixtydiag.sh"
 elif [ -x /usr/local/bin/sixtydiag ]; then
     /usr/local/bin/sixtydiag
 else

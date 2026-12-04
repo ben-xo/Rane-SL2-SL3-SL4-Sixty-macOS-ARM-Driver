@@ -57,7 +57,8 @@ notes, and opens both instruction files in English and Spanish. In short:
   (`docs/COMMUNITY-TESTING.md`);
 - macOS blocks the first command they open, as the download isn't notarized: on macOS 15 and later they allow it
   with "Open Anyway" in System Settings → Privacy & Security, and `Install.command` then unblocks the rest
-  (`docs/COMMUNITY-TESTING.md`, section 4).
+  (`docs/COMMUNITY-TESTING.md`, section 4: the steps as Ben saw them on macOS 27 in British English; the
+  Spanish names are [inferred]).
 
 ## What is left before 0.1.0
 
@@ -89,10 +90,6 @@ typed in a second window.
 6. **The issue forms' labels**: the forms add "test report", "triage" and one label per model, and none of them
    exists on GitHub yet [measured: `gh label list`, 2026-12-04]; a form's label that doesn't exist isn't added
    to the issue [read: GitHub's issue template docs]. Creating them is a repository setting, Ben's call.
-7. **The Gatekeeper steps, seen once** (`docs/COMMUNITY-TESTING.md`, section 4): open a quarantined copy of the
-   download's `Diagnostic-Capture.command` on macOS 15 or later, and check the dialog's buttons and the "Open
-   Anyway" steps as `README.txt` gives them; on a Mac set to Spanish too, if one is at hand, for `LEEME.txt`'s
-   names. About 5 minutes, no install.
 
 Nothing else blocks it. The test kit, the diagnostic and the issue forms are done as far as they can be without
 a mixer (readiness item 2); the model swap's driver-host check (SYS-06) is the one part no simulation runs.

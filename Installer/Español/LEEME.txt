@@ -45,13 +45,14 @@ SI MACOS LO BLOQUEA
 -------------------
 macOS 15 (Sequoia) y posteriores, la primera vez que abres un comando
 (o el .pkg):
-1. macOS dice que no se ha abierto. Cierra el aviso sin pulsar
-   "Trasladar a la Papelera".
+1. macOS dice que no se ha abierto el comando. Cierra el aviso, sin
+   trasladar el comando a la Papelera.
 2. Abre Ajustes del Sistema -> Privacidad y seguridad, y baja hasta
    Seguridad. Junto al aviso de que "Instalar.command" se ha bloqueado,
-   pulsa "Abrir igualmente" y confirma con tu contraseña o Touch ID.
-3. Si macOS vuelve a preguntar, pulsa "Abrir igualmente". El comando se
-   abre en Terminal.
+   pulsa "Abrir igualmente". Si macOS te pide la contraseña o Touch ID,
+   dásela.
+3. macOS pregunta otra vez si quieres abrirlo, con tres botones: pulsa
+   "Abrir igualmente". El comando se abre en Terminal.
 macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
 
 
