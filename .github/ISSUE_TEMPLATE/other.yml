@@ -1,5 +1,5 @@
-name: Something else
-description: Anything about the Sixty-series driver that doesn't fit a model's test report.
+name: Bug report
+description: Something's wrong with the Sixty-series driver, or anything that doesn't fit a model's test report.
 labels: ["triage"]
 body:
   - type: markdown
@@ -17,7 +17,7 @@ body:
     id: diagnostic
     attributes:
       label: The diagnostic, if a mixer or the driver is involved
-      description: Double-click Diagnostico-Rane-Sixty.command (or run sixtydiag), then drag the file it writes to your Desktop into this box.
+      description: Double-click Diagnostic-Capture.command in the download (a few seconds, no questions; or run sixtydiag), then drag the file it writes to your Desktop into this box.
   - type: checkboxes
     id: read
     attributes:

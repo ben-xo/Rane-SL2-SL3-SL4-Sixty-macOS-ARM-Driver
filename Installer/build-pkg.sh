@@ -1,8 +1,9 @@
 #!/bin/bash
 # build-pkg.sh [--sim] [version] — build the installer package and the download zip from this checkout:
-#   build/RaneSixty-macOS-Universal.pkg             what Instalar-Rane-Sixty.command installs
-#   build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip  the Installer folder, tools/firmware and the diagnostic, as
-#                                                   published
+#   build/RaneSixty-macOS-Universal.pkg             what Install.command installs
+#   build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip  one folder, Rane-Sixty-Installer: the commands, the
+#                                                   instructions, the package, Español/, tools/firmware and
+#                                                   the diagnostic, as published
 # Nothing committed is touched: copy the results over Installer/RaneSixty-macOS-Universal.pkg and
 # Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip to publish them. Run by `make package` (VERSION=x.y.z).
 #
@@ -145,21 +146,23 @@ mkdir -p "$OUT"
 productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resources" \
     --package-path "$WORK/pkgs" "$OUT/RaneSixty-macOS-Universal.pkg"
 
-# The download zip (for --sim, named so: never published): the Installer folder's user-facing files (the install, uninstall, control-panel,
-# diagnostic and test-kit commands, and the instructions in Spanish and English, LEEME and README) with the
-# new package; tools/firmware as committed (the extractor, its README and the install script; never an
-# image, which git ignores); and the diagnostic, which Diagnostico-Rane-Sixty.command runs from the download,
-# so it works before the driver is installed. For --sim, the simulator's scripts too (tools/sim/scripts).
-Z="$WORK/zip"
-mkdir -p "$Z/Installer" "$Z/tools"
-cp Installer/*.command Installer/LEEME-INSTRUCCIONES.txt Installer/README-INSTRUCTIONS.txt \
-    "$OUT/RaneSixty-macOS-Universal.pkg" "$Z/Installer/"
-git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$Z" && tar xf -)
+# The download zip (for --sim, named so: never published), one folder, Rane-Sixty-Installer
+# (tools/check-package.sh, check 14, checks its layout): at its top the English commands (install, uninstall,
+# control panel, test kit, diagnostic capture), README.txt and the new package; Español/, the Spanish
+# instructions (LEEME.txt) and the Spanish commands, each of which runs its English twin in Spanish;
+# tools/firmware as committed (the extractor, its README and the install script; never an image, which git
+# ignores); and the diagnostic, which Diagnostic-Capture.command runs from the download, so it works before
+# the driver is installed. For --sim, the simulator's scripts too (tools/sim/scripts).
+T="$WORK/zip/Rane-Sixty-Installer"
+mkdir -p "$T/Español" "$T/tools"
+cp Installer/*.command Installer/README.txt "$OUT/RaneSixty-macOS-Universal.pkg" "$T/"
+cp Installer/Español/*.command Installer/Español/LEEME.txt "$T/Español/"
+git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$T" && tar xf -)
 # The run-through zip only: the simulator's scripts, as committed, for sixtysim script (docs/SIMULATOR.md, "Scripts").
-[ $SIM = 1 ] && git ls-files -z tools/sim/scripts | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$Z" && tar xf -)
-sed "s/@VERSION@/$VERSION/" tools/sixtydiag.sh > "$Z/tools/sixtydiag.sh"
-chmod 755 "$Z/tools/sixtydiag.sh"
+[ $SIM = 1 ] && git ls-files -z tools/sim/scripts | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$T" && tar xf -)
+sed "s/@VERSION@/$VERSION/" tools/sixtydiag.sh > "$T/tools/sixtydiag.sh"
+chmod 755 "$T/tools/sixtydiag.sh"
 rm -f "$OUT/$ZIPNAME"
-(cd "$Z" && zip -qry "$OUT/$ZIPNAME" Installer tools)
+(cd "$WORK/zip" && zip -qry "$OUT/$ZIPNAME" Rane-Sixty-Installer)
 
 echo "built $OUT/RaneSixty-macOS-Universal.pkg ($VERSION$([ $SIM = 1 ] && echo ", $SIM_MARK")) and $OUT/$ZIPNAME"

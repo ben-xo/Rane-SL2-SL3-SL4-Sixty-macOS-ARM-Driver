@@ -46,8 +46,8 @@ SERATO=""                                    # the client's process name, for --
                                              # body's Serato check is about thru, which the mixers don't have
 RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
                                              # printed (never run) if anything fails: puts the released driver back.
-                                             # Before the first release there is none: Installer/Desinstalar-Rane-
-                                             # Sixty.command removes the driver instead. AirPlayXPCHelper restarts
+                                             # Before the first release there is none: Installer/Uninstall.command
+                                             # removes the driver instead. AirPlayXPCHelper restarts
                                              # after coreaudiod, as in the SL drivers' block, whose released
                                              # postinstalls don't restart it; every Sixty release's postinstall does
 # ============================================================================================================

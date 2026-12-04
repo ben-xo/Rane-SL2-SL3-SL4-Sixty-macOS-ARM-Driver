@@ -30,7 +30,8 @@ and Intel. Rane's own drivers are Intel-only kernel extensions, last supported o
 - **An installer package**, built from source with `make package`: it replaces Rane's own drivers. The
   hardware tests (`make hwtest`) and the latency and glitch tools (`tools/latency/`) are ready for the
   first owner who can run them.
-- **A test kit for owners** (`Pruebas-Rane-Sixty.command`) and a diagnostic (`Diagnostico-Rane-Sixty.command`):
+- **A test kit for owners** (`Test-Kit.command`) and a diagnostic (`Diagnostic-Capture.command`), in English, with the
+  instructions and the commands in Spanish in the download's `Español` folder:
   the kit tests the driver with your mixer step by step, playing only quiet tones and never touching its
   firmware, and writes a results zip to attach to an issue (`docs/COMMUNITY-TESTING.md`).
 

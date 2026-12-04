@@ -1,0 +1,37 @@
+#!/bin/bash
+# >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
+# copies are identical. UI_LANG comes from the environment: es when one of the download's Español/ commands runs
+# this one, en otherwise, whatever the Mac's language (docs/LOCALISATION.md). msg EN ES prints the message in
+# that language, with a newline.
+[ "${UI_LANG:-}" = es ] || UI_LANG=en
+export UI_LANG
+msg() {
+    if [ "$UI_LANG" = es ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
+}
+# <<< ui-lang
+
+clear 2>/dev/null || true   # no screen to clear (TERM=dumb or none: sudo from a script, ssh) is no reason to stop
+echo "=========================================================="
+msg "   RANE SIXTY-SERIES TEST KIT                             " \
+    "   KIT DE PRUEBAS RANE SERIE SIXTY                        "
+echo "=========================================================="
+echo ""
+msg "WARNING: this driver has not been tested on hardware yet. Never test before a gig." \
+    "AVISO: este driver todavía no se ha probado con hardware. Nunca lo pruebes antes de una actuación."
+msg "The test kit is guided and takes about 40 to 50 minutes, by model. It plays quiet tones, asks you to do a few" \
+    "El kit de pruebas es guiado y tarda unos 40 a 50 minutos, según el modelo. Reproduce tonos suaves, te pide hacer"
+msg "things (plug and unplug the mixer, move its controls, play a source) and asks a few questions. Its results zip" \
+    "algunas cosas (conectar y desconectar el mezclador, mover sus controles, reproducir una fuente) y te hace unas"
+msg "includes the diagnostic: attach the zip to your model's test report on GitHub." \
+    "preguntas. Su zip de resultados incluye el diagnóstico: adjunta el zip al test report de tu modelo en GitHub."
+msg "If something's wrong and you only want to report it, run Diagnostic-Capture.command instead (a few seconds, no questions)." \
+    "Si algo va mal y solo quieres informar, ejecuta Diagnostic-Capture.command, en la carpeta de arriba (unos segundos, sin preguntas; en inglés)."
+echo ""
+if [ -x /usr/local/bin/sixtykit ]; then
+    /usr/local/bin/sixtykit
+else
+    msg "The test kit isn't installed yet: run Install.command first." \
+        "El kit de pruebas aún no está instalado: ejecuta primero Instalar.command."
+fi
+echo ""
+read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")"

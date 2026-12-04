@@ -36,7 +36,7 @@ the difference here. A fix made here goes back to the SL 4 through the same tabl
 | bundle IDs `io.github.pepeleedj.sl4…` | `io.github.ben-xo.sixty…`, on the GitHub account this repo lives on |
 | installer organization `io.github.pepeleedj` | `io.github.ben-xo` |
 | package ID `com.pepelee.ranesl4.driver` | `io.github.ben-xo.ranesixty.driver` |
-| installer files `RaneSL4-…`, `Rane-SL4-Installer-…`, `Instalar-Rane-SL4.command`, `Desinstalar-Rane-SL4.command`, `Panel-Control-SL4.command` | `RaneSixty-…`, `Rane-Sixty-Installer-…`, `Instalar-Rane-Sixty.command`, `Desinstalar-Rane-Sixty.command`, `Panel-Control-Sixty.command` |
+| installer files `RaneSL4-…`, `Rane-SL4-Installer-…`, `Instalar-Rane-SL4.command`, `Desinstalar-Rane-SL4.command`, `Panel-Control-SL4.command` | `RaneSixty-…`, `Rane-Sixty-Installer-…`, then the download layout's names: `Install.command`, `Uninstall.command`, `Control-Panel.command`, with Spanish twins in `Español/` (`docs/LOCALISATION.md`) |
 
 Rane's SL 4 names aren't renamed: its kext IDs, daemon labels, paths and file names stay in the port, and the
 commits that adapt the file replace them with Rane's names for the Sixty-series mixers. Prose naming the SL 4
@@ -57,10 +57,10 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `Installer/package/scripts/postinstall` | same | `v1.4.0` | — |
 | `Installer/package/Distribution.xml` | same | `v1.4.0` | — |
 | `Installer/package/resources/{en,es}.lproj/{Welcome,Conclusion}.html` | same | `v1.4.0` | — |
-| `Installer/Instalar-Rane-Sixty.command` | `Installer/Instalar-Rane-SL4.command` | `v1.4.0` | — |
-| `Installer/Desinstalar-Rane-Sixty.command` | `Installer/Desinstalar-Rane-SL4.command` | `v1.4.0` | — |
-| `Installer/Panel-Control-Sixty.command` | `Installer/Panel-Control-SL4.command` | `v1.4.0` | — |
-| `Installer/LEEME-INSTRUCCIONES.txt` | same | `v1.4.0` | — |
+| `Installer/Install.command` | `Installer/Instalar-Rane-SL4.command` | `v1.4.0` | — |
+| `Installer/Uninstall.command` | `Installer/Desinstalar-Rane-SL4.command` | `v1.4.0` | — |
+| `Installer/Control-Panel.command` | `Installer/Panel-Control-SL4.command` | `v1.4.0` | — |
+| `Installer/Español/LEEME.txt` | `Installer/LEEME-INSTRUCCIONES.txt` | `v1.4.0` | — |
 | `Installer/build-pkg.sh` | same | `v1.4.0` | — |
 | `docs/RELEASING.md` | same | `v1.4.0` | — |
 | `AGENTS.md`, `CLAUDE.md` | same | `v1.4.0` | — |
@@ -167,11 +167,16 @@ take them through the rename table, read right to left:
 - **Localisation** (`docs/LOCALISATION.md`, the same in all four drivers; Ben, 2026-12-03), for the SL 2,
   SL 3 and SL 4 alike:
   - the package's title as `DISTRIBUTION_TITLE`, with `Localizable.strings` in `en.lproj` and `es.lproj`;
-  - `tools/ui-lang.sh`, copied verbatim into every `.command` (the SL 2's and SL 3's `Firmware-<X>.command`
-    too), and every message through `msg`;
-  - `Installer/README-INSTRUCTIONS.txt`, translated from each SL driver's own LEEME, in the zip beside
-    LEEME, which gets the pointer to it under its title and both files in its contents list;
-  - `check-package.sh`'s checks 7, 8 and 9 (the SL drivers have no `check-package.sh` yet: they take it
+  - the download layout (Ben, 2026-12-04): one folder, `Rane-<X>-Installer`, with the English commands
+    (`Install.command`, `Uninstall.command`, `Control-Panel.command`, and the SL 2's and SL 3's firmware
+    command under an English name), `README.txt` and the package at its top, and `Español/` with `LEEME.txt`
+    and a three-line wrapper per command (`Instalar.command`, `Desinstalar.command`,
+    `Panel-de-Control.command`) that sets `UI_LANG=es` and runs its English twin; `build-pkg.sh`'s zip step;
+  - the ui-lang snippet (`UI_LANG` from the environment, `en` unless it is `es`), copied into every English
+    `.command`, and every message through `msg`;
+  - `Installer/README.txt`, translated from each SL driver's own LEEME, with a "Which one do I run?" section
+    near the top of it and of `LEEME.txt`;
+  - `check-package.sh`'s checks 7, 8, 9 and 14 (the SL drivers have no `check-package.sh` yet: they take it
     whole, through the rename table).
 
 Changes to the ported panel, latency tools and hwtest that aren't about the Sixty-series hardware:

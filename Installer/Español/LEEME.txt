@@ -4,24 +4,45 @@
        Basado en los drivers Rane SL de pepelee (PPLEE), @pepeleedj
 ========================================================================
 
-English: see README-INSTRUCTIONS.txt, in this folder.
+English: README.txt, in the folder above.
 
-Los comandos y el instalador están en español o en inglés, según el
-idioma del Mac (Ajustes del Sistema -> General -> Idioma y región).
+Esta carpeta tiene los comandos en español: Instalar.command,
+Desinstalar.command, Panel-de-Control.command y Pruebas.command. Cada
+uno ejecuta el comando en inglés de la carpeta de arriba, en español.
+El instalador (.pkg) sigue el idioma del Mac.
+
+
+¿CUÁL EJECUTO?
+--------------
+- Instalar.command instala el driver; Desinstalar.command lo elimina.
+- Pruebas.command: para ayudar a probar el driver con tu mezclador.
+  Guiado, unos 40 a 50 minutos según el modelo: tonos suaves, algunas
+  cosas que hacer en el mezclador y algunas preguntas. Deja un zip en
+  tu Escritorio que ya incluye el diagnóstico: adjunta el zip al
+  formulario de informe de pruebas ("test report") de tu mezclador en
+  GitHub.
+- Diagnostic-Capture.command, en la carpeta de arriba (solo en
+  inglés): para cuando algo va mal. Unos segundos, sin preguntas, un
+  archivo de texto en tu Escritorio: adjúntalo a un "Bug report" en
+  GitHub. También funciona antes de instalar.
+- Panel-de-Control.command muestra el estado del mezclador (la app
+  Sixty Control Panel).
+Issues en GitHub: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
+
 
 AVISO: TODAVÍA NO SE HA PROBADO CON HARDWARE
 --------------------------------------------
 No ha habido ningún mezclador de la serie Sixty con el que probar este
 driver, así que puede que aún no funcione. Lo que sabe de los
 mezcladores sale de los drivers y el firmware de la propia Rane, no de
-un mezclador. Si no funciona, "Desinstalar-Rane-Sixty.command" lo
+un mezclador. Si no funciona, "Desinstalar.command" lo
 elimina; después puedes volver a instalar el driver original de Rane
 si tu Mac lo admite.
 
 
 LO QUE AÚN FALTA: LÉELO PRIMERO
 -------------------------------
-(La misma lista en inglés: README-INSTRUCTIONS.txt.)
+(La misma lista en inglés: README.txt, en la carpeta de arriba.)
 
 Es una versión de prueba. Nadie lo ha usado todavía con un mezclador de
 la serie Sixty, así que puede que no funcione en absoluto.
@@ -51,13 +72,14 @@ No está, a propósito:
   volver a poner el de Rane si tu Mac puede usarlo.
 
 Si lo pruebas: conecta tu mezclador y abre el kit de pruebas,
-"Pruebas-Rane-Sixty.command". Solo toca tonos suaves y nunca modifica
-el firmware del mezclador. Deja un zip en tu Escritorio: adjúntalo a un
-issue nuevo en GitHub, con el formulario de tu mezclador, en
+"Pruebas.command". Solo toca tonos suaves y nunca modifica el firmware
+del mezclador. Deja un zip en tu Escritorio, con el diagnóstico dentro:
+adjúntalo a un issue nuevo en GitHub, con el formulario de tu
+mezclador, en
 https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
-Si algo va mal, "Diagnostico-Rane-Sixty.command" escribe un archivo que
-puedes adjuntar en su lugar, y "Desinstalar-Rane-Sixty.command" elimina
-el driver.
+Si algo va mal, "Diagnostic-Capture.command" (en la carpeta de arriba)
+escribe un archivo para un "Bug report", y "Desinstalar.command"
+elimina el driver.
 
 
 1. COMPATIBILIDAD
@@ -90,6 +112,21 @@ el driver.
 
 2. CONTENIDO DE ESTA CARPETA
 ----------------------------
+En esta carpeta (Español):
+- Instalar.command               -> Instalador automático en 1 clic
+                                    (elimina la cuarentena de Gatekeeper
+                                    e instala todo).
+- Desinstalar.command            -> Elimina el driver y sus componentes
+                                    si deseas desinstalarlo.
+- Panel-de-Control.command       -> Abre la app Sixty Control Panel (o
+                                    muestra el estado del mezclador en
+                                    Terminal, con sixtypanel).
+- Pruebas.command                -> Kit de pruebas: prueba el driver
+                                    con tu mezclador, paso a paso, y
+                                    deja un zip de resultados en tu
+                                    Escritorio (apartado 6).
+- LEEME.txt                      -> Estas instrucciones.
+En la carpeta de arriba:
 - RaneSixty-macOS-Universal.pkg  -> Instalador gráfico de macOS. Instala
                                     el driver CoreAudio, el driver MIDI,
                                     las librerías SixtyOneApi,
@@ -99,32 +136,22 @@ el driver.
                                     utilidades sixtypanel, sixtydump,
                                     sixtyflash, sixtydiag y sixtykit (en
                                     /usr/local/bin).
-- Instalar-Rane-Sixty.command    -> Instalador automático en 1 clic
-                                    (elimina la cuarentena de Gatekeeper
-                                    e instala todo).
-- Desinstalar-Rane-Sixty.command -> Elimina el driver y sus componentes
-                                    si deseas desinstalarlo.
-- Panel-Control-Sixty.command    -> Abre la app Sixty Control Panel (o
-                                    muestra el estado del mezclador en
-                                    Terminal, con sixtypanel).
-- Diagnostico-Rane-Sixty.command -> Escribe un archivo de texto en tu
+- Install.command, Uninstall.command, Control-Panel.command,
+  Test-Kit.command               -> Los mismos comandos, en inglés.
+- Diagnostic-Capture.command     -> Escribe un archivo de texto en tu
                                     Escritorio con lo que informan el
                                     Mac, el driver y el mezclador, para
-                                    un issue de GitHub. También funciona
-                                    antes de instalar.
-- Pruebas-Rane-Sixty.command     -> Kit de pruebas: prueba el driver
-                                    con tu mezclador, paso a paso, y
-                                    deja un zip de resultados en tu
-                                    Escritorio (apartado 6).
-- LEEME-INSTRUCCIONES.txt        -> Estas instrucciones.
-- README-INSTRUCTIONS.txt        -> Estas instrucciones, en inglés.
-- tools/firmware (junto a esta carpeta) -> Herramientas de firmware: el
+                                    un "Bug report" en GitHub. También
+                                    funciona antes de instalar. Solo en
+                                    inglés.
+- README.txt                     -> Estas instrucciones, en inglés.
+- tools/firmware                 -> Herramientas de firmware: el
                                     extractor que saca el firmware de tu
                                     copia de los drivers de Rane, y su
                                     README (en inglés). El firmware de
                                     Rane no se incluye.
 - tools/sixtydiag.sh             -> El diagnóstico que ejecuta
-                                    Diagnostico-Rane-Sixty.command.
+                                    Diagnostic-Capture.command.
 
 * sixtyflash (la actualización de firmware por USB) NUNCA SE HA USADO CON
   UN MEZCLADOR: no ha habido ninguno con el que probarlo. Si una
@@ -140,14 +167,14 @@ requieren reiniciar el ordenador, salvo en un Mac Intel que tuviera
 cargado el driver original de Rane):
 
 OPCIÓN A (Recomendada y más rápida):
-1. Haz doble clic en "Instalar-Rane-Sixty.command".
+1. Haz doble clic en "Instalar.command".
    (Si macOS pregunta si deseas abrirlo, haz clic derecho -> Abrir).
 2. Escribe la contraseña de tu Mac cuando la pida en la ventana y pulsa ENTER.
 3. El motor de audio y el servidor MIDI se recargarán solos.
 
 OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
-1. Haz clic derecho sobre "RaneSixty-macOS-Universal.pkg" y selecciona
-   "Abrir" para ver el asistente.
+1. Haz clic derecho sobre "RaneSixty-macOS-Universal.pkg", en la carpeta
+   de arriba, y selecciona "Abrir" para ver el asistente.
 2. Si macOS muestra un aviso de que el paquete no está firmado por Apple:
    - Ve a "Ajustes del Sistema" -> "Privacidad y seguridad".
    - Baja hasta abajo y pulsa en "Abrir igualmente" junto al aviso de
@@ -158,8 +185,8 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
   Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de Apple,
   abre la app Terminal, escribe:
     xattr -cr
-  (con un espacio al final), arrastra esta carpeta dentro de la Terminal y
-  pulsa ENTER. Luego abre "Instalar-Rane-Sixty.command" o el ".pkg".
+  (con un espacio al final), arrastra la carpeta Rane-Sixty-Installer
+  dentro de la Terminal y pulsa ENTER. Luego abre "Instalar.command" o el ".pkg".
 
 * El instalador y el desinstalador reinician el servidor MIDI de macOS
   (MIDIServer) de todos los usuarios con sesión abierta: cierra antes
@@ -215,18 +242,20 @@ ayudan. Nunca lo pruebes antes de una actuación. La página de pruebas,
 con cada paso y lo que demuestra, es docs/COMMUNITY-TESTING.md en el
 proyecto en GitHub (en inglés).
 
-- "Pruebas-Rane-Sixty.command" (el kit de pruebas) comprueba el driver
-  paso a paso y te pide hacer algunas cosas: conectar y desconectar el
-  mezclador, mover sus controles, reproducir una fuente. Tarda unos 45
-  minutos, cada paso se puede saltar, y se puede parar y volver a
-  ejecutar para seguir. Solo toca tonos de prueba suaves: mantén bajos
-  el master, la cabina y los auriculares. Nunca actualiza el firmware.
-  Deja rane-sixty-results-<modelo>-<fecha>.zip en tu Escritorio.
-- "Diagnostico-Rane-Sixty.command" (el diagnóstico) deja
-  rane-sixty-diagnostic-<fecha>-<hora>.txt en tu Escritorio.
+- "Pruebas.command" (el kit de pruebas) comprueba el driver paso a
+  paso y te pide hacer algunas cosas: conectar y desconectar el
+  mezclador, mover sus controles, reproducir una fuente. Tarda unos 40
+  a 50 minutos, según el modelo, cada paso se puede saltar, y se puede
+  parar y volver a ejecutar para seguir. Solo toca tonos de prueba
+  suaves: mantén bajos el master, la cabina y los auriculares. Nunca
+  actualiza el firmware. Deja rane-sixty-results-<modelo>-<fecha>.zip
+  en tu Escritorio, con el diagnóstico dentro: adjunta el zip al
+  formulario de informe de pruebas de tu mezclador en GitHub.
+- "Diagnostic-Capture.command" (el diagnóstico, en la carpeta de
+  arriba) deja rane-sixty-diagnostic-<fecha>-<hora>.txt en tu
+  Escritorio: adjúntalo a un "Bug report", si algo va mal.
 - Ninguno guarda tu nombre, el nombre de tu Mac, números de serie ni
-  archivos personales. Lee lo que han escrito y adjunta los dos a un
-  issue en GitHub, con el formulario de tu mezclador.
+  archivos personales. Lee lo que han escrito antes de adjuntarlo.
 
 ========================================================================
   Basado en los drivers Rane SL: idea original y proyecto por

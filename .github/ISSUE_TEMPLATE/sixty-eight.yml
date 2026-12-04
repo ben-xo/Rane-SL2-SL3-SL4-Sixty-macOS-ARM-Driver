@@ -112,7 +112,7 @@ body:
   - type: dropdown
     id: step-kit
     attributes:
-      label: "The test kit (Pruebas-Rane-Sixty.command, sixtykit) ran to the end"
+      label: "The test kit (Test-Kit.command, sixtykit) ran to the end"
       options:
         - Pass
         - Fail
@@ -131,7 +131,7 @@ body:
     id: diagnostic
     attributes:
       label: The diagnostic, only if the test kit couldn't finish
-      description: The kit's zip holds it (diagnostic.txt). If the kit couldn't finish, double-click Diagnostico-Rane-Sixty.command (or run sixtydiag), then drag the file it writes to your Desktop (rane-sixty-diagnostic-<date>-<time>.txt) into this box.
+      description: The kit's zip holds it (diagnostic.txt). If the kit couldn't finish, double-click Diagnostic-Capture.command (or run sixtydiag), then drag the file it writes to your Desktop (rane-sixty-diagnostic-<date>-<time>.txt) into this box.
   - type: checkboxes
     id: read
     attributes:

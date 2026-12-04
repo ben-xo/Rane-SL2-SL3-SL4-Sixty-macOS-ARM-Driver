@@ -23,7 +23,7 @@
 
 /* ---- What the tester reads: English or Spanish (docs/LOCALISATION.md, section 4) ---- */
 
-/* YES when the first of the user's preferred languages is Spanish. Results stay English. */
+/* YES when UI_LANG is es (the download's Español/Pruebas.command sets it). Results stay English. */
 extern BOOL g_kit_es;
 NSString *kit_l(NSString *en, NSString *es);
 

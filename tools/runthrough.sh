@@ -32,7 +32,7 @@ VERSION=$(tr -d '[:space:]' < VERSION)
 PKG_ID=io.github.ben-xo.ranesixty.driver
 SIM_PKG="$ROOT/build/sim/RaneSixty-macOS-Universal.pkg"
 REL_PKG="$ROOT/build/RaneSixty-macOS-Universal.pkg"
-UNINSTALL="$ROOT/Installer/Desinstalar-Rane-Sixty.command"
+UNINSTALL="$ROOT/Installer/Uninstall.command"
 WAIT_S=900                                   # how long a question waits for the person at the Mac
 
 # ---------------------------------------------------------------------------------------------------- helpers
@@ -134,7 +134,7 @@ finish() {
     echo
     echo "What to do now:"
     [ "${STUCK:-0}" = 1 ] && echo "  - First, unstick CoreAudio: sudo tools/restart-audio.sh, then wait until the Mac responds normally."
-    nothing_left >/dev/null || echo "  - Remove what is still installed: echo | sudo bash Installer/Desinstalar-Rane-Sixty.command"
+    nothing_left >/dev/null || echo "  - Remove what is still installed: echo | sudo bash Installer/Uninstall.command"
     z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)
     [ -n "$z" ] && echo "  - The kit's results, SIMULATED (for checking the kit; never for an issue): $z"
     echo "  - Paste everything from \"== run-through summary\" down to whoever asked for this run."

@@ -57,8 +57,7 @@ been checked on a mixer, and say in the docs when it has, with the test configur
 | `.github/ISSUE_TEMPLATE/` | The issue forms: one per model, and a catch-all |
 | `tools/check-txlists.sh`, `tools/check-package.sh`, `tools/check-sim.sh` | Build checks: the transaction lists' alignment, the built package, and whether a binary holds the simulated mixer |
 | `tools/install-sixty.sh`, `tools/restart-audio.sh` | Install a local build over an installed package; restart coreaudiod and what goes stale |
-| `Installer/` | The package builder, its scripts and pages, Rane's metadata plists, and the end-user commands (English and Spanish, by the user's language) |
-| `tools/ui-lang.sh` | The end-user scripts' choice of English or Spanish, copied verbatim into each script (`check-package.sh` compares the copies; `docs/LOCALISATION.md`) |
+| `Installer/` | The package builder, its scripts and pages, Rane's metadata plists, and the end-user commands and instructions: English at the top, Spanish in `Installer/Español/`, each Spanish command a wrapper that runs its English twin with `UI_LANG=es` (`docs/LOCALISATION.md`; `check-package.sh` checks the copies of the language snippet and the download's layout) |
 
 `make plugin` is the release driver and `make plugin DEBUG=1` adds the diagnostics and debug commands; each
 target in the `Makefile` says what it builds.

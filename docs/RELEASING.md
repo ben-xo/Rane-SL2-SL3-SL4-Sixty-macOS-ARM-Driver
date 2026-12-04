@@ -59,10 +59,13 @@ PASS`. It checks, without installing anything:
 - that `sixtypanel`, `sixtydump` and `sixtyflash` are in `/usr/local/bin`, that the zip holds the three
   commands and `tools/firmware`, and that there is no firmware image anywhere.
 - that the installer's `en.lproj` and `es.lproj` hold the same files, each with the installer's title.
-- that `tools/ui-lang.sh` picks Spanish or English from the user's first preferred language, and that every
-  command in the zip holds it verbatim and prints each message in both languages.
-- that the zip holds the instructions in Spanish and English, `LEEME-INSTRUCCIONES.txt` and
-  `README-INSTRUCTIONS.txt`, each naming the other and every command.
+- that the English commands' ui-lang snippet speaks Spanish only when an `Español/` command runs it, that
+  every copy is the same and prints each message in both languages, and that `Diagnostic-Capture.command` is
+  English only.
+- that the zip holds the instructions in English and Spanish, `README.txt` and `Español/LEEME.txt`, each
+  naming the other and every command in its language.
+- that the zip is the download layout exactly (one folder, `Rane-Sixty-Installer`; `docs/LOCALISATION.md`),
+  and that each `Español/` command only sets the language and runs its English twin.
 - that nothing in the package holds the simulated mixer (`docs/SIMULATOR.md`), that `sixtysim` isn't in it, and
   that no page says "DEBUG / SIMULATOR BUILD". The debug run-through package (`make package-sim`, in
   `build/sim/`) is never released or committed.
@@ -72,7 +75,7 @@ Then look at what it doesn't check:
 ```
 D=$(mktemp -d); pkgutil --expand-full build/RaneSixty-macOS-Universal.pkg "$D/x"
 grep -h 'class="sub"' "$D"/x/Resources/*/Welcome.html                  # X.Y.Z in English and Spanish
-unzip -l build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip                # the Installer folder and tools/firmware
+unzip -l build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip                # Rane-Sixty-Installer/, with Español/ and tools/
 ```
 
 Then copy the results over the committed installers and commit them on their own:
@@ -91,7 +94,7 @@ Test the release as for any change. Without a mixer:
 - `make apitest`, then `./sixtyapitest 61`, `62` and `68` against the installed frameworks, each slice
   (`arch -x86_64` for the one Serato loads);
 - install the package on a Mac with no mixer, and check that the driver and MIDI plug-in load (step 6);
-- uninstall it with `Installer/Desinstalar-Rane-Sixty.command`, and check that nothing is left behind:
+- uninstall it with `Installer/Uninstall.command`, and check that nothing is left behind:
 
 ```
 pkgutil --pkg-info io.github.ben-xo.ranesixty.driver                 # no receipt
@@ -130,7 +133,7 @@ published as a pre-release (`--prerelease`):
 D=$(mktemp -d)
 git show $C:Installer/RaneSixty-macOS-Universal.pkg > $D/RaneSixty-macOS-Universal.pkg
 git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
-{ echo '**Install:** download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and run `Installer/Instalar-Rane-Sixty.command`, or open `RaneSixty-macOS-Universal.pkg` directly. Universal (Apple Silicon and Intel). Instructions: `Installer/README-INSTRUCTIONS.txt` (English), `Installer/LEEME-INSTRUCCIONES.txt` (Spanish).'
+{ echo '**Install:** download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip`, unzip it and open the `Rane-Sixty-Installer` folder: `README.txt` says which command to run (`Install.command`, then `Test-Kit.command` to help test, or `Diagnostic-Capture.command` if something is wrong). En español: la carpeta `Español` (`LEEME.txt`). Universal (Apple Silicon and Intel).'
   echo
   echo '**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on.'
   echo

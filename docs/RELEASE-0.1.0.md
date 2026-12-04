@@ -16,8 +16,8 @@ from; open them there for the detail. As of 2026-12-04.
 - **That it is a test build.** The release notes say "Not yet tested on hardware" and the release is published
   as a pre-release, until a release has been tested on a mixer (`docs/RELEASING.md`, section 5). The README,
   the installer's Welcome pages and both instruction files say the same (`README.md`'s first lines;
-  `Installer/package/resources/*/Welcome.html`; `Installer/README-INSTRUCTIONS.txt`,
-  `Installer/LEEME-INSTRUCCIONES.txt`).
+  `Installer/package/resources/*/Welcome.html`; `Installer/README.txt`,
+  `Installer/Español/LEEME.txt`).
 
 ## What 0.1.0 doesn't claim
 
@@ -44,7 +44,7 @@ notes, and opens both instruction files in English and Spanish. In short:
 - there's no volume, thru or rate control on the Mac; 48 kHz only; macOS 12 or later; Serato after 2.5.5
   doesn't support these mixers for DVS;
 - installing it removes Rane's own driver for these mixers;
-- if they try it: the test kit (`Pruebas-Rane-Sixty.command`), its zip attached to an issue for their mixer
+- if they try it: the test kit (`Test-Kit.command`), its zip attached to an issue for their mixer
   (`docs/COMMUNITY-TESTING.md`).
 
 ## What is left before 0.1.0
@@ -63,7 +63,7 @@ typed in a second window.
 2. **One install and uninstall of the release package, on a Mac with no mixer** (readiness item 5;
    `docs/RELEASING.md`, sections 4 and 6): the receipt and the installed files against the payload, the log's
    `SixtyDevice 0.1.0 (release) AudioServerPlugIn Initialized` and `SixtyMidiDriver 0.1.0 started`, then
-   `Desinstalar-Rane-Sixty.command` leaving nothing behind. Done once, from an early package (2026-12-03); the
+   `Uninstall.command` leaving nothing behind. Done once, from an early package (2026-12-03); the
    control panel, `sixtypanel`, the kit and the diagnostic have joined it since. `make validate` doesn't cover
    this: it needs a mixer.
 3. **Read the known gaps** (readiness item 3): `CHANGELOG.md`'s section, as drafted, and its two copies in the

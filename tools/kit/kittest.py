@@ -49,6 +49,10 @@
      set-up, the whole run's analysis), and no automatic step prompts; every step after the automatic checks
      is in the plan; the first prompt of each guided group that watches for a change waits the gate wait
      (900 s), and no other prompt waits longer than the plan says for its step.
+   - the language: sixtykit speaks Spanish only when UI_LANG is es (what the download's Español/Pruebas.command
+     sets), English otherwise; and the time the download's texts give for the kit ("about 40 to 50 minutes",
+     in README.txt, Español/LEEME.txt and Test-Kit.command) holds every model's plan total, guided and
+     automatic, within it.
    - FMT-03, from the driver's log over the run's capture streams: answered, 0 non-finite samples (the
      simulation logs no "capture: assumption broken" line), and its evidence says there was none.
    Then a run whose simulated driver logs that line at the first stream's stop (sim.nonfinite: 3): FMT-03 is
@@ -648,6 +652,31 @@ def check_programs(tag, z, top):
           "and none is or names a flasher" + (f" (not: {problems[:3]})" if problems else ""))
 
 
+def check_language_and_time():
+    """The kit's language from UI_LANG, and the download's "40 to 50 minutes" against every model's plan."""
+    def plan(model, lang):
+        env = {k: v for k, v in os.environ.items() if k != "UI_LANG"}
+        if lang is not None:
+            env["UI_LANG"] = lang
+        return subprocess.run([str(KIT), "--plan", model], capture_output=True, text=True, check=True, env=env).stdout
+    langs = {lang: ("En total:" in out, "In all:" in out) for lang in (None, "en", "es", "es_ES", "fr")
+             for out in [plan("sixty-one", lang)]}
+    check(langs == {None: (False, True), "en": (False, True), "es": (True, False), "es_ES": (False, True), "fr": (False, True)},
+          "the kit speaks Spanish only with UI_LANG=es, English with it unset, en, es_ES or fr" + ("" if all(
+              v == (k == "es", k != "es") for k, v in langs.items()) else f" ({langs})"))
+    total = {}
+    for model in MODELS:
+        m = re.search(r"about (\d+) min of your time; about (\d+) min of automatic", plan(model, None))
+        total[model] = int(m.group(1)) + int(m.group(2)) if m else None
+    lo, hi = 40, 50
+    texts = {"README.txt": ROOT / "Installer" / "README.txt", "LEEME.txt": ROOT / "Installer" / "Español" / "LEEME.txt",
+             "Test-Kit.command": ROOT / "Installer" / "Test-Kit.command"}
+    said = {n: bool(re.search(r"(about|unos) 40\s+(to|a)\s+50\s+minut", p.read_text(encoding="utf-8"))) for n, p in texts.items()}
+    check(all(v is not None and lo <= v <= hi for v in total.values()) and all(said.values()),
+          f"every model's plan totals {lo} to {hi} min ({', '.join(f'{k} {v}' for k, v in total.items())}), as "
+          + ", ".join(texts) + " say" + ("" if all(said.values()) else f" (not said in: {[n for n, v in said.items() if not v]})"))
+
+
 def main():
     if not KIT.exists():
         check(False, "sixtykit is built (make kit)")
@@ -785,6 +814,8 @@ def main():
                   "the line in the record and its evidence")
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
+    # 3d. The language, and the kit's time as the download gives it.
+    check_language_and_time()
     # 4. The ingest helper on a simulated zip: every question shown, a [measured] tag drafted, nothing changed.
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"

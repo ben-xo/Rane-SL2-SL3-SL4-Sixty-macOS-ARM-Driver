@@ -1961,8 +1961,8 @@ static void step_serato_quit(KitRun *k) {
 
 static void step_reinstall(KitRun *k) {
     double t0 = [k.be now];
-    if (![k ask:@"sys.reinstall" en:@"Optional: run Instalar-Rane-Sixty.command (install) again now; it restarts the Mac's audio and MIDI. Press ENTER when it has finished, or type x."
-              es:@"Opcional: ejecuta otra vez Instalar-Rane-Sixty.command; reinicia el audio y el MIDI del Mac. Pulsa ENTER cuando termine, o escribe x." kind:KitAskDo]) {
+    if (![k ask:@"sys.reinstall" en:@"Optional: run Install.command again now; it restarts the Mac's audio and MIDI. Press ENTER when it has finished, or type x."
+              es:@"Opcional: ejecuta otra vez Instalar.command; reinicia el audio y el MIDI del Mac. Pulsa ENTER cuando termine, o escribe x." kind:KitAskDo]) {
         [k part:@"SYS-03" name:@"after_restart" status:SKP value:nil evidence:nil notes:nil];
         return;
     }
@@ -2134,8 +2134,8 @@ static void step_end_analysis(KitRun *k) {
 }
 
 static void step_uninstall(KitRun *k) {
-    if (![k ask:@"end.uninstall" en:@"Last, if you want to: run Desinstalar-Rane-Sixty.command (uninstall) now, and press ENTER when it has finished. Or type x to keep the driver."
-              es:@"Por último, si quieres: ejecuta ahora Desinstalar-Rane-Sixty.command y pulsa ENTER cuando termine. O escribe x para conservar el driver." kind:KitAskDo]) {
+    if (![k ask:@"end.uninstall" en:@"Last, if you want to: run Uninstall.command now, and press ENTER when it has finished. Or type x to keep the driver."
+              es:@"Por último, si quieres: ejecuta ahora Desinstalar.command y pulsa ENTER cuando termine. O escribe x para conservar el driver." kind:KitAskDo]) {
         [k check:@"uninstall: nothing of the driver left" result:@"skip" detail:@"kept installed"];
         return;
     }
@@ -2350,8 +2350,8 @@ const KitStep kKitSteps[] = {
 
     /* To finish, at the Mac. */
     { "end.reinstall", S8, "SYS-03", KMALL, step_reinstall, "Optional: install again", "Opcional: instalar otra vez", GUIDED(KitPhaseFinish, 120, 0),
-      PLAN("Optional (x if not): run Instalar-Rane-Sixty.command (install) again, which restarts the Mac's audio and MIDI; ENTER when it has finished.",
-           "Opcional (x si no): ejecuta otra vez Instalar-Rane-Sixty.command, que reinicia el audio y el MIDI del Mac; ENTER cuando termine.") },
+      PLAN("Optional (x if not): run Install.command again, which restarts the Mac's audio and MIDI; ENTER when it has finished.",
+           "Opcional (x si no): ejecuta otra vez Instalar.command, que reinicia el audio y el MIDI del Mac; ENTER cuando termine.") },
     { "end.nonfinite", S8, "FMT-03", KMALL, step_nonfinite, "Non-finite samples in the whole run's capture", "Muestras no finitas en la captura de toda la prueba",
       .phase = KitPhaseFinish, .kind = 'a', .est = 2,
       PLAN("Automatic: the driver's log for every capture stream of the run, so it comes at the end. Nothing to do.",
@@ -2365,7 +2365,7 @@ const KitStep kKitSteps[] = {
       PLAN("Automatic: the diagnostic, with the driver still installed, saved in the results. Nothing to do.",
            "Automático: el diagnóstico, con el driver aún instalado, guardado en los resultados. Nada que hacer.") },
     { "end.uninstall", S8, "", KMALL, step_uninstall, "Uninstall", "Desinstalar", GUIDED(KitPhaseFinish, 60, 0),
-      PLAN("Optional (x to keep the driver): run Desinstalar-Rane-Sixty.command (uninstall); ENTER when it has finished.",
-           "Opcional (x para conservar el driver): ejecuta Desinstalar-Rane-Sixty.command; ENTER cuando termine.") },
+      PLAN("Optional (x to keep the driver): run Uninstall.command; ENTER when it has finished.",
+           "Opcional (x para conservar el driver): ejecuta Desinstalar.command; ENTER cuando termine.") },
 };
 const size_t kKitNSteps = sizeof kKitSteps / sizeof kKitSteps[0];

@@ -4,17 +4,24 @@
        Built on the Rane SL drivers by pepelee (PPLEE), @pepeleedj
 ========================================================================
 
-The files in this folder have Spanish names. In English:
+En español: la carpeta Español tiene estas instrucciones (LEEME.txt) y
+los comandos en español.
 
-  Instalar-Rane-Sixty.command     -> Install
-  Desinstalar-Rane-Sixty.command  -> Uninstall
-  Panel-Control-Sixty.command     -> Control panel
-  Diagnostico-Rane-Sixty.command  -> Diagnostic
-  Pruebas-Rane-Sixty.command      -> Test kit
-  LEEME-INSTRUCCIONES.txt         -> these instructions, in Spanish
 
-The commands and the installer speak English or Spanish, following your
-Mac's language (System Settings -> General -> Language & Region).
+WHICH ONE DO I RUN?
+-------------------
+- Install.command installs the driver; Uninstall.command removes it.
+- Test-Kit.command: to help test the driver with your mixer. Guided,
+  about 40 to 50 minutes by model: quiet tones, a few things to do at
+  the mixer and a few questions. It writes a zip on your Desktop that
+  already holds the diagnostic: attach the zip to the test report form
+  for your mixer on GitHub.
+- Diagnostic-Capture.command: for when something's wrong. A few
+  seconds, no questions, one text file on your Desktop: attach it to a
+  Bug report on GitHub. It works before installing too.
+- Control-Panel.command shows the mixer's status (the Sixty Control
+  Panel app).
+GitHub issues: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
 WARNING: NOT YET TESTED ON HARDWARE
@@ -22,13 +29,13 @@ WARNING: NOT YET TESTED ON HARDWARE
 No Sixty-series mixer has been available to test this driver on, so it
 may not work yet. What it knows about the mixers comes from Rane's own
 drivers and firmware, not from a mixer. If it doesn't work,
-"Desinstalar-Rane-Sixty.command" removes it; you can then reinstall
+"Uninstall.command" removes it; you can then reinstall
 Rane's original driver if your Mac supports it.
 
 
 KNOWN GAPS: READ THIS FIRST
 ---------------------------
-(The same list in Spanish: LEEME-INSTRUCCIONES.txt.)
+(The same list in Spanish: Español/LEEME.txt.)
 
 This is a test build. Nobody has used it with a Sixty-series mixer
 yet, so it may not work at all.
@@ -58,13 +65,12 @@ Not there, on purpose:
   your Mac can run it.
 
 If you try it: plug in your mixer and run the test kit,
-"Pruebas-Rane-Sixty.command". It plays only quiet tones and never
-touches the mixer's firmware. It saves a zip on your Desktop: attach it
-to a new issue for your mixer at
+"Test-Kit.command". It plays only quiet tones and never touches the
+mixer's firmware. It saves a zip on your Desktop, with the diagnostic
+in it: attach it to a new issue for your mixer at
 https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
-If something goes wrong, "Diagnostico-Rane-Sixty.command" writes one
-file you can attach instead, and "Desinstalar-Rane-Sixty.command"
-removes the driver.
+If something goes wrong, "Diagnostic-Capture.command" writes one file
+for a Bug report, and "Uninstall.command" removes the driver.
 
 
 1. COMPATIBILITY
@@ -96,42 +102,42 @@ removes the driver.
 
 2. WHAT IS IN THIS FOLDER
 -------------------------
-- RaneSixty-macOS-Universal.pkg  -> The macOS graphical installer. It
-                                    installs the CoreAudio driver, the
-                                    MIDI driver, the SixtyOneApi,
-                                    SixtyTwoApi and SIXTY-EIGHTApi
-                                    libraries for Serato DJ Pro 2.5.5,
-                                    the Sixty Control Panel app (in
-                                    Applications) and the sixtypanel,
-                                    sixtydump, sixtyflash, sixtydiag and
-                                    sixtykit tools (in /usr/local/bin).
-- Instalar-Rane-Sixty.command    -> (Install) One-click installer
-                                    (removes Gatekeeper's quarantine
-                                    and installs everything).
-- Desinstalar-Rane-Sixty.command -> (Uninstall) Removes the driver and
-                                    its components.
-- Panel-Control-Sixty.command    -> (Control panel) Opens the Sixty
-                                    Control Panel app (or shows the
-                                    mixer's status in Terminal, with
-                                    sixtypanel).
-- Diagnostico-Rane-Sixty.command -> (Diagnostic) Writes one text file
-                                    on your Desktop with what the Mac,
-                                    the driver and the mixer report,
-                                    for a GitHub issue. It works before
-                                    installing too.
-- Pruebas-Rane-Sixty.command     -> (Test kit) Tests the driver with
-                                    your mixer, step by step, and
-                                    writes a results zip on your
-                                    Desktop (section 6).
-- README-INSTRUCTIONS.txt        -> These instructions.
-- LEEME-INSTRUCCIONES.txt        -> These instructions, in Spanish.
-- tools/firmware (beside this folder) -> Firmware tools: the extractor
-                                    that takes the firmware from your
-                                    copy of Rane's drivers, and its
-                                    README. Rane's firmware isn't
-                                    included.
-- tools/sixtydiag.sh             -> The diagnostic that
-                                    Diagnostico-Rane-Sixty.command runs.
+- RaneSixty-macOS-Universal.pkg -> The macOS graphical installer. It
+                                   installs the CoreAudio driver, the
+                                   MIDI driver, the SixtyOneApi,
+                                   SixtyTwoApi and SIXTY-EIGHTApi
+                                   libraries for Serato DJ Pro 2.5.5,
+                                   the Sixty Control Panel app (in
+                                   Applications) and the sixtypanel,
+                                   sixtydump, sixtyflash, sixtydiag and
+                                   sixtykit tools (in /usr/local/bin).
+- Install.command               -> One-click installer (removes
+                                   Gatekeeper's quarantine and installs
+                                   everything).
+- Uninstall.command             -> Removes the driver and its
+                                   components.
+- Control-Panel.command         -> Opens the Sixty Control Panel app
+                                   (or shows the mixer's status in
+                                   Terminal, with sixtypanel).
+- Test-Kit.command              -> Tests the driver with your mixer,
+                                   step by step, and writes a results
+                                   zip on your Desktop (section 6).
+- Diagnostic-Capture.command    -> Writes one text file on your Desktop
+                                   with what the Mac, the driver and
+                                   the mixer report, for a Bug report.
+                                   It works before installing too.
+                                   English only.
+- README.txt                    -> These instructions.
+- Español                       -> These instructions in Spanish
+                                   (LEEME.txt), and the install,
+                                   uninstall, control-panel and
+                                   test-kit commands in Spanish.
+- tools/firmware                -> Firmware tools: the extractor that
+                                   takes the firmware from your copy of
+                                   Rane's drivers, and its README.
+                                   Rane's firmware isn't included.
+- tools/sixtydiag.sh            -> The diagnostic that
+                                   Diagnostic-Capture.command runs.
 
 * sixtyflash (the firmware update over USB) HAS NEVER BEEN USED ON A
   MIXER: none has been available to try it on. If an update is
@@ -147,7 +153,7 @@ NEITHER needs the computer restarted, except an Intel Mac that had
 Rane's original driver loaded):
 
 OPTION A (Recommended and quickest):
-1. Double-click "Instalar-Rane-Sixty.command".
+1. Double-click "Install.command".
    (If macOS asks whether to open it, right-click it -> Open.)
 2. Type your Mac's password when the window asks for it, and press ENTER.
 3. The audio engine and the MIDI server restart by themselves.
@@ -165,8 +171,8 @@ OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
   If Apple's security warning appears after copying the folder to
   another Mac, open the Terminal app, type:
     xattr -cr
-  (with a space at the end), drag this folder into Terminal and press
-  ENTER. Then open "Instalar-Rane-Sixty.command" or the ".pkg".
+  (with a space at the end), drag the Rane-Sixty-Installer folder into
+  Terminal and press ENTER. Then open "Install.command" or the ".pkg".
 
 * The installer and the uninstaller restart macOS's MIDI server
   (MIDIServer) for every logged-in user: close apps that use MIDI
@@ -220,18 +226,20 @@ This driver has not been tested with a mixer yet: your results help.
 Never test before a gig. The test page, with every step and what it
 proves, is docs/COMMUNITY-TESTING.md in the project on GitHub.
 
-- "Pruebas-Rane-Sixty.command" (the test kit) checks the driver step by
-  step and asks you to do a few things: plug and unplug the mixer, move
-  its controls, play a source. It takes about 45 minutes, every step can
-  be skipped, and it can be stopped and run again to carry on. It plays
-  only quiet test tones: keep the master, booth and headphone levels
-  down. It never updates the firmware. It writes
-  rane-sixty-results-<model>-<date>.zip on your Desktop.
-- "Diagnostico-Rane-Sixty.command" (the diagnostic) writes
-  rane-sixty-diagnostic-<date>-<time>.txt on your Desktop.
+- "Test-Kit.command" (the test kit) checks the driver step by step and
+  asks you to do a few things: plug and unplug the mixer, move its
+  controls, play a source. It takes about 40 to 50 minutes, by model,
+  every step can be skipped, and it can be stopped and run again to
+  carry on. It plays only quiet test tones: keep the master, booth and
+  headphone levels down. It never updates the firmware. It writes
+  rane-sixty-results-<model>-<date>.zip on your Desktop, with the
+  diagnostic in it: attach the zip to the test report form for your
+  mixer on GitHub.
+- "Diagnostic-Capture.command" (the diagnostic) writes
+  rane-sixty-diagnostic-<date>-<time>.txt on your Desktop: attach it
+  to a Bug report, for something that's wrong.
 - Neither keeps your name, your Mac's name, serial numbers or personal
-  files. Read what they wrote, then attach both to an issue on GitHub,
-  using the form for your mixer.
+  files. Read what they wrote before you attach it.
 
 ========================================================================
   Built on the Rane SL drivers: original idea and project by

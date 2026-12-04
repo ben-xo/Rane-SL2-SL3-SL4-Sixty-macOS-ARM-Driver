@@ -316,7 +316,7 @@ A whole run-through on a Mac with no mixer: install, every model's view, the kit
 restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for a moment.
 
 1. **Build and install.** `make package-sim`, then install `build/sim/RaneSixty-macOS-Universal.pkg` (or run
-   `Instalar-Rane-Sixty.command` from the unzipped `Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip`). Check the
+   `Install.command` from the unzipped `Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip`). Check the
    installer's title and Welcome page say "DEBUG / SIMULATOR BUILD: not for testers".
 2. **Switch it on.** In Terminal: `sixtysim on 68`, then `sixtysim status`. Audio MIDI Setup shows the audio
    device "SIXTY-EIGHT (SIMULATED)" (10 out, 12 in, 48 kHz) and, in its MIDI window, "SIXTY-EIGHT (SIMULATED)"
@@ -335,7 +335,7 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    goes and comes back as the model, and the panel shows its view: its channels (8 or 10 out), its firmware,
    one USB port on the Sixty-One, the MIDI channels on the Sixty-One and Sixty-Eight, the beat clock on the
    Sixty-Two and Sixty-Four. `sixtysim controls` lists each model's controls.
-5. **The kit, end to end.** With `sixtysim on 68` (or any model), run `sixtykit` (or `Pruebas-Rane-Sixty.command`).
+5. **The kit, end to end.** With `sixtysim on 68` (or any model), run `sixtykit` (or `Test-Kit.command`).
    It says what to expect against the simulated mixer and what to do, and names its folder SIMULATED; it prints no
    list of steps (`sixtykit --plan 68` does, for reading beforehand). Press ENTER at `start.quit`: that is the
    one prompt. The automatic checks run on their own, then what the driver can carry, which the kit acts out
@@ -354,7 +354,7 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    steps that read the panel, watch the meters, listen or plug into a socket, and the kit's own reinstall and
    uninstall (they would replace the debug driver). At the end, check the zip: `rane-sixty-results-SIMULATED-sixty-eight-<date>.zip`, every file in it
    named and headed SIMULATED, and `python3 -I tools/kit/ingest.py <zip>` refusing it.
-6. **Uninstall.** `sixtysim off`, then `Desinstalar-Rane-Sixty.command`: the driver, the tools and `sixtysim`
+6. **Uninstall.** `sixtysim off`, then `Uninstall.command`: the driver, the tools and `sixtysim`
    go; Audio MIDI Setup lists no Sixty device.
 
 ## SL-family shape

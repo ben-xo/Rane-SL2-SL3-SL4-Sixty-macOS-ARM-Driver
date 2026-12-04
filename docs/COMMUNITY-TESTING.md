@@ -9,8 +9,8 @@ What the testing has to answer, one question per ID, is in `docs/OPEN-QUESTIONS.
 
 ## 1. The diagnostic: one command, one file
 
-A tester runs one command, `sixtydiag`, or double-clicks `Diagnostico-Rane-Sixty.command` (the diagnostic; its
-name is Spanish, as `docs/LOCALISATION.md` asks) from the download, which runs the download's own copy, so it
+A tester runs one command, `sixtydiag`, or double-clicks `Diagnostic-Capture.command` (the diagnostic: a few
+seconds, no questions; English only, `docs/LOCALISATION.md`) from the download, which runs the download's own copy, so it
 works before the driver is installed. It is `tools/sixtydiag.sh`. It needs no `sudo`, sends nothing to the mixer except the read-only queries `sixtydump` already makes, and
 writes one plain-text file to the Desktop: `rane-sixty-diagnostic-<date>-<time>.txt`. It then opens the
 file and says: "read it, then drag it into your GitHub issue".
@@ -103,7 +103,7 @@ steps that need the tester, grouped by where the tester is.
   macOS's audio and MIDI services, which interrupts every app using sound.
 - The installer removes Rane's own Sixty driver. On Apple silicon that driver never worked. On an Intel Mac
   that still runs it, the tester should keep Rane's installer, to put it back.
-- `Desinstalar-Rane-Sixty.command` removes everything the package installed, which was checked on a Mac
+- `Uninstall.command` (`Español/Desinstalar.command`) removes everything the package installed, which was checked on a Mac
   on 2026-12-03. The diagnostic confirms it afterwards.
 
 ## 5. How results flow back
@@ -151,10 +151,11 @@ we're prepared to risk.
 Ben's answers to this design's questions (2026-12-03):
 
 1. **Issue forms:** one per model, plus a catch-all (section 2).
-2. **Packaged tests:** the download carries a double-click test kit, `Pruebas-Rane-Sixty.command`, which runs
+2. **Packaged tests:** the download carries a double-click test kit, `Test-Kit.command` (`Español/Pruebas.command`), which runs
    the installed `sixtykit`, the loopback test among its steps (section 8): no tester builds anything.
 3. **Language:** everything the diagnostic and the test kit tell and ask the user is in English or Spanish,
-   by the Mac's language (`docs/LOCALISATION.md`); the files they write stay English, and so do the issue
+   by the command the tester opens: the English one at the top of the download or its twin in `Español/`
+   (`docs/LOCALISATION.md`); the files they write stay English, and so do the issue
    forms.
 4. **Debug builds:** always the release build and the diagnostic; a debug build only when a maintainer asks
    for one. The kit never asks, so the questions that need one stay open.
@@ -163,7 +164,7 @@ Ben's answers to this design's questions (2026-12-03):
 
 ## 8. The test kit
 
-`sixtykit` (`tools/kit/`), run by double-clicking `Pruebas-Rane-Sixty.command` (the test kit) or from Terminal.
+`sixtykit` (`tools/kit/`), run by double-clicking `Test-Kit.command` (in Spanish, `Español/Pruebas.command`) or from Terminal.
 It has never been run on a mixer.
 
 **Two roles in one run.**

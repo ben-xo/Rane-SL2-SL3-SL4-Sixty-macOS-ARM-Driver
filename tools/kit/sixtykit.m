@@ -332,14 +332,10 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
 
 int main(int argc, char **argv) {
   @autoreleasepool {
-    /* The first of the user's languages that is English or Spanish; English if neither (docs/LOCALISATION.md:
-       the rule tools/ui-lang.sh and Installer follow). */
-    for (NSString *l in [NSLocale preferredLanguages]) {
-        NSString *s = l.lowercaseString;
-        BOOL es = [s isEqual:@"es"] || [s hasPrefix:@"es-"] || [s hasPrefix:@"es_"];
-        BOOL en = [s isEqual:@"en"] || [s hasPrefix:@"en-"] || [s hasPrefix:@"en_"];
-        if (es || en) { g_kit_es = es; break; }
-    }
+    /* Spanish when UI_LANG is es (the download's Español/Pruebas.command sets it), English otherwise, whatever
+       the Mac's language: the rule every end-user script follows (docs/LOCALISATION.md). */
+    const char *lang = getenv("UI_LANG");
+    g_kit_es = lang && !strcmp(lang, "es");
     const char *simulate = NULL, *answers = NULL, *out = NULL;
     double level = -30;
     BOOL fresh = NO;
