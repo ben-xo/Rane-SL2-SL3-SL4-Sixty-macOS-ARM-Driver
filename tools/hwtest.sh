@@ -160,7 +160,7 @@ echo "Sixty-series hardware tests, $(date)"
 echo "(not yet run on a mixer: report what they say)"
 echo
 echo "== 0. without a mixer"
-for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sixtydbg" "$B/chrec" "$B/meters" "$B/startcheck" "$B/devprobe" "$ROOT/SixtyDevice"; do
+for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sixtydbg" "$B/chrec" "$B/meters" "$B/startcheck" "$B/devprobe" "$B/memload" "$ROOT/SixtyDevice"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
 # The driver's transaction lists must not cross a memory page: one that does can panic the Mac (the SL 4
@@ -384,9 +384,10 @@ else
     echo "$out" | grep -q 'RESULT: 0 glitches, 0 level drops' && record PASS "glitch test, 30 s, no heartbeat" \
         || record FAIL "glitch test, 30 s, no heartbeat" "$out"
 
-    # Idle and with every core loaded, with the driver's counters: a debug build only.
+    # Idle and under memload (the memory system loaded, not only the cores), with the driver's counters:
+    # a debug build only.
     if [ $BUILD = debug ]; then
-        running "glitch test idle and with every core busy (about 70 s)"
+        running "glitch test idle and under memory load (about 75 s)"
         if "$ROOT/tools/latency/dptest.sh" 30 > /dev/null 2>&1; then record PASS "glitch test idle + loaded (dptest)"
         else record FAIL "glitch test idle + loaded (dptest)" "run tools/latency/dptest.sh 30"; fi
     else

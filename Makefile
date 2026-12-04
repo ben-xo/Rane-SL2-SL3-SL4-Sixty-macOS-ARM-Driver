@@ -170,7 +170,7 @@ apisettest:
 	tools/tests/apisettest
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin, both slices
-LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sixtydbg meters startcheck
+LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sixtydbg meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h plugin/SixtyModels.h

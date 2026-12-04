@@ -95,6 +95,7 @@ Later SL 4 commits, ported on top of the table above:
 | `plugin/SixtyMix.h`, `plugin/SixtyDevice.m`, `tools/tests/test-mix.c`, `Makefile` | `v1.4.1`: `625c48e` | in ProcessMix, a channel whose samples in the IO buffer include one not finite or beyond +24 dBFS is silenced for the buffer; one error line at stream stop if any was; `make mixtest` | the mixers take floats: `mix_to_mixer` clips and maps a NaN to silence, with no integer conversion (the SL 4's `mix_to_s32`); no volume, so the mute comes before the meters alone; the test covers 8 and 10 channels, built into `tools/tests` as the other host tests are |
 | `plugin/SixtyDevice.m`, `tools/firmware/sixtyflash.m`, `tools/check-kernel-buffers.sh`, `Makefile`, `AGENTS.md` | `v1.4.1`, #8: `ef108c3`, `be9a05e`, `e6a7590`, `0614fd3`, `8aaec78`, `8aa1a39` | every IO buffer from IOUSBHost's `ioDataWithCapacity:`: capture's per stream (released once the early reader is out of them), the HID IN and OUT buffers for the connection, the flasher's; `make check-kernel-buffers`, run by `make plugin`; the `TxList` comment on Apple's KernelUserShared lists | names only (the capture buffers are `CAP_PKTS` x 336 bytes); `sixtydump` reads through `sixtyflash`'s buffers too |
 | `plugin/SixtyDevice.m` ("Early read") | `v1.4.1`, #9: `34a2b65` | the SL 4 marks capture slots as the SL 2 does | nothing to port: `CAP_FILL_MARK`'s cross-reference names the SL 4 beside the SL 2 |
+| `tools/latency/memload.c`, `tools/latency/dptest.sh`, `tools/hwtest.sh`, `Makefile`, `tools/latency/README.md` | `v1.4.1`, #4: `d4f8148`, `a015efe` (the SL 2's `53c79b2`, `8ad95b8`) | `dptest.sh`'s loaded run under `memload` (one thread per core copying over buffers far larger than the cache, capped at a quarter of memory and 8 GB) instead of `yes` on every core, with the GB/s it applied; the counter lines' log tag stripped by one pattern | `memload.c` as it is; the tag pattern also matches this driver's `[SIXTY]`, so the line reads the same in all four |
 | `tools/sixtydump.m` | `v1.4.1`, #14: `eaf422b` | `sl4dump`'s advice names `sl4flash --update` | the same in `sixtydump`; the rest of #14 came here earlier from the SL 3's #31 |
 
 Compared with `v1.4.1` and not ported:
@@ -133,10 +134,8 @@ is the same at the tag, except `CHANGELOG.md`, whose only change is 1.4.0's rele
 
 ## Pending upstream
 
-SL 4 changes to port here: one in `v1.4.1` still to do, and those made or planned after it:
+SL 4 changes made or planned after `v1.4.1`, to port here when they land:
 
-- **SL 4 1.4.1's #4 (`d4f8148`, `a015efe`):** `dptest.sh` loads the memory system with `memload`, where this
-  repository's loads every core: to port.
 - **The SL alignment's phase 1 ports to the SL 4:**
   - `chrec` and `meters` without a fixed channel count (made here too, below: compare the two when the SL 4's
     lands, and keep one);
