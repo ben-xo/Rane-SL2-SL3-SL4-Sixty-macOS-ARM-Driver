@@ -673,6 +673,20 @@ def main():
                 continue
             res = check_zip(model, zpath, schema, inits[model], private, skipped)
             check_prompts(f"{model}:", r.stdout)
+            # The controls end on their own: each midi.ctl prompt watches for the change, with no ENTER to press, and
+            # every control the simulated tester moved (all but cue1, which it can't) is captured. The record source,
+            # set in a menu that may send nothing, ends with ENTER.
+            out_lines = r.stdout.splitlines()
+            ctl = [(prompt_key(out_lines, i), out_lines[i], out_lines[i + 1]) for i, line in enumerate(out_lines)
+                   if line.startswith(">>>") and (prompt_key(out_lines, i) or "").startswith("midi.ctl.")]
+            entered = [p[4:50] for k_, p, w in ctl
+                       if not (("ENTER" in p and "for your answer" in w) if k_ == "midi.ctl.recsource" else ("ENTER" not in p and "for the change" in w))]
+            moved = res["records"]["MIDI-01"]["value"]["controls"] if res else {}
+            empty = [n for n, v in moved.items() if n not in ("cue1", "recsource") and not (isinstance(v, str) and v.startswith("not asked"))
+                     and not (isinstance(v, dict) and v.get("raw"))]
+            check(ctl and not entered and moved and not empty,
+                  f"{model}: each control step ({len(ctl)}) waits for the control, with no ENTER (the record source with ENTER), and captures what it sent"
+                  + (f" (not: {(entered + empty)[:3]})" if entered or empty else ""))
             plan_out = subprocess.run([str(KIT), "--plan", model], capture_output=True, text=True, check=True).stdout
             check_names(f"{model}:", plan_out + r.stdout)
             check_labels(f"{model}:", model, plan_out + r.stdout)

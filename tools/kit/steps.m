@@ -886,14 +886,36 @@ static void step_handshake(KitRun *k) {
 /* The tester moves controls; the kit captures the raw reports and the MIDI the device delivers (MIDI-01,
    MIDI-03, CH-02's input selectors). */
 typedef struct { const char *key, *en, *es; } KitControl;
-static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSString *es) {
+
+/* When the last of the mixer's control messages (anything but a sysex or a realtime byte) in the reports since t0
+   arrived; -1 if none has. */
+static double last_control_message(KitRun *k, double t0) {
+    double last = -1;
+    for (NSDictionary *m in midi_messages([k reportsFrom:t0 to:[k.be now]]))
+        if (![m[@"sysex"] boolValue] && ![m[@"realtime"] boolValue]) last = [m[@"t"] doubleValue];
+    return last;
+}
+
+/* One control: the kit waits for it to move, and the step ends once it has sent nothing for KIT_CONTROL_QUIET s,
+   with nothing to press (docs/TEST-DESIGN.md, goal 2). The kit doesn't wait for a known message: finding out
+   which messages each control sends is the point (MIDI-01). Whatever came is kept, even if the wait ran out or
+   the tester typed x after moving it; nothing at all is a skip. untilEnter: a procedure that pauses on its own
+   (a menu), which may send nothing at all; it ends when the tester presses ENTER instead. */
+static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSString *es, BOOL untilEnter) {
     double t0 = [k.be now];
-    NSString *a = [k ask:key en:en es:es kind:KitAskDo];
+    if (untilEnter) {
+        if (![k ask:key en:en es:es kind:KitAskDo]) return nil;
+        [k.be sleep:0.3];
+    } else {
+        [k waitFor:key en:en es:es until:^BOOL {
+            double last = last_control_message(k, t0);
+            return last >= 0 && [k.be now] - last >= KIT_CONTROL_QUIET;
+        } timeout:KIT_WAIT_PERSON];
+    }
     double t1 = [k.be now];
-    if (!a) return nil;
-    [k.be sleep:0.3];
-    NSArray *reps = [k reportsFrom:t0 to:t1 + 0.3];
-    NSArray *midi = [k midiFrom:t0 to:t1 + 0.3];
+    NSArray *reps = [k reportsFrom:t0 to:t1];
+    if (!untilEnter && !reps.count) return nil;
+    NSArray *midi = [k midiFrom:t0 to:t1];
     NSMutableArray *delivered = [NSMutableArray array];
     for (NSDictionary *m in midi) if (delivered.count < 64) [delivered addObject:hexd(m[@"bytes"])];
     return @{ @"raw": control_summary(midi_messages(reps)), @"raw_reports": @(reps.count), @"coremidi": delivered,
@@ -902,18 +924,18 @@ static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSS
 
 static void step_controls(KitRun *k) {
     KitControl c[] = {
-        { "midi.ctl.crossfader", "Move {xfader} from one end to the other and back, then press ENTER.",
-          "Mueve {xfader} de un extremo al otro y vuelve, y pulsa ENTER." },
-        { "midi.ctl.fader2", "Move {ch2.fader} all the way up and down, then press ENTER.",
-          "Mueve {ch2.fader} hasta arriba y hasta abajo, y pulsa ENTER." },
-        { "midi.ctl.eq1", "Turn {ch1.eq_high} from one end to the other, then back to the middle; press ENTER.",
-          "Gira {ch1.eq_high} de un extremo al otro y dejalo en el centro; pulsa ENTER." },
-        { "midi.ctl.filter1", "Turn {ch1.filter} from one end to the other, then back to the middle; press ENTER.",
-          "Gira {ch1.filter} de un extremo al otro y dejalo en el centro; pulsa ENTER." },
-        { "midi.ctl.cue1", "Press {ch1.cue} twice, then press ENTER.",
-          "Pulsa dos veces {ch1.cue}, y pulsa ENTER." },
-        { "midi.ctl.fx", "Press {ch1.flexfx}, then press it again to put it back as it was; press ENTER.",
-          "Pulsa {ch1.flexfx} y pulsalo otra vez para dejarlo como estaba; pulsa ENTER." },
+        { "midi.ctl.crossfader", "Move {xfader} from one end to the other and back.",
+          "Mueve {xfader} de un extremo al otro y vuelve." },
+        { "midi.ctl.fader2", "Move {ch2.fader} all the way up and down.",
+          "Mueve {ch2.fader} hasta arriba y hasta abajo." },
+        { "midi.ctl.eq1", "Turn {ch1.eq_high} from one end to the other, then back to the middle.",
+          "Gira {ch1.eq_high} de un extremo al otro y dejalo en el centro." },
+        { "midi.ctl.filter1", "Turn {ch1.filter} from one end to the other, then back to the middle.",
+          "Gira {ch1.filter} de un extremo al otro y dejalo en el centro." },
+        { "midi.ctl.cue1", "Press {ch1.cue} twice.",
+          "Pulsa dos veces {ch1.cue}." },
+        { "midi.ctl.fx", "Press {ch1.flexfx}, then press it again to put it back as it was.",
+          "Pulsa {ch1.flexfx} y pulsalo otra vez para dejarlo como estaba." },
         /* No Sixty has a record source selector on its panel [read: each owner's manual]: the Sixty-Two and Sixty-Four set
            each channel's in a menu (SHIFT and the channel's CUE), the Sixty-One and Sixty-Eight only in Rane's control
            panel, so there it isn't asked. Serato's CC 33 is a message Serato sends the mixer, not a control. */
@@ -929,7 +951,7 @@ static void step_controls(KitRun *k) {
         NSString *none = !strcmp(c[i].key, "midi.ctl.recsource") ? kit_none(k.model, @"record_source") : nil;
         if (none) { v[[@(c[i].key) substringFromIndex:9]] = [@"not asked: " stringByAppendingString:none]; continue; }
         asked++;
-        NSDictionary *r = capture_control(k, @(c[i].key), te(k, 1, @(c[i].en)), ts(k, 1, @(c[i].es)));
+        NSDictionary *r = capture_control(k, @(c[i].key), te(k, 1, @(c[i].en)), ts(k, 1, @(c[i].es)), !strcmp(c[i].key, "midi.ctl.recsource"));
         NSString *name = [@(c[i].key) substringFromIndex:9];
         v[name] = r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"raw_reports", @"coremidi" ]] : @"skipped";
         if (r) { done++; [log appendFormat:@"== %@\n%@\n", name, r[@"log"]]; }
@@ -939,8 +961,8 @@ static void step_controls(KitRun *k) {
     int selDone = 0;
     for (int ch = 1; ch <= channels(k); ch++) {
         NSDictionary *r = capture_control(k, [NSString stringWithFormat:@"midi.ctl.selector%d", ch],
-                                          te(k, ch, @"Turn {ch.source} through each of its positions ({ch.source.positions}), then back to where it was; press ENTER."),
-                                          ts(k, ch, @"Pasa {ch.source} por cada una de sus posiciones ({ch.source.positions}) y vuelve a dejarlo como estaba; pulsa ENTER."));
+                                          te(k, ch, @"Turn {ch.source} through each of its positions ({ch.source.positions}), then back to where it was."),
+                                          ts(k, ch, @"Pasa {ch.source} por cada una de sus posiciones ({ch.source.positions}) y vuelve a dejarlo como estaba."), NO);
         sel[channel_key(ch)] = r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"raw_reports", @"coremidi" ]] : @"skipped";
         if (r) { selDone++; [log appendFormat:@"== input selector, channel %d from the left\n%@\n", ch, r[@"log"]]; }
     }
@@ -952,8 +974,8 @@ static void step_controls(KitRun *k) {
       notes:@"the CC each channel's selector sends, by its place from the left"];
     /* The Sixty-Eight's FLEXFX buttons: the raw channel and note, and what CoreMIDI delivers (MIDI-03). */
     if (k.model->bit == KM68) {
-        NSDictionary *r = capture_control(k, @"midi.ctl.flexfx", te(k, 1, @"Press the {q:ch.flexfx} button of each channel in turn, from the left, once each; then press ENTER."),
-                                          ts(k, 1, @"Pulsa el boton {q:ch.flexfx} de cada canal por turno, desde la izquierda, una vez cada uno; y pulsa ENTER."));
+        NSDictionary *r = capture_control(k, @"midi.ctl.flexfx", te(k, 1, @"Press the {q:ch.flexfx} button of each channel in turn, from the left, once each."),
+                                          ts(k, 1, @"Pulsa el boton {q:ch.flexfx} de cada canal por turno, desde la izquierda, una vez cada uno."), NO);
         if (r) [log appendFormat:@"== FLEXFX buttons\n%@\n", r[@"log"]];
         [k writeText:log name:@"captures/midi-controls.txt"];
         [k part:@"MIDI-03" name:@"flexfx" status:r ? ANS : SKP value:r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"coremidi" ]] : nil
@@ -2173,11 +2195,11 @@ const KitStep kKitSteps[] = {
       GUIDED(KitPhaseMixer, 60, 0),
       PLAN("Read off the mixer what is printed for {unconfirmed}, and type each as printed.",
            "Lee en el mezclador lo que hay impreso para {unconfirmed}, y escribe cada uno tal como esta impreso.") },
-    { "midi.controls", S2, "MIDI-01,MIDI-03,CH-02", KMALL, step_controls, "The mixer's controls", "Los controles del mezclador", GUIDED(KitPhaseMixer, 180, 0),
-      PLAN("Move each control the kit names, ENTER after each: the crossfader, a fader, the {q:ch.eq_high} and {q:ch.filter} knobs, a cue button, "
+    { "midi.controls", S2, "MIDI-01,MIDI-03,CH-02", KMALL, step_controls, "The mixer's controls", "Los controles del mezclador", GUIDED(KitPhaseMixer, 180, KIT_WAIT_PERSON),
+      PLAN("Move each control the kit names; each step ends once the control has been still for 3 s (the record source with ENTER): the crossfader, a fader, the {q:ch.eq_high} and {q:ch.filter} knobs, a cue button, "
            "{q:ch.flexfx}, {?proc.record_source|the record source in the mixer's menu ({q:shift} and a cue button), }each channel's selector "
            "(and on the Sixty-Eight each channel's {q:ch.flexfx}).",
-           "Mueve cada control que el kit nombra, ENTER tras cada uno: el crossfader, un fader, los mandos {q:ch.eq_high} y {q:ch.filter}, un boton de cue, "
+           "Mueve cada control que el kit nombra; cada paso termina cuando el control lleva 3 s quieto (la fuente de grabacion con ENTER): el crossfader, un fader, los mandos {q:ch.eq_high} y {q:ch.filter}, un boton de cue, "
            "{q:ch.flexfx}, {?proc.record_source|la fuente de grabacion en el menu del mezclador ({q:shift} y un boton de cue), }el selector de cada canal "
            "(y en el Sixty-Eight el {q:ch.flexfx} de cada canal).") },
     { "out.pairs", S3, "CH-01,CH-02", KMALL, step_out_pairs, "Which channel each output pair reaches", "A que canal llega cada par de salida", GUIDED(KitPhaseMixer, 150, 0),

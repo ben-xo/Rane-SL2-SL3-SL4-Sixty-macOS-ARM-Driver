@@ -298,6 +298,10 @@
         _rclk = @[ @((int)'RAN4') ];
     } else if ([key isEqual:@"serato.portb"]) {
         _port = 1;
+    } else if ([key hasPrefix:@"midi.ctl."]) {
+        /* The control moves, then is still for the kit's quiet time. */
+        [self act:key];
+        [self sleep:KIT_CONTROL_QUIET];
     }
     [self sleep:2.0];
     return cond();

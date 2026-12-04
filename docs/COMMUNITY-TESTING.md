@@ -224,7 +224,9 @@ It has never been run on a mixer.
   then, never translated, `    (waits up to <n> s for the change; <id>)`, or `    (waits for your answer;
   <id>)` for a typed answer, which waits without limit and whose keys end the instruction. A step that waits
   for the tester to do something gives them 300 s (900 s as its group's first prompt), or 600 s where an
-  optional step may mean fetching another device. The driver's log is streamed to the results folder for the
+  optional step may mean fetching another device. A control step (each control, each channel's selector) ends
+  by itself once the control has moved and then been still for 3 s, with nothing to press; the record source,
+  set in a menu that may send nothing, ends with ENTER. The driver's log is streamed to the results folder for the
   whole run, synced to disk every 5 s, and the zip gets it scrubbed (`driver-log.txt`). A channel is always named by its place
   from the left and its labels, never by a Serato deck number; the kit asks which deck numbering the
   tester's Serato uses (four decks: 1-2 on the leftmost pair of channels, or on the centre pair) and

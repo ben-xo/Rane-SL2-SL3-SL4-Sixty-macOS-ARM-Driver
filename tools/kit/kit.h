@@ -106,6 +106,9 @@ typedef enum {
    limit. */
 #define KIT_WAIT_PERSON 300.0
 #define KIT_WAIT_FETCH  600.0
+/* A control step ends once the control has moved and then sent nothing for this long: the move is done, with no
+   ENTER to press (steps.m, capture_control). */
+#define KIT_CONTROL_QUIET 3.0
 
 /* Every prompt, whichever backend shows it, in the format shared by the kit and the hwtest scripts
    (docs/TEST-DESIGN.md, goals 5 and 6; docs/LOCALISATION.md): two lines from one printf, newline-terminated and
