@@ -186,6 +186,14 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h plugin/SixtyModels
 hwtest: plugin api panel apitest latency
 	tools/hwtest.sh $(ARGS)
 
+# a whole validation pass in one window (tools/validate.sh, the SL drivers' shared script; docs/TEST-DESIGN.md
+# goal 1a): it installs the debug build and then the release package itself (one sudo prompt), captures the
+# driver's log, runs every automatic check, the steps at the mixer last, and prints one summary. The loopback
+# set up through the mixer, the package installed once before. ARGS="--package <pkg>" tests a given package,
+# "--no-physical" leaves out the steps at the mixer. Never run on a mixer: none has been available.
+validate: panel apitest latency
+	tools/validate.sh $(ARGS)
+
 # mixtest: what the driver does to the clients' mix (plugin/SixtyMix.h: data that isn't audio silenced, the
 # clip to the mixer's samples), on the host: no mixer needed (tools/tests/test-mix.c; the SL 4's, from its 1.4.1)
 mixtest:
@@ -211,4 +219,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-kernel-buffers check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: all plugin check-kernel-buffers check-txlists install validate captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest

@@ -303,6 +303,14 @@ three drivers", read the SL drivers and this one: the same rules hold here.
   (`processByPid`: what was running, its parent, its age) as well as the backtrace.
 - `make hwtest` runs the hardware tests in one go; read `tools/latency/README.md` for the setup. With no mixer
   it runs only the checks that need none and stops.
+- **A maintainer's validation run with a mixer is one command:** `make validate` (`tools/validate.sh`, the SL
+  drivers' script: only its device block is the Sixty's), with the loopback set up and the package installed
+  once before. It captures the driver's log with a periodic sync itself, installs the debug build and then the
+  release package (one sudo prompt), runs hwtest, `stopstress.sh` and the package checks, ends with the steps at
+  the mixer, and prints one summary to paste. With no Sixty-series mixer on USB it says "not run" and stops
+  before asking for anything; it has never run on a mixer, as none has been available. It is not the testers'
+  route (the test kit is), it doesn't check an install and uninstall on a Mac with no mixer (`docs/RELEASING.md`
+  does), and it doesn't run against the simulated mixer (hwtest refuses it).
 - Audio changes: the loopback through the mixer (USB out to a channel, the channel to the record bus, the
   record bus back to USB in: `tools/latency/README.md`, [inferred] until checked). Then
   `tools/latency/dptest.sh` and `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have
