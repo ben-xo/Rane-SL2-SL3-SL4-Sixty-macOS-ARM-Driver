@@ -310,18 +310,23 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
     NSString *zip = kit_run_all(k);
     if (!zip) return 1;
     /* The last lines: what to do now. A run against the driver's simulator is for checking the kit, never for an issue
-       (ingest.py refuses it). */
-    if (k.simulatedMixer)
+       (ingest.py refuses it), so it opens nothing. A real run says a Finder window will open, then opens it on the
+       zip's folder with the zip selected: the zip sits beside the results folder, not in it. */
+    if (k.simulatedMixer) {
         printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done: SIMULATED, for checking the kit; never attach it to an issue.\nResults: %@ and %@",
-                                k.outDir, zip.lastPathComponent],
+                                k.outDir, zip],
                                [NSString stringWithFormat:@"Terminado: SIMULADO, para comprobar el kit; no lo adjuntes nunca a un issue.\nResultados: %@ y %@",
-                                k.outDir, zip.lastPathComponent]).UTF8String);
-    else
-        printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done.\nWhat to do now: read summary.txt in %@, then attach %@ to a new issue for your mixer at "
-                                "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues", k.outDir, zip.lastPathComponent],
-                               [NSString stringWithFormat:@"Terminado.\nQue hacer ahora: lee summary.txt en %@, y adjunta %@ a un issue nuevo para tu "
-                                "mezclador en https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues", k.outDir, zip.lastPathComponent]).UTF8String);
-    [be reveal:k.outDir];
+                                k.outDir, zip]).UTF8String);
+        return 0;
+    }
+    printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done.\nWhat to do now: read summary.txt in %@, then attach %@ to a new issue for your mixer at "
+                            "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues\n"
+                            "A Finder window opens with the zip selected.", k.outDir, zip],
+                           [NSString stringWithFormat:@"Terminado.\nQue hacer ahora: lee summary.txt en %@, y adjunta %@ a un issue nuevo para tu "
+                            "mezclador en https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues\n"
+                            "Se abre una ventana del Finder con el zip seleccionado.", k.outDir, zip]).UTF8String);
+    fflush(stdout);
+    [be reveal:zip];
     return 0;
 }
 
