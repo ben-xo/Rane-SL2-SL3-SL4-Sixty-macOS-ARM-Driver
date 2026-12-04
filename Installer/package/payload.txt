@@ -80,6 +80,5 @@
 ./usr/local/bin
 ./usr/local/bin/sixtydiag
 ./usr/local/bin/sixtydump
-./usr/local/bin/sixtyflash
 ./usr/local/bin/sixtykit
 ./usr/local/bin/sixtypanel

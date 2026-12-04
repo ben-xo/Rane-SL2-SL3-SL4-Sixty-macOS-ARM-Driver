@@ -18,12 +18,12 @@ This is a test build. Nobody has used it with a Sixty-series mixer yet, so it ma
 - the Sixty-Four with Serato: part of how Serato checks it's talking to a Sixty-Four is our best guess;
 - the Sixty-Two Z: it should look like a Sixty-Two to your Mac, but nobody has checked;
 - a second computer on the mixer's other USB port at the same time;
-- Intel Macs;
-- the firmware update tool (`sixtyflash`): it has never been run on a mixer. Don't use it unless we ask you to.
+- Intel Macs.
 
 **Not there, on purpose:**
 - no volume control on the Mac: use the mixer's faders and master level;
 - 48 kHz only;
+- no firmware updates: keep the firmware your mixer has (the test kit records its version);
 - macOS 12 (Monterey) or later;
 - Serato DJ Pro versions after 2.5.5 don't support these mixers for DVS;
 - installing it removes Rane's own driver for these mixers. Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
@@ -39,7 +39,7 @@ This is a test build. Nobody has used it with a Sixty-series mixer yet, so it ma
 - **The installer package** (`make package`, checked by `tools/check-package.sh`): it removes Rane's own drivers for the four mixers, and installs the driver, the MIDI driver, the frameworks, the empty kexts Serato checks for, the Sixty Control Panel and the command-line tools. It restarts the Mac's audio, with AirPlay's helper, which can otherwise keep it busy and the Mac slow, so the driver loads without a restart. The download is one folder: the commands in English with `README.txt`, and their Spanish twins with `LEEME.txt` in `Español/`, each saying which one to run; installer pages that say the driver is untested.
 - **The Sixty Control Panel** (macOS 12+): the attached model, its firmware against Rane's last, the driver's version, the USB port (and whether a computer is on the other), latency and the input safety offset, level meters for the model's inputs and outputs, the MIDI channels (Sixty-One, Sixty-Eight) and beat clock (Sixty-Two, Sixty-Four), and a link to Audio MIDI Setup. Its icon, and the installer's background, are a plain mixer.
 - **`sixtypanel`**: the same status, the model's channels, and the MIDI settings, in Terminal.
-- **Firmware tools** (`tools/firmware/`), never used on a mixer: the extractor (each model's image from a user's copy of Rane's 2.0.0b3 drivers), `sixtyflash` (Rane's update sequence and every safety check of the SL flashers; it acts only when told to by name, with exactly one action, `--update`, `--check`, `--backup-only` or `--leave-updater`, and with none prints its usage and touches nothing) and `sixtydump` (read-only).
+- **Firmware tools, in the source only** (`tools/firmware/`): not in the package or the download for the test builds, and never used on a mixer: the extractor (each model's image from a user's copy of Rane's 2.0.0b3 drivers), `sixtyflash` (Rane's update sequence and every safety check of the SL flashers; it acts only when told to by name, with exactly one action, `--update`, `--check`, `--backup-only` or `--leave-updater`, and with none prints its usage and touches nothing). `sixtydump` (read-only) is in the package.
 - **Tests:** `make hwtest` (the hardware tests in one run; with no mixer it runs the checks that need none and stops; the steps at the mixer come last, with no list and no Enter gate: the first one's own wait is the gate, and one nobody does is SKIP, not FAIL; every prompt leads with its instruction, then its wait and step id (`docs/TEST-DESIGN.md`), none waiting less than 300 s; the summary gives each failure's reason, what wasn't tested and the test configuration; the driver's log streams to a file for the run), `tools/latency/` (round-trip latency and glitch tests, with the loopback through the mixer, [inferred]), `sixtyapitest`, and host-side tests that need no mixer (`make captest`, `sixctest`, `apisettest`, `miditest`, `midipushtest`).
 - `make validate` (`tools/validate.sh`, shared with the SL drivers): a maintainer's whole validation pass with a mixer, in one terminal window with one sudo prompt. It captures the driver's log itself, installs the debug build and then the release package, runs hwtest and `stopstress.sh`, checks the installed package against its payload, ends with the steps at the mixer, and prints one summary to paste. Never run on a mixer.
 - **Community testing** (`docs/COMMUNITY-TESTING.md`), never run on a mixer:

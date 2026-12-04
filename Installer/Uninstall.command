@@ -24,10 +24,10 @@ msg "SixtyOneApi, SixtyTwoApi and SIXTY-EIGHTApi.framework, the empty extensions
     "SixtyOneApi, SixtyTwoApi y SIXTY-EIGHTApi.framework, las extensiones vacías"
 msg "Serato DJ Pro 2.5.5 looks for in /Library/Extensions, the Sixty Control Panel app," \
     "que Serato DJ Pro 2.5.5 busca en /Library/Extensions, la app Sixty Control Panel,"
-msg "the sixtypanel, sixtydump, sixtyflash, sixtydiag and sixtykit tools (and sixtysim, from a debug" \
-    "las utilidades sixtypanel, sixtydump, sixtyflash, sixtydiag y sixtykit (y sixtysim, de un paquete de"
-msg "run-through package), and the firmware images installed for sixtyflash." \
-    "depuración), y las imágenes de firmware instaladas para sixtyflash."
+msg "the sixtypanel, sixtydump, sixtydiag and sixtykit tools (and sixtysim, from a debug" \
+    "las utilidades sixtypanel, sixtydump, sixtydiag y sixtykit (y sixtysim, de un paquete de"
+msg "run-through package), and any developer tools and firmware images installed from the source." \
+    "depuración), y las herramientas de desarrollo e imágenes de firmware instaladas desde el código fuente."
 msg "(It will ask for your Mac's login password)" \
     "(Te pedirá la contraseña de inicio de sesión de tu Mac)"
 echo ""

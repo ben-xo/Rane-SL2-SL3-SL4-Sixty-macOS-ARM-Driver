@@ -29,8 +29,9 @@ from; open them there for the detail. As of 2026-12-04.
 - **Any latency or glitch figure.** The latency tools and `hwtest` are ready but have never run on a mixer
   (`tools/latency/README.md`; `make validate`'s round-trip reference says "not measured yet",
   `tools/validate.sh`).
-- **That the firmware tool works.** `sixtyflash` has never been used on a mixer, and says so (`tools/firmware/README.md`;
-  `tools/check-package.sh` check 6 checks it says so).
+- **Any firmware update.** The package and the download hold no firmware tool (`PLAN.md`, decision 5;
+  `tools/check-package.sh` check 6 fails if one is there); `sixtyflash` stays in the repository, never used on a
+  mixer (`tools/firmware/README.md`).
 
 ## What a tester should expect
 

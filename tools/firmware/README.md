@@ -4,6 +4,8 @@ Everything for getting firmware onto a Rane Sixty-One, Sixty-Two (and Sixty-Two 
 Sixty-Eight.
 
 > **`sixtyflash` has never been used on a mixer.** No Sixty-series mixer has been available to try it on.
+> None of these tools is in the installer package or the download (`PLAN.md`, decision 5): build them from
+> this repository (`make flash`).
 > The protocol and the image format come from the analysis of Rane's drivers, Api frameworks and firmware
 > (`docs/SIXTY-COMMANDS.md`, "Firmware images" and "Firmware update"). If an update stops part way, the
 > mixer should stay in its firmware updater, where `sixtyflash` can write it again; that recovery depends on

@@ -176,6 +176,11 @@ needs that no drawing shows. Its prompts give each as the manual names it, marke
 | FW-09 | Does `0x1a` drop the mixer off USB and bring it back under its alternate product ID (`0012`, `000A`, `0005`) until a power cycle or `0x1b`; does the Sixty-Four answer `0xFF`; and what is it for? | The IDs and opcodes [read: the FX2 tables and descriptors]; the behaviour [read on the SL 4; inferred for the Sixties]; its purpose [unknown] | `PLAN.md:73`, `AGENTS.md:61-66`, `docs/SIXTY-COMMANDS.md:67`, `docs/SIXTY-COMMANDS.md:172`, `plugin/SixtyModels.h:23-24`, `tools/firmware/sixtyflash.m:148-149`, `tools/firmware/README.md:81-83` | unsafe: needs `0x1a` | all | — (not asked) |
 | FW-10 | What are flash sections 1, 3 and 4, and in what format is the Sixty-One's FPGA section? | Section 1 a copy of the boot program [inferred: the SL 4]. The DSP's AIS boot script is section 3 at `0x38000`, and the Sixty-Four's section 4 at `0x50000` [read: each image's table, the section's first word]; the other one (section 4 at `0x60000`, the Sixty-Four's section 3 at `0x30000`) is not identified; the Sixty-One's FPGA part [unknown] | `docs/SIXTY-COMMANDS.md:106-119`, `docs/SIXTY-AUDIO-ENGINE.md:44-47`, `docs/SIXTY-AUDIO-ENGINE.md:79-81` | none: static analysis of the images | all | — (not asked) |
 
+**Later: a guided flasher test with a volunteer.** FW-03 to FW-07 need a firmware write, so no tester's run
+answers them: the test builds hold no firmware tool (`PLAN.md`, decision 5). They wait for one volunteer's run of
+`sixtyflash`, guided and supervised by a maintainer under a run plan Ben approves, with the mixer's own image
+backed up and the recovery path (FW-06, FW-07) ready before the first write.
+
 ## API: the Api frameworks with a mixer
 
 | ID | Question | Current belief | Used in | How a tester's run answers it | Models | Kit step |

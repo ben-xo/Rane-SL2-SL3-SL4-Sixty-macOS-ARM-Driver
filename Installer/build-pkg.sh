@@ -2,8 +2,8 @@
 # build-pkg.sh [--sim] [version] — build the installer package and the download zip from this checkout:
 #   build/RaneSixty-macOS-Universal.pkg             what Install.command installs
 #   build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip  one folder, Rane-Sixty-Installer: the commands, the
-#                                                   instructions, the package, Español/, tools/firmware and
-#                                                   the diagnostic, as published
+#                                                   instructions, the package, Español/ and the
+#                                                   diagnostic, as published (no firmware tool)
 # Nothing committed is touched: copy the results over Installer/RaneSixty-macOS-Universal.pkg and
 # Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip to publish them. Run by `make package` (VERSION=x.y.z).
 #
@@ -25,9 +25,11 @@
 #                                                       kext at these paths)
 #   /Applications/Sixty Control Panel.app               the control panel (tools/controlpanel/, macOS 12+)
 #   /usr/local/bin/sixtypanel                           the mixer's status and settings (tools/sixtypanel.m)
-#   /usr/local/bin/sixtydump, sixtyflash                the firmware tools (tools/sixtydump.m,
-#                                                       tools/firmware/sixtyflash.m); sixtyflash has never
-#                                                       been used on a mixer
+#   /usr/local/bin/sixtydump                            the read-only status and flash-table dump
+#                                                       (tools/sixtydump.m), which the test kit runs
+#                                                       read-only. sixtyflash and the firmware tools stay
+#                                                       in the repository, out of the package and the zip
+#                                                       (Ben, 2026-12-04): built with make flash
 #   /usr/local/bin/sixtydiag, sixtykit                  the diagnostic (tools/sixtydiag.sh) and the test kit
 #                                                       (tools/kit/), docs/COMMUNITY-TESTING.md
 # The driver, the MIDI plug-in, the frameworks, the app and the tools are ad-hoc signed. The package runs
@@ -97,7 +99,7 @@ done
 # The control panel app and the command-line tools.
 mkdir -p "$STAGE/Applications" "$STAGE/usr/local/bin"
 ditto --noextattr --noqtn "$WORK/Sixty Control Panel.app" "$STAGE/Applications/Sixty Control Panel.app"
-TOOLS="sixtypanel sixtydump sixtyflash sixtykit"
+TOOLS="sixtypanel sixtydump sixtykit"
 [ $SIM = 1 ] && TOOLS="$TOOLS sixtysim"
 for TOOL in $TOOLS; do
     cp -X "$TOOL" "$STAGE/usr/local/bin/$TOOL"
@@ -149,15 +151,13 @@ productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resource
 # The download zip (for --sim, named so: never published), one folder, Rane-Sixty-Installer
 # (tools/check-package.sh, check 14, checks its layout): at its top the English commands (install, uninstall,
 # control panel, test kit, diagnostic capture), README.txt and the new package; Español/, the Spanish
-# instructions (LEEME.txt) and the Spanish commands, each of which runs its English twin in Spanish;
-# tools/firmware as committed (the extractor, its README and the install script; never an image, which git
-# ignores); and the diagnostic, which Diagnostic-Capture.command runs from the download, so it works before
-# the driver is installed. For --sim, the simulator's scripts too (tools/sim/scripts).
+# instructions (LEEME.txt) and the Spanish commands, each of which runs its English twin in Spanish; and the
+# diagnostic, which Diagnostic-Capture.command runs from the download, so it works before the driver is
+# installed. No firmware tool (check-package, check 6). For --sim, the simulator's scripts too (tools/sim/scripts).
 T="$WORK/zip/Rane-Sixty-Installer"
 mkdir -p "$T/Español" "$T/tools"
 cp Installer/*.command Installer/README.txt "$OUT/RaneSixty-macOS-Universal.pkg" "$T/"
 cp Installer/Español/*.command Installer/Español/LEEME.txt "$T/Español/"
-git ls-files -z tools/firmware | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$T" && tar xf -)
 # The run-through zip only: the simulator's scripts, as committed, for sixtysim script (docs/SIMULATOR.md, "Scripts").
 [ $SIM = 1 ] && git ls-files -z tools/sim/scripts | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$T" && tar xf -)
 sed "s/@VERSION@/$VERSION/" tools/sixtydiag.sh > "$T/tools/sixtydiag.sh"

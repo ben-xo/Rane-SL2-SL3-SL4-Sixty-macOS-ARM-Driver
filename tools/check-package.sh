@@ -16,10 +16,11 @@
 #   4. Each stub kext's CFBundleVersion passes Serato DJ Pro 2.5.5's check: at least 2.0.0b3, with each
 #      dotted part read as hex (PLAN.md, section 5).
 #   5. bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones).
-#   6. The tools: sixtypanel, sixtydump, sixtyflash, sixtydiag and sixtykit are in /usr/local/bin, the
-#      firmware tools and the test kit say they have never been used on a mixer, and the diagnostic carries
-#      the version; the zip holds the commands, the instructions and the package, tools/firmware's extractor,
-#      README and install script, and the diagnostic (check 14 checks it holds nothing else); and neither the package nor the zip holds a firmware image (a .bin file, or any
+#   6. The tools: sixtypanel, sixtydump, sixtydiag and sixtykit are in /usr/local/bin, sixtydump and the test
+#      kit say they have never been run on a mixer, and the diagnostic carries the version; the zip holds the
+#      commands, the instructions, the package and the diagnostic (check 14 checks it holds nothing else);
+#      no firmware tool is in the package or the zip (sixtyflash, the extractor, the image installer, anything
+#      from tools/firmware: Ben, 2026-12-04, they stay in the repository for later); and neither the package nor the zip holds a firmware image (a .bin file, or any
 #      file starting with Rane's image header, "Copyright 20").
 #   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
 #      title (DISTRIBUTION_TITLE in Localizable.strings).
@@ -57,7 +58,7 @@
 #  14. The zip's layout: one folder, Rane-Sixty-Installer, holding exactly the English commands (Install,
 #      Uninstall, Control-Panel, Test-Kit, Diagnostic-Capture), README.txt, the package, Español/ (LEEME.txt
 #      and Instalar, Desinstalar, Panel-de-Control and Pruebas), tools/sixtydiag.sh, the committed
-#      tools/firmware and, with --sim, the committed tools/sim/scripts; names byte for byte (Español in NFC).
+#      and, with --sim, the committed tools/sim/scripts; names byte for byte (Español in NFC).
 #      Each Español/ command is three lines, its shebang, one comment and `UI_LANG=es exec /bin/bash` on its
 #      English twin in the folder above, resolved from its own path, and is executable; each one, run from a
 #      folder whose path has a space with a stand-in twin, runs that twin with UI_LANG=es.
@@ -209,21 +210,19 @@ done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
 
 # 6. The tools, the zip, and no firmware image anywhere.
 mark=$FAILS
-for t in sixtypanel sixtydump sixtyflash sixtydiag sixtykit $([ $SIM = 1 ] && echo sixtysim); do
+for t in sixtypanel sixtydump sixtydiag sixtykit $([ $SIM = 1 ] && echo sixtysim); do
     [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
 done
 # grep reads all of strings' output (no -q), so strings never ends on a closed pipe under pipefail.
 strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep 'It has never been run on a mixer' >/dev/null || fail "sixtykit doesn't say it has never been run on a mixer"
 grep -q '^VERSION=@VERSION@$' "$P/usr/local/bin/sixtydiag" 2>/dev/null && fail "sixtydiag doesn't carry the version"
 grep -q "^VERSION=$VERSION\$" "$P/usr/local/bin/sixtydiag" 2>/dev/null || fail "sixtydiag isn't version $VERSION"
-strings "$P/usr/local/bin/sixtyflash" 2>/dev/null | grep -q 'IT HAS NEVER BEEN USED ON A MIXER' || fail "sixtyflash doesn't say it has never been used on a mixer"
 strings "$P/usr/local/bin/sixtydump" 2>/dev/null | grep -q 'It has never been run on a mixer' || fail "sixtydump doesn't say it has never been run on a mixer"
 if [ -f "$ZIP" ]; then
     mkdir -p "$WORK/zip"
     unzip -q "$ZIP" -d "$WORK/zip"
     for f in Install.command Uninstall.command Control-Panel.command Test-Kit.command Diagnostic-Capture.command \
-             README.txt RaneSixty-macOS-Universal.pkg Español/LEEME.txt tools/sixtydiag.sh \
-             tools/firmware/extract-sixty-firmware.py tools/firmware/README.md tools/firmware/sixty-firmware-install.sh; do
+             README.txt RaneSixty-macOS-Universal.pkg Español/LEEME.txt tools/sixtydiag.sh; do
         [ -f "$TOP/$f" ] || fail "the zip has no $TOPNAME/$f"
     done
 else
@@ -233,7 +232,15 @@ while IFS= read -r -d '' f; do
     case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
     [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
 done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
-[ "$FAILS" = "$mark" ] && pass "the tools are in /usr/local/bin and the firmware tools and the kit say they are untried; the zip holds the commands, tools/firmware and the diagnostic; no firmware image"
+# No firmware tool: nothing named as one of tools/firmware's files (sixtyflash among them; its README and
+# .gitignore aside, as names other folders use too), in the package's payload or the zip, and no firmware
+# folder in the zip.
+FWTOOLS=$( (cd "$ROOT" && git ls-files tools/firmware; echo sixtyflash) | sed 's#.*/##' | grep -vxE 'README\.md|\.gitignore' | sort -u)
+while IFS= read -r -d '' f; do
+    printf '%s\n' "$FWTOOLS" | grep -qxF "${f##*/}" && fail "a firmware tool in the package or zip: ${f#"$WORK"/}"
+done < <(find "$P" "$WORK/zip" -print0 2>/dev/null)
+[ -n "$(find "$WORK/zip" -type d -name firmware 2>/dev/null)" ] && fail "a firmware folder in the zip"
+[ "$FAILS" = "$mark" ] && pass "the tools are in /usr/local/bin and sixtydump and the kit say they are untried; the zip holds the commands and the diagnostic; no firmware tool and no firmware image"
 
 # 7. The installer's languages: en.lproj and es.lproj hold the same files, and each Localizable.strings gives
 # the title Distribution names by its key. installer -pkginfo reads the title as Installer shows it, in this
@@ -480,7 +487,6 @@ check_layout() {
         printf '%s\n' Install.command Uninstall.command Control-Panel.command Test-Kit.command Diagnostic-Capture.command \
             README.txt RaneSixty-macOS-Universal.pkg "$ES/LEEME.txt" "$ES/Instalar.command" "$ES/Desinstalar.command" \
             "$ES/Panel-de-Control.command" "$ES/Pruebas.command" tools/sixtydiag.sh
-        (cd "$ROOT" && git ls-files tools/firmware)
         if [ $SIM = 1 ]; then (cd "$ROOT" && git ls-files tools/sim/scripts); fi
     } | sed "s#^#$TOPNAME/#" | LC_ALL=C sort)
     got=$(zipinfo -1 "$ZIP" 2>/dev/null | grep -v '/$' | LC_ALL=C sort)

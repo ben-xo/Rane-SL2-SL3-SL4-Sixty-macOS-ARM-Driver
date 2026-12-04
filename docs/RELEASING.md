@@ -56,8 +56,9 @@ PASS`. It checks, without installing anything:
   signed, and that the driver is a release build;
 - that each stub kext's version passes Serato's check;
 - every script's syntax;
-- that `sixtypanel`, `sixtydump` and `sixtyflash` are in `/usr/local/bin`, that the zip holds the three
-  commands and `tools/firmware`, and that there is no firmware image anywhere.
+- that `sixtypanel`, `sixtydump`, `sixtydiag` and `sixtykit` are in `/usr/local/bin`, that the zip holds the
+  commands and the diagnostic, and that there is no firmware tool (`sixtyflash`, anything from
+  `tools/firmware`) and no firmware image in either.
 - that the installer's `en.lproj` and `es.lproj` hold the same files, each with the installer's title.
 - that the English commands' ui-lang snippet speaks Spanish only when an `Español/` command runs it, that
   every copy is the same and prints each message in both languages, and that `Diagnostic-Capture.command` is

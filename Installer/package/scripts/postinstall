@@ -27,7 +27,7 @@ chown -R root:wheel "/Applications/Sixty Control Panel.app"
 chmod -R 755 "/Applications/Sixty Control Panel.app"
 
 # sixtysim only from the debug run-through package (docs/SIMULATOR.md)
-for tool in sixtypanel sixtydump sixtyflash sixtydiag sixtykit sixtysim; do
+for tool in sixtypanel sixtydump sixtydiag sixtykit sixtysim; do
     if [ -f "/usr/local/bin/$tool" ]; then
         chown root:wheel "/usr/local/bin/$tool"
         chmod 755 "/usr/local/bin/$tool"

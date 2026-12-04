@@ -49,14 +49,14 @@ Never tried yet:
 - the Sixty-Two Z: it should look like a Sixty-Two to your Mac, but
   nobody has checked;
 - a second computer on the mixer's other USB port at the same time;
-- Intel Macs;
-- the firmware update tool (sixtyflash): it has never been run on a
-  mixer. Don't use it unless we ask you to.
+- Intel Macs.
 
 Not there, on purpose:
 - no volume control on the Mac: use the mixer's faders and master
   level;
 - 48 kHz only;
+- no firmware updates: keep the firmware your mixer has (the test kit
+  records its version);
 - macOS 12 (Monterey) or later;
 - Serato DJ Pro versions after 2.5.5 don't support these mixers for
   DVS;
@@ -109,8 +109,8 @@ for a Bug report, and "Uninstall.command" removes the driver.
                                    libraries for Serato DJ Pro 2.5.5,
                                    the Sixty Control Panel app (in
                                    Applications) and the sixtypanel,
-                                   sixtydump, sixtyflash, sixtydiag and
-                                   sixtykit tools (in /usr/local/bin).
+                                   sixtydump, sixtydiag and sixtykit
+                                   tools (in /usr/local/bin).
 - Install.command               -> One-click installer (removes
                                    Gatekeeper's quarantine and installs
                                    everything).
@@ -132,18 +132,8 @@ for a Bug report, and "Uninstall.command" removes the driver.
                                    (LEEME.txt), and the install,
                                    uninstall, control-panel and
                                    test-kit commands in Spanish.
-- tools/firmware                -> Firmware tools: the extractor that
-                                   takes the firmware from your copy of
-                                   Rane's drivers, and its README.
-                                   Rane's firmware isn't included.
 - tools/sixtydiag.sh            -> The diagnostic that
                                    Diagnostic-Capture.command runs.
-
-* sixtyflash (the firmware update over USB) HAS NEVER BEEN USED ON A
-  MIXER: none has been available to try it on. If an update is
-  interrupted, the mixer should stay in its update mode and be writable
-  again, but that is deduced from Rane's code and has never been tried
-  on a Sixty.
 
 
 3. HOW TO INSTALL IT ON ANY MAC

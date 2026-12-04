@@ -56,14 +56,14 @@ Sin probar todavía:
 - el Sixty-Two Z: tu Mac debería verlo como un Sixty-Two, pero nadie
   lo ha comprobado;
 - un segundo ordenador en el otro puerto USB del mezclador a la vez;
-- los Mac Intel;
-- la herramienta de actualización de firmware (sixtyflash): nunca se
-  ha usado con un mezclador. No la uses salvo que te lo pidamos.
+- los Mac Intel.
 
 No está, a propósito:
 - no hay control de volumen en el Mac: usa los faders y el nivel
   master del mezclador;
 - solo 48 kHz;
+- no se actualiza el firmware: conserva el que tiene tu mezclador (el
+  kit de pruebas anota su versión);
 - macOS 12 (Monterey) o posterior;
 - las versiones de Serato DJ Pro posteriores a la 2.5.5 no admiten
   estos mezcladores para DVS;
@@ -134,7 +134,7 @@ En la carpeta de arriba:
                                     Serato DJ Pro 2.5.5, la app Sixty
                                     Control Panel (en Aplicaciones) y las
                                     utilidades sixtypanel, sixtydump,
-                                    sixtyflash, sixtydiag y sixtykit (en
+                                    sixtydiag y sixtykit (en
                                     /usr/local/bin).
 - Install.command, Uninstall.command, Control-Panel.command,
   Test-Kit.command               -> Los mismos comandos, en inglés.
@@ -145,19 +145,8 @@ En la carpeta de arriba:
                                     funciona antes de instalar. Solo en
                                     inglés.
 - README.txt                     -> Estas instrucciones, en inglés.
-- tools/firmware                 -> Herramientas de firmware: el
-                                    extractor que saca el firmware de tu
-                                    copia de los drivers de Rane, y su
-                                    README (en inglés). El firmware de
-                                    Rane no se incluye.
 - tools/sixtydiag.sh             -> El diagnóstico que ejecuta
                                     Diagnostic-Capture.command.
-
-* sixtyflash (la actualización de firmware por USB) NUNCA SE HA USADO CON
-  UN MEZCLADOR: no ha habido ninguno con el que probarlo. Si una
-  actualización se interrumpe, el mezclador debería quedarse en su modo
-  de actualización y poder escribirse otra vez, pero eso se ha deducido
-  del código de Rane y no se ha probado nunca con un Sixty.
 
 
 3. CÓMO INSTALARLO EN CUALQUIER MAC
