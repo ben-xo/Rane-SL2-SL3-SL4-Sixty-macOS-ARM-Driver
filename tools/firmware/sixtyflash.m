@@ -421,6 +421,7 @@ static void release_boxes(box_t *b, int n) { for (int i = 0; i < n; i++) IOObjec
 static IOUSBHostDevice    *g_dev;
 static IOUSBHostInterface *g_intf;
 static IOUSBHostPipe      *g_in, *g_out;
+static NSMutableData      *g_in_buf, *g_out_buf;   /* the pipes' buffers, from the interface's ioDataWithCapacity: */
 static dispatch_queue_t    g_q;
 static NSMutableArray     *g_reports;     /* IN reports not yet claimed, oldest first */
 static dispatch_semaphore_t g_report_sem;
@@ -430,7 +431,7 @@ static uint32_t            g_tag = 0x53340000;
 /* Keep one read queued on the interrupt IN pipe, as Rane's kext does, and collect every report: a
    reply nobody waits for then never holds up the box's next one. */
 static void read_next(void) {
-    NSMutableData *buf = [NSMutableData dataWithLength:SIXTY_REPORT];
+    NSMutableData *buf = g_in_buf;   /* one read at a time: each report is copied out before the next is queued */
     NSError *e = nil;
     [g_in enqueueIORequestWithData:buf completionTimeout:0 error:&e completionHandler:^(IOReturn st, NSUInteger n) {
         if (st == kIOReturnSuccess && n > 0) {
@@ -483,6 +484,9 @@ static IOUSBHostPipe *interrupt_pipe(uint8_t dir, uint8_t fallback) {
 static void updater_close(void) {
     atomic_store(&g_closing, true);
     if (g_in) [g_in abortWithError:nil];
+    /* Let the aborted read's completion run, then release the buffers before their interface goes. */
+    if (g_q) dispatch_sync(g_q, ^{});
+    g_in_buf = g_out_buf = nil;
     if (g_intf) [g_intf destroy];
     if (g_dev) [g_dev destroy];
     g_in = g_out = nil; g_intf = nil; g_dev = nil;
@@ -532,6 +536,11 @@ static bool updater_open(io_service_t svc) {
     if (!g_out || !g_in) { printf("the mixer's HID interface has no interrupt pipes\n"); updater_close(); return false; }
     [g_out clearStallWithError:nil];
     [g_in clearStallWithError:nil];
+    /* Their buffers (kernel memory the controller uses without bouncing; AGENTS.md, "Platform lessons"),
+       then the first read. */
+    g_in_buf  = [g_intf ioDataWithCapacity:SIXTY_REPORT error:&e];
+    g_out_buf = [g_intf ioDataWithCapacity:SIXTY_REPORT error:&e];
+    if (!g_in_buf || !g_out_buf) { printf("cannot allocate the pipes' buffers: %s\n", e.localizedDescription.UTF8String); updater_close(); return false; }
     read_next();
     return true;
 }
@@ -541,10 +550,10 @@ static bool updater_open(io_service_t svc) {
 static uint32_t updater_send(uint8_t req[SIXTY_REPORT]) {
     uint32_t tag = ++g_tag;
     memcpy(req + 1, &tag, 4);
-    NSMutableData *d = [NSMutableData dataWithBytes:req length:SIXTY_REPORT];
+    memcpy(g_out_buf.mutableBytes, req, SIXTY_REPORT);
     NSUInteger sent = 0;
     NSError *e = nil;
-    if (![g_out sendIORequestWithData:d bytesTransferred:&sent completionTimeout:REPLY_TIMEOUT error:&e] || sent != SIXTY_REPORT) {
+    if (![g_out sendIORequestWithData:g_out_buf bytesTransferred:&sent completionTimeout:REPLY_TIMEOUT error:&e] || sent != SIXTY_REPORT) {
         printf("\nsending command 0x%02x failed: %s\n", req[0], e ? e.localizedDescription.UTF8String : "short transfer");
         return 0;
     }
