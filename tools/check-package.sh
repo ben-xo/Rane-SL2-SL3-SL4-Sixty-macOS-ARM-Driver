@@ -272,14 +272,14 @@ EOF
         n=$((n + 1))
         name=${f##*/}
         sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$f" | cmp -s - "$SNIP" || fail "$name doesn't hold tools/ui-lang.sh verbatim"
-        sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | grep -v '^[[:space:]]*#' \
+        sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | { grep -v '^[[:space:]]*#' || true; } \
             | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
         bad=$(grep -nE '^[[:space:]]*(echo|printf)([[:space:]]|$)' "$WORK/logical" \
               | grep -vE '^[0-9]+:[[:space:]]*echo([[:space:]]+"[=[:space:]]*")?[[:space:]]*$' || true)
         bad+=$(grep -nE '(^|[[:space:]])read[[:space:]].*-p[[:space:]]' "$WORK/logical" | grep -v '"\$(msg ' || true)
         [ -z "$bad" ] || fail "$name prints text not through msg: $(printf '%s' "$bad" | tr '\n' ' ')"
-        calls=$(grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" | wc -l | tr -d ' ')
-        ok=$(grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" | wc -l | tr -d ' ')
+        calls=$({ grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" || true; } | wc -l | tr -d ' ')
+        ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
     [ "$n" -gt 0 ] || fail "no .command in the zip's Installer folder"
@@ -289,10 +289,10 @@ EOF
         n=$((n + 1))
         name=${f#"$WORK"/}
         sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$f" | cmp -s - "$SNIP" || fail "$name doesn't hold tools/ui-lang.sh verbatim"
-        sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | grep -v '^[[:space:]]*#' \
+        sed '/^# >>> ui-lang/,/^# <<< ui-lang/d' "$f" | { grep -v '^[[:space:]]*#' || true; } \
             | awk '{ line = line $0 } /\\$/ { sub(/\\$/, "", line); next } { print line; line = "" }' > "$WORK/logical"
-        calls=$(grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" | wc -l | tr -d ' ')
-        ok=$(grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" | wc -l | tr -d ' ')
+        calls=$({ grep -oE '(^|[^[:alnum:]_])msg([[:space:]]|$)' "$WORK/logical" || true; } | wc -l | tr -d ' ')
+        ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
     if [ "$FAILS" = "$mark" ]; then pass "tools/ui-lang.sh picks the user's first language of es and en, as Installer does; the $n commands and diagnostic copies hold it and give every message in both"; fi
