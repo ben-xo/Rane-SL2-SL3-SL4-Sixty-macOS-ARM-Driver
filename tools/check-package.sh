@@ -401,9 +401,12 @@ check_changelog
 # 13. The launchers get past their screen clear with no screen to clear.
 check_launchers_clear() {
     local f name n=0 prefix
+    LAUNCHERS_CHECKED=0
     for f in "$WORK"/zip/Installer/*.command; do
         [ -f "$f" ] || continue
         n=$((n + 1)); name=${f##*/}
+        grep -qE '^[[:space:]]*clear([[:space:]]|$)' "$f" || continue   # no screen clear (the SL 2's and SL 3's firmware launchers): nothing to stop on
+        LAUNCHERS_CHECKED=$((LAUNCHERS_CHECKED + 1))
         if [ "$(grep -cE '^[[:space:]]*clear([[:space:]]|$)' "$f")" != 1 ] || ! grep -qE '^[[:space:]]*clear 2>/dev/null \|\| true([[:space:]]|$)' "$f"; then
             fail "$name: its screen clear isn't the one line \`clear 2>/dev/null || true\`"
             continue
@@ -418,6 +421,6 @@ check_launchers_clear() {
 }
 mark=$FAILS
 check_launchers_clear
-[ "$FAILS" = "$mark" ] && pass "the $(ls "$WORK"/zip/Installer/*.command | wc -l | tr -d ' ') launchers get past their screen clear with TERM=dumb and with no TERM"
+[ "$FAILS" = "$mark" ] && pass "the $LAUNCHERS_CHECKED launchers with a screen clear get past it with TERM=dumb and with no TERM"
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi
