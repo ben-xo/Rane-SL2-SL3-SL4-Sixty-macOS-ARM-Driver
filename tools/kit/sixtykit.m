@@ -305,8 +305,8 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
     BOOL resume = NO;
     k.outDir = results_folder(dir, m, fresh, be, &resume);
     if (resume && ![k load]) resume = NO;
-    printf("%s\n", kit_l([NSString stringWithFormat:@"Results folder: %@%@", k.outDir, resume ? @" (carrying on)" : @""],
-                         [NSString stringWithFormat:@"Carpeta de resultados: %@%@", k.outDir, resume ? @" (continuando)" : @""]).UTF8String);
+    printf("%s\n", kit_l([NSString stringWithFormat:@"Results: %@%@", k.outDir, resume ? @" (carrying on)" : @""],
+                         [NSString stringWithFormat:@"Resultados: %@%@", k.outDir, resume ? @" (continuando)" : @""]).UTF8String);
     NSString *zip = kit_run_all(k);
     if (!zip) return 1;
     printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done. Your results are in %@ and %@.\nRead summary.txt (and results.json) first: "
@@ -374,17 +374,13 @@ int main(int argc, char **argv) {
         }
         printf("sixtykit %s: SIMULATED %s (no mixer, no driver, no device opened)\n", SIXTY_VERSION, m->title);
         kit_prompts_for(m);
-        kit_print_intro(m);
+        kit_print_intro(m, driverSim != 0);
         return run_kit(kit_sim_backend(m, ans, driverSim), m, out ? @(out) : [[NSFileManager defaultManager] currentDirectoryPath], level, fresh);
     }
 
     /* A real run: say what it is, then find the mixer; stop if there's none, or it can't be used. */
-    printf("%s\n", kit_l(@"Rane Sixty-series test kit. This driver and this kit have not been tested on a mixer yet: thank you for trying them.\n"
-                         "Keep the master, booth and headphone levels down: the kit plays quiet test tones and tells you when to raise a fader.\n"
-                         "Every step can be skipped (type x). You can stop at any time (Ctrl-C) and run the kit again to carry on.",
-                         @"Kit de pruebas Rane serie Sixty. Este driver y este kit aun no se han probado con un mezclador: gracias por probarlos.\n"
-                         "Manten bajos el master, la cabina y los auriculares: el kit toca tonos de prueba suaves y te dice cuando subir un fader.\n"
-                         "Cada paso se puede saltar (escribe x). Puedes parar en cualquier momento (Ctrl-C) y volver a ejecutar el kit para seguir.").UTF8String);
+    printf("%s\n", kit_l(@"Rane Sixty-series test kit: not yet tested on a mixer. Thank you for trying it.",
+                         @"Kit de pruebas Rane serie Sixty: aun no probado con un mezclador. Gracias por probarlo.").UTF8String);
     id<KitBackend> be = kit_real_backend();
     KitRun *probeRun = [KitRun new];
     probeRun.be = be;
@@ -400,7 +396,7 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < 5; i++) if (kKitModels[i].pid == sm->pid) { m = &kKitModels[i]; break; }
     /* What the tester will need, in the model's words (the Sixty-Two's are the Z's: --self-test checks it). */
     kit_prompts_for(m);
-    kit_print_intro(m);
+    kit_print_intro(m, [be simulatedMixer]);
     if (sm->pid == 0x0009) {
         NSString *z = [be ask:@"start.z" text:kit_l(@"Is your mixer a Sixty-Two Z?", @"Tu mezclador es un Sixty-Two Z?") kind:KitAskYesNo];
         if ([z isEqual:@"y"]) m = kit_model_named("sixty-two-z");

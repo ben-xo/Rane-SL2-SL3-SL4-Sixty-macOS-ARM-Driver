@@ -47,12 +47,17 @@ void kit_prompts_for(const KitModelName *m) {
     g_reminder_es = kit_fill(m, 0, 1, @"Deja {main.level} y {phones.level} al minimo; sube un fader solo cuando un paso lo pida.", YES);
 }
 
-void kit_print_intro(const KitModelName *m) {
-    printf("%s %s\n", kit_l(@"You'll need the mixer connected, 30 to 60 minutes, and for the Serato part a turntable or CD player with "
-                             "Serato timecode. Each step can be skipped: type x and ENTER.",
-                             @"Necesitaras el mezclador conectado, de 30 a 60 minutos, y para la parte de Serato un tocadiscos o un "
-                             "reproductor de CD con timecode de Serato. Cada paso se puede saltar: escribe x y ENTER.").UTF8String,
-           kit_l(g_reminder_en, g_reminder_es).UTF8String);
+void kit_print_intro(const KitModelName *m, BOOL simulated) {
+    if (simulated)
+        printf("%s\n", kit_l(@"Simulated mixer: the kit moves its controls itself, and skips what needs a real one.",
+                             @"Mezclador simulado: el kit mueve sus controles el mismo, y salta lo que necesita uno de verdad.").UTF8String);
+    else
+        printf("%s\n%s\n", kit_l(@"You'll need: the mixer connected, 30 to 60 minutes, and for Serato a turntable or CD player with Serato timecode.",
+                                  @"Necesitaras: el mezclador conectado, de 30 a 60 minutos, y para Serato un tocadiscos o un reproductor de CD con "
+                                  "timecode de Serato.").UTF8String,
+               kit_l(g_reminder_en, g_reminder_es).UTF8String);
+    printf("%s\n", kit_l(@"To skip a step: x and ENTER. To stop: Ctrl-C; run the kit again to carry on.",
+                         @"Para saltar un paso: x y ENTER. Para parar: Ctrl-C; vuelve a ejecutar el kit para seguir.").UTF8String);
     fflush(stdout);
 }
 

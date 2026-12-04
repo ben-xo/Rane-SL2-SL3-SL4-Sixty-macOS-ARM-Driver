@@ -122,7 +122,7 @@ void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind);
 void kit_prompt_wait(NSString *key, NSString *text, double seconds);
 /* One line before the run: what the tester will need, and the main and headphone levels down, named as the
    model prints them once kit_prompts_for has been told the model. */
-void kit_print_intro(const KitModelName *m);
+void kit_print_intro(const KitModelName *m, BOOL simulated);
 /* How long the first prompt of a guided group that watches for a change waits: the time to walk there
    (SIXTYKIT_GATE_WAIT, default 900 s). */
 double kit_gate_wait(void);

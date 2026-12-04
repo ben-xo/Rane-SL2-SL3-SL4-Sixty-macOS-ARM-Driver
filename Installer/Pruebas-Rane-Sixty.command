@@ -33,10 +33,8 @@ msg "WARNING: this driver has not been tested on hardware yet. Never test before
     "AVISO: este driver todavia no se ha probado con hardware. Nunca lo pruebes antes de una actuacion."
 msg "The kit checks the driver step by step and asks you to do a few things: plug and unplug the mixer," \
     "El kit comprueba el driver paso a paso y te pide hacer algunas cosas: conectar y desconectar el mezclador,"
-msg "move its controls, play a source. It takes 30 to 60 minutes; every step can be skipped." \
-    "mover sus controles, reproducir una fuente. Tarda de 30 a 60 minutos; cada paso se puede saltar."
-msg "Keep the master, booth and headphone levels down: the kit plays quiet test tones." \
-    "Manten bajos el master, la cabina y los auriculares: el kit toca tonos de prueba suaves."
+msg "move its controls, play a source." \
+    "mover sus controles, reproducir una fuente."
 echo ""
 if [ -x /usr/local/bin/sixtykit ]; then
     /usr/local/bin/sixtykit

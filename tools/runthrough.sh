@@ -206,10 +206,7 @@ if [ "${SEEN:-0}" = 1 ]; then
     if [ $KIT = 1 ]; then
         "$SIM" on 68 >/dev/null 2>&1; sleep 3
         echo
-        echo "The test kit runs next, here. Against the simulated mixer it runs only what the driver can carry, the"
-        echo "loopback and the mixer's controls, and moves the simulated fader and controls itself with sixtysim. It"
-        echo "skips, saying why, Serato (it can't find a mixer with no USB device), the physical steps, the steps that"
-        echo "read the panel or watch its meters, and its own reinstall and uninstall. Its one prompt is the first."
+        echo "Next: the test kit, against the simulated Sixty-Eight. Press ENTER at its first prompt; the rest runs on its own."
         t0=$(now)
         /usr/local/bin/sixtykit --out "$RUN" --fresh
         z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)
