@@ -542,6 +542,15 @@ static void step_start(KitRun *k) {
  * 1. Plugged in, nothing else cabled
  * ============================================================================ */
 
+/* What a tester reads in a check's detail: the model by name, the USB link in words (the numbers stay in the
+   results). */
+static NSString *status_model(KitRun *k, uint16_t pid) {
+    return pid == k.sm->pid ? @(k.model->title) : [NSString stringWithFormat:@"product ID 0x%04x, not the %s's", pid, k.model->title];
+}
+static NSString *link_words(unsigned link) {
+    return link == 2 ? @"high-speed USB" : link == 1 ? @"full-speed USB (too slow for audio)" : link ? [NSString stringWithFormat:@"USB link %u", link] : @"not configured";
+}
+
 static void step_status(KitRun *k) {
     SixtyStatusPacket st;
     BOOL ok = [k statusNow:&st];
@@ -549,8 +558,9 @@ static void step_status(KitRun *k) {
                 st.usb_link == 2 && (st.port_a == 1 || st.port_a == 2) && st.sample_rate == 48000;
     [k check:@"status: the model, running firmware, its version, a high-speed link, the USB port"
       result:pass ? @"pass" : @"fail"
-      detail:[NSString stringWithFormat:@"model 0x%04x, firmware %u.%02u, link %u, port %u, %u Hz%@", st.model_pid, st.version_maj,
-              st.version_min, st.usb_link, st.port_a, st.sample_rate, st.boot_mode ? @", in its updater" : @""]];
+      detail:[NSString stringWithFormat:@"%@, firmware %u.%02u, %@, port %@, %u Hz%@", status_model(k, st.model_pid), st.version_maj,
+              st.version_min, link_words(st.usb_link), st.port_a == 1 ? @"A" : st.port_a == 2 ? @"B" : @"not known", st.sample_rate,
+              st.boot_mode ? @", in its updater" : @""]];
 }
 
 /* The registry's view of the mixer (USB-01, USB-02, USB-04, USB-05's link speed). */
@@ -637,8 +647,9 @@ static void step_hid_queries(KitRun *k) {
     if (k.model->bit == KM61) [k part:@"PORT-02" name:@"0x45" status:ok[3] ? ANS : FLD value:ports evidence:nil notes:nil];
     else [k part:@"PORT-01" name:@"start_port" status:ok[3] ? ANS : FLD value:ports evidence:nil
            notes:@"the port this Mac is on at the start; the jacks A and B are tried in the replug section"];
-    [k check:@"the read-only queries answer (0x01, 0x0a, 0x13, 0x45)" result:all ? @"pass" : @"fail"
-      detail:[NSString stringWithFormat:@"firmware %u.%02u, USB state %u, boot flag %u, port %c", r[0][5], r[0][6], r[1][5], r[2][5], r[3][5] ? 'B' : 'A']];
+    [k check:@"the mixer answers its read-only queries: firmware, USB link, start-up mode, port" result:all ? @"pass" : @"fail"
+      detail:[NSString stringWithFormat:@"firmware %u.%02u, %@, %@, port %c", r[0][5], r[0][6], link_words(r[1][5]),
+              r[2][5] ? [NSString stringWithFormat:@"start-up mode %u", r[2][5]] : @"starts its firmware (not the updater)", r[3][5] ? 'B' : 'A']];
 }
 
 /* Each query's round trip, a hundred times (HID-02). */
