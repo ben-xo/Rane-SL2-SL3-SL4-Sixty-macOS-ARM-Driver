@@ -916,20 +916,31 @@ static NSArray<NSArray<NSString *> *> *simulator_moves(KitRun *k, NSString *key)
     return m;
 }
 
-/* The kit acts the moves out on the simulated mixer, saying so in one line instead of a prompt; NO if it can't
-   (sixtysim missing or refusing), and the prompt is shown as for a mixer. */
-static BOOL simulator_drive(KitRun *k, NSString *key, NSArray<NSArray<NSString *> *> *moves) {
-    if (!k.simulatedMixer || k.replayMixer || !moves.count) return NO;
+/* The kit acts the moves out on the simulated mixer, instead of a prompt: the sixtysim commands it sent, for the
+   step's result line ("xfader 0; xfader 127; xfader 0"); nil if it can't (sixtysim missing or refusing), and the
+   prompt is shown as for a mixer. */
+static NSString *simulator_drive(KitRun *k, NSArray<NSArray<NSString *> *> *moves) {
+    if (!k.simulatedMixer || k.replayMixer || !moves.count) return nil;
     NSMutableArray *said = [NSMutableArray array];
     for (NSArray<NSString *> *args in moves) {
-        if (![k.be simulatorMove:args]) return NO;
+        if (![k.be simulatorMove:args]) return nil;
         [said addObject:[args componentsJoinedByString:@" "]];
         [k.be sleep:0.1];
     }
-    NSString *cmds = [said componentsJoinedByString:@"; "];
-    [k sayEn:[NSString stringWithFormat:@"%@: the kit moves the simulated mixer's control itself: sixtysim %@", key, cmds]
-          es:[NSString stringWithFormat:@"%@: el kit mueve el control del mezclador simulado: sixtysim %@", key, cmds]];
-    return YES;
+    return [said componentsJoinedByString:@"; "];
+}
+
+/* What a control sent, in one line: each message by its type, number and MIDI channel, with its range and count. */
+static NSString *control_line(NSArray *summary) {
+    if (!summary.count) return kit_l(@"nothing", @"nada");
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSDictionary *e in summary) {
+        if (!e[@"type"]) { [out addObject:[NSString stringWithFormat:@"%@ x%@", e[@"message"], e[@"count"]]]; continue; }
+        NSString *range = [e[@"min"] isEqual:e[@"max"]] ? [e[@"min"] description] : [NSString stringWithFormat:@"%@-%@", e[@"min"], e[@"max"]];
+        [out addObject:[NSString stringWithFormat:@"%@ %@ ch %@, %@, x%@", [e[@"type"] isEqual:@"cc"] ? @"CC" : [e[@"type"] isEqual:@"note"] ? @"note" : e[@"message"],
+                        e[@"number"], e[@"channel"], range, e[@"count"]]];
+    }
+    return [out componentsJoinedByString:@"; "];
 }
 
 /* One control: the kit waits for it to move, and the step ends once it has sent nothing for KIT_CONTROL_QUIET s,
@@ -939,11 +950,15 @@ static BOOL simulator_drive(KitRun *k, NSString *key, NSArray<NSArray<NSString *
    (a menu), which may send nothing at all; it ends when the tester presses ENTER instead. */
 static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSString *es, BOOL untilEnter) {
     double t0 = [k.be now];
-    if (simulator_drive(k, key, simulator_moves(k, key))) {
+    NSString *sent = simulator_drive(k, simulator_moves(k, key));
+    if (sent) {
         [k.be sleep:0.5];
         untilEnter = YES;
     } else if (untilEnter) {
-        if (![k ask:key en:en es:es kind:KitAskDo]) return nil;
+        if (![k ask:key en:en es:es kind:KitAskDo]) {
+            printf("    %s: %s\n", [key substringFromIndex:9].UTF8String, kit_l(@"skipped", @"saltado").UTF8String);
+            return nil;
+        }
         [k.be sleep:0.3];
     } else {
         [k waitFor:key en:en es:es until:^BOOL {
@@ -953,12 +968,16 @@ static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSS
     }
     double t1 = [k.be now];
     NSArray *reps = [k reportsFrom:t0 to:t1];
-    if (!untilEnter && !reps.count) return nil;
+    NSString *name = [key substringFromIndex:9];
+    if (!untilEnter && !reps.count) { printf("    %s: %s\n", name.UTF8String, kit_l(@"skipped", @"saltado").UTF8String); return nil; }
     NSArray *midi = [k midiFrom:t0 to:t1];
     NSMutableArray *delivered = [NSMutableArray array];
     for (NSDictionary *m in midi) if (delivered.count < 64) [delivered addObject:hexd(m[@"bytes"])];
-    return @{ @"raw": control_summary(midi_messages(reps)), @"raw_reports": @(reps.count), @"coremidi": delivered,
-              @"log": report_lines(reps, t0) };
+    NSArray *raw = control_summary(midi_messages(reps));
+    /* The control's result, as it goes: what the kit sent the simulated mixer, if it did, and what came back. */
+    printf("    %s: %s%s %s\n", name.UTF8String, sent ? [NSString stringWithFormat:kit_l(@"sent %@; ", @"enviado %@; "), sent].UTF8String : "",
+           kit_l(@"got", @"recibido").UTF8String, control_line(raw).UTF8String);
+    return @{ @"raw": raw, @"raw_reports": @(reps.count), @"coremidi": delivered, @"log": report_lines(reps, t0) };
 }
 
 static void step_controls(KitRun *k) {
@@ -1243,7 +1262,10 @@ static void step_loop_setup(KitRun *k) {
     BOOL driven = NO;
     for (int attempt = 0; attempt < 2; attempt++) {
         /* Against the driver's simulator the kit opens the loopback itself, and there is no one to ask to check it. */
-        if (!attempt) driven = simulator_drive(k, @"loop.setup", @[ @[ @"fader", @"1", @"127" ] ]);
+        if (!attempt) {
+            NSString *sent = simulator_drive(k, @[ @[ @"fader", @"1", @"127" ] ]);
+            if ((driven = sent != nil)) printf("    %s\n", [NSString stringWithFormat:kit_l(@"sent %@: the simulated leftmost fader up", @"enviado %@: el fader de la izquierda simulado arriba"), sent].UTF8String);
+        }
         else if (driven) break;
         NSString *a = driven ? @""
             : k.simulatedMixer && !attempt
@@ -1805,8 +1827,6 @@ static void step_serato_open(KitRun *k) {
        description" [read]), and the simulated mixer has no USB device (docs/SIMULATOR.md). So the Serato
        steps aren't asked, and say why. */
     if (k.simulatedMixer) {
-        [k sayEn:@"Serato DJ Pro: not asked. It finds a mixer by its USB device, which the simulated mixer doesn't have."
-              es:@"Serato DJ Pro: no se pregunta. Encuentra un mezclador por su dispositivo USB, que el mezclador simulado no tiene."];
         for (NSString *q in @[ @"SERATO-01", @"HS-07", @"SERATO-03" ])
             [k part:q name:@"serato" status:SKP value:nil evidence:nil notes:@"not run: a simulated mixer has no USB device, which Serato needs to find a mixer"];
         k.scratch[@"serato_tried"] = @NO;
@@ -1920,7 +1940,7 @@ static void step_serato_bpm(KitRun *k) {
 
 /* Serato quits before the steps at the mixer, on every model: nothing else may talk to the mixer while the kit does. */
 static void step_serato_quit(KitRun *k) {
-    if (!serato_tried(k)) return;
+    if (!serato_tried(k)) { [k resultLine:@"SKIP" text:kit_l(@"Serato DJ Pro wasn't opened", @"Serato DJ Pro no se abrio")]; return; }
     [k ask:@"serato.quit" en:@"Quit Serato DJ Pro now. Press ENTER." es:@"Cierra ahora Serato DJ Pro. Pulsa ENTER." kind:KitAskDo];
 }
 

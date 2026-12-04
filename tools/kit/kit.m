@@ -65,7 +65,12 @@ void kit_print_intro(const KitModelName *m, BOOL simulated) {
    and its step id, never translated (one pattern finds every prompt in any language): "(waits up to <n> s for the
    change; <id>)" for a change the kit watches for, "(waits for your answer; <id>)" for a typed answer, whose keys
    end the instruction. One printf, flushed at once. */
+/* Whether the last line printed was a result line (a check's, or a step's own): a step whose last line isn't gets one
+   that sums it up (kit_run_all). */
+static BOOL g_lastWasResult;
+
 static void kit_prompt(NSString *key, NSString *text, NSString *waits) {
+    g_lastWasResult = NO;
     printf("\n>>> %s\n    (%s; %s)\n", one_line(text).UTF8String, waits.UTF8String, key.UTF8String);
     fflush(stdout);
 }
@@ -256,6 +261,13 @@ NSTask *kit_start_program(NSString *path, NSArray<NSString *> *args, NSFileHandl
     NSMutableDictionary *p = self.parts[qid] ?: (self.parts[qid] = [NSMutableDictionary dictionary]);
     p[part] = @{ @"status": status, @"value": value ?: [NSNull null], @"evidence": evidence ?: @[],
                  @"notes": notes ?: @"" };
+    [self.stepParts addObject:@{ @"qid": qid, @"status": status, @"notes": notes ?: @"" }];
+}
+
+- (void)resultLine:(NSString *)mark text:(NSString *)text {
+    printf("    %s  %s\n", mark.UTF8String, text.UTF8String);
+    [self.stepChecks addObject:mark];
+    g_lastWasResult = YES;
 }
 
 - (void)check:(NSString *)name result:(NSString *)result detail:(NSString *)detail {
@@ -266,6 +278,8 @@ NSTask *kit_start_program(NSString *path, NSArray<NSString *> *args, NSFileHandl
     [self.validation removeObjectsAtIndexes:old];
     [self.validation addObject:@{ @"name": name, @"result": result, @"detail": detail ?: @"" }];
     const char *mark = [result isEqual:@"pass"] ? "PASS" : [result isEqual:@"fail"] ? "FAIL" : "SKIP";
+    [self.stepChecks addObject:@(mark)];
+    g_lastWasResult = YES;
     printf("    %s  %s%s%s\n", mark, name.UTF8String, detail.length ? "  — " : "", detail.length ? detail.UTF8String : "");
 }
 
@@ -434,7 +448,7 @@ static NSArray *between(NSArray *list, NSLock *lock, double t0, double t1) {
     return ok;
 }
 
-- (void)sayEn:(NSString *)en es:(NSString *)es { [self.be say:kit_l(en, es)]; }
+- (void)sayEn:(NSString *)en es:(NSString *)es { [self.be say:kit_l(en, es)]; g_lastWasResult = NO; }
 
 /* ---- Files ---- */
 
@@ -766,6 +780,68 @@ static void skip_step(KitRun *k, const KitStep *s, NSString *why) {
 
 /* ---- The run, phase by phase ---- */
 
+/* A step's result line, when its last line wasn't one: every step ends with one (docs/TEST-DESIGN.md, goal 8). From
+   the checks it printed and the parts it recorded: FAIL if one failed; SKIP with the reason if it ran no check and
+   every part was skipped or not asked; otherwise DONE, with its checks counted and each question by its worst
+   status. */
+static void print_step_result(NSArray<NSDictionary *> *parts, NSArray<NSString *> *checks) {
+    g_lastWasResult = YES;
+    NSArray *rank = @[ @"not-asked", @"skipped", @"answered", @"partial", @"failed" ];
+    NSMutableArray *order = [NSMutableArray array];
+    NSMutableDictionary *worst = [NSMutableDictionary dictionary];
+    for (NSDictionary *p in parts) {
+        NSString *q = p[@"qid"], *w = worst[q];
+        if (!w) [order addObject:q];
+        if (!w || [rank indexOfObject:p[@"status"]] > [rank indexOfObject:w]) worst[q] = p[@"status"];
+    }
+    NSMutableArray *groups = [NSMutableArray array];
+    NSCountedSet *counted = [[NSCountedSet alloc] initWithArray:checks];
+    if (checks.count) {
+        NSMutableArray *c = [NSMutableArray array];
+        for (NSString *m in @[ @"PASS", @"FAIL", @"SKIP" ])
+            if ([counted countForObject:m]) [c addObject:[NSString stringWithFormat:@"%lu %@", (unsigned long)[counted countForObject:m],
+                                                         [m isEqual:@"PASS"] ? @"passed" : [m isEqual:@"FAIL"] ? @"failed" : @"skipped"]];
+        [groups addObject:[@"checks: " stringByAppendingString:[c componentsJoinedByString:@", "]]];
+    }
+    if (!order.count && !checks.count) { printf("    DONE  %s\n", kit_l(@"nothing to record", @"nada que registrar").UTF8String); return; }
+    NSSet *quiet = [NSSet setWithArray:@[ @"skipped", @"not-asked" ]];
+    BOOL allQuiet = order.count > 0 && !checks.count, failed = [counted countForObject:@"FAIL"] > 0;
+    for (NSString *q in order) { allQuiet &= [quiet containsObject:worst[q]]; failed |= [worst[q] isEqual:@"failed"]; }
+    if (allQuiet) {
+        NSString *why = parts[0][@"notes"];
+        for (NSString *pre in @[ @"not run: ", @"not asked: " ]) if ([why hasPrefix:pre]) why = [why substringFromIndex:pre.length];
+        printf("    SKIP  %s\n", (why.length ? why : kit_l(@"skipped", @"saltado")).UTF8String);
+        return;
+    }
+    for (NSString *st in @[ @"failed", @"partial", @"answered", @"skipped", @"not-asked" ]) {
+        NSArray *qs = [order filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *q, NSDictionary *b) { return [worst[q] isEqual:st]; }]];
+        if (qs.count) [groups addObject:[NSString stringWithFormat:@"%@: %@", st, [qs componentsJoinedByString:@", "]]];
+    }
+    printf("    %s  %s\n", failed ? "FAIL" : "DONE", [groups componentsJoinedByString:@"; "].UTF8String);
+}
+
+/* Steps not run, one after another for the same reason, are said once: their keys, then SKIP and the reason. */
+static NSMutableArray<NSString *> *g_skipKeys;
+static NSString *g_skipWhy, *g_skipTitle;
+static void flush_skips(void) {
+    if (!g_skipKeys.count) return;
+    NSString *why = [g_skipWhy hasPrefix:@"not run: "] ? [g_skipWhy substringFromIndex:9] : g_skipWhy;
+    if (g_skipKeys.count == 1) printf("\n-- [%s] %s\n", g_skipKeys[0].UTF8String, g_skipTitle.UTF8String);
+    else printf("\n-- %s: %s\n", [NSString stringWithFormat:kit_l(@"%lu steps", @"%lu pasos"), (unsigned long)g_skipKeys.count].UTF8String,
+                [g_skipKeys componentsJoinedByString:@", "].UTF8String);
+    printf("    SKIP  %s\n", why.UTF8String);
+    fflush(stdout);
+    g_lastWasResult = YES;
+    [g_skipKeys removeAllObjects];
+}
+static void note_skip(NSString *key, NSString *title, NSString *why) {
+    if (!g_skipKeys) g_skipKeys = [NSMutableArray array];
+    if (g_skipKeys.count && ![why isEqual:g_skipWhy]) flush_skips();
+    [g_skipKeys addObject:key];
+    g_skipWhy = why;
+    g_skipTitle = title;
+}
+
 NSString *kit_run_all(KitRun *k) {
     /* Against the driver's simulator: stamped from the first file on; against a replay, both ways. */
     k.simulatedMixer = k.simulatedMixer || [k.be simulatedMixer];
@@ -788,6 +864,7 @@ NSString *kit_run_all(KitRun *k) {
             if (s->phase == ph && applies(s, k.model) && !k.stepState[@(s->key)]) [todo addObject:[NSValue valueWithPointer:s]];
         }
         if (!todo.count) continue;
+        flush_skips();
         NSString *title = kit_l(@(kPhases[ph].en), @(kPhases[ph].es));
         if (ph == KitPhaseAuto) {
             int a = 0;
@@ -822,11 +899,12 @@ NSString *kit_run_all(KitRun *k) {
             /* Nobody at the mixer: a guided step, or one that measures a guided setup, is skipped. */
             if ((k.nobody && (s->kind == 'g' || s->after)) || simSkip) {
                 NSString *why = simSkip ?: k.nobody;
-                printf("\n-- [%s] %s: %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String, why.UTF8String);
+                note_skip(key, kit_l(@(s->en), @(s->es)), why);
                 skip_step(k, s, why);
                 [k save];
                 continue;
             }
+            flush_skips();
             printf("\n-- [%s] %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String);
             fflush(stdout);
             /* A safety stop: nothing more runs without a mixer running its firmware, alone, with the driver. */
@@ -843,6 +921,9 @@ NSString *kit_run_all(KitRun *k) {
             /* Run it; a step that fails is recorded and the run goes on. */
             double t0 = [k.be now];
             NSString *status = @"done";
+            k.stepParts = [NSMutableArray array];
+            k.stepChecks = [NSMutableArray array];
+            g_lastWasResult = NO;
             @try {
                 s->run(k);
             } @catch (NSException *e) {
@@ -850,12 +931,16 @@ NSString *kit_run_all(KitRun *k) {
                 for (NSString *qid in [@(s->ids) componentsSeparatedByString:@","])
                     if (qid.length) [k part:qid name:@"error" status:@"failed" value:nil evidence:nil
                                       notes:[NSString stringWithFormat:@"%@ failed: %@", key, e.reason]];
-                printf("    the step failed (%s); going on\n", e.reason.UTF8String);
+                [k resultLine:@"FAIL" text:[NSString stringWithFormat:kit_l(@"the step failed (%@); going on", @"el paso fallo (%@); se sigue"), e.reason]];
             }
+            if (!g_lastWasResult) print_step_result(k.stepParts, k.stepChecks);
+            k.stepParts = nil;
+            k.stepChecks = nil;
             k.stepState[key] = @{ @"status": status, @"seconds": @(round(([k.be now] - t0) * 10) / 10) };
             [k save];
         }
     }
+    flush_skips();
     if (k.stopped) return nil;
 
     /* The results, then the zip beside the folder. */

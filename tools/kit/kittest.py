@@ -212,6 +212,27 @@ def check_prompts(tag, out):
     return prompts
 
 
+RESULT_RE = re.compile(r"^    (PASS|FAIL|SKIP|DONE)  \S")
+
+
+def check_results(tag, out):
+    """Every step a run prints ends with its result line (docs/TEST-DESIGN.md, goal 8): each "-- [key]" or "-- <n> steps"
+    block has one, and nothing but blank lines follows its last. The run's closing lines ("Done.") end the last block."""
+    blocks, cur = [], None
+    for line in out.splitlines():
+        if line.startswith("=== ") or line.startswith("Done.") or line.startswith("Terminado."):
+            cur = None
+            continue
+        if line.startswith("-- "):
+            cur = (line, [])
+            blocks.append(cur)
+            continue
+        if cur is not None and line.strip():
+            cur[1].append(line)
+    bad = [h[:50] for h, body in blocks if not body or not RESULT_RE.match(body[-1])]
+    check(blocks and not bad, f"{tag} every step ends with its result line ({len(blocks)} steps)" + (f" (not: {bad[:3]})" if bad else ""))
+
+
 def prompt_key(lines, i):
     """The key of the prompt at line i, from its second line."""
     w = WAITS_RE.match(lines[i + 1]) if i + 1 < len(lines) else None
@@ -673,6 +694,7 @@ def main():
                 continue
             res = check_zip(model, zpath, schema, inits[model], private, skipped)
             check_prompts(f"{model}:", r.stdout)
+            check_results(f"{model}:", r.stdout)
             # The controls end on their own: each midi.ctl prompt watches for the change, with no ENTER to press, and
             # every control the simulated tester moved (all but cue1, which it can't) is captured. The record source,
             # set in a menu that may send nothing, ends with ENTER.
@@ -840,11 +862,12 @@ def main():
                   and "no USB device" in ph["notes"] and "mixer itself" in ch["notes"],
                   f"{what}: only the start{', the loopback and the controls' if replay else ''} asked ({len(keys)} prompts); Serato, "
                   f"the physical and the panel-and-meter steps are skipped, saying why" + (f" (asked: {asked[:4]})" if asked else ""))
+            check_results(f"{what}:", r.stdout)
             if not replay:
                 # The Sixty-Eight: the loopback's fader, each control, its four selectors and its FLEXFX buttons.
                 moved = res["records"]["MIDI-01"]["value"]["controls"]
                 empty = [n for n, v in moved.items() if not (isinstance(v, dict) and v.get("raw")) and not str(v).startswith("not asked")]
-                said = [line for line in lines if re.match(r"^(loop\.setup|midi\.ctl\.[a-z0-9]+): the kit moves the simulated mixer's control itself: sixtysim ", line)]
+                said = [line for line in lines if re.match(r"^    ([a-z0-9]+: )?sent [a-z]", line)]
                 check(moved and not empty and res["records"]["CH-06"]["status"] == "answered" and len(said) == 1 + sum(isinstance(v, dict) for v in moved.values()) + 4 + 1,
                       f"{what}: the kit moves the loopback's fader and each control itself ({len(said)} lines saying so), and captures "
                       f"what each sent" + (f" (not: {empty[:3]})" if empty else ""))

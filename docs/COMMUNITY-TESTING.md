@@ -226,7 +226,10 @@ It has never been run on a mixer.
   for the tester to do something gives them 300 s (900 s as its group's first prompt), or 600 s where an
   optional step may mean fetching another device. A control step (each control, each channel's selector) ends
   by itself once the control has moved and then been still for 3 s, with nothing to press; the record source,
-  set in a menu that may send nothing, ends with ENTER. The driver's log is streamed to the results folder for the
+  set in a menu that may send nothing, ends with ENTER. Every step ends with one result line: `PASS`, `FAIL`
+  or `SKIP` for a check, or one that sums the step up, `DONE` with its checks counted and the questions it
+  answered by status (`FAIL` if one failed, `SKIP` and the reason if it ran nothing); steps not run one after
+  another for the same reason are given once, by their keys. The driver's log is streamed to the results folder for the
   whole run, synced to disk every 5 s, and the zip gets it scrubbed (`driver-log.txt`). A channel is always named by its place
   from the left and its labels, never by a Serato deck number; the kit asks which deck numbering the
   tester's Serato uses (four decks: 1-2 on the leftmost pair of channels, or on the centre pair) and

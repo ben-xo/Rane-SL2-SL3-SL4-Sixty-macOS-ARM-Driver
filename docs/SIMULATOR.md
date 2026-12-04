@@ -339,7 +339,8 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    It says the run is SIMULATED and names its folder so, and says in one line what you'll need; it prints no
    list of steps (`sixtykit --plan 68` does, for reading beforehand). Press ENTER at `start.quit`: that is the
    one prompt. The automatic checks run on their own, then what the driver can carry, which the kit acts out
-   itself with `sixtysim`, printing each command in a line of its own instead of a prompt:
+   itself with `sixtysim`, with no prompt: each control's line gives what the kit sent and what came back
+   ("crossfader: sent xfader 0; xfader 127; xfader 0; got CC 0 ch 1, 0-127, x3"):
    - *the loopback* (`loop.setup`): `sixtysim fader 1 127`, the leftmost fader up. The loopback's measurements
      then run, and measure the simulator's own latency;
    - *the mixer's controls* (`midi.controls`): the crossfader, `xfader 0`, `127`, `0`; the second fader,

@@ -251,6 +251,9 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
                                               so is every record */
 @property BOOL replayMixer;                /* ... and the backend's replayMixer: stamped SIMULATED REPLAY, and its
                                               files' names start SIMULATED-REPLAY- */
+@property NSMutableArray *stepParts;       /* the parts the running step has recorded ({qid, status, notes}), and */
+@property NSMutableArray *stepChecks;      /* ... the results of the checks it printed (PASS, FAIL, SKIP): its result line
+                                              (kit_run_all) */
 @property NSString *awaitingTester;        /* the guided group whose first prompt hasn't been answered yet: its gate */
 @property NSString *nobody;                /* set once that prompt saw nobody: why every later guided step is skipped */
 @property BOOL stopped;                    /* a safety stop: no more steps */
@@ -260,6 +263,8 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
 /* Record one part of a question's answer. status: answered, partial, skipped, not-asked, failed. */
 - (void)part:(NSString *)qid name:(NSString *)part status:(NSString *)status value:(id)value
     evidence:(NSArray *)evidence notes:(NSString *)notes;
+/* A step's result line, for a step that records no question and runs no check: "    SKIP  <text>". */
+- (void)resultLine:(NSString *)mark text:(NSString *)text;
 /* Record a validation check: result pass, fail or skip. */
 - (void)check:(NSString *)name result:(NSString *)result detail:(NSString *)detail;
 
