@@ -126,9 +126,10 @@ git tag -v vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-The release's files come from the merge commit, so they are exactly what is committed. Its notes are an
-install line, whether the release has been tested on hardware, the version's CHANGELOG section and the
-files' SHA-256. Until a release has been tested on a mixer, its notes say plainly that it hasn't, and it is
+The release's files come from the merge commit, so they are exactly what is committed. Its notes are short,
+for a stranger to read first: whether the release has been tested on hardware, the quick start, what to do if
+macOS blocks it, how to stay up to date, the version's CHANGELOG section down to its known gaps (what is new
+in it is left to the CHANGELOG, linked at the tag), and the files' SHA-256. Until a release has been tested on a mixer, its notes say plainly that it hasn't, and it is
 published as a pre-release (`--prerelease`):
 
 ```
@@ -149,7 +150,8 @@ git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-M
   echo
   echo '**Stay up to date:** Watch → Custom → Releases on this page, or the feed, https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom. Your own issue is your thread: we answer there, and say there when a build fixes what you found. For one short note per test build, subscribe to the pinned issue "Sixty testing: status".'
   echo
-  git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f'
+  git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f && /^### Added/{exit} f'
+  echo 'Everything in this build: [CHANGELOG.md](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/vX.Y.Z/CHANGELOG.md).'
   echo; echo '**SHA-256**'; echo '```'
   (cd $D && shasum -a 256 RaneSixty-macOS-Universal.pkg Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip)
   echo '```'; } > $D/notes.md
