@@ -85,7 +85,9 @@ cp build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip .
 ## 4. Test, and raise the pull request
 
 Test the release as for any change. Without a mixer:
-- the host-side tests: `make captest sixctest apisettest miditest midipushtest`;
+- the builds and host-side tests `AGENTS.md`'s "Testing" lists: `make plugin`, `make plugin DEBUG=1` (each
+  with `check-kernel-buffers`), and `make captest sixctest apisettest miditest midipushtest kittest sixstest
+  simtest mixtest flashargstest`;
 - `make apitest`, then `./sixtyapitest 61`, `62` and `68` against the installed frameworks, each slice
   (`arch -x86_64` for the one Serato loads);
 - install the package on a Mac with no mixer, and check that the driver and MIDI plug-in load (step 6);
