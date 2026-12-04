@@ -881,8 +881,9 @@ struct Message: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: symbol).font(.system(size: 34)).foregroundStyle(.secondary)
-            Text(title).font(.title3).bold()
-            Text(text).multilineTextAlignment(.center).foregroundStyle(.secondary)
+            // Wrapped, not cut off: the column's width is fixed, so each text takes the height it needs.
+            Text(title).font(.title3).bold().multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            Text(text).multilineTextAlignment(.center).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             UntestedNote().font(.callout).padding(.top, 8)
         }
         .padding(32)
