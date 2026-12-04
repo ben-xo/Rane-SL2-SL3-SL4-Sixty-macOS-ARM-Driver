@@ -158,8 +158,8 @@ gh release create vX.Y.Z -R ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver --ver
     $D/RaneSixty-macOS-Universal.pkg $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
 ```
 
-Download links in the README point at the committed installers on `main` (`raw/main/<file>`), so that they
-serve the new release as soon as its PR is merged; the file names must stay the same.
+The README sends testers to the Releases page, whose newest pre-release carries these two files; their names
+stay the same from release to release.
 
 ## 6. Install it
 

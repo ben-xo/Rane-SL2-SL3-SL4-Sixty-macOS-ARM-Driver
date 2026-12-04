@@ -4,10 +4,12 @@ A user-space CoreAudio and CoreMIDI driver for Rane's Sixty-series mixers on cur
 and Intel. Rane's own drivers are Intel-only kernel extensions, last supported on macOS 10.14 Mojave or
 10.15 Catalina, depending on the mixer.
 
-> ⚠️ **In development, not yet tested on hardware.** No Sixty-series mixer has been available, so none of
+> ⚠️ **A test build, not yet tested on hardware.** No Sixty-series mixer has been available, so none of
 > this has been run on one, and it may not work yet. What is known about the mixers comes from Rane's
-> drivers and firmware, not from a mixer. There is no release yet. If you own one of these mixers and can
-> help test, please open an [issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues).
+> drivers and firmware, not from a mixer. If you own one of these mixers and can help test, download the
+> latest pre-release from [Releases](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases)
+> and follow its quick start; its test kit writes a zip to attach to a new
+> [issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose).
 
 ## Supported mixers
 
