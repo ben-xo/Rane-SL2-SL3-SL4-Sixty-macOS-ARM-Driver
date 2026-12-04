@@ -203,6 +203,8 @@ that shape the design:
   client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit). A fix to the
   engine the SL drivers share belongs in those drivers too: `docs/UPSTREAM.md` lists what is pending each way.
 - When moving content between documents, move it verbatim and check nothing was lost.
+- Each CHANGELOG entry is one line, never hard-wrapped, including one ported from another driver;
+  sub-bullets are one line each too. `grep -n '^  [^ -]' CHANGELOG.md` must print nothing.
 
 **Tools**
 - Test scripts print a clear PASS or FAIL. Match log lines on text that can't also appear in a counter line.

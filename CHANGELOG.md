@@ -4,15 +4,9 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
-The first version, not yet released. It ports the Rane SL 4 driver
-([pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver), at its 1.4.0
-release, `v1.4.0`) to the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and Sixty-Eight, which share
-its platform (`PLAN.md`, `docs/UPSTREAM.md`).
+The first version, not yet released. It ports the Rane SL 4 driver ([pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver), at its 1.4.0 release, `v1.4.0`) to the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and Sixty-Eight, which share its platform (`PLAN.md`, `docs/UPSTREAM.md`).
 
-**Not tested on hardware.** No Sixty-series mixer has been available, so none of this has been run on a mixer.
-What it knows about the mixers comes from Rane's drivers, Api frameworks and firmware and from Serato DJ Pro
-2.5.5, and is marked [read] or [inferred] in the docs; nothing is [measured]. Every part has been built for
-arm64 and x86_64 and checked without a mixer (the host-side tests, `make package`'s checks).
+**Not tested on hardware.** No Sixty-series mixer has been available, so none of this has been run on a mixer. What it knows about the mixers comes from Rane's drivers, Api frameworks and firmware and from Serato DJ Pro 2.5.5, and is marked [read] or [inferred] in the docs; nothing is [measured]. Every part has been built for arm64 and x86_64 and checked without a mixer (the host-side tests, `make package`'s checks).
 
 ### Known gaps: read this first
 
@@ -32,74 +26,23 @@ This is a test build. Nobody has used it with a Sixty-series mixer yet, so it ma
 - 48 kHz only;
 - macOS 12 (Monterey) or later;
 - Serato DJ Pro versions after 2.5.5 don't support these mixers for DVS;
-- installing it removes Rane's own driver for these mixers. Uninstalling removes this one, and you can then
-  put Rane's back if your Mac can run it.
+- installing it removes Rane's own driver for these mixers. Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
 
-**If you try it:** plug in your mixer and run the test kit, `Pruebas-Rane-Sixty.command`. It plays only quiet
-tones and never touches the mixer's firmware. It saves a zip on your Desktop: attach it to a new issue for your
-mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues>. If something goes wrong,
-`Diagnostico-Rane-Sixty.command` writes one file you can attach instead, and `Desinstalar-Rane-Sixty.command`
-removes the driver.
+**If you try it:** plug in your mixer and run the test kit, `Pruebas-Rane-Sixty.command`. It plays only quiet tones and never touches the mixer's firmware. It saves a zip on your Desktop: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues>. If something goes wrong, `Diagnostico-Rane-Sixty.command` writes one file you can attach instead, and `Desinstalar-Rane-Sixty.command` removes the driver.
 
 ### Added
-- **One CoreAudio driver for all four mixers** (`SixtyDevice.driver`): the SL 4 driver's low-latency engine
-  (deep-scheduled late-write playback, early-read capture, the clock, hot-plug, the level meters, the HID
-  passthrough, page-aligned transaction lists checked by `make check-txlists`), with a model table
-  (`plugin/SixtyModels.h`) for what differs: the product IDs, 8 or 10 channels out and 12 in with Rane's
-  device and channel names, 32-bit float samples, 48 kHz only, its own clock domain. No thru, and no
-  driver-side volume: the mixers have their own faders and master level.
-- **A CoreMIDI driver** (`SixtyMidiDriver.plugin`): each mixer's MIDI device with Rane's names, carried over
-  HID as Rane's plug-ins do (Hidi), the MIDI channel and beat-clock settings applied per model, and the
-  mixer's MIDI pushed from the driver as it arrives, not polled. Serato DJ Pro 2.5.5's handshake with the
-  Sixty-Four passes through unchanged.
-- **The Api frameworks Serato DJ Pro 2.5.5 loads**, from one source: `SixtyOneApi`, `SixtyTwoApi` and
-  `SIXTY-EIGHTApi.framework`, exporting Rane's names (checked by `make api`), with the MIDI channel and
-  beat-clock calls kept by the driver (`'sixc'`) for each model.
-- **The installer package** (`make package`, checked by `tools/check-package.sh`): it removes Rane's own
-  drivers for the four mixers, and installs the driver, the MIDI driver, the frameworks, the empty kexts
-  Serato checks for, the Sixty Control Panel and the command-line tools. Spanish install, uninstall and
-  control-panel commands, and installer pages that say the driver is untested.
-- **The Sixty Control Panel** (macOS 12+): the attached model, its firmware against Rane's last, the
-  driver's version, the USB port (and whether a computer is on the other), latency and the input safety
-  offset, level meters for the model's inputs and outputs, the MIDI channels (Sixty-One, Sixty-Eight) and
-  beat clock (Sixty-Two, Sixty-Four), and a link to Audio MIDI Setup. Its icon, and the installer's
-  background, are a plain mixer.
+- **One CoreAudio driver for all four mixers** (`SixtyDevice.driver`): the SL 4 driver's low-latency engine (deep-scheduled late-write playback, early-read capture, the clock, hot-plug, the level meters, the HID passthrough, page-aligned transaction lists checked by `make check-txlists`), with a model table (`plugin/SixtyModels.h`) for what differs: the product IDs, 8 or 10 channels out and 12 in with Rane's device and channel names, 32-bit float samples, 48 kHz only, its own clock domain. No thru, and no driver-side volume: the mixers have their own faders and master level.
+- **A CoreMIDI driver** (`SixtyMidiDriver.plugin`): each mixer's MIDI device with Rane's names, carried over HID as Rane's plug-ins do (Hidi), the MIDI channel and beat-clock settings applied per model, and the mixer's MIDI pushed from the driver as it arrives, not polled. Serato DJ Pro 2.5.5's handshake with the Sixty-Four passes through unchanged.
+- **The Api frameworks Serato DJ Pro 2.5.5 loads**, from one source: `SixtyOneApi`, `SixtyTwoApi` and `SIXTY-EIGHTApi.framework`, exporting Rane's names (checked by `make api`), with the MIDI channel and beat-clock calls kept by the driver (`'sixc'`) for each model.
+- **The installer package** (`make package`, checked by `tools/check-package.sh`): it removes Rane's own drivers for the four mixers, and installs the driver, the MIDI driver, the frameworks, the empty kexts Serato checks for, the Sixty Control Panel and the command-line tools. Spanish install, uninstall and control-panel commands, and installer pages that say the driver is untested.
+- **The Sixty Control Panel** (macOS 12+): the attached model, its firmware against Rane's last, the driver's version, the USB port (and whether a computer is on the other), latency and the input safety offset, level meters for the model's inputs and outputs, the MIDI channels (Sixty-One, Sixty-Eight) and beat clock (Sixty-Two, Sixty-Four), and a link to Audio MIDI Setup. Its icon, and the installer's background, are a plain mixer.
 - **`sixtypanel`**: the same status, the model's channels, and the MIDI settings, in Terminal.
-- **Firmware tools** (`tools/firmware/`), never used on a mixer: the extractor (each model's image from a
-  user's copy of Rane's 2.0.0b3 drivers), `sixtyflash` (Rane's update sequence and every safety check of the
-  SL flashers; it acts only when told to by name, with exactly one action, `--update`, `--check`,
-  `--backup-only` or `--leave-updater`, and with none prints its usage and touches nothing) and `sixtydump`
-  (read-only).
-- **Tests:** `make hwtest` (the hardware tests in one run; with no mixer it runs the checks that need none
-  and stops; the steps at the mixer come last, behind one gate, with their whole list and waits printed up
-  front, every prompt in the shared format of `AGENTS.md`, and none waiting less than 300 s), `tools/latency/` (round-trip latency and glitch tests, with the loopback through the mixer,
-  [inferred]), `sixtyapitest`, and host-side tests that need no mixer (`make captest`, `sixctest`,
-  `apisettest`, `miditest`, `midipushtest`).
+- **Firmware tools** (`tools/firmware/`), never used on a mixer: the extractor (each model's image from a user's copy of Rane's 2.0.0b3 drivers), `sixtyflash` (Rane's update sequence and every safety check of the SL flashers; it acts only when told to by name, with exactly one action, `--update`, `--check`, `--backup-only` or `--leave-updater`, and with none prints its usage and touches nothing) and `sixtydump` (read-only).
+- **Tests:** `make hwtest` (the hardware tests in one run; with no mixer it runs the checks that need none and stops; the steps at the mixer come last, behind one gate, with their whole list and waits printed up front, every prompt in the shared format of `AGENTS.md`, and none waiting less than 300 s), `tools/latency/` (round-trip latency and glitch tests, with the loopback through the mixer, [inferred]), `sixtyapitest`, and host-side tests that need no mixer (`make captest`, `sixctest`, `apisettest`, `miditest`, `midipushtest`).
 - **Community testing** (`docs/COMMUNITY-TESTING.md`), never run on a mixer:
-  - **the test kit**, `sixtykit`, run by double-clicking `Pruebas-Rane-Sixty.command`: in one run it checks
-    the driver step by step and answers the open questions of `docs/OPEN-QUESTIONS.md` by ID, from no cables
-    to Serato DJ Pro 2.5.5, and writes `rane-sixty-results-<model>-<date>.zip` on the Desktop
-    (`docs/KIT-RESULTS.md`). It sends the mixer only read-only queries and the MIDI Serato sends on connect,
-    plays quiet tones, can skip any step and carry on after a stop, and keeps nothing private. It prints the
-    whole plan first, with each step's time and wait, runs every automatic check, then the guided steps
-    grouped by where the tester is (at the Mac, at the mixer, the physical steps), each group after a gate,
-    skipped rather than failed if nobody comes. Every prompt is in the shared format of `AGENTS.md`, and
-    nothing that needs the tester to move waits less than 300 s;
-  - **the diagnostic**, `sixtydiag`, run by double-clicking `Diagnostico-Rane-Sixty.command`, also before
-    installing: one text file with the Mac's, the driver's and the mixer's facts, and nothing private;
-  - an issue form per model on GitHub, and `tools/kit/ingest.py`, which shows maintainers a results zip by
-    question;
-  - `make kit` and `make kittest`, which runs the kit and the diagnostic against a simulation of the mixer
-    for every model, opening no device.
-- **A simulated mixer, for developers only** (`docs/SIMULATOR.md`): a debug driver stands in for any model
-  with no USB device, answering from one tagged facts file (`tools/sim/simdata.json`), so the driver and every
-  client can be run with no mixer; `sixtysim` drives it. It is marked simulated everywhere (the device and
-  MIDI names, the panels, the kit's results, which `ingest.py` refuses), comes only in the debug run-through
-  package (`make package-sim`, "DEBUG / SIMULATOR BUILD: not for testers"), and `make package` checks none of
-  it ships. `make sixstest` checks it with no coreaudiod. `sixtysim replay` plays a tester's results back as
-  their mixer, marked SIMULATED REPLAY. `sixtysim script` runs a script of its commands with checks between them
-  (`tools/sim/scripts/`), and `make simtest` runs every script with nothing installed.
-- **Docs:** `PLAN.md`, `AGENTS.md`, `docs/SIXTY-AUDIO-ENGINE.md` (what the engine does differently from the
-  SL 4's, and the bug catalogue), `docs/SIXTY-COMMANDS.md`, `docs/SIXTY-MIDI.md`, `docs/UPSTREAM.md`,
-  `docs/RELEASING.md`, `docs/COMMUNITY-TESTING.md`, `docs/OPEN-QUESTIONS.md`, `docs/KIT-RESULTS.md`,
-  `docs/SIMULATOR.md`.
+  - **the test kit**, `sixtykit`, run by double-clicking `Pruebas-Rane-Sixty.command`: in one run it checks the driver step by step and answers the open questions of `docs/OPEN-QUESTIONS.md` by ID, from no cables to Serato DJ Pro 2.5.5, and writes `rane-sixty-results-<model>-<date>.zip` on the Desktop (`docs/KIT-RESULTS.md`). It sends the mixer only read-only queries and the MIDI Serato sends on connect, plays quiet tones, can skip any step and carry on after a stop, and keeps nothing private. It prints the whole plan first, with each step's time and wait, runs every automatic check, then the guided steps grouped by where the tester is (at the Mac, at the mixer, the physical steps), each group after a gate, skipped rather than failed if nobody comes. Every prompt is in the shared format of `AGENTS.md`, and nothing that needs the tester to move waits less than 300 s;
+  - **the diagnostic**, `sixtydiag`, run by double-clicking `Diagnostico-Rane-Sixty.command`, also before installing: one text file with the Mac's, the driver's and the mixer's facts, and nothing private;
+  - an issue form per model on GitHub, and `tools/kit/ingest.py`, which shows maintainers a results zip by question;
+  - `make kit` and `make kittest`, which runs the kit and the diagnostic against a simulation of the mixer for every model, opening no device.
+- **A simulated mixer, for developers only** (`docs/SIMULATOR.md`): a debug driver stands in for any model with no USB device, answering from one tagged facts file (`tools/sim/simdata.json`), so the driver and every client can be run with no mixer; `sixtysim` drives it. It is marked simulated everywhere (the device and MIDI names, the panels, the kit's results, which `ingest.py` refuses), comes only in the debug run-through package (`make package-sim`, "DEBUG / SIMULATOR BUILD: not for testers"), and `make package` checks none of it ships. `make sixstest` checks it with no coreaudiod. `sixtysim replay` plays a tester's results back as their mixer, marked SIMULATED REPLAY. `sixtysim script` runs a script of its commands with checks between them (`tools/sim/scripts/`), and `make simtest` runs every script with nothing installed.
+- **Docs:** `PLAN.md`, `AGENTS.md`, `docs/SIXTY-AUDIO-ENGINE.md` (what the engine does differently from the SL 4's, and the bug catalogue), `docs/SIXTY-COMMANDS.md`, `docs/SIXTY-MIDI.md`, `docs/UPSTREAM.md`, `docs/RELEASING.md`, `docs/COMMUNITY-TESTING.md`, `docs/OPEN-QUESTIONS.md`, `docs/KIT-RESULTS.md`, `docs/SIMULATOR.md`.

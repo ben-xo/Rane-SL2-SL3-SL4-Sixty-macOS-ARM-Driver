@@ -41,6 +41,9 @@
 #      newline-terminated lines, `>>> [PROMPT <id> wait=<n>s|none] <text>` and its hint, indented; nothing else
 #      in hwtest prints a `>>>` line; every act call has a stable id; and every wait for a person is 300 s or
 #      more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait).
+#  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
+#      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
+#      "Docs"; review lens 12a).
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -364,5 +367,17 @@ check_hwtest_prompts() {
     if [ "$FAILS" = "$mark" ]; then pass "hwtest's prompts: the shared format from act(), $(printf '%s\n' "$calls" | wc -l | tr -d ' ') act and ack_wait calls with stable ids, every wait 300 s or more"; fi
 }
 check_hwtest_prompts
+
+# 12. The CHANGELOG: one line per entry and per sub-bullet, never hard-wrapped.
+check_changelog() {
+    local wrapped
+    wrapped=$(grep -n '^  [^ -]' "$ROOT/CHANGELOG.md" || true)
+    if [ -n "$wrapped" ]; then
+        fail "CHANGELOG.md has hard-wrapped entries ($(printf '%s\n' "$wrapped" | wc -l | tr -d ' ') lines, each entry is one line): $(printf '%s\n' "$wrapped" | head -n 3 | cut -c1-60 | tr '\n' ' ')"
+    else
+        pass "CHANGELOG.md: every entry and sub-bullet one line ($(grep -cE '^ *- ' "$ROOT/CHANGELOG.md") of them)"
+    fi
+}
+check_changelog
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi
