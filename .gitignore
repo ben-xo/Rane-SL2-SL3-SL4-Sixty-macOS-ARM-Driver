@@ -20,6 +20,7 @@
 /tools/tests/sixstest
 /tools/tests/sixstest-release
 /tools/tests/simtest
+/tools/tests/test-mix
 /tools/latency/bin/
 /build/
 *.o

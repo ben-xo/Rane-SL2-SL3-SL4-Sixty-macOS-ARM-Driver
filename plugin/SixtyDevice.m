@@ -43,6 +43,7 @@
 #include <os/log.h>
 #include <os/lock.h>
 #include "SixtyStatus.h"
+#include "SixtyMix.h"
 #include "SixtyModels.h"
 #include <stdatomic.h>
 #include <math.h>
@@ -1213,13 +1214,9 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
                 uint8_t *q = fbuf + k * pkt_bytes + (j - off[k]) * frame_bytes;
                 const float *src = buf + (size_t)(i + s) * stride;
                 /* Clip to [-1, 1] and store the float, little-endian (the Mac's byte order), as Rane's
-                   driver does [read: clipOutputSamples, SIXTY-EIGHT.10.9.kext]; a NaN, which the clip lets
-                   through, goes as silence. */
+                   driver does; a NaN as silence (SixtyMix.h). */
                 for (int c = 0; c < nch; c++) {
-                    float v = src[c];
-                    if (v > 1.0f) v = 1.0f;
-                    else if (v < -1.0f) v = -1.0f;
-                    else if (v != v) v = 0.0f;
+                    float v = mix_to_mixer(src[c]);
                     memcpy(q + c * 4, &v, 4);
                 }
             }
@@ -1451,6 +1448,9 @@ static inline float cap_sample(uint32_t u) {
    error if any weren't (cap_log_assumptions). Counted in every build, at one compare and add per sample, in
    the conversion loop (cap_frame_to_float). */
 static uint64_t g_cap_samples, g_cap_nonfinite;
+/* This stream's playback: the samples the clients' mix held, and how many of them weren't audio (muted in
+   ProcessMix, SixtyMix.h). Added once per IO cycle on the IO thread; read at stream stop. */
+static _Atomic uint64_t g_mix_samples, g_mix_not_audio;
 /* One captured frame of nch channels: each sample is a 32-bit float, little-endian (the Mac's byte
    order), full scale +-1.0, taken as it is, as Rane's driver does [read: convertInputSamples,
    SIXTY-EIGHT.10.9.kext], except that a sample that isn't finite becomes silence (cap_sample). Returns how
@@ -1466,12 +1466,16 @@ static inline int cap_frame_to_float(const uint8_t *q, float *fr, int nch) {
     return nonfinite;
 }
 /* An assumption about the mixer's data that didn't hold this stream (every build; one line at error level,
-   only if broken), in the drivers' shared template. Called once the stream's completions have drained, so
-   the counts are final. */
+   only if broken), in the drivers' shared template; and the clients' playback data that wasn't audio (the
+   SL 4's line, from its 1.4.1). Called once the stream's completions have drained, so the counts are final. */
 static void cap_log_assumptions(void) {
     if (g_cap_nonfinite)
         LOG_ERR("capture: assumption broken: %llu of %llu samples were NaN or infinite (replaced with silence)",
                 g_cap_nonfinite, g_cap_samples);
+    /* Playback data from the clients that wasn't audio this stream (every build; one line, only if any). */
+    if (atomic_load(&g_mix_not_audio))
+        LOG_ERR("playback: client sent %llu of %llu samples that were not audio (muted)",
+                (unsigned long long)atomic_load(&g_mix_not_audio), (unsigned long long)atomic_load(&g_mix_samples));
 }
 /* The same, from a buffer the controller may still be writing (the early reader). */
 static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr, int nch) {
@@ -2193,6 +2197,8 @@ static bool usb_open_all(void) {
     g_cap_next_fc = 0;
     g_cap_start_left = 1;   /* the first transfer: stale and backed-up data (cap_complete) */
     g_cap_samples = g_cap_nonfinite = 0;
+    atomic_store(&g_mix_samples, 0);
+    atomic_store(&g_mix_not_audio, 0);
     g_cap_fill_frac = 0;
     clk_reset();
     atomic_store(&g_total_cap_frames, 0);
@@ -3437,9 +3443,15 @@ static OSStatus SIXTY_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID 
             memcpy(buf + f * nch, &g_in_ring[(p & RING_MASK) * nch], nch * sizeof(float));
         }
 
-        /* ProcessMix: the mix of all clients, before WriteMix: the output meters. */
+        /* ProcessMix: the mix of all clients, before WriteMix. First silence, for this buffer, any channel
+           holding data that isn't audio (SixtyMix.h), so it reaches neither the meters nor the mixer; then the
+           output meters. */
     } else if (op == kAudioServerPlugInIOOperationProcessMix) {
         if (sid == kObjStreamOut && buf) {
+            int nout = (int)atomic_load_explicit(&g_io_nch_out, memory_order_relaxed);
+            uint32_t not_audio = mix_mute_non_audio(buf, frames, nout);
+            atomic_fetch_add_explicit(&g_mix_samples, (uint64_t)frames * nout, memory_order_relaxed);
+            if (not_audio) atomic_fetch_add_explicit(&g_mix_not_audio, not_audio, memory_order_relaxed);
             if (meter_active())
                 meter_frames(atomic_load_explicit(&g_io_nch_in, memory_order_relaxed), buf, frames,
                              atomic_load_explicit(&g_io_nch_out, memory_order_relaxed));

@@ -181,6 +181,12 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h plugin/SixtyModels
 hwtest: plugin api panel apitest latency
 	tools/hwtest.sh $(ARGS)
 
+# mixtest: what the driver does to the clients' mix (plugin/SixtyMix.h: data that isn't audio silenced, the
+# clip to the mixer's samples), on the host: no mixer needed (tools/tests/test-mix.c; the SL 4's, from its 1.4.1)
+mixtest:
+	$(CC) -O2 -Wall -Werror -Iplugin tools/tests/test-mix.c -o tools/tests/test-mix
+	tools/tests/test-mix
+
 # simtest: the simulator's scripts (tools/sim/scripts/*.sim) end to end with no mixer and no install: each through
 # sixtysim's own command code to the debug driver's source in one process, with a stand-in host
 # (tools/tests/simtest.m, docs/SIMULATOR.md, "Scripts"). The same scripts run against an installed debug driver
@@ -197,7 +203,7 @@ flashargstest:
 	tools/firmware/test-rane-attached.sh
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest $(SIXSTEST_RELEASE)
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest clean flashargstest
+.PHONY: all plugin check-txlists install captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
