@@ -494,6 +494,21 @@ int main(void) {
         CHECK(sim_set(@{ @"cmd": @"on", @"pid": @0x0004 }) == 0, "'sixS' on refused");
         CHECK(wait_for(^bool { return listed(); }), "no device listed after on");
         CHECK(wait_for(^bool { return g_list_changed > changed; }), "the HAL wasn't told the device list changed");
+        /* What CoreAudio asks every device it adds: its control list, in each scope (none here). A device that
+           doesn't answer it is dropped as it is added (SixtyDevice.m, kAudioObjectPropertyControlList). */
+        {
+            static const AudioObjectPropertyScope scopes[] = { kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeInput, kAudioObjectPropertyScopeOutput };
+            bool ok = true;
+            for (int i = 0; i < 3; i++) {
+                AudioObjectPropertyAddress cl = { kAudioObjectPropertyControlList, scopes[i], kAudioObjectPropertyElementMain };
+                UInt32 sz = 99, got = 99;
+                AudioObjectID ids[4];
+                ok = ok && SIXTY_HasProperty(NULL, kObjDevice, getpid(), &cl) &&
+                     SIXTY_GetPropertyDataSize(NULL, kObjDevice, getpid(), &cl, 0, NULL, &sz) == 0 && sz == 0 &&
+                     SIXTY_GetPropertyData(NULL, kObjDevice, getpid(), &cl, 0, NULL, sizeof ids, &got, ids) == 0 && got == 0;
+            }
+            CHECK(ok, "the device doesn't answer its control list (empty) in every scope: CoreAudio would drop it");
+        }
         CHECK([device_name() isEqual:@"SIXTY-EIGHT (SIMULATED)"], "the device is named %s", device_name().UTF8String);
         SixtyStatusPacket st = status();
         CHECK(st.simulated == 1 && st.connected == 1 && st.model_pid == 0x0004 && st.nch_out == 10, "the status: simulated %u, connected %u, model 0x%04x",

@@ -2368,7 +2368,9 @@ static void notify_device_list_changed(void) {
     AudioObjectPropertyAddress alive = {
         kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain
     };
-    g_host->PropertiesChanged(g_host, kObjDevice, 1, &alive);
+    /* The device's own change only when it goes: while it is being added the HAL doesn't know it yet, and
+       logs "PropertiesChanged: the object is not valid" [measured: macOS 27.0.1]. */
+    if (!device_published()) g_host->PropertiesChanged(g_host, kObjDevice, 1, &alive);
     g_host->PropertiesChanged(g_host, kObjPlugIn, 2, plug);
 }
 
@@ -2692,6 +2694,7 @@ static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid
             case kAudioObjectPropertyManufacturer:
             case kAudioObjectPropertyModelName:
             case kAudioObjectPropertyOwnedObjects:
+            case kAudioObjectPropertyControlList:   /* none: the mixers have their own controls (see the size) */
             case kAudioDevicePropertyDeviceUID:
             case kAudioDevicePropertyModelUID:
             case kAudioDevicePropertyTransportType:
@@ -2873,6 +2876,14 @@ static OSStatus SIXTY_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObj
                 *outSize = device_owned_objects(sc, qsz, qd, ids) * sizeof(AudioObjectID);
                 return 0;
             }
+            /* The device's controls: none (no volume, mute or thru: the mixers have their own). The driver
+               didn't answer this, and CoreAudio dropped its device as it added it [measured: macOS 27.0.1,
+               the debug driver's simulated mixer: coreaudiod logged "Caught exception trying to add device"
+               right after a size query that failed with 'who?', unknown property]. That the query was this
+               one is [inferred]: the log hides the selector, and this is the one property the SL 4's device
+               answers (and is added) that this one didn't, every other selector the SDK names agreeing
+               between HasProperty and the size. */
+            case kAudioObjectPropertyControlList: *outSize = 0; return 0;
             case kAudioDevicePropertyStreams:
                 if (sc == kAudioObjectPropertyScopeInput || sc == kAudioObjectPropertyScopeOutput) *outSize = sizeof(AudioObjectID);
                 else *outSize = 2 * sizeof(AudioObjectID);
@@ -3006,6 +3017,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *outSize = n * sizeof(AudioObjectID);
                 return 0;
             }
+            case kAudioObjectPropertyControlList: *outSize = 0; return 0;   /* none (see the size) */
             case kAudioDevicePropertyStreams: {
                 AudioObjectID *ids = (AudioObjectID*)outData;
                 if (sc == kAudioObjectPropertyScopeInput) { ids[0] = kObjStreamIn; *outSize = sizeof(AudioObjectID); }
