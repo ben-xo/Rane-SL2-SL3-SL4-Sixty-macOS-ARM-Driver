@@ -21,6 +21,7 @@
 /tools/tests/sixstest-release
 /tools/tests/simtest
 /tools/tests/test-mix
+/tools/tests/usbmatchtest
 /tools/latency/bin/
 /build/
 *.o

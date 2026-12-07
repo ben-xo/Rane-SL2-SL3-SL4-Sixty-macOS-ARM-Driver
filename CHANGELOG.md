@@ -4,6 +4,10 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+### Fixed
+
+- **The driver never found a mixer:** it searched the USB registry by Rane's vendor ID alone, which macOS's USB matching never matches without the product ID, so no Sixty-series mixer was ever seen, whatever the model, Mac or hub (#5). It now searches every USB device and picks the mixers out by vendor and product ID; the test kit's search had the same fault and the same fix. `make usbmatchtest` checks it against the Mac's own USB devices.
+
 ### Added
 
 - **The driver logs what it sees on USB as it starts:** each Rane USB device, with its product ID, bcdDevice and model, or that there is none, so a report shows whether the driver could see the mixer at all (#5).

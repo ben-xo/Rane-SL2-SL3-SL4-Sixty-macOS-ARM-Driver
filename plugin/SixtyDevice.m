@@ -1923,26 +1923,29 @@ static int svc_bcd(io_service_t svc) {
     return v;
 }
 
-/* The model of a USB device service, from its product ID, or NULL if it isn't a Sixty-series mixer. */
-static const SixtyModel *svc_model(io_service_t svc) {
-    CFNumberRef n = IORegistryEntryCreateCFProperty(svc, CFSTR(kUSBProductID), kCFAllocatorDefault, 0);
-    if (!n) return NULL;
+/* An integer property of a USB device service (idVendor, idProduct), or -1 if it has none. */
+static int svc_int(io_service_t svc, CFStringRef key) {
+    CFNumberRef n = IORegistryEntryCreateCFProperty(svc, key, kCFAllocatorDefault, 0);
+    if (!n) return -1;
     int v = -1;
     CFNumberGetValue(n, kCFNumberIntType, &v);
     CFRelease(n);
-    return sixty_model_for_pid(v);
+    return v;
 }
 
-/* A matching dictionary for every USB device with Rane's vendor ID; svc_model tells the mixers among
-   them apart (one dictionary can't hold the four models' product IDs). */
+/* The model of a USB device service, from its vendor and product IDs, or NULL if it isn't a Sixty-series
+   mixer. */
+static const SixtyModel *svc_model(io_service_t svc) {
+    if (svc_int(svc, CFSTR(kUSBVendorID)) != VID) return NULL;
+    return sixty_model_for_pid(svc_int(svc, CFSTR(kUSBProductID)));
+}
+
+/* A matching dictionary for every USB device; svc_model picks out the mixers. It holds no USB keys:
+   IOUSBHostDevice matches a dictionary's USB keys only in the combinations the USB matching rules allow
+   (the vendor ID needs the product ID with it), so a vendor ID alone matches no device at all [measured:
+   macOS 27.0.1, every USB device attached], and one dictionary can't hold the four models' product IDs. */
 static CFMutableDictionaryRef usb_matching(void) {
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
-    if (!m) return NULL;
-    int v = VID;
-    CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
-    CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
-    CFRelease(vn);
-    return m;
+    return IOServiceMatching(kIOUSBDeviceClassName);
 }
 
 /* What the driver can see on USB as it starts, logged once, one line per device with Rane's vendor ID: its
@@ -1958,18 +1961,17 @@ static void usb_log_visible(void) {
         LOG("USB at start: the USB registry couldn't be searched (0x%x)", kr);
         return;
     }
-    /* Each device it finds, then the count. */
+    /* Each device with Rane's vendor ID it finds, then the count. */
     int n = 0;
     io_service_t s;
     while ((s = IOIteratorNext(it))) {
-        int pid = -1;
-        CFNumberRef pn = IORegistryEntryCreateCFProperty(s, CFSTR(kUSBProductID), kCFAllocatorDefault, 0);
-        if (pn) { CFNumberGetValue(pn, kCFNumberIntType, &pid); CFRelease(pn); }
-        const SixtyModel *sm = svc_model(s);
-        LOG("USB at start: sees %{public}s (%04x:%04x), bcdDevice 0x%04x", sm ? sm->product : "a Rane USB device that isn't a Sixty-series mixer",
-            VID, pid & 0xffff, svc_bcd(s) & 0xffff);
+        if (svc_int(s, CFSTR(kUSBVendorID)) == VID) {
+            const SixtyModel *sm = svc_model(s);
+            LOG("USB at start: sees %{public}s (%04x:%04x), bcdDevice 0x%04x", sm ? sm->product : "a Rane USB device that isn't a Sixty-series mixer",
+                VID, svc_int(s, CFSTR(kUSBProductID)) & 0xffff, svc_bcd(s) & 0xffff);
+            n++;
+        }
         IOObjectRelease(s);
-        n++;
     }
     IOObjectRelease(it);
     if (!n) LOG("USB at start: sees no Rane USB device (vendor 0x%04x)", VID);
@@ -2005,7 +2007,7 @@ static uint32_t usb_hub_depth(io_service_t svc) {
 /* The attached mixer of the device's model running its firmware (the caller releases it), or
    IO_OBJECT_NULL. */
 static io_service_t find_sixty_service(void) {
-    /* Every USB device with Rane's vendor ID. */
+    /* Every USB device; svc_model picks out the mixers. */
     CFMutableDictionaryRef m = usb_matching();
     if (!m) return IO_OBJECT_NULL;
     io_iterator_t it = 0;
@@ -2367,7 +2369,7 @@ static bool device_published(void) {
    whether a mixer of another model is. */
 static void scan_attached(bool *audio, bool *bootloader, bool *other) {
     *audio = *bootloader = *other = false;
-    /* Every USB device with Rane's vendor ID. */
+    /* Every USB device; svc_model picks out the mixers. */
     CFMutableDictionaryRef m = usb_matching();
     if (!m) return;
     io_iterator_t it = 0;
@@ -2482,7 +2484,7 @@ static void connect_box(int attempt) {
         LOG("%{public}s: could not open the mixer after %d attempts", sixty_model()->product, CONNECT_TRIES);
 }
 
-/* Hot-plug: Rane USB devices appeared (on the hot-plug queue). */
+/* Hot-plug: USB devices appeared (on the hot-plug queue); svc_model picks out the mixers. */
 static void on_usb_added(void *refcon, io_iterator_t iter) {
 #if SIXTY_DEBUG
     /* While the simulator stands in for a mixer, a real one is left alone until it goes off. */
@@ -2531,7 +2533,8 @@ static void on_usb_added(void *refcon, io_iterator_t iter) {
     }
 }
 
-/* Hot-plug: Rane USB devices went away (on the hot-plug queue). */
+/* Hot-plug: USB devices went away (on the hot-plug queue). A removed device can't be asked what it was,
+   so any removal looks at which mixers are still attached (scan_attached). */
 static void on_usb_removed(void *refcon, io_iterator_t iter) {
     /* Drain the iterator (which re-arms it), noting whether the device the driver has open went; stop if
        nothing was actually removed. */
@@ -2615,7 +2618,7 @@ static void start_hotplug_monitor(void) {
     g_notify_port = IONotificationPortCreate(kIOMainPortDefault);
     IONotificationPortSetDispatchQueue(g_notify_port, hq);
 
-    /* Notifications for Rane's USB devices arriving and leaving (both delivered on the hot-plug queue;
+    /* Notifications for USB devices arriving and leaving (both delivered on the hot-plug queue;
        on_usb_added and on_usb_removed pick out the mixers). */
     kern_return_t k1 = IOServiceAddMatchingNotification(g_notify_port, kIOFirstMatchNotification, usb_matching(),
                                                         on_usb_added, NULL, &g_added_iter);

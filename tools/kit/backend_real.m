@@ -334,18 +334,17 @@ static BOOL sixty_pid(int pid) {
     const SixtyModel *sim = [self status:&st] && st.simulated ? sixty_model_for_pid((int)st.model_pid) : NULL;
     if (sim) return @[ kit_sim_usb_entry(sim, st.port_a == 2, st.streaming, @((const char *)st.serial)) ];
     NSMutableArray *out = [NSMutableArray array];
+    /* Every USB device, the mixers picked out below by vendor and product ID: a dictionary with the vendor ID
+       alone matches no device (USB matching takes the vendor ID only with the product ID: plugin/SixtyDevice.m,
+       usb_matching). */
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
     if (!m) return out;
-    int v = SIXTY_VENDOR;
-    CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
-    CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
-    CFRelease(vn);
     io_iterator_t it = 0;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) != KERN_SUCCESS) return out;
     io_service_t dev;
     while ((dev = IOIteratorNext(it))) {
         NSDictionary *props = entry_props(dev);
-        if (sixty_pid([props[@"idProduct"] intValue])) {
+        if ([props[@"idVendor"] intValue] == SIXTY_VENDOR && sixty_pid([props[@"idProduct"] intValue])) {
             /* Its interfaces, and whatever the registry has under them. */
             NSMutableArray *ifs = [NSMutableArray array];
             io_iterator_t kids = 0;

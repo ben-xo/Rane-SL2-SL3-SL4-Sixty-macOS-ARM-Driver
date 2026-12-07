@@ -153,6 +153,12 @@ sixctest:
 	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/sixctest.m -o tools/tests/sixctest
 	tools/tests/sixctest
 
+# usbmatchtest: host-side checks of how the driver finds a mixer in the USB registry (tools/tests/usbmatchtest.m:
+# the driver's source against the USB devices this Mac has attached; nothing is opened)
+usbmatchtest:
+	$(CC) $(ARCH) $(CFLAGS) -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/usbmatchtest.m -o tools/tests/usbmatchtest
+	tools/tests/usbmatchtest
+
 # sixstest: host-side checks of the debug driver's simulated mixer (tools/tests/sixstest.m: the driver's source with
 # SIXTY_DEBUG and a stand-in host), and of a replay of the kit's simulated results zips (sixtysim's replay
 # loader, tools/sim/replay.m); then a release build of the same source must have none of it, on either slice
@@ -227,4 +233,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-kernel-buffers check-txlists install validate runthrough captest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: all plugin check-kernel-buffers check-txlists install validate runthrough captest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
