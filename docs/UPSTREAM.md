@@ -148,6 +148,12 @@ SL 4 changes made or planned after `v1.4.1`, to port here when they land:
 
 ## Made here, to carry back to the SL 4
 
+- **The driver's start-up USB line** (`usb_log_visible`, `plugin/SixtyDevice.m`; 0.1.1, after the first
+  tester's report, #5): as the hot-plug watch starts, the driver logs every device its USB search finds, with
+  its product ID, bcdDevice and model, or "sees no Rane USB device". A box the registry lists that this line
+  doesn't name was invisible to the driver's own host process. The SL 4's search takes its own product IDs;
+  the rest carries across through the rename table.
+
 Changes to the ported firmware tools that aren't about the Sixty-series hardware, so the SL 4's tools could
 take them through the rename table, read right to left:
 

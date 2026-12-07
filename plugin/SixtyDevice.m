@@ -1945,6 +1945,36 @@ static CFMutableDictionaryRef usb_matching(void) {
     return m;
 }
 
+/* What the driver can see on USB as it starts, logged once, one line per device with Rane's vendor ID: its
+   product ID and bcdDevice, and the model it is, or that there is none. A mixer the USB registry lists that
+   this doesn't name was invisible to the driver's own process, which tells a driver that can't see the mixer
+   from one that saw it and failed to open it. */
+static void usb_log_visible(void) {
+    /* The same search as the hot-plug notifications'. */
+    CFMutableDictionaryRef m = usb_matching();
+    io_iterator_t it = 0;
+    kern_return_t kr = m ? IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) : KERN_FAILURE;
+    if (kr != KERN_SUCCESS) {
+        LOG("USB at start: the USB registry couldn't be searched (0x%x)", kr);
+        return;
+    }
+    /* Each device it finds, then the count. */
+    int n = 0;
+    io_service_t s;
+    while ((s = IOIteratorNext(it))) {
+        int pid = -1;
+        CFNumberRef pn = IORegistryEntryCreateCFProperty(s, CFSTR(kUSBProductID), kCFAllocatorDefault, 0);
+        if (pn) { CFNumberGetValue(pn, kCFNumberIntType, &pid); CFRelease(pn); }
+        const SixtyModel *sm = svc_model(s);
+        LOG("USB at start: sees %{public}s (%04x:%04x), bcdDevice 0x%04x", sm ? sm->product : "a Rane USB device that isn't a Sixty-series mixer",
+            VID, pid & 0xffff, svc_bcd(s) & 0xffff);
+        IOObjectRelease(s);
+        n++;
+    }
+    IOObjectRelease(it);
+    if (!n) LOG("USB at start: sees no Rane USB device (vendor 0x%04x)", VID);
+}
+
 /* A mixer of model m is the one attached now (on the hot-plug queue, with none attached): the device
    and the status follow its model. */
 static void usb_set_model(const SixtyModel *m) {
@@ -2595,8 +2625,10 @@ static void start_hotplug_monitor(void) {
         LOG("USB hot-plug notifications could not be set up (0x%x, 0x%x): plug and unplug won't be seen", k1, k2);
 
     /* Each iterator must be drained once to arm it. Do that on the hot-plug queue too, so a box
-       already attached is handled there like any later arrival (not inside Initialize). */
+       already attached is handled there like any later arrival (not inside Initialize), after logging
+       what the driver can see. */
     dispatch_async(hq, ^{
+        usb_log_visible();
         on_usb_added(NULL, g_added_iter);
         io_service_t o;
         while ((o = IOIteratorNext(g_removed_iter))) IOObjectRelease(o);
