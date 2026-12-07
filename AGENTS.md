@@ -14,7 +14,7 @@ follows and the lessons that cost real time to learn, so that later work stays c
   or Spanish, the same way in all four drivers.
 - `docs/COMMUNITY-TESTING.md` is how owners test: the diagnostic, the issue forms, the test script and the
   test kit; `docs/OPEN-QUESTIONS.md` is every open fact, by ID, and the kit's specification; `docs/KIT-RESULTS.md`
-  the kit's results file.
+  the kit's results file; `docs/FIELD-FIRMWARE.md` the firmware each test report's mixer runs.
 - `docs/SIMULATOR.md` is the simulated mixer: a debug build's stand-in for a mixer, for running the driver and
   its clients with no mixer, its facts file, what it can't show, and a run-through walkthrough.
 - `docs/TESTING-STATUS.md` is the draft of the pinned "Sixty testing: status" issue testers subscribe to, and
