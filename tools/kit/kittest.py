@@ -954,9 +954,10 @@ def main():
                 print(r.stdout[-1000:], r.stderr[-1000:])
                 continue
             text = files[0].read_text()
-            heads = ["== Firmware (read-only: bcdDevice, and 0x01 through the driver)", "== The Mac", "== Installed", "== Sixty-series USB devices (registry)", "== sixtypanel", "== sixtydump",
-                     "== The driver's audio and MIDI devices", "== Serato DJ Pro", "== Rane's MIDI plug-ins (SYS-08)",
-                     "== The driver's log, last 30 minutes", "== end"]
+            heads = ["== Firmware (read-only: bcdDevice, and 0x01 through the driver)", "== The Mac", "== Installed", "== Sixty-series USB devices (registry)",
+                     "== The USB path to the mixer (registry)", "== sixtypanel", "== sixtydump",
+                     "== The driver's audio and MIDI devices", "== The driver's host process", "== Serato DJ Pro", "== Rane's MIDI plug-ins (SYS-08)",
+                     "== The driver's log, last 24 hours", "== The driver's host: its errors, its USB lines and sandbox refusals, last 24 hours", "== end"]
             check(all(h in text for h in heads) and "SIMULATED" in text, f"sixtydiag {model}: every section, marked simulated")
             fw = {"sixty-one": "1.20", "sixty-two": "2.53", "sixty-four": "1.11", "sixty-eight": "1.40"}[model]
             first = text.split("\n== ")[1] if "\n== " in text else ""

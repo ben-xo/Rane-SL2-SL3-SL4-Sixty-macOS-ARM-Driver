@@ -10,6 +10,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Added
 
+- **The diagnostic records more of what a report needs, without asking:** the USB path to the mixer (direct or through hubs, each hub by its vendor and product ID and speed, the location IDs, the Mac's USB controller), the mixer's USB device class, the process that hosts the driver, that process's errors, USB lines and sandbox refusals, and the driver's log for the last 24 hours rather than 30 minutes (#5).
 - **The driver logs what it sees on USB as it starts:** each Rane USB device, with its product ID, bcdDevice and model, or that there is none, so a report shows whether the driver could see the mixer at all (#5).
 
 ## [0.1.0] — 2026-12-04

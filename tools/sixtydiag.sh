@@ -9,12 +9,15 @@
 # from bcdDevice, and the version and build stamp it answers to 0x01, through sixtydump, with Rane's last
 # release for the model); then macOS, Apple silicon or Intel, the Mac's model identifier; this driver's version and which of
 # its files and of Rane's own Sixty components are installed; for the Sixty-series USB devices only (vendor
-# 0x1cc5): product ID, bcdDevice, strings, link speed and their interfaces; sixtypanel status and channels;
-# sixtydump; the driver's CoreAudio and CoreMIDI devices (sixtykit --probe); the driver's log for the last 30
-# minutes (subsystem com.rane.sixty only); Serato DJ Pro's version; and, for SYS-08, Rane's MIDI plug-ins and
+# 0x1cc5): product ID, bcdDevice, strings, link speed and their interfaces; the USB path to each (the hubs
+# between it and the Mac, by vendor and product ID and speed, and the location IDs); sixtypanel status and
+# channels; sixtydump; the driver's CoreAudio and CoreMIDI devices (sixtykit --probe); the process that hosts
+# the driver, and that process's errors and sandbox refusals; the driver's log for the last 24 hours
+# (subsystem com.rane.sixty only); Serato DJ Pro's version; and, for SYS-08, Rane's MIDI plug-ins and
 # MIDIServer's architectures.
 # It never collects user or host names, anything from the home folder (paths become ~), serial numbers
-# (the mixer's is only "RH.01.00" or "other"), other devices' names, network details, or any app's files.
+# (the mixer's is only "RH.01.00" or "other"), other devices' names (a hub is given by its IDs), other
+# drivers' names (their hosts are only counted), network details, or any app's files.
 #
 #   --out DIR         write the file in DIR (default: the Desktop)
 #   --stdout          print the report instead of writing a file
@@ -120,12 +123,59 @@ probe_usb() {
                     v = line; sub(/^[^=]*= /, "", v)
                     line = substr(line, 1, index(line, "=") + 1) (v == "\"RH.01.00\"" ? "\"RH.01.00\"" : "\"other\"")
                 }
-                if (line ~ /^"(idVendor|idProduct|bcdDevice|kUSBProductString|USB Product Name|kUSBVendorString|USB Vendor Name|kUSBSerialNumberString|USB Serial Number|Device Speed|UsbLinkSpeed|bNumConfigurations|kUSBCurrentConfiguration|bInterfaceNumber|bAlternateSetting|bInterfaceClass|bInterfaceSubClass|bInterfaceProtocol|bNumEndpoints|kUSBString)" = /)
+                if (line ~ /^"(idVendor|idProduct|bcdDevice|bDeviceClass|bDeviceSubClass|bDeviceProtocol|kUSBProductString|USB Product Name|kUSBVendorString|USB Vendor Name|kUSBSerialNumberString|USB Serial Number|Device Speed|UsbLinkSpeed|bNumConfigurations|kUSBCurrentConfiguration|bInterfaceNumber|bAlternateSetting|bInterfaceClass|bInterfaceSubClass|bInterfaceProtocol|bNumEndpoints|kUSBString)" = /)
                     keep = keep "    " line "\n"
             }
             END { flush() }'
     done
     return 0
+}
+
+# The USB path to each Sixty-series device, from the registry's USB plane (read only): the device's speed and
+# location ID, then each hub between it and the Mac, the mixer's side first, by vendor and product ID (never
+# its name), speed and location ID, then the Mac's USB controller, by its driver's class. A display or dock
+# with USB ports counts as a hub, as the registry shows it.
+probe_usb_path() {
+    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v pids="$SIXTY_PIDS" '
+        function speed(v) {
+            if (v == "") return "speed not known"
+            return v == 0 ? "low speed" : v == 1 ? "full speed (12 Mb/s)" : v == 2 ? "high speed (480 Mb/s)" : v == 3 ? "SuperSpeed (5 Gb/s)" : "SuperSpeed+ (10 Gb/s or more)"
+        }
+        function where(i) { return loc[i] == "" ? "" : sprintf(", location ID 0x%08x", loc[i]) }
+        /\+-o / {
+            n++; depth[n] = index($0, "+-o")
+            c = $0; sub(/.*<class /, "", c); sub(/,.*/, "", c); cls[n] = c
+            vid[n] = ""; pid[n] = ""; loc[n] = ""; spd[n] = ""; dcl[n] = ""
+            par[n] = 0
+            for (i = n - 1; i > 0; i--) if (depth[i] < depth[n]) { par[n] = i; break }
+            next
+        }
+        n {
+            line = $0; sub(/^[ |]*/, "", line); v = line; sub(/^[^=]*= /, "", v)
+            if (line ~ /^"idVendor" = /) vid[n] = v
+            else if (line ~ /^"idProduct" = /) pid[n] = v
+            else if (line ~ /^"locationID" = /) loc[n] = v
+            else if (line ~ /^"Device Speed" = /) spd[n] = v
+            else if (line ~ /^"bDeviceClass" = /) dcl[n] = v
+        }
+        END {
+            for (m = 1; m <= n; m++) {
+                if (cls[m] != "IOUSBHostDevice" || vid[m] != 7365 || !index(pids, " " pid[m] " ")) continue
+                found++
+                printf "mixer: 1cc5:%04x, %s%s\n", pid[m], speed(spd[m]), where(m)
+                hubs = 0; out = ""; ctl = "not known"
+                for (i = par[m]; i > 0; i = par[i]) {
+                    if (cls[i] == "IOUSBHostDevice") {
+                        hubs++
+                        out = out sprintf("  hub %d: %04x:%04x%s, %s%s\n", hubs, vid[i], pid[i], (dcl[i] == 9 ? "" : " (not a hub by its class)"), speed(spd[i]), where(i))
+                    } else if (cls[i] != "IORegistryEntry") { ctl = cls[i]; break }
+                }
+                if (hubs == 0) print "path: direct, in one of the Mac'"'"'s own USB ports"
+                else printf "path: through %d hub%s, the mixer'"'"'s side first\n%s", hubs, (hubs == 1 ? "" : "s"), out
+                printf "controller: %s\n", ctl
+            }
+            if (!found) print "no Sixty-series mixer on USB"
+        }'
 }
 
 probe_panel() {
@@ -166,7 +216,46 @@ probe_devices() {
 }
 
 probe_log() {
-    /usr/bin/log show --last 30m --style compact --predicate 'subsystem == "com.rane.sixty"' 2>/dev/null | tail -n 2000
+    /usr/bin/log show --last 1d --style compact --predicate 'subsystem == "com.rane.sixty"' 2>/dev/null | tail -n 2000
+}
+
+# The process that hosts the driver: on macOS 27 its own, "Core Audio Driver (SixtyDevice.driver)", earlier
+# coreaudiod [SYS-09]. Other drivers' hosts are only counted.
+probe_host() {
+    ps -axo pid=,etime=,comm= 2>/dev/null | awk '
+        /Core Audio Driver \(SixtyDevice\.driver\)$/ { printf "driver_host: Core Audio Driver (SixtyDevice.driver), pid %s, running for %s\n", $1, $2; own = 1; next }
+        /Core Audio Driver \(/ { others++; next }
+        $3 ~ /(^|\/)coreaudiod$/ { printf "coreaudiod: pid %s, running for %s\n", $1, $2; cad = 1 }
+        END {
+            if (!own) print "driver_host: no process of its own (the driver isn'"'"'t loaded, or this macOS hosts drivers in coreaudiod)"
+            if (!cad) print "coreaudiod: not running"
+            printf "other_driver_hosts: %d\n", others
+        }'
+}
+
+# What the driver's host logged of its own in the last 24 hours, beyond the driver's log: its errors and faults,
+# its lines about USB and IOKit, and the sandbox's refusals of anything it asked. The host's processes are the
+# ones the driver's log names (its pid changes at each restart). When coreaudiod hosts the driver, only lines that
+# name the driver are kept, as coreaudiod serves every device.
+probe_host_log() {
+    local lines pids own cad pred p
+    lines=$(/usr/bin/log show --last 1d --style compact --predicate 'subsystem == "com.rane.sixty" AND category == "HAL"' 2>/dev/null)
+    own=$(printf '%s\n' "$lines" | sed -nE 's/^.* Core-Audio-Driver-Service[^[]*\[([0-9]+):[0-9a-fx]+\] \[com\.rane\.sixty.*/\1/p' | sort -un | tail -n 20)
+    cad=$(printf '%s\n' "$lines" | sed -nE 's/^.* coreaudiod\[([0-9]+):[0-9a-fx]+\] \[com\.rane\.sixty.*/\1/p' | sort -un | tail -n 20)
+    pids=$(printf '%s\n%s\n' "$own" "$cad" | grep -E '^[0-9]+$' || true)
+    if [ -z "$pids" ]; then
+        printf 'no host process found in the driver'"'"'s log for the last 24 hours\n'
+        return 0
+    fi
+    printf 'host pids: %s\n' "$(printf '%s ' $pids)"
+    pred=
+    for p in $pids; do
+        pred="$pred${pred:+ OR }(processID == $p AND subsystem != \"com.rane.sixty\" AND (messageType >= 16 OR eventMessage CONTAINS[c] \"usb\" OR eventMessage CONTAINS[c] \"iokit\" OR eventMessage CONTAINS[c] \"ioservice\"))"
+        pred="$pred OR (eventMessage CONTAINS \"Sandbox\" AND eventMessage CONTAINS \"($p)\")"
+    done
+    /usr/bin/log show --last 1d --style compact --predicate "$pred" 2>/dev/null | awk -v cad=" $(printf '%s ' $cad)" '
+        /^Timestamp/ { next }
+        { if (match($0, /\[[0-9]+:/)) { p = substr($0, RSTART + 1, RLENGTH - 2); if (index(cad, " " p " ") && $0 !~ /[Ss][Ii][Xx][Tt][Yy]/) next } print }' | tail -n 300
 }
 
 probe_serato() {
@@ -224,12 +313,15 @@ if [ -n "$SIM" ]; then
         printf '  IOUSBHostDevice:\n    "idProduct" = %s\n    "idVendor" = 7365\n    "bcdDevice" = 256\n    "kUSBProductString" = "%s"\n    "kUSBSerialNumberString" = "RH.01.00"\n    "Device Speed" = 2\n' "$S_PID" "$S_PROD"
         printf '  IOUSBHostInterface:\n    "bInterfaceNumber" = 3\n    "bInterfaceClass" = 3\n    "bNumEndpoints" = 2\n'
     }
+    probe_usb_path() { printf 'mixer: 1cc5:%04x, high speed (480 Mb/s), location ID 0x01120000\npath: through 1 hub, the mixer'"'"'s side first\n  hub 1: 05e3:0610, high speed (480 Mb/s), location ID 0x01100000\ncontroller: AppleT8122USBXHCI\n' "$S_PID"; }
     probe_panel() { printf '  Model         : %s\n  Firmware Ver  : %s\n  Serial Number : RH.01.00\n  USB Port      : A\n' "$S_PROD" "$S_FW"; }
     probe_dump() { printf '%-17s 1cc5:%04x, bcdDevice 0x0100 (running firmware)\nfirmware version  %s (build stamp 5f1e2210); Rane'"'"'s 2.0.0b3 driver carries %s\n' \
                           "$S_NAME" "$S_PID" "$S_FW" "$S_FW"; }
     probe_devices() { printf 'driver_device: yes (product ID 0x%04x)\naudio_device:\n  rate: 48000\nmidi_device:\n  manufacturer: Rane\n  other_devices: 2\n' "$S_PID"; }
     probe_log() { printf '2026-12-03 10:00:00.000 Df coreaudiod[123:456] [com.rane.sixty:HAL] %s USB connected\n' "$S_PROD"
                   printf '2026-12-03 10:00:01.000 Df MIDIServer[124:457] [com.rane.sixty:MIDI] read from %s/Library on %s for %s\n' "$HOME" "$(hostname -s)" "$(id -un)"; }
+    probe_host() { printf 'driver_host: Core Audio Driver (SixtyDevice.driver), pid 1890, running for 01:02:03\ncoreaudiod: pid 123, running for 03:04:05\nother_driver_hosts: 2\n'; }
+    probe_host_log() { printf 'host pids: 1890\n'; }
     probe_serato() { printf 'serato_dj_pro: 2.5.5\n'; }
     probe_sys08() { printf "Rane's MIDI plug-ins: none installed\nmidiserver: arm64e\ncoremidi_lists_rane_device: yes\n"; }
 fi
@@ -265,12 +357,15 @@ report() {
     section "The Mac" probe_mac
     section "Installed" probe_installed
     section "Sixty-series USB devices (registry)" probe_usb
+    section "The USB path to the mixer (registry)" probe_usb_path
     section "sixtypanel" probe_panel
     section "sixtydump" print_dump
     section "The driver's audio and MIDI devices" probe_devices
+    section "The driver's host process" probe_host
     section "Serato DJ Pro" probe_serato
     section "Rane's MIDI plug-ins (SYS-08)" probe_sys08
-    section "The driver's log, last 30 minutes" probe_log
+    section "The driver's log, last 24 hours" probe_log
+    section "The driver's host: its errors, its USB lines and sandbox refusals, last 24 hours" probe_host_log
     printf '\n== end\n'
 }
 

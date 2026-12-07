@@ -23,12 +23,17 @@ file and says: "read it, then drag it into your GitHub issue".
 - this driver's installed version, and which of Rane's own Sixty components are still installed;
 - for the Sixty-series USB devices only (vendor `0x1cc5`, a Sixty product ID): product ID, bcdDevice
   (firmware or updater), strings, link speed, and the interfaces the USB registry lists (the endpoints'
-  own descriptors aren't in the registry, and reading them would mean opening the device); the hub depth
-  is in `sixtypanel status`;
+  own descriptors aren't in the registry, and reading them would mean opening the device);
+- the USB path to the mixer, from the registry: direct or through hubs, each hub by its vendor and product ID
+  (never its name) and speed, the location IDs, and the Mac's USB controller by its driver's class;
 - `sixtypanel status` and `sixtypanel channels`, and `sixtydump`'s firmware version;
 - this driver's CoreAudio device (name, rate, channels, latency and safety offsets) and CoreMIDI device
   (name, endpoints, online state);
-- the driver's own log for the last 30 minutes (subsystem `com.rane.sixty` only);
+- the process that hosts the driver (its own on macOS 27, "Core Audio Driver (SixtyDevice.driver)", or
+  coreaudiod: SYS-09), with other drivers' hosts only counted;
+- the driver's own log for the last 24 hours (subsystem `com.rane.sixty` only), and what its host process
+  logged beyond it in that time: errors and faults, lines about USB and IOKit, and the sandbox's refusals
+  of anything it asked (when coreaudiod hosts it, only lines that name the driver);
 - whether Serato DJ Pro is installed, and its version number;
 - for SYS-08: Rane's own MIDI plug-ins and MIDIServer's architectures, whether CoreMIDI lists a Rane
   device (with `sixtykit` installed), and MIDIServer's log lines that name a Rane plug-in.
@@ -38,7 +43,7 @@ file and says: "read it, then drag it into your GitHub issue".
 **What it never collects:**
 - user names, the computer's name, or anything else from the home folder: home paths are replaced with `~`;
 - serial numbers, the Mac's or any USB device's;
-- other audio or MIDI devices' names: only a count;
+- other audio or MIDI devices' names, or other drivers': only a count; a hub only by its vendor and product ID;
 - network details;
 - Serato's library, crates, history or logs, or any other app's files.
 
