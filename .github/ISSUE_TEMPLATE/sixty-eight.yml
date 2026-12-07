@@ -118,11 +118,14 @@ body:
   - type: dropdown
     id: step-kit
     attributes:
-      label: "The test kit (Test-Kit.command, sixtykit) ran to the end"
+      label: "How the test kit (Test-Kit.command) ended: its last lines"
       options:
-        - Pass
-        - Fail
-        - Didn't try
+        - "Done."
+        - "Done, without the driver"
+        - "Stopped early"
+        - "It saved the diagnostic instead"
+        - "It didn't end (it hung, or the window closed)"
+        - "Didn't try"
   - type: textarea
     id: what-happened
     attributes:
@@ -131,19 +134,16 @@ body:
   - type: textarea
     id: results
     attributes:
-      label: The test kit's results
-      description: Drag the zip the kit put on your Desktop (rane-sixty-results-<model>-<date>.zip) into this box.
-  - type: textarea
-    id: diagnostic
-    attributes:
-      label: The diagnostic, only if the test kit couldn't finish
-      description: The kit's zip holds it (diagnostic.txt). If the kit couldn't finish, double-click Diagnostic-Capture.command (or run sixtydiag), then drag the file it writes to your Desktop (rane-sixty-diagnostic-<date>-<time>.txt) into this box.
+      label: The file the test kit left on your Desktop
+      description: "Drag the file the kit's last lines named into this box: its zip (rane-sixty-results-<model>-<date>.zip), or, if it couldn't test the mixer, the diagnostic it saved (rane-sixty-diagnostic-<date>-<time>.txt). It holds everything else this form needs."
+    validations:
+      required: true
   - type: checkboxes
     id: read
     attributes:
       label: Before you submit
       options:
-        - label: I have read the results (summary.txt and diagnostic.txt in the results folder) before attaching them.
+        - label: I have read what I'm attaching (summary.txt and diagnostic.txt in the results folder, or the diagnostic file) before attaching it.
           required: true
         - label: These results are from a real mixer, not the simulator.
           required: true
