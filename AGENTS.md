@@ -58,6 +58,7 @@ been checked on a mixer, and say in the docs when it has, with the test configur
 | `tools/sixtydiag.sh` | The diagnostic, `sixtydiag`: one text file for a tester's issue |
 | `.github/ISSUE_TEMPLATE/` | The issue forms: one per model, and a catch-all |
 | `tools/check-txlists.sh`, `tools/check-package.sh`, `tools/check-sim.sh` | Build checks: the transaction lists' alignment, the built package, and whether a binary holds the simulated mixer |
+| `tools/mark-old-releases.sh` | After a release, the banner on every older release's notes saying where the newest test build is (`docs/RELEASING.md`, section 5) |
 | `tools/install-sixty.sh`, `tools/restart-audio.sh` | Install a local build over an installed package; restart coreaudiod and what goes stale |
 | `Installer/` | The package builder, its scripts and pages, Rane's metadata plists, and the end-user commands and instructions: English at the top, Spanish in `Installer/Español/`, each Spanish command a wrapper that runs its English twin with `UI_LANG=es` (`docs/LOCALISATION.md`; `check-package.sh` checks the copies of the language snippet and the download's layout) |
 

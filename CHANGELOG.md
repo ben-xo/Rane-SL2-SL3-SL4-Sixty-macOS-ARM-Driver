@@ -4,6 +4,10 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+### Added
+
+- **Where the newest test build is:** `README.txt` and `Español/LEEME.txt` say it is always at the top of the project's Releases page; and older releases' pages now say they are out of date and point there.
+
 ## [0.1.1] — 2026-12-07
 
 A test build, from the first test report (#5): the driver now finds the mixer, which 0.1.0 never did, and the test kit always leaves one file to attach.

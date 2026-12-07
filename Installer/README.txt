@@ -123,6 +123,8 @@ for a Bug report, and "Uninstall.command" removes the driver.
 
 STAY UP TO DATE
 ---------------
+- The newest test build is always at the top of
+  https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases
 - New test builds: on the project's GitHub page, Watch -> Custom ->
   Releases. Or follow the feed:
   https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom

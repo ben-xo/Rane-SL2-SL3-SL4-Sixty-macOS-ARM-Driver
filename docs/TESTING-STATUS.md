@@ -14,6 +14,8 @@ the download's, no question IDs.
 changed, and what to test. Only the maintainers post here. Your own issue is where we talk about your mixer:
 we answer there, and say there when a build fixes what you found.
 
+The newest test build is always at the top of https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases
+
 **What 0.1.0 is.** The first test build of a new Mac driver for the Rane Sixty-One, Sixty-Two (and Sixty-Two Z),
 Sixty-Four and Sixty-Eight, for Apple Silicon and Intel Macs on macOS 12 (Monterey) or later. Nobody working on
 it has a Sixty-series mixer, so it has never been run on one, and it may not work at all. What it knows about

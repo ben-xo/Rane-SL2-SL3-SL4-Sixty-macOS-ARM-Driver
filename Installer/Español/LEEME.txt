@@ -134,6 +134,8 @@ elimina el driver.
 
 ENTÉRATE DE LO NUEVO
 --------------------
+- La versión de prueba más reciente está siempre arriba del todo en
+  https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases
 - Versiones de prueba nuevas: en la página del proyecto en GitHub,
   Watch -> Custom -> Releases. O sigue el feed:
   https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom
