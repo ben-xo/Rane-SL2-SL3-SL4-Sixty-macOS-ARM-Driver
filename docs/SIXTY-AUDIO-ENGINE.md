@@ -100,3 +100,12 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    DSP doesn't clamp capture ("Capture samples"), and the fill template is NaNs. Fix: `cap_sample` makes any
    non-finite sample silence in both converters, the only path from the mixer's bytes to the input ring.
    Test: `make captest`. Commit `b2924b0`.
+4. **The driver never found a mixer.** Symptom (#5, a Sixty-Four on macOS 27.2.1): the driver loaded, the USB
+   registry listed the mixer, and the driver's log had nothing after "Initialized": no device, no MIDI, no
+   connect. Cause: it searched the registry for IOUSBDevice with Rane's vendor ID alone, and IOUSBHostDevice
+   takes a dictionary's USB keys only in the USB matching rules' combinations, the vendor ID with the product
+   ID: a vendor ID alone matches no device [measured: macOS 27.0.1, every USB device attached]. The SL drivers
+   match on both. Fix: `usb_matching` is the device class alone, and `svc_model` checks the vendor ID with the
+   product ID; the start-up line "USB at start: sees ..." names what the search finds. The test kit's search
+   had the same fault and fix. Test: `make usbmatchtest`, which FAILs with the vendor-keyed search. Commits
+   `72d4e5a`, `12e75e2`.

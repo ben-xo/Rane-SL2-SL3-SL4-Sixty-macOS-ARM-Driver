@@ -152,7 +152,9 @@ SL 4 changes made or planned after `v1.4.1`, to port here when they land:
   tester's report, #5): as the hot-plug watch starts, the driver logs every device its USB search finds, with
   its product ID, bcdDevice and model, or "sees no Rane USB device". A box the registry lists that this line
   doesn't name was invisible to the driver's own host process. The SL 4's search takes its own product IDs;
-  the rest carries across through the rename table.
+  the rest carries across through the rename table. The fix beside it, a search that matches every USB
+  device with `svc_model` checking the vendor ID (bug catalogue entry 4), isn't needed there: the SL 4
+  matches on its vendor and product ID together, which USB matching allows.
 
 Changes to the ported firmware tools that aren't about the Sixty-series hardware, so the SL 4's tools could
 take them through the rename table, read right to left:
