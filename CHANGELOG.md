@@ -4,6 +4,31 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+## [0.1.1] — 2026-12-07
+
+A test build, from the first test report (#5): the driver now finds the mixer, which 0.1.0 never did, and the test kit always leaves one file to attach.
+
+### Known gaps: read this first
+
+This is a test build. 0.1.0 never found a mixer; this build fixes that, but nobody has used it with a Sixty-series mixer yet, so it may not work at all.
+
+**Never tried yet:**
+- any of the four mixers, on any Mac;
+- Serato DJ Pro 2.5.5 finding your mixer, and playing with timecode (DVS);
+- the Sixty-Four with Serato: part of how Serato checks it's talking to a Sixty-Four is our best guess;
+- the Sixty-Two Z: it should look like a Sixty-Two to your Mac, but nobody has checked;
+- a second computer on the mixer's other USB port at the same time;
+- Intel Macs.
+
+**Not there, on purpose:**
+- no volume control on the Mac: use the mixer's faders and master level;
+- 48 kHz only;
+- no firmware updates: keep the firmware your mixer has (the test kit records its version).
+
+**Installing it removes Rane's own driver** for these mixers. Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
+
+**If you try it:** plug in your mixer and run the test kit, `Test-Kit.command` (in Spanish, `Español/Pruebas.command`). It plays only quiet tones and never touches the mixer's firmware. Whatever happens, it leaves one file on your Desktop and its last lines name it, usually a zip with the diagnostic in it: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose>. `Uninstall.command` removes the driver.
+
 ### Fixed
 
 - **The driver never found a mixer:** it searched the USB registry by Rane's vendor ID alone, which macOS's USB matching never matches without the product ID, so no Sixty-series mixer was ever seen, whatever the model, Mac or hub (#5). It now searches every USB device and picks the mixers out by vendor and product ID; the test kit's search had the same fault and the same fix. `make usbmatchtest` checks it against the Mac's own USB devices.
