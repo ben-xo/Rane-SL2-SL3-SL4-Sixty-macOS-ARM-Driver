@@ -109,6 +109,39 @@ double kit_gate_wait(void) {
     return w >= KIT_WAIT_PERSON ? w : 900;
 }
 
+double kit_ask_wait(id<KitBackend> be) {
+    const char *e = getenv("SIXTYKIT_ASK_WAIT");
+    double w = e ? atof(e) : 0;
+    /* A tester's run, with a mixer, always waits for the person (docs/TEST-DESIGN.md). */
+    return w > 0 && [be simulatedMixer] ? w : 0;
+}
+
+NSString *kit_read_line(double limit, BOOL *late) {
+    if (late) *late = NO;
+    /* With a limit: wait for the terminal to have a line, up to limit. */
+    if (limit > 0) {
+        fd_set fds;
+        FD_ZERO(&fds);
+        FD_SET(STDIN_FILENO, &fds);
+        struct timeval tv = { (time_t)limit, (suseconds_t)((limit - floor(limit)) * 1e6) };
+        if (select(STDIN_FILENO + 1, &fds, NULL, NULL, &tv) == 0) {
+            if (late) *late = YES;
+            return nil;
+        }
+    }
+    /* The line, trimmed. */
+    char buf[1024];
+    if (!fgets(buf, sizeof buf, stdin)) return nil;
+    NSString *s = [@(buf) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    return s ?: @"";
+}
+
+void kit_say_no_answer(double limit) {
+    printf("    %s\n", [NSString stringWithFormat:kit_l(@"(no answer within %.0f s: the run goes on as if x was typed)",
+                                                         @"(sin respuesta en %.0f s: la prueba sigue como si se hubiera escrito x)"), ceil(limit)].UTF8String);
+    fflush(stdout);
+}
+
 const KitModelName kKitModels[5] = {
     { "sixty-one",   "Sixty-One",   KM61,  0x0011, "SixtyOneApi",    "RH61_" },
     { "sixty-two",   "Sixty-Two",   KM62,  0x0009, "SixtyTwoApi",    "RH62_" },

@@ -288,6 +288,15 @@
 
 - (NSString *)ask:(NSString *)key text:(NSString *)text kind:(KitAskKind)kind {
     kit_prompt_ask(key, text, kind);
+    /* "nobody" in the answers: nobody types, and the terminal is read as the real backend reads it, so a limit
+       (kit_ask_wait) runs out, and with none the run waits there (make kittest checks both). */
+    if ([_answers[key] isEqual:@"nobody"]) {
+        double limit = kit_ask_wait(self);
+        BOOL late;
+        NSString *a = kit_read_line(limit, &late);
+        if (late) { kit_say_no_answer(limit); [self sleep:limit]; }
+        return a.length && ![a.lowercaseString isEqual:@"x"] ? a : nil;
+    }
     NSString *a = [self answerFor:key kind:kind];
     printf("  [simulated tester] %s -> %s\n", key.UTF8String, a ? (a.length ? a.UTF8String : "(done)") : "(can't do this)");
     if (a) [self act:key];

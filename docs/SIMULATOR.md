@@ -338,7 +338,9 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
 5. **The kit, end to end.** With `sixtysim on 68` (or any model), run `sixtykit` (or `Test-Kit.command`).
    It says what to expect against the simulated mixer and what to do, and names its folder SIMULATED; it prints no
    list of steps (`sixtykit --plan 68` does, for reading beforehand). Press ENTER at `start.quit`: that is the
-   one prompt. The automatic checks run on their own, then what the driver can carry, which the kit acts out
+   one prompt. In `make runthrough` it waits up to 900 s, its own questions' limit, then the run goes on as if x
+   was typed (`SIXTYKIT_ASK_WAIT`, which the kit honours only against the driver's simulator; a run with a mixer
+   always waits for the person). The automatic checks run on their own, then what the driver can carry, which the kit acts out
    itself with `sixtysim`, with no prompt: each control's line gives what the kit sent and what came back
    ("crossfader: sent xfader 0; xfader 127; xfader 0; got CC 0 ch 1, 0-127, x3"):
    - *the loopback* (`loop.setup`): `sixtysim fader 1 127`, the leftmost fader up. The loopback's measurements
