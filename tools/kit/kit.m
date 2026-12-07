@@ -412,32 +412,39 @@ static NSArray *between(NSArray *list, NSLock *lock, double t0, double t1) {
 
 /* ---- The mixer's state ---- */
 
-- (BOOL)mixerReady:(NSString **)why {
-    NSArray *devs = [self.be usbDevices];
-    NSString *w = nil;
-    if (devs.count == 0)
-        w = kit_l(@"No Sixty-series mixer is connected.", @"No hay ningún mezclador de la serie Sixty conectado.");
-    else if (devs.count > 1)
-        w = kit_l(@"More than one Sixty-series USB device is connected (both of a mixer's USB ports, or two mixers): connect only one.",
-                  @"Hay más de un dispositivo USB de la serie Sixty conectado (los dos puertos USB de un mezclador, o dos mezcladores): conecta solo uno.");
-    else {
-        NSDictionary *p = devs[0][@"props"];
-        int pid = [p[@"idProduct"] intValue], bcd = [p[@"bcdDevice"] intValue];
-        if (!sixty_model_for_pid(pid))
-            w = kit_l(@"The mixer is connected under its alternate USB identity: power it off and on again, then run the kit again.",
-                      @"El mezclador está conectado con su identidad USB alternativa: apágalo y vuelve a encenderlo, y ejecuta el kit de nuevo.");
-        else if (bcd == 0x9900)
-            w = kit_l(@"The mixer is in its firmware updater (bcdDevice 0x9900): it has no firmware running. The kit stops here; "
-                      "say so in your GitHub issue.",
-                      @"El mezclador está en su actualizador de firmware (bcdDevice 0x9900): no tiene firmware en marcha. El kit se "
-                      "detiene aquí; indícalo en tu issue de GitHub.");
-        else if (![self.be driverDevice:NULL])
-            w = kit_l(@"A mixer is connected, but the driver has no device for it: is the driver installed?",
-                      @"Hay un mezclador conectado, pero el driver no tiene dispositivo para él: ¿está instalado el driver?");
-    }
-    if (why) *why = w;
-    return w == nil;
+/* What the USB registry shows of the mixer: nothing, more than one device, the alternate identity, the firmware
+   updater, or one mixer running its firmware. */
+typedef enum { KitUSBNone, KitUSBMany, KitUSBAlternate, KitUSBUpdater, KitUSBReady } KitUSBState;
+static KitUSBState usb_state(NSArray *devs, uint16_t *pid) {
+    if (devs.count == 0) return KitUSBNone;
+    if (devs.count > 1) return KitUSBMany;
+    NSDictionary *p = devs[0][@"props"];
+    int id = [p[@"idProduct"] intValue], bcd = [p[@"bcdDevice"] intValue];
+    if (!sixty_model_for_pid(id)) return KitUSBAlternate;
+    if (bcd == 0x9900) return KitUSBUpdater;
+    if (pid) *pid = (uint16_t)id;
+    return KitUSBReady;
 }
+static NSString *usb_why(KitUSBState u) {
+    switch (u) {
+    case KitUSBNone:
+        return kit_l(@"No Sixty-series mixer is connected.", @"No hay ningún mezclador de la serie Sixty conectado.");
+    case KitUSBMany:
+        return kit_l(@"More than one Sixty-series USB device is connected (both of a mixer's USB ports, or two mixers): connect only one.",
+                     @"Hay más de un dispositivo USB de la serie Sixty conectado (los dos puertos USB de un mezclador, o dos mezcladores): conecta solo uno.");
+    case KitUSBAlternate:
+        return kit_l(@"The mixer is connected under its alternate USB identity: power it off and on again.",
+                     @"El mezclador está conectado con su identidad USB alternativa: apágalo y vuelve a encenderlo.");
+    case KitUSBUpdater:
+        return kit_l(@"The mixer is in its firmware updater (bcdDevice 0x9900): it has no firmware running, so the kit can't test it.",
+                     @"El mezclador está en su actualizador de firmware (bcdDevice 0x9900): no tiene firmware en marcha, así que el kit no puede probarlo.");
+    case KitUSBReady:
+        return nil;
+    }
+    return nil;
+}
+
+- (NSString *)usbProblem { return usb_why(usb_state([self.be usbDevices], NULL)); }
 
 - (BOOL)statusNow:(SixtyStatusPacket *)st {
     memset(st, 0, sizeof *st);
@@ -859,6 +866,35 @@ static void note_skip(NSString *key, NSString *title, NSString *why) {
     g_skipTitle = title;
 }
 
+/* The steps that need no driver: what the Mac, the USB registry and the system log show, and the diagnostic. With no
+   driver device for the mixer (noDriver), only these run. After a safety stop, the closing ones among them (closes_run)
+   run: they need no mixer either. */
+static BOOL needs_no_driver(const KitStep *s) {
+    static const char *keys[] = { "start", "nocable.usb_registry", "nocable.name_match", "end.pre_install", "end.diagnostic" };
+    for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) if (!strcmp(s->key, keys[i])) return YES;
+    return NO;
+}
+static BOOL closes_run(const KitStep *s) { return s->phase == KitPhaseFinish && needs_no_driver(s); }
+
+/* The driver's device for the mixer, waited for up to KIT_WAIT_DRIVER: YES once it is there. */
+static BOOL wait_driver(KitRun *k) {
+    if ([k.be driverDevice:NULL]) return YES;
+    [k sayEn:@"The driver hasn't picked up the mixer yet: waiting up to a minute for it."
+          es:@"El driver aún no ha detectado el mezclador: se espera hasta un minuto."];
+    for (double t0 = [k.be now]; [k.be now] - t0 < KIT_WAIT_DRIVER; ) {
+        [k.be sleep:1.0];
+        if ([k.be driverDevice:NULL]) return YES;
+    }
+    return NO;
+}
+
+/* The driver's log, scrubbed, into the results, for a run that ends before the whole run's analysis writes it
+   (step_end_analysis): the reason the driver had no device is most likely there. */
+static void write_driver_log(KitRun *k) {
+    if ([[NSFileManager defaultManager] fileExistsAtPath:[k.outDir stringByAppendingPathComponent:@"driver-log.txt"]]) return;
+    [k writeText:[k.be driverLogSince:-1800] name:@"driver-log.txt"];
+}
+
 NSString *kit_run_all(KitRun *k) {
     /* Against the driver's simulator: stamped from the first file on; against a replay, both ways. */
     k.simulatedMixer = k.simulatedMixer || [k.be simulatedMixer];
@@ -869,15 +905,25 @@ NSString *kit_run_all(KitRun *k) {
     double wall = [[NSDate date] timeIntervalSince1970];
     if (!k.scratch[@"run_started"]) k.scratch[@"run_started"] = @(wall);
     k.runStart = [k.be now] - (wall - [k.scratch[@"run_started"] doubleValue]);
+    /* Carrying on after a safety stop: the stop, and the closing steps it ran, are undone, so the closing steps run
+       again at the end of this session, with everything it adds. */
+    if (k.scratch[@"stopped"]) {
+        [k.scratch removeObjectForKey:@"stopped"];
+        for (size_t i = 0; i < kKitNSteps; i++) if (closes_run(&kKitSteps[i])) [k.stepState removeObjectForKey:@(kKitSteps[i].key)];
+        [k.validation filterUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (name IN %@)", @[ KIT_CHECK_MIXER, KIT_CHECK_DRIVER ]]];
+        [[NSFileManager defaultManager] removeItemAtPath:[k.outDir stringByAppendingPathComponent:@"driver-log.txt"] error:nil];
+    }
     [k openLogs];
     [k.be startDriverLog:[k.outDir stringByAppendingPathComponent:@".driver-log-stream.txt"]];
     [k startListening];
-    for (KitPhase ph = 0; ph < KitNPhases && !k.stopped; ph++) {
-        /* This phase's steps for the model, not done in an earlier session of this run. */
+    for (KitPhase ph = 0; ph < KitNPhases; ph++) {
+        /* This phase's steps for the model, not done in an earlier session of this run; after a safety stop, only the
+           closing steps that need no mixer. */
         NSMutableArray<NSValue *> *todo = [NSMutableArray array];
         for (size_t i = 0; i < kKitNSteps; i++) {
             const KitStep *s = &kKitSteps[i];
-            if (s->phase == ph && applies(s, k.model) && !k.stepState[@(s->key)]) [todo addObject:[NSValue valueWithPointer:s]];
+            if (s->phase == ph && applies(s, k.model) && !k.stepState[@(s->key)] && (!k.stopped || closes_run(s)))
+                [todo addObject:[NSValue valueWithPointer:s]];
         }
         if (!todo.count) continue;
         flush_skips();
@@ -892,8 +938,8 @@ NSString *kit_run_all(KitRun *k) {
         /* No gate and no list (docs/TEST-DESIGN.md, goal 2): the group's first prompt is its gate. */
         if (phase_guided(ph) && !k.nobody) k.awaitingTester = @(kPhases[ph].tag);
         for (NSValue *v in todo) {
-            if (k.stopped) break;
             const KitStep *s = v.pointerValue;
+            if (k.stopped && !closes_run(s)) continue;
             NSString *key = @(s->key);
             /* Against a simulated mixer, none of the physical steps can test anything: the kit sees the mixer in the
                USB registry, and the simulated mixer has no USB device (docs/SIMULATOR.md). There is no cable to
@@ -912,28 +958,44 @@ NSString *kit_run_all(KitRun *k) {
             if (!simSkip && k.simulatedMixer && ph == KitPhaseMixer && s->kind == 'g' &&
                 strncmp(s->key, "loop.", 5) && strcmp(s->key, "midi.controls"))
                 simSkip = @"not run: it asks you to read, watch, listen to or plug into the mixer itself, which a simulated mixer doesn't have";
-            /* Nobody at the mixer: a guided step, or one that measures a guided setup, is skipped. */
-            if ((k.nobody && (s->kind == 'g' || s->after)) || simSkip) {
-                NSString *why = simSkip ?: k.nobody;
-                note_skip(key, kit_l(@(s->en), @(s->es)), why);
-                skip_step(k, s, why);
+            /* A safety stop: nothing more that needs the mixer runs without one running its firmware, alone. The closing
+               steps that need no mixer still run, and the zip is made, so the tester has a file to attach. */
+            NSString *why = k.stopped ? nil : [k usbProblem];
+            if (why) {
+                flush_skips();
+                printf("\n%s\n", why.UTF8String);
+                [k sayEn:@"The kit has stopped. It saves what it has found, with the diagnostic and the driver's log, in a zip to attach to your report."
+                      es:@"El kit se ha detenido. Guarda lo encontrado, con el diagnóstico y el registro del driver, en un zip para adjuntar a tu informe."];
+                k.stopped = YES;
+                k.scratch[@"stopped"] = [k scrub:why];
+                [k check:KIT_CHECK_MIXER result:@"fail" detail:[k scrub:why]];
+                [k save];
+                if (!closes_run(s)) continue;
+            }
+            /* No driver device for the mixer: waited for once, then every step that needs the driver is skipped. */
+            if (!k.stopped && !k.noDriver && !wait_driver(k)) {
+                k.noDriver = @"not run: the driver had no device for the mixer";
+                [k sayEn:@"The driver hasn't picked up the mixer. The kit carries on with only the steps that don't need it, and saves what they find."
+                      es:@"El driver no ha detectado el mezclador. El kit sigue solo con los pasos que no lo necesitan, y guarda lo que encuentran."];
+                [k check:KIT_CHECK_DRIVER result:@"fail"
+                  detail:[NSString stringWithFormat:@"none within %.0f s of the mixer showing in the USB registry; only the steps that need no driver ran",
+                          KIT_WAIT_DRIVER]];
+                [k save];
+            }
+            /* Nobody at the mixer: a guided step, or one that measures a guided setup, is skipped; and with no driver,
+               every step that needs it. */
+            NSString *skip = simSkip;
+            if (!skip && k.nobody && (s->kind == 'g' || s->after)) skip = k.nobody;
+            if (!skip && k.noDriver && !needs_no_driver(s)) skip = k.noDriver;
+            if (skip) {
+                note_skip(key, kit_l(@(s->en), @(s->es)), skip);
+                skip_step(k, s, skip);
                 [k save];
                 continue;
             }
             flush_skips();
             printf("\n-- [%s] %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String);
             fflush(stdout);
-            /* A safety stop: nothing more runs without a mixer running its firmware, alone, with the driver. */
-            NSString *why = nil;
-            if (![k mixerReady:&why]) {
-                printf("\n%s\n", why.UTF8String);
-                [k sayEn:@"The kit has stopped. What it has found so far is saved: run it again to carry on from here."
-                      es:@"El kit se ha detenido. Lo encontrado hasta ahora está guardado: ejecútalo otra vez para seguir desde aquí."];
-                k.stopped = YES;
-                [k check:@"a Sixty-series mixer, running its firmware, with the driver" result:@"fail" detail:[k scrub:why]];
-                [k save];
-                return nil;
-            }
             /* Run it; a step that fails is recorded and the run goes on. */
             double t0 = [k.be now];
             NSString *status = @"done";
@@ -957,9 +1019,9 @@ NSString *kit_run_all(KitRun *k) {
         }
     }
     flush_skips();
-    if (k.stopped) return nil;
 
     /* The results, then the zip beside the folder. */
+    if (k.stopped || k.noDriver) write_driver_log(k);
     [k save];
     NSString *zip = [k.outDir stringByAppendingPathExtension:@"zip"];
     [[NSFileManager defaultManager] removeItemAtPath:zip error:nil];
@@ -969,3 +1031,53 @@ NSString *kit_run_all(KitRun *k) {
 }
 
 @end
+
+uint16_t kit_preflight(id<KitBackend> be, NSString *dir) {
+    /* Up to four rounds: each asks the tester to put right what the registry shows, and waits for it to change. */
+    KitUSBState u = KitUSBNone;
+    uint16_t pid = 0;
+    for (int round = 0; round < 4; round++) {
+        u = usb_state([be usbDevices], &pid);
+        if (u == KitUSBReady) return pid;
+        if (u == KitUSBUpdater) break;
+        KitUSBState was = u;
+        BOOL (^changed)(void) = ^BOOL { return usb_state([be usbDevices], NULL) != was; };
+        if (u == KitUSBNone)
+            [be waitFor:@"start.plug" text:kit_l(@"Connect the mixer to this Mac with its USB cable, and switch it on.",
+                                                 @"Conecta el mezclador a este Mac con su cable USB, y enciéndelo.")
+                  until:changed timeout:KIT_WAIT_PERSON];
+        else if (u == KitUSBMany)
+            [be waitFor:@"start.one" text:kit_l(@"Leave only one Sixty-series USB cable connected to this Mac: unplug the mixer's other USB cable, or the other mixer.",
+                                                @"Deja conectado a este Mac un solo cable USB de la serie Sixty: desconecta el otro cable USB del mezclador, o el otro mezclador.")
+                  until:changed timeout:KIT_WAIT_PERSON];
+        else
+            [be waitFor:@"start.power" text:kit_l(@"Switch the mixer off, then on again.", @"Apaga el mezclador y vuelve a encenderlo.")
+                  until:^BOOL { return usb_state([be usbDevices], NULL) == KitUSBReady; } timeout:KIT_WAIT_PERSON];
+        if (!changed()) break;
+    }
+    /* It never came right: the diagnostic, to attach to an issue, so the tester still has a file to send. */
+    u = usb_state([be usbDevices], NULL);
+    printf("\n%s\n", usb_why(u).UTF8String);
+    NSDateFormatter *f = [NSDateFormatter new];
+    f.dateFormat = @"yyyy-MM-dd-HHmmss";
+    f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    NSString *path = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"rane-sixty-diagnostic-%@%@.txt",
+                                                          [be isSimulation] ? @"SIMULATED-" : @"", [f stringFromDate:[NSDate date]]]];
+    NSString *d = [be diagnosticNow];
+    if (!d.length || ![d writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]) {
+        printf("%s\n", kit_l(@"The diagnostic couldn't be taken: run Diagnostic-Capture.command, and attach the file it writes to your Desktop to a new issue at "
+                              "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues",
+                              @"No se ha podido tomar el diagnóstico: ejecuta Diagnostic-Capture.command, y adjunta el archivo que deja en tu Escritorio a un "
+                              "issue nuevo en https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues").UTF8String);
+        return 0;
+    }
+    printf("%s\n", kit_l([NSString stringWithFormat:@"The kit can't test the mixer, so it has saved the diagnostic instead.\nWhat to do now: attach %@ to a new "
+                           "issue at https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues (your mixer's test report form), and say what "
+                           "you see.\nA Finder window opens with the file selected.", path],
+                          [NSString stringWithFormat:@"El kit no puede probar el mezclador, así que ha guardado el diagnóstico.\nQué hacer ahora: adjunta %@ a "
+                           "un issue nuevo en https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues (el formulario de tu mezclador), y "
+                           "cuenta lo que ves.\nSe abre una ventana del Finder con el archivo seleccionado.", path]).UTF8String);
+    fflush(stdout);
+    [be reveal:path];
+    return 0;
+}

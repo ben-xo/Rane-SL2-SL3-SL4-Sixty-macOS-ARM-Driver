@@ -106,6 +106,16 @@ typedef enum {
    limit. */
 #define KIT_WAIT_PERSON 300.0
 #define KIT_WAIT_FETCH  600.0
+/* How long the kit waits for the driver to have a device for a mixer the USB registry shows, before it carries on
+   with only the steps that need no driver. The driver connects a mixer as its hot-plug watch sees it appear,
+   retrying for about a second (plugin/SixtyDevice.m, connect_box), so a minute leaves room for a slow Mac and for
+   coreaudiod restarting the driver [inferred]. */
+#define KIT_WAIT_DRIVER 60.0
+
+/* The two checks that say why a run tested less than it could: the mixer in the USB registry (recorded by the start,
+   and failed by a safety stop), and the driver's device for it (failed once it has had none for KIT_WAIT_DRIVER). */
+#define KIT_CHECK_MIXER  @"a Sixty-series mixer, running its firmware, alone on USB"
+#define KIT_CHECK_DRIVER @"the driver has a device for the mixer"
 /* A control step ends once the control has moved and then sent nothing for this long: the move is done, with no
    ENTER to press (steps.m, capture_control). */
 #define KIT_CONTROL_QUIET 3.0
@@ -261,7 +271,9 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
                                               (kit_run_all) */
 @property NSString *awaitingTester;        /* the guided group whose first prompt hasn't been answered yet: its gate */
 @property NSString *nobody;                /* set once that prompt saw nobody: why every later guided step is skipped */
-@property BOOL stopped;                    /* a safety stop: no more steps */
+@property BOOL stopped;                    /* a safety stop: no more steps but the closing ones, that need no mixer */
+@property NSString *noDriver;              /* set once the driver has had no device for the mixer for KIT_WAIT_DRIVER:
+                                              why every step that needs the driver is skipped from then on */
 @property double runStart;                 /* when the run started, on this session's clock (before 0 in a run carried
                                               on from an earlier session): where a log read over the whole run starts */
 
@@ -287,8 +299,9 @@ NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, 
 - (NSArray<NSDictionary *> *)reportsFrom:(double)t0 to:(double)t1;
 - (NSArray<NSDictionary *> *)midiFrom:(double)t0 to:(double)t1;
 
-/* Is the mixer here and usable? *why says what isn't, in the tester's language. */
-- (BOOL)mixerReady:(NSString **)why;
+/* Is the mixer here, alone and running its firmware, in the USB registry? nil if so, else what isn't, in the
+   tester's language. Nothing is sent: the driver is a separate question (driverDevice:). */
+- (NSString *)usbProblem;
 - (BOOL)statusNow:(SixtyStatusPacket *)st;
 
 /* The tester, through the backend (kit_prompt_ask, kit_prompt_wait). */
@@ -377,7 +390,16 @@ void kit_print_plan(const KitModelName *m);
 /* Run every step, phase by phase, resuming from the folder's state; then the records, the results file and the
    zip. There is no gate: each guided group's first prompt is one (an answer, or a change seen within
    kit_gate_wait). If nobody is there, every guided step from then on is skipped, not failed, with that reason.
-   Returns the zip's path, or nil after a safety stop. */
+   If the driver has no device for the mixer, the run waits up to KIT_WAIT_DRIVER for it; then it runs only the
+   steps that need no driver (noDriver). After a safety stop (stopped), it runs the closing steps that need no
+   mixer. Either way, it ends with the results and the zip, so the tester always has one file to attach. Returns
+   the zip's path, or nil if it couldn't be made. */
 NSString *kit_run_all(KitRun *k);
+
+/* Before a run, real or simulated: one Sixty-series mixer, running its firmware under its own product ID, in the
+   USB registry. If there's none, or it isn't right, the tester is asked to put it right (connect it, leave one
+   connected, switch it off and on) and the kit waits for that, KIT_WAIT_PERSON a time. Returns the mixer's product
+   ID. If it never comes right, it writes the diagnostic to dir, says to attach it to an issue, and returns 0. */
+uint16_t kit_preflight(id<KitBackend> be, NSString *dir);
 /* The results file's records, from the parts recorded (kit.m). */
 NSDictionary *kit_records(KitRun *k);

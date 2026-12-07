@@ -281,7 +281,8 @@ proves, is docs/COMMUNITY-TESTING.md in the project on GitHub.
   headphone levels down. It never updates the firmware. It writes
   rane-sixty-results-<model>-<date>.zip on your Desktop, with the
   diagnostic in it: attach the zip to the test report form for your
-  mixer on GitHub.
+  mixer on GitHub. If it can't test the mixer, it still leaves one
+  file to attach, and its last lines say which.
 - "Diagnostic-Capture.command" (the diagnostic) writes
   rane-sixty-diagnostic-<date>-<time>.txt on your Desktop: attach it
   to a Bug report, for something that's wrong.

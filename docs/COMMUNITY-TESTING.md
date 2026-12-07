@@ -270,6 +270,18 @@ It has never been run on a mixer.
 - Every step can be skipped ("x": I can't do this), and the skip is recorded. A step that fails or is
   skipped never stops the run. It takes about 40 to 50 minutes, by its estimates; a run stopped at any point carries on from
   there when the kit is run again, at the step it stopped in.
+- **Every run leaves one file to attach, and its last lines name it** (Ben, 2026-12-07: "simple and foolproof").
+  Before the run, with no mixer connected, the kit asks for it and waits (`start.plug`, 300 s); with both of a
+  mixer's USB ports or two mixers connected, it asks for one to be unplugged (`start.one`); under the alternate USB
+  identity, for the mixer to be switched off and on (`start.power`). If that never comes right, or the mixer is in its
+  firmware updater, it saves the diagnostic instead (`rane-sixty-diagnostic-<date>-<time>.txt`), says to attach it,
+  and opens a Finder window on it (`kit_preflight`, `tools/kit/kit.m`). Once a mixer is there:
+  - if the driver has no device for it, the kit waits up to a minute, then runs only the steps that need no driver
+    (the start, the USB registry, the name lookup, the pre-install diagnostic, the diagnostic), asks the tester
+    nothing more, and writes the zip with the driver's log; the failed check "the driver has a device for the mixer"
+    says why;
+  - after a safety stop (below), it runs the diagnostic, writes the zip with the driver's log, says to attach it,
+    and carries on from where it stopped when run again, rewriting the zip at the end.
 
 **What it writes.** One folder on the Desktop, zipped beside it: `rane-sixty-results-<model>-<date>.zip`,
 with `results.json` (one record per question ID, the test configuration, the checks), `summary.txt`, the raw
@@ -290,7 +302,8 @@ reads `summary.txt` before attaching the zip to the model's issue form.
   nothing of them;
 - test tones at -30 dBFS (`--level`, -60 to -20); never full scale;
 - a safety stop, with nothing more sent, when no Sixty-series mixer is connected, more than one is, or one
-  is in its firmware updater or under its alternate USB identity;
+  is in its firmware updater or under its alternate USB identity; the zip is still written, and the failed check
+  "a Sixty-series mixer, running its firmware, alone on USB" says why;
 - no `sudo`, and no debug build;
 - section 1's privacy rules: home paths become `~`; no user or host name, serial number, unique ID or other
   device's name.

@@ -58,6 +58,12 @@
    Then a run whose simulated driver logs that line at the first stream's stop (sim.nonfinite: 3): FMT-03 is
    answered with 3 non-finite samples in one stream, the samples it captured, and the line in the record and its
    evidence.
+   Then the paths that test less, each leaving one file to attach: a run whose driver never has a device for the
+   mixer (sim.driver_device: never) runs only the steps that need no driver, asks nothing else, and writes its zip
+   with the diagnostic and the driver's log, the driver's device the one failed check; a mixer connected only at the
+   kit's first prompt (sim.usb: late) gives a run as usual; with no mixer ever, the kit saves the diagnostic instead
+   and names it; a safety stop (the mixer not plugged back in) writes the zip with the diagnostic, says how to carry
+   on, and a second session finishes the run without the stop.
    Then a run where nobody comes to the physical steps (the group's first prompt, phys.idle.unplug, sees no
    change within its 900 s): those steps and every guided one after are skipped, not failed, with the reason
    "nobody at the mixer"; the mixer's group before them runs; the whole run's analysis still runs and the zip
@@ -223,10 +229,11 @@ RESULT_RE = re.compile(r"^    (PASS|FAIL|SKIP|DONE)  \S")
 
 def check_results(tag, out):
     """Every step a run prints ends with its result line (docs/TEST-DESIGN.md, goal 8): each "-- [key]" or "-- <n> steps"
-    block has one, and nothing but blank lines follows its last. The run's closing lines ("Done." or "Done: SIMULATED") end the last block."""
+    block has one, and nothing but blank lines follows its last. The run's closing lines ("Done.", "Done: SIMULATED", "Done, without
+    the driver" or "Stopped early") end the last block."""
     blocks, cur = [], None
     for line in out.splitlines():
-        if line.startswith("=== ") or re.match(r"^(Done|Terminado)[.:]", line):
+        if line.startswith("=== ") or re.match(r"^(Done|Terminado)[.:,]|^(Stopped early|Detenido antes de tiempo):", line):
             cur = None
             continue
         if line.startswith("-- "):
@@ -685,6 +692,105 @@ def check_language_and_time():
           + ", ".join(texts) + " say" + ("" if all(said.values()) else f" (not said in: {[n for n, v in said.items() if not v]})"))
 
 
+def run_sim(model, answers, out):
+    """A simulated run with these answers into out, as make kittest runs every other."""
+    ans = pathlib.Path(out) / "answers.json"
+    ans.write_text(json.dumps(answers))
+    return subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", str(out)],
+                          capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+
+
+def check_one_file(date):
+    """Every way a run can go leaves one file to attach, and says so: a run whose driver never has a device for the
+    mixer, one that stops early, and one with no mixer at all; and a mixer connected only once the kit asks."""
+    validate = load("kitschema").validate
+    schema = json.loads((ROOT / "tools" / "kit" / "results.schema.json").read_text())
+    prompts = lambda out: re.findall(r"^    \(waits [^;]*; ([a-z0-9._-]+)\)$", out, re.M)
+    # The driver never picks the mixer up: only the steps that need no driver run, and the zip holds the diagnostic
+    # and the driver's log.
+    with tempfile.TemporaryDirectory() as tmp:
+        r = run_sim("sixty-four", {"sim.driver_device": "never"}, tmp)
+        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+        tag = "no driver device:"
+        if check(r.returncode == 1 and zpath.exists(), f"{tag} the run ends with its zip written (exit {r.returncode})"):
+            z, top = zipfile.ZipFile(zpath), zpath.stem
+            res = json.loads(z.read(f"{top}/results.json"))
+            errors = validate(res, schema)
+            check(not errors, f"{tag} results.json matches the schema" + (f" ({'; '.join(errors[:3])})" if errors else ""))
+            names = z.namelist()
+            check(f"{top}/diagnostic.txt" in names and f"{top}/driver-log.txt" in names and z.read(f"{top}/driver-log.txt").strip(),
+                  f"{tag} the zip holds the diagnostic and the driver's log")
+            failed = [c["name"] for c in res["validation"] if c["result"] == "fail"]
+            check(failed == ["the driver has a device for the mixer"], f"{tag} the one failed check is the driver's device ({failed})")
+            st = {x["key"]: x["status"] for x in res["steps"]}
+            ran = sorted(k for k, v in st.items() if v == "done")
+            want = sorted(["start", "nocable.usb_registry", "nocable.name_match", "end.pre_install", "end.diagnostic"])
+            check(ran == want, f"{tag} only the steps that need no driver ran ({', '.join(ran)})")
+            asked = prompts(r.stdout)
+            check(asked == ["start.quit"], f"{tag} the tester is asked nothing that needs the driver ({asked[:5]})")
+            check("Done, without the driver" in r.stdout and f"attach {zpath}" in r.stdout, f"{tag} the last lines say why, and to attach the zip")
+            check_prompts(tag, r.stdout)
+            check_results(tag, r.stdout)
+        else:
+            print(r.stdout[-2000:], r.stderr[-2000:])
+    # The mixer connected only once the kit asks: the run goes on as usual.
+    with tempfile.TemporaryDirectory() as tmp:
+        r = run_sim("sixty-one", {"sim.usb": "late"}, tmp)
+        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-one-{date}.zip"
+        tag = "mixer connected late:"
+        if check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
+            res = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))
+            check(prompts(r.stdout)[:1] == ["start.plug"] and r.stdout.index("start.plug") < r.stdout.index("What to expect"),
+                  f"{tag} the kit asks for the mixer first, before the intro")
+            failed = [c["name"] for c in res["validation"] if c["result"] == "fail"]
+            check(not failed, f"{tag} no check fails" + (f" ({failed[:3]})" if failed else ""))
+            check_prompts(tag, r.stdout)
+        else:
+            print(r.stdout[-2000:], r.stderr[-2000:])
+    # No mixer ever: the diagnostic instead, named on the last lines.
+    with tempfile.TemporaryDirectory() as tmp:
+        r = run_sim("sixty-one", {"sim.usb": "late", "start.plug": "nobody"}, tmp)
+        diag = sorted(pathlib.Path(tmp).glob("rane-sixty-diagnostic-SIMULATED-*.txt"))
+        zips = sorted(pathlib.Path(tmp).glob("*.zip"))
+        tag = "no mixer:"
+        if check(r.returncode == 1 and len(diag) == 1 and not zips, f"{tag} the kit saves the diagnostic instead of a zip (exit {r.returncode})"):
+            check(diag[0].read_text().startswith("Rane Sixty-series diagnostic") and f"attach {diag[0]}" in r.stdout,
+                  f"{tag} the file is the diagnostic, and the last lines say to attach it")
+            check_prompts(tag, r.stdout)
+        else:
+            print(r.stdout[-2000:], r.stderr[-2000:])
+    # A safety stop (the mixer not plugged back in), then the run carried on: the stop leaves a zip with the
+    # diagnostic, and the second session finishes the run without the stop.
+    with tempfile.TemporaryDirectory() as tmp:
+        r = run_sim("sixty-eight", {"phys.idle.replug": "x"}, tmp)
+        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-eight-{date}.zip"
+        tag = "a safety stop:"
+        if check(r.returncode == 1 and zpath.exists(), f"{tag} the run stops with its zip written (exit {r.returncode})"):
+            z, top = zipfile.ZipFile(zpath), zpath.stem
+            res = json.loads(z.read(f"{top}/results.json"))
+            st = {x["key"]: x["status"] for x in res["steps"]}
+            failed = [c["name"] for c in res["validation"] if c["result"] == "fail"]
+            check(failed == ["a Sixty-series mixer, running its firmware, alone on USB"] and st["end.diagnostic"] == "done"
+                  and st["phys.replug_stream"] == "not-run" and f"{top}/diagnostic.txt" in z.namelist() and f"{top}/driver-log.txt" in z.namelist(),
+                  f"{tag} the stop is the one failed check; the steps after it not run but the diagnostic; the zip holds it and the driver's log")
+            check("Stopped early" in r.stdout and f"attach {zpath}" in r.stdout and "run Test-Kit.command again" in r.stdout,
+                  f"{tag} the last lines say it stopped, to attach the zip, and how to carry on")
+            check_results(tag, r.stdout)
+            r2 = run_sim("sixty-eight", {}, tmp)
+            tag = "carried on after a stop:"
+            if check(r2.returncode == 0 and "(carrying on)" in r2.stdout, f"{tag} the second session carries on with the run"):
+                res = json.loads(zipfile.ZipFile(zpath).read(f"{top}/results.json"))
+                st = {x["key"]: x["status"] for x in res["steps"]}
+                failed = [c["name"] for c in res["validation"] if c["result"] == "fail"]
+                asked = prompts(r2.stdout)
+                check(not failed and st["end.analysis"] == "done" and st["phys.replug_stream"] == "done" and "start.quit" not in asked,
+                      f"{tag} it finishes from where it stopped, its zip rewritten without the stop" + (f" ({failed[:3]})" if failed else ""))
+            else:
+                print(r2.stdout[-2000:], r2.stderr[-2000:])
+        else:
+            print(r.stdout[-2000:], r.stderr[-2000:])
+
+
 def main():
     if not KIT.exists():
         check(False, "sixtykit is built (make kit)")
@@ -842,6 +948,8 @@ def main():
             check("what it sends the mixer may show" not in r.stdout, f"{tag} once it has quit, no warning that it still runs")
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
+    # 3c3. Every path leaves the tester one file to attach (Ben, 2026-12-07: "simple and foolproof").
+    check_one_file(date)
     # 3d. The language, and the kit's time as the download gives it.
     check_language_and_time()
     # 4. The ingest helper on a simulated zip: every question shown, a [measured] tag drafted, nothing changed.

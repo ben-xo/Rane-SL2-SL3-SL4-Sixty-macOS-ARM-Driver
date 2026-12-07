@@ -78,7 +78,11 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
     (1-2 the leftmost pair of channels, 3-4 the rightmost), `b` (1-2 the centre pair, 3-4 the outer pair),
     `don't know`, or `two channels`;
   - `tester_language`, `test_level_dbfs`.
-- **`validation`**: the checks of what is built, as hwtest makes them: `pass`, `fail` or `skip`, and a detail.
+- **`validation`**: the checks of what is built, as hwtest makes them: `pass`, `fail` or `skip`, and a detail. Two
+  say why a run tested less than it could: `a Sixty-series mixer, running its firmware, alone on USB` (passed by the
+  start, failed by a safety stop, the steps after which are `not-run`) and `the driver has a device for the mixer`
+  (failed when the driver had no device for the mixer within a minute, after which only the steps that need no
+  driver run).
 - **`records`**: one per question in `docs/OPEN-QUESTIONS.md`, keyed by its ID, every ID present:
   - `id`; `kind`, as the document classes it (`a` auto, `g` guided, `u` unsafe, `n` none);
   - `status`:
@@ -86,7 +90,8 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
     - `partial`: some parts were, and the notes say what is missing (a part the kit never asks, such as one
       needing a debug build or a send outside the kit's limits, is `not-asked` and makes the record partial);
     - `skipped`: the tester couldn't do it, or the step didn't run: nobody was at the mixer (the notes say
-      `not run: nobody at the mixer:` and which prompt saw nothing within its wait);
+      `not run: nobody at the mixer:` and which prompt saw nothing within its wait), or the driver had no device
+      for the mixer (`not run: the driver had no device for the mixer`);
     - `not-asked`: an unsafe or none question, or one that doesn't apply to the model; its notes start
       `not asked:` and give the reason;
     - `failed`: the step ran and the measurement failed (no answer, IO didn't start);
@@ -96,7 +101,8 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
   - `notes`: what to know reading the value, a line per part, the parts not answered first;
   - `steps`: the kit's steps that answer the question (`sixtykit --list-ids`).
 - **`steps`**: every step, in the order a run takes them (`docs/COMMUNITY-TESTING.md`, section 8), `done`,
-  `failed`, `not-run` (also a step skipped because nobody was at the mixer) or `not-applicable` (to the model), and
+  `failed`, `not-run` (also a step skipped because nobody was at the mixer or the driver had no device for it, and
+  every step after a safety stop but the diagnostic) or `not-applicable` (to the model), and
   how long it took. `section` is its section of the test script (`docs/COMMUNITY-TESTING.md`, section 3).
 - **`files`**: every file in the folder, as the zip holds them.
 

@@ -300,7 +300,9 @@ proyecto en GitHub (en inglés).
   suaves: mantén bajos el master, la cabina y los auriculares. Nunca
   actualiza el firmware. Deja rane-sixty-results-<modelo>-<fecha>.zip
   en tu Escritorio, con el diagnóstico dentro: adjunta el zip al
-  formulario de informe de pruebas de tu mezclador en GitHub.
+  formulario de informe de pruebas de tu mezclador en GitHub. Si no
+  puede probar el mezclador, deja igualmente un archivo para adjuntar,
+  y sus últimas líneas dicen cuál.
 - "Diagnostic-Capture.command" (el diagnóstico, en la carpeta de
   arriba) deja rane-sixty-diagnostic-<fecha>-<hora>.txt en tu
   Escritorio: adjúntalo a un "Bug report", si algo va mal.

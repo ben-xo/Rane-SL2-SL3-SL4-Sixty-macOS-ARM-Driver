@@ -39,6 +39,7 @@
     NSDictionary *_answers;
     double _t;
     BOOL _attached, _loopback, _insert, _otherComputer, _uninstalled, _midiOffline;
+    BOOL _noDriver;                 /* the answer sim.driver_device: never: the driver never has a device for the mixer */
     uint32_t _driverSim;            /* standing in for a debug driver's simulator too: its status's simulated (kit_sim_backend) */
     int _port;                      /* 0 = A, 1 = B */
     int _source;                    /* the channel a source plays into (1-4), 0 = none */
@@ -68,14 +69,17 @@
         _seratoStays = [_answers[@"sim.serato_stays"] isKindOfClass:[NSDictionary class]] ? [_answers[@"sim.serato_stays"] mutableCopy]
                                                                                         : [NSMutableDictionary dictionary];
         _seratoUp = [_seratoStays[@"start.quit"] intValue] > 0;
-        _attached = YES;
+        /* The answer sim.usb: late: the mixer isn't connected as the kit starts, until the tester connects it at the
+           kit's prompt (start.plug). */
+        _attached = ![_answers[@"sim.usb"] isEqual:@"late"];
+        _noDriver = [_answers[@"sim.driver_device"] isEqual:@"never"];
         _connectedAt = -600;
         _due = [NSMutableArray array];
         _log = [NSMutableArray array];
         _power = [NSMutableArray array];
         _rclk = @[];
         [self log:[NSString stringWithFormat:@"SixtyDevice 0.0.0 (release) AudioServerPlugIn Initialized"] at:-900];
-        [self log:[NSString stringWithFormat:@"%s USB connected", _sm->product] at:-600];
+        if (_attached && !_noDriver) [self log:[NSString stringWithFormat:@"%s USB connected", _sm->product] at:-600];
         /* A path and a name the results must not keep (the scrubber's test). */
         [self log:[NSString stringWithFormat:@"SixtyMidiDriver: settings read from %@/Library/Preferences for %@", NSHomeDirectory(), NSUserName()] at:-590];
     }
@@ -304,8 +308,14 @@
     NSString *a = [self answerFor:key kind:KitAskDo];
     printf("  [simulated tester] %s -> %s\n", key.UTF8String, a ? "(done)" : "(can't do this)");
     if (!a) return NO;
+    /* The mixer connected at the kit's first prompt. */
+    if ([key isEqual:@"start.plug"]) {
+        _attached = YES;
+        _connectedAt = _t + 1.0;
+        if (!_noDriver) [self log:[NSString stringWithFormat:@"%s USB connected", _sm->product] at:_t + 1.0];
+    }
     /* The physical steps. */
-    if ([key hasSuffix:@".unplug"] || [key isEqual:@"phys.swap"]) {
+    else if ([key hasSuffix:@".unplug"] || [key isEqual:@"phys.swap"]) {
         _attached = NO; _midiOffline = YES;
         [self log:[NSString stringWithFormat:@"%s USB disconnected", _sm->product] at:_t];
         if (_spec) { [self log:@"Streaming stopped (box disconnected)" at:_t]; }
@@ -369,13 +379,13 @@
 /* ---- The driver ---- */
 
 - (BOOL)driverDevice:(uint16_t *)pid {
-    if (!_attached) return NO;
+    if (!_attached || _noDriver) return NO;
     if (pid) *pid = _sm->pid;
     return YES;
 }
 
 - (BOOL)status:(SixtyStatusPacket *)st {
-    if (!_attached) { memset(st, 0, sizeof *st); return NO; }
+    if (!_attached || _noDriver) { memset(st, 0, sizeof *st); return NO; }
     memset(st, 0, sizeof *st);
     st->simulated = _driverSim;
     st->connected = _t >= _connectedAt;
@@ -410,7 +420,7 @@
     memset(reply, 0, KIT_REPORT_LEN);
     _t += 0.0021;
     [self deliverUntil:_t];
-    if (!_attached) return NO;
+    if (!_attached || _noDriver) return NO;
     reply[0] = req[0];
     memcpy(reply + 1, req + 1, 4);
     switch (req[0]) {
@@ -445,7 +455,7 @@
 /* ---- Audio ---- */
 
 - (NSString *)audioStart:(KitAudioSpec *)spec {
-    if (!_attached) return @"no device";
+    if (!_attached || _noDriver) return @"no device";
     _spec = spec;
     _audioStart = _t;
     [self log:[NSString stringWithFormat:@"Streaming started on %s (48000 Hz)", _sm->product] at:_t];

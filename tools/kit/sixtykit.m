@@ -270,6 +270,13 @@ static NSString *date_today(void) {
     return [f stringFromDate:[NSDate date]];
 }
 
+/* Whether the run in folder p stopped early, at a safety stop (its state's scratch says so). */
+static BOOL stopped_run(NSString *p) {
+    NSData *d = [NSData dataWithContentsOfFile:[p stringByAppendingPathComponent:@".kit-state.json"]];
+    NSDictionary *s = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+    return [s isKindOfClass:[NSDictionary class]] && [s[@"scratch"] isKindOfClass:[NSDictionary class]] && s[@"scratch"][@"stopped"] != nil;
+}
+
 /* The folder for this model: an unfinished one to carry on with (unless fresh), or a new one. */
 static NSString *results_folder(NSString *dir, const KitModelName *m, BOOL fresh, id<KitBackend> be, BOOL *resume) {
     /* A run against a debug driver's simulator says so in its name; against a replay, both ways. */
@@ -282,7 +289,8 @@ static NSString *results_folder(NSString *dir, const KitModelName *m, BOOL fresh
         for (NSString *n in names.reverseObjectEnumerator) {
             NSString *p = [dir stringByAppendingPathComponent:n];
             if (![n hasPrefix:base] || [n hasSuffix:@".zip"] || ![fm fileExistsAtPath:[p stringByAppendingPathComponent:@".kit-state.json"]]) continue;
-            if ([fm fileExistsAtPath:[p stringByAppendingPathExtension:@"zip"]]) continue;
+            /* A finished run has its zip; so does one that stopped early (a safety stop), which can be carried on. */
+            if ([fm fileExistsAtPath:[p stringByAppendingPathExtension:@"zip"]] && !stopped_run(p)) continue;
             NSString *a = [be ask:@"start.resume" text:kit_l([NSString stringWithFormat:@"An unfinished run is in %@. Carry on with it?", n],
                                                             [NSString stringWithFormat:@"Hay una prueba sin terminar en %@. ¿Quieres continuarla?", n])
                              kind:KitAskYesNo];
@@ -308,10 +316,26 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
     printf("%s\n", kit_l([NSString stringWithFormat:@"Results: %@%@", k.outDir, resume ? @" (carrying on)" : @""],
                          [NSString stringWithFormat:@"Resultados: %@%@", k.outDir, resume ? @" (continuando)" : @""]).UTF8String);
     NSString *zip = kit_run_all(k);
-    if (!zip) return 1;
+    if (!zip) {
+        printf("\n%s\n", kit_l([NSString stringWithFormat:@"The results zip couldn't be made. Attach the files in %@ to a new issue at "
+                                 "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues", k.outDir],
+                                [NSString stringWithFormat:@"No se ha podido crear el zip de resultados. Adjunta los archivos de %@ a un issue nuevo en "
+                                 "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues", k.outDir]).UTF8String);
+        return 1;
+    }
     /* The last lines: what to do now. A run against the driver's simulator is for checking the kit, never for an issue
        (ingest.py refuses it), so it opens nothing. A real run says a Finder window will open, then opens it on the
-       zip's folder with the zip selected: the zip sits beside the results folder, not in it. */
+       zip's folder with the zip selected: the zip sits beside the results folder, not in it. A run that stopped early,
+       or that had no driver device, says so first: its zip is what the issue needs all the same. */
+    NSString *how = k.stopped ? kit_l(@"Stopped early: the kit could test only part of the run. The zip holds what it found, the diagnostic and the driver's log.",
+                                      @"Detenido antes de tiempo: el kit solo pudo probar parte de la prueba. El zip tiene lo encontrado, el diagnóstico y el registro del driver.")
+                  : k.noDriver ? kit_l(@"Done, without the driver: it didn't pick up the mixer, so the kit ran only the steps that don't need it. The zip holds what "
+                                       "they found, the diagnostic and the driver's log.",
+                                       @"Terminado, sin el driver: no detectó el mezclador, así que el kit hizo solo los pasos que no lo necesitan. El zip tiene lo "
+                                       "que encontraron, el diagnóstico y el registro del driver.")
+                  : kit_l(@"Done.", @"Terminado.");
+    NSString *again = k.stopped ? kit_l(@"\nTo carry on later from where it stopped, run Test-Kit.command again.",
+                                        @"\nPara seguir más tarde desde donde se detuvo, ejecuta otra vez Pruebas.command.") : @"";
     if (k.simulatedMixer) {
         printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done: SIMULATED, for checking the kit; never attach it to an issue.\nResults: %@ and %@",
                                 k.outDir, zip],
@@ -319,15 +343,15 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
                                 k.outDir, zip]).UTF8String);
         return 0;
     }
-    printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done.\nWhat to do now: read summary.txt in %@, then attach %@ to a new issue for your mixer at "
-                            "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues\n"
-                            "A Finder window opens with the zip selected.", k.outDir, zip],
-                           [NSString stringWithFormat:@"Terminado.\nQué hacer ahora: lee summary.txt en %@, y adjunta %@ a un issue nuevo para tu "
-                            "mezclador en https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues\n"
-                            "Se abre una ventana del Finder con el zip seleccionado.", k.outDir, zip]).UTF8String);
+    printf("\n%s\n", kit_l([NSString stringWithFormat:@"%@\nWhat to do now: read summary.txt in %@, then attach %@ to a new issue for your mixer at "
+                            "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues%@\n"
+                            "A Finder window opens with the zip selected.", how, k.outDir, zip, again],
+                           [NSString stringWithFormat:@"%@\nQué hacer ahora: lee summary.txt en %@, y adjunta %@ a un issue nuevo para tu "
+                            "mezclador en https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues%@\n"
+                            "Se abre una ventana del Finder con el zip seleccionado.", how, k.outDir, zip, again]).UTF8String);
     fflush(stdout);
     [be reveal:zip];
-    return 0;
+    return k.stopped || k.noDriver ? 1 : 0;
 }
 
 int main(int argc, char **argv) {
@@ -382,24 +406,22 @@ int main(int argc, char **argv) {
             if (![ans isKindOfClass:[NSDictionary class]]) { fprintf(stderr, "sixtykit: %s isn't a JSON object of answers\n", answers); return 2; }
         }
         printf("sixtykit %s: SIMULATED %s (no mixer, no driver, no device opened)\n", SIXTY_VERSION, m->title);
+        id<KitBackend> be = kit_sim_backend(m, ans, driverSim);
+        NSString *dir = out ? @(out) : [[NSFileManager defaultManager] currentDirectoryPath];
+        if (!kit_preflight(be, dir)) return 1;
         kit_prompts_for(m);
         kit_print_intro(m, driverSim != 0);
-        return run_kit(kit_sim_backend(m, ans, driverSim), m, out ? @(out) : [[NSFileManager defaultManager] currentDirectoryPath], level, fresh);
+        return run_kit(be, m, dir, level, fresh);
     }
 
-    /* A real run: say what it is, then find the mixer; stop if there's none, or it can't be used. */
+    /* A real run: say what it is, then find the mixer, asking the tester to connect it if it isn't; if it never comes
+       right, the diagnostic is saved instead, to attach to an issue. */
     printf("%s\n", kit_l(@"Rane Sixty-series test kit: not yet tested on a mixer. Thank you for trying it.",
                          @"Kit de pruebas Rane serie Sixty: aún no probado con un mezclador. Gracias por probarlo.").UTF8String);
     id<KitBackend> be = kit_real_backend();
-    KitRun *probeRun = [KitRun new];
-    probeRun.be = be;
-    NSString *why = nil;
-    NSArray *devs = [be usbDevices];
-    const SixtyModel *sm = devs.count == 1 ? sixty_model_for_pid([devs[0][@"props"][@"idProduct"] intValue]) : NULL;
-    if (![probeRun mixerReady:&why] || !sm) {
-        printf("\n%s\n", (why ?: kit_l(@"No Sixty-series mixer is connected.", @"No hay ningún mezclador de la serie Sixty conectado.")).UTF8String);
-        return 1;
-    }
+    NSString *dir = out ? @(out) : [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop"];
+    const SixtyModel *sm = sixty_model_for_pid(kit_preflight(be, dir));
+    if (!sm) return 1;
     /* The model: from the product ID, but only the tester can say whether a Sixty-Two is a Z. */
     const KitModelName *m = NULL;
     for (size_t i = 0; i < 5; i++) if (kKitModels[i].pid == sm->pid) { m = &kKitModels[i]; break; }
@@ -410,7 +432,6 @@ int main(int argc, char **argv) {
         NSString *z = [be ask:@"start.z" text:kit_l(@"Is your mixer a Sixty-Two Z?", @"¿Tu mezclador es un Sixty-Two Z?") kind:KitAskYesNo];
         if ([z isEqual:@"y"]) m = kit_model_named("sixty-two-z");
     }
-    NSString *dir = out ? @(out) : [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop"];
     return run_kit(be, m, dir, level, fresh);
   }
 }
