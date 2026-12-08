@@ -37,6 +37,8 @@ file and says: "read it, then drag it into your GitHub issue".
 - whether Serato DJ Pro is installed, and its version number;
 - for SYS-08: Rane's own MIDI plug-ins and MIDIServer's architectures, whether CoreMIDI lists a Rane
   device (with `sixtykit` installed), and MIDIServer's log lines that name a Rane plug-in.
+- last, how long the report took to collect (`== Run time`, to the hundredth of a second), for the times the
+  texts give (`docs/PHRASES.md`, section 2).
 
 `sixtydiag --simulate MODEL` stands in canned answers for every probe; `make kittest` checks that report.
 

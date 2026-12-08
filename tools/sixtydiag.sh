@@ -354,7 +354,11 @@ section() {   # <title> <probe>
     "$2"
 }
 
+# now: seconds since 1970, to the hundredth (perl's clock; whole seconds from date where there's no perl).
+now() { perl -MTime::HiRes=time -e 'printf "%.2f\n", time' 2>/dev/null || date +%s; }
+
 report() {
+    local t0; t0=$(now)
     printf 'Rane Sixty-series diagnostic%s\n' "${SIM:+ (SIMULATED: $SIM, no mixer)}"
     printf 'sixtydiag_version: %s\ndate: %s\n' "$VERSION" "$(date '+%Y-%m-%d %H:%M')"
     # sixtydump runs once: its output gives the firmware section and its own.
@@ -372,6 +376,8 @@ report() {
     section "Rane's MIDI plug-ins (SYS-08)" probe_sys08
     section "The driver's log, last 24 hours" probe_log
     section "The driver's host: its errors, its USB lines and sandbox refusals, last 24 hours" probe_host_log
+    # How long this report took to collect, for the times the texts give (docs/PHRASES.md, section 2).
+    printf '\n== Run time\n%s s\n' "$(awk -v a="$t0" -v b="$(now)" 'BEGIN { printf "%.2f", b - a }')"
     printf '\n== end\n'
 }
 
