@@ -1,7 +1,8 @@
-# Contributing to the Rane Sixty-series macOS driver
+# Rules and lessons for the Rane Sixty-series macOS driver
 
 Guidance for anyone changing this repository, human or AI agent. It records the coding standards the code
-follows and the lessons that cost real time to learn, so that later work stays consistent with it.
+follows and the lessons that cost real time to learn, so that later work stays consistent with it. How to set
+up, build, install, test and send a change is in `CONTRIBUTING.md`.
 
 - `PLAN.md` is the plan: the mixers, the architecture, the phases, the decisions, and the facts that still
   need a mixer.
@@ -39,6 +40,7 @@ been checked on a mixer, and say in the docs when it has, with the test configur
 
 | Path | What it is |
 |---|---|
+| `CONTRIBUTING.md` | How to set up, build, install, test and send a change; shared with the other Rane drivers but for its per-device lines |
 | `plugin/SixtyDevice.m` | The driver: a CoreAudio HAL plug-in (run by `coreaudiod`, in a host process of its own, "Core Audio Driver (SixtyDevice.driver)", on macOS 27: `docs/OPEN-QUESTIONS.md`, SYS-09) that drives the mixer over IOUSBHost, one mixer of any of the four models at a time |
 | `plugin/SixtyModels.h` | The model table: product IDs, channel counts and names, packet sizes, device and MIDI names, USB ports, Rane's last firmware, the MIDI settings each model has. Every per-model fact lives here |
 | `plugin/SixtySim.m` | The simulated mixer, in a debug build only: a stand-in for a mixer with no USB device, for running the driver and its clients on a Mac with no mixer (`docs/SIMULATOR.md`) |
@@ -229,8 +231,7 @@ that shape the design:
 
 ## Rules shared with the SL 2, SL 3 and SL 4 drivers
 
-This section is the same, word for word, in the SL 2, SL 3 and SL 4 drivers' `AGENTS.md`. Where it says "the
-three drivers", read the SL drivers and this one: the same rules hold here.
+Where it says "the three drivers", read the SL drivers and this one: the same rules hold here.
 
 1. **No past values in docs either, not only in comments.** Don't write "was 8 ms" or "before X" in docs.
    State the current value and why. History belongs only where a document's purpose is history: the engine
@@ -268,6 +269,8 @@ three drivers", read the SL drivers and this one: the same rules hold here.
 
 ## Commits and pull requests
 
+`CONTRIBUTING.md`, sections 8 and 9. Beyond them, here:
+
 - **Until the first release, work is committed straight to `main`; from then on, every change is a PR** (draft,
   which the maintainer marks ready), and users get released versions (`PLAN.md`, section 8). Either way, each
   push leaves `main` finished and coherent: a port lands with its adaptation, never as a step that still
@@ -275,20 +278,11 @@ three drivers", read the SL drivers and this one: the same rules hold here.
 - **Port first, then adapt.** A file from the SL 4 goes through `docs/UPSTREAM.md`'s rename map and is
   committed as the port, with nothing else; each adaptation follows in a commit of its own, and
   `docs/UPSTREAM.md` records the file.
-- **One topic per commit.** The message gives what changed and why, how it was found and how to test it
-  again; while no mixer has been tried, it ends by saying the change wasn't tested on hardware. The history
-  is used for regression hunting and as the guide for porting fixes between this driver and the SL drivers.
-- **Sign every commit** (GPG). History rewrites with `git filter-branch` drop signatures; after any rewrite,
-  check `git log --format=%G? main..HEAD` shows `G` for every commit.
-- AI-assisted commits keep a `Co-Authored-By:` line but no session links.
-- Stage explicit paths, not `git add -A`; local debug material must not slip in.
-- Finish locally (code, comments, build, diff review) before pushing. Once something is pushed, add follow-up
-  commits rather than force-pushing.
-- Keep PRs focused. README restructures go in their own PR. Don't rebuild the release artefacts or change the
-  version outside a release (`docs/RELEASING.md`).
-- A PR description says what was tested on hardware, on what, and what was **not** tested.
 
 ## Testing
+
+How to install a build, read the driver's log and run a validation pass: `CONTRIBUTING.md`, sections 3, 4
+and 6. Which tests each kind of change needs:
 
 - **Without a mixer**, every change can still be built and checked: `make plugin` and `make plugin DEBUG=1`
   (each runs `check-txlists`), `make api midi panel dump flash controlpanel latency apitest`, the host-side
@@ -299,22 +293,12 @@ three drivers", read the SL drivers and this one: the same rules hold here.
   for testers"; installing it needs the same care as any install. Never publish it or give it to a tester, and
   never take anything it shows for a mixer's behaviour. A fact the simulator uses changes in
   `tools/sim/simdata.json`, with its evidence tag.
-- Install with `tools/install-sixty.sh` or `make install` (needs `sudo`, and restarts coreaudiod).
-- **During hardware runs, stream the driver's log to a file on disk.** A kernel panic loses the log held in
-  memory, and with it the last seconds before the panic. For example, in one terminal:
-  `script -q -F sixty.log /usr/bin/log stream --level debug --predicate 'subsystem == "com.rane.sixty"'`, and
-  in another, `while true; do sync; sleep 1; done`. After a panic, read the panic report's process list
-  (`processByPid`: what was running, its parent, its age) as well as the backtrace.
 - `make hwtest` runs the hardware tests in one go; read `tools/latency/README.md` for the setup. With no mixer
   it runs only the checks that need none and stops.
-- **A maintainer's validation run with a mixer is one command:** `make validate` (`tools/validate.sh`, the SL
-  drivers' script: only its device block is the Sixty's), with the loopback set up and the package installed
-  once before. It captures the driver's log with a periodic sync itself, installs the debug build and then the
-  release package (one sudo prompt), runs hwtest, `stopstress.sh` and the package checks, ends with the steps at
-  the mixer, and prints one summary to paste. With no Sixty-series mixer on USB it says "not run" and stops
-  before asking for anything; it has never run on a mixer, as none has been available. It is not the testers'
-  route (the test kit is), it doesn't check an install and uninstall on a Mac with no mixer (`docs/RELEASING.md`
-  does), and it doesn't run against the simulated mixer (hwtest refuses it).
+- `make validate` (`CONTRIBUTING.md`, section 6; the SL drivers' script, with the Sixty's device block) has
+  never run on a mixer, as none has been available. It is not the testers' route (the test kit is), it doesn't
+  check an install and uninstall on a Mac with no mixer (`make runthrough` does), and it doesn't run against
+  the simulated mixer (hwtest refuses it).
 - Audio changes: the loopback through the mixer (USB out to a channel, the channel to the record bus, the
   record bus back to USB in: `tools/latency/README.md`, [inferred] until checked). Then
   `tools/latency/dptest.sh` and `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have

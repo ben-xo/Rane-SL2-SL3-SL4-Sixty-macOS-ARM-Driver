@@ -6,7 +6,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Added
 
-- `CONTRIBUTING.md`: how to set up, build, install a development build, read the driver's log, test with and without a mixer (the simulated mixer and the test kit's simulation included), and send a pull request, shared with the other Rane drivers but for its per-device lines. The README points to it.
+- `CONTRIBUTING.md`: how to set up, build, install a development build, read the driver's log, test with and without a mixer (the simulated mixer and the test kit's simulation included), and send a pull request, shared with the other Rane drivers but for its per-device lines. `AGENTS.md` keeps the rules and what's known about the mixers, and points to it for how to commit, install and run a validation pass; `CLAUDE.md` imports both. The README points to it.
 
 ### Changed
 
