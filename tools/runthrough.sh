@@ -220,8 +220,8 @@ echo "Sixty-series run-through: $(git rev-parse --short HEAD 2>/dev/null)$(git d
 # The time is the last full run-through's [measured: Ben's, 2026-12-04, 08dfa78: 4 min 7 s from start to end,
 # 34 s of it building the two packages, already built once; the simulated kit 2 min 36 s of it].
 echo "What to expect: about 4 minutes in all (the last run: 4 min 7 s, both packages already built once): it builds"
-echo "  both packages, asks for your password, then runs. The Mac's audio stops for a few seconds at each of its two"
-echo "  installs and two uninstalls."
+echo "  both packages, asks for administrator approval once, then runs. The Mac's audio stops for a few seconds at"
+echo "  each of its two installs and two uninstalls."
 echo "What to do: answer two questions about the control panel, and press ENTER once when the test kit starts."
 echo "Run folder: $RUN"
 

@@ -49,8 +49,8 @@ xattr -cr "$DIR" 2>/dev/null || true
 
 msg "Installing the Rane Sixty-series CoreAudio and MIDI driver and its libraries for Serato DJ..." \
     "Instalando el driver CoreAudio y MIDI de Rane serie Sixty y sus librerías para Serato DJ..."
-msg "(It will ask for your Mac's login password)" \
-    "(Te pedirá la contraseña de inicio de sesión de tu Mac)"
+msg "(macOS will ask you to approve it: your password or Touch ID)" \
+    "(macOS te pedirá que lo apruebes: tu contraseña o Touch ID)"
 echo ""
 sudo installer -pkg "$PKG" -target /
 

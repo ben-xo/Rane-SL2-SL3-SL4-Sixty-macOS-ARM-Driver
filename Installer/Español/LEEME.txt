@@ -25,10 +25,11 @@ ANTES DE EMPEZAR
 
 INICIO RÁPIDO: PROBAR CON TU MEZCLADOR
 --------------------------------------
-1. Haz doble clic en Instalar.command y escribe la contraseña de tu Mac
-   cuando la pida. La primera vez macOS lo bloquea, porque esta versión
-   de prueba no está firmada por Apple: mira "SI MACOS LO BLOQUEA" más
-   abajo. Después, Instalar.command desbloquea el resto de la carpeta.
+1. Haz doble clic en Instalar.command y apruébalo cuando macOS lo pida
+   (tu contraseña o Touch ID). La primera vez macOS lo bloquea, porque
+   esta versión de prueba no está firmada por Apple: mira "SI MACOS LO
+   BLOQUEA" más abajo. Después, Instalar.command desbloquea el resto de
+   la carpeta.
 2. Conecta el mezclador al Mac con su cable USB.
 3. Haz doble clic en Pruebas.command y síguelo hasta el final (18
    minutos con un Sixty-Four, el único modelo cronometrado hasta ahora,
@@ -223,7 +224,7 @@ cargado el driver original de Rane):
 OPCIÓN A (Recomendada y más rápida):
 1. Haz doble clic en "Instalar.command".
    (Si macOS lo bloquea, mira "SI MACOS LO BLOQUEA", al principio).
-2. Escribe la contraseña de tu Mac cuando la pida en la ventana y pulsa ENTER.
+2. Apruébalo cuando macOS lo pida: tu contraseña y ENTER, o Touch ID.
 3. El motor de audio y el servidor MIDI se recargarán solos.
 
 OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
@@ -232,7 +233,8 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
 2. Si macOS lo bloquea, porque el paquete no está firmado por Apple,
    mira "SI MACOS LO BLOQUEA", al principio: los mismos pasos, para el
    .pkg.
-3. Sigue los pasos del instalador e introduce tu contraseña.
+3. Sigue los pasos del instalador, y apruébalo cuando macOS lo pida (tu
+   contraseña o Touch ID).
 
 * NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:
   Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de Apple,

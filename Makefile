@@ -75,7 +75,7 @@ midipushtest:
 
 # build the driver and install it into the installed driver bundle, then restart coreaudiod, which stops
 # every audio device for a moment (tools/install-sixty.sh, which also takes --api and --midi; asks for
-# your password). The release package must be installed first. make install DEBUG=1 installs a debug
+# administrator approval). The release package must be installed first. make install DEBUG=1 installs a debug
 # build; make install puts a release build back.
 install: plugin
 	sudo tools/install-sixty.sh

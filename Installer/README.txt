@@ -21,10 +21,10 @@ BEFORE YOU START
 
 QUICK START: TESTING WITH YOUR MIXER
 ------------------------------------
-1. Double-click Install.command, and type your Mac's password when it
-   asks. The first time, macOS blocks it, because this test build isn't
-   signed by Apple: see "IF MACOS BLOCKS IT" below. Install.command then
-   unblocks the rest of this folder.
+1. Double-click Install.command, and approve it when macOS asks (your
+   password or Touch ID). The first time, macOS blocks it, because this
+   test build isn't signed by Apple: see "IF MACOS BLOCKS IT" below.
+   Install.command then unblocks the rest of this folder.
 2. Plug the mixer into the Mac with its USB cable.
 3. Double-click Test-Kit.command, and follow it to the end (18 minutes
    on a Sixty-Four, the only model timed so far, skipping the optional
@@ -207,14 +207,15 @@ Rane's original driver loaded):
 OPTION A (Recommended and quickest):
 1. Double-click "Install.command".
    (If macOS blocks it, see "IF MACOS BLOCKS IT", at the top.)
-2. Type your Mac's password when the window asks for it, and press ENTER.
+2. Approve it when macOS asks: your password and ENTER, or Touch ID.
 3. The audio engine and the MIDI server restart by themselves.
 
 OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
 1. Double-click "RaneSixty-macOS-Universal.pkg" to see the installer.
 2. If macOS blocks it, because the package isn't signed by Apple, see
    "IF MACOS BLOCKS IT", at the top: the same steps, for the .pkg.
-3. Follow the installer's steps and type your password.
+3. Follow the installer's steps, and approve it when macOS asks (your
+   password or Touch ID).
 
 * IF THE OTHER MAC BLOCKS FILES COPIED FROM A USB STICK OR A DOWNLOAD:
   If Apple's security warning appears after copying the folder to

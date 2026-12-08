@@ -140,7 +140,7 @@ git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-M
 { echo '**Tested on one mixer so far:** one tester'"'"'s Sixty-Four has run this driver (#8); the Sixty-One, Sixty-Two and Sixty-Eight, and Intel Macs, have never been tried. Never test before a gig, or on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels down while testing. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
   echo
   echo '**Quick start: testing with your mixer**'
-  echo '1. Download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip` below and double-click it. In the `Rane-Sixty-Installer` folder, double-click `Install.command` and type your Mac'"'"'s password when it asks. The first time, macOS blocks it (see below); it then unblocks the rest of the folder.'
+  echo '1. Download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip` below and double-click it. In the `Rane-Sixty-Installer` folder, double-click `Install.command` and approve it when macOS asks (your password or Touch ID). The first time, macOS blocks it (see below); it then unblocks the rest of the folder.'
   echo '2. Plug the mixer into the Mac with its USB cable.'
   echo '3. Double-click `Test-Kit.command` and follow it to the end (18 minutes on a Sixty-Four, the only model timed so far, skipping the optional steps).'
   echo '4. [Open a new issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose), choose your mixer'"'"'s "test report", and drag in the file the kit'"'"'s last lines name: the zip it left on your Desktop.'
