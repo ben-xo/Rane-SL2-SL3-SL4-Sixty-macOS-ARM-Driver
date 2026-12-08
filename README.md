@@ -52,9 +52,9 @@ ordinary CoreAudio and CoreMIDI device.
   commands.
 - [`tools/latency/README.md`](tools/latency/README.md) and [`tools/firmware/README.md`](tools/firmware/README.md):
   the tests and the firmware tools.
-- [`AGENTS.md`](AGENTS.md): how to work on the code. [`CHANGELOG.md`](CHANGELOG.md),
-  [`docs/RELEASING.md`](docs/RELEASING.md), [`docs/UPSTREAM.md`](docs/UPSTREAM.md): changes, releases, and
-  where the code comes from.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): how to work on the code; [`AGENTS.md`](AGENTS.md): its rules.
+  [`CHANGELOG.md`](CHANGELOG.md), [`docs/RELEASING.md`](docs/RELEASING.md), [`docs/UPSTREAM.md`](docs/UPSTREAM.md):
+  changes, releases, and where the code comes from.
 
 ## Where it comes from
 
@@ -65,6 +65,8 @@ become one universal build for all of them.
 - 🎛️ **Rane SL 2:** [pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver)
 - 🎛️ **Rane SL 3:** [pepeleedj/Rane-SL3-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver)
 - 🎛️ **Rane SL 4:** [pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)
+
+Working on the code: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### 🔗 Rane drivers for current Macs
 

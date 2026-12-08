@@ -4,6 +4,10 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+### Added
+
+- `CONTRIBUTING.md`: how to set up, build, install a development build, read the driver's log, test with and without a mixer (the simulated mixer and the test kit's simulation included), and send a pull request, shared with the other Rane drivers but for its per-device lines. The README points to it.
+
 ### Changed
 
 - **The installer's pages, the commands, the control panel, `sixtypanel`, `sixtydump`, the test kit and the issue forms say the driver has run on one Sixty-Four so far (#8)**, where they said it had never been tested on hardware; `sixtydump` says its updater mode has never been run.
