@@ -8,6 +8,8 @@ and Intel. Rane's own drivers are Intel-only kernel extensions, last supported o
 > [Releases](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases): if you own a Sixty-series mixer, follow its quick start
 > and attach the file its test kit leaves to a new [issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose).
 
+🇪🇸 [**Leer en español**](#-español)
+
 ## Supported mixers
 
 - Rane Sixty-One
@@ -87,3 +89,70 @@ Four separate projects, one per family of Rane hardware: install the one for you
 - Licence: [GPL-3.0-or-later](LICENSE), as the SL drivers.
 - Rane, Serato and the mixers' names are their owners' trademarks. This project is not affiliated with
   Rane or Serato, and it contains no Rane firmware or software.
+
+---
+
+## 🇪🇸 Español
+
+Un driver de CoreAudio y CoreMIDI, en espacio de usuario, para los mezcladores de la serie Sixty de Rane en
+los Mac actuales, Apple Silicon e Intel. Los drivers de Rane son extensiones de kernel solo para Intel, que
+funcionaron por última vez en macOS 10.14 Mojave o 10.15 Catalina, según el mezclador.
+
+> ⚠️ **Hay versiones de prueba: funcionan en un Sixty-Four; los demás modelos, aún sin confirmar.** La más
+> reciente está arriba del todo en
+> [Releases](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases): si tienes un
+> mezclador de la serie Sixty, sigue sus pasos y adjunta el archivo que deja el kit de pruebas a un
+> [issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose) nuevo.
+
+### Mezcladores compatibles
+
+- Rane Sixty-One
+- Rane Sixty-Two (y el Sixty-Two Z)
+- Rane Sixty-Four
+- Rane Sixty-Eight
+
+### Qué incluye
+
+- **Un driver de CoreAudio** para los cuatro mezcladores: cada uno aparece como un dispositivo de audio a
+  48 kHz, con el nombre de Rane, 8 o 10 salidas y 12 entradas. No tiene control de volumen propio: el
+  mezclador tiene sus faders y su master.
+- **Un driver de CoreMIDI:** los controles del mezclador como un dispositivo MIDI, con el nombre de Rane.
+- **Los frameworks Api de Rane, reescritos** (`SixtyOneApi`, `SixtyTwoApi`, `SIXTY-EIGHTApi`), que carga
+  Serato DJ Pro 2.5.5.
+- **La app Sixty Control Panel** (macOS 12+) y `sixtypanel` en Terminal (`Español/Panel-de-Control.command`
+  en la descarga): el mezclador conectado, su firmware, su puerto USB, el nivel de cada canal y los ajustes
+  de canal MIDI y beat clock.
+- **Un paquete de instalación**, que sustituye a los drivers de Rane.
+- **Un kit de pruebas para los dueños** (`Español/Pruebas.command`) y un diagnóstico
+  (`Diagnostic-Capture.command`): el kit prueba el driver con tu mezclador paso a paso, solo con tonos
+  suaves y sin tocar nunca su firmware, y deja un zip de resultados para adjuntar a un issue
+  (`docs/COMMUNITY-TESTING.md`).
+
+### Serato DJ Pro
+
+Las versiones de Serato DJ Pro posteriores a la 2.5.5 no admiten estos mezcladores para DVS. Este proyecto
+está hecho para Serato DJ Pro 2.5.5, que se conecta al Sixty-One, al Sixty-Two y al Sixty-Eight mediante un
+framework Api, y al Sixty-Four por MIDI. Las demás apps (Mixxx, Traktor, Ableton Live, etc.) deberían ver
+cada mezclador como un dispositivo CoreAudio y CoreMIDI normal.
+
+Para trabajar en el código: [`CONTRIBUTING.md`](CONTRIBUTING.md) (en inglés).
+
+### 🔗 Drivers de Rane para Macs actuales
+
+Cuatro proyectos distintos, uno por familia de equipos Rane: instala el del tuyo.
+
+| Proyecto | Equipos | Estado |
+|---|---|---|
+| [Driver para Rane SL 2](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver) | Rane SL 2 | Publicado |
+| [Driver para Rane SL 3](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) | Rane SL 3 | Publicado |
+| [Driver para Rane SL 4](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) | Rane SL 4 | Publicado |
+| [Driver para la serie Sixty de Rane](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver) | Rane Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four, Sixty-Eight | Versiones de prueba: funcionando en un Sixty-Four; los demás modelos, aún sin confirmar |
+
+### Créditos y licencia
+
+- Los drivers SL en los que se basa este proyecto: idea y proyecto original de **pepelee (PPLEE)**
+  ([@pepeleedj](https://www.instagram.com/pepeleedj/)), con el motor de audio y la arquitectura CoreAudio de
+  **Ben XO** ([@ben-xo](https://github.com/ben-xo)).
+- Licencia: [GPL-3.0-or-later](LICENSE), como los drivers SL.
+- Rane, Serato y los nombres de los mezcladores son marcas de sus dueños. Este proyecto no está afiliado a
+  Rane ni a Serato, y no contiene firmware ni software de Rane.
