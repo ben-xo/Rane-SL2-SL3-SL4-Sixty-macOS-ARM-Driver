@@ -53,7 +53,9 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
   "validation": [ { "name": "glitch test, 30 s, no heartbeat", "result": "pass", "detail": "0 glitches, 0 level drops" }, ... ],
   "records": { "LAT-01": { "id": "LAT-01", "status": "answered", "value": { ... }, ... }, ... },
   "steps": [ { "key": "loop.latency", "section": "5. The loopback through the mixer", "status": "done", "seconds": 61.2 }, ... ],
-  "files": [ "captures/hid-reports.txt", ... ]
+  "files": [ "captures/hid-reports.txt", ... ],
+  "run_seconds": 1079.4,
+  "at_box_seconds": 960.2
 }
 ```
 
@@ -105,6 +107,12 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
   every step after a safety stop but the diagnostic) or `not-applicable` (to the model), and
   how long it took. `section` is its section of the test script (`docs/COMMUNITY-TESTING.md`, section 3).
 - **`files`**: every file in the folder, as the zip holds them.
+- **`run_seconds`**: the whole run, from its start to its results, a break between sessions included (a run
+  carried on after a safety stop). **`at_box_seconds`**: from the start of the first step for the tester (the
+  guided steps of "1. At the Mac", "2. At the mixer" and "3. Physical steps", and the steps that measure a guided
+  setup) to the end of the last; absent when none ran. Both in seconds, to a tenth; `summary.txt` gives them as
+  its `Time:` line, and `tools/timings.sh <zip>` as the texts give times (`docs/PHRASES.md`, section 2), with
+  each step's seconds.
 
 ## What is never in it
 

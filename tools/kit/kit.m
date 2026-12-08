@@ -757,11 +757,17 @@ static NSArray *folder_files(NSString *dir) {
         [steps addObject:@{ @"key": key, @"section": @(kKitSteps[i].section), @"status": status,
                             @"seconds": s[@"seconds"] ?: @0 }];
     }
-    NSDictionary *results = @{
+    NSMutableDictionary *results = [@{
         @"schema": @"rane-sixty-kit-results", @"schema_version": @(KIT_SCHEMA_VERSION),
         @"simulated": @((BOOL)([self.be isSimulation] || self.simulatedMixer)), @"config": self.config, @"validation": self.validation,
         @"records": records, @"steps": steps, @"files": folder_files(self.outDir),
-    };
+    } mutableCopy];
+    /* The run's times (tools/timings.sh reads them): the whole run so far, from its start (a break between sessions
+       included), and from the first step for the tester to the end of the last, once one has run. */
+    double runSecs = -1, atBoxSecs = -1;
+    if (self.scratch[@"run_started"]) results[@"run_seconds"] = @(runSecs = round(([self.be now] - self.runStart) * 10) / 10);
+    if (self.scratch[@"at_box_start"] && self.scratch[@"at_box_end"])
+        results[@"at_box_seconds"] = @(atBoxSecs = round(([self.scratch[@"at_box_end"] doubleValue] - [self.scratch[@"at_box_start"] doubleValue]) * 10) / 10);
     [self writeJSON:results name:@"results.json"];
 
     /* summary.txt: the same, for a person to read before attaching the zip. */
@@ -770,6 +776,9 @@ static NSArray *folder_files(NSString *dir) {
                                                                   [self.be isSimulation] ? @" (SIMULATED: no mixer)" : @""];
     for (NSString *key in [self.config.allKeys sortedArrayUsingSelector:@selector(compare:)])
         [t appendFormat:@"  %-16@ %@\n", key, self.config[key]];
+    if (runSecs >= 0)
+        [t appendFormat:@"\nTime: %.1f min in all%@\n", runSecs / 60, atBoxSecs >= 0 ?
+            [NSString stringWithFormat:@"; %.1f min from the first step for you to the last", atBoxSecs / 60] : @""];
     [t appendString:@"\nChecks of what is built:\n"];
     for (NSDictionary *v in self.validation)
         [t appendFormat:@"  %-4@  %@%@%@\n", [v[@"result"] uppercaseString], v[@"name"], [v[@"detail"] length] ? @"  — " : @"", v[@"detail"]];
@@ -1059,8 +1068,12 @@ NSString *kit_run_all(KitRun *k) {
             flush_skips();
             printf("\n-- [%s] %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String);
             fflush(stdout);
-            /* Run it; a step that fails is recorded and the run goes on. */
+            /* Run it; a step that fails is recorded and the run goes on. The steps for the tester (the guided phases'
+               guided steps, and the ones that measure a guided setup) are the time at the mixer: from the first one's
+               start to the last one's end, in seconds since the run started. */
             double t0 = [k.be now];
+            BOOL forTester = phase_guided(ph) && (s->kind == 'g' || s->after);
+            if (forTester && !k.scratch[@"at_box_start"]) k.scratch[@"at_box_start"] = @(t0 - k.runStart);
             NSString *status = @"done";
             k.stepParts = [NSMutableArray array];
             k.stepChecks = [NSMutableArray array];
@@ -1078,6 +1091,7 @@ NSString *kit_run_all(KitRun *k) {
             k.stepParts = nil;
             k.stepChecks = nil;
             k.stepState[key] = @{ @"status": status, @"seconds": @(round(([k.be now] - t0) * 10) / 10) };
+            if (forTester) k.scratch[@"at_box_end"] = @([k.be now] - k.runStart);
             [k save];
         }
     }
