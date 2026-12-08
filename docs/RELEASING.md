@@ -4,10 +4,9 @@ How a maintainer cuts a release of the Sixty-series driver: the version, the ins
 GitHub release. Contributors don't need this: their pull requests leave the version and the committed
 installers alone.
 
-From the first release on, every change goes through a pull request, and users get released versions, not
-`main` (PLAN.md, section 8). A release is a pull request like any other. The PR carries the version bump and
-the rebuilt installers, and is tested before it is merged; the tag and the GitHub release are made from the
-merge commit afterwards.
+Changes are committed straight to `main`, and users get released versions, published as pre-releases. A
+release is two commits on `main`, "Version X.Y.Z" (step 2) and "Installers for X.Y.Z" (step 3), tested before
+they are pushed; the tag and the GitHub release are made from the second afterwards.
 
 ## 1. Choose the version
 
@@ -72,6 +71,10 @@ PASS`. It checks, without installing anything:
   that no page says "DEBUG / SIMULATOR BUILD". The debug run-through package (`make package-sim`, in
   `build/sim/`) is never released or committed.
 
+On macOS 27, `pkgbuild` prints "write: Permission denied" four times on every build, even for a one-file
+payload; it exits 0 and the package checks out, so the lines are harmless. Never pipe `make package` through
+`grep`, `tee` or `head`: the pipe hides its exit status (`docs/TEST-DESIGN.md`, goal 13).
+
 Then look at what it doesn't check:
 
 ```
@@ -92,41 +95,45 @@ cp build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip .
 Test the release as for any change. Without a mixer:
 - the builds and host-side tests `AGENTS.md`'s "Testing" lists: `make plugin`, `make plugin DEBUG=1` (each
   with `check-kernel-buffers`), and `make captest sixctest apisettest miditest midipushtest kittest sixstest
-  simtest mixtest flashargstest`;
-- `make apitest`, then `./sixtyapitest 61`, `62` and `68` against the installed frameworks, each slice
-  (`arch -x86_64` for the one Serato loads);
-- install the package on a Mac with no mixer, and check that the driver and MIDI plug-in load (step 6);
-- uninstall it with `Installer/Uninstall.command`, and check that nothing is left behind:
+  simtest mixtest flashargstest usbmatchtest`;
+- the run-through, with no mixer attached, in one window with one sudo prompt:
 
-```
-pkgutil --pkg-info io.github.ben-xo.ranesixty.driver                 # no receipt
-grep -i sixty Installer/package/payload.txt | sed 's#^\./#/#' | while IFS= read -r f; do
-    [ -e "$f" ] || [ -L "$f" ] && echo "left: $f"; done                 # nothing
-```
+      make runthrough
+
+  It builds the debug run-through package and the release package from this checkout, installs the first and
+  walks the simulated mixer through every model, the control panel and the test kit, uninstalls it, then
+  installs the release package, checks it took (step 6), uninstalls it and checks nothing is left
+  (`docs/SIMULATOR.md`, "Run-through walkthrough"). Its summary must say "0 failed";
+- `make apitest`, then `./sixtyapitest 61`, `62` and `68` against the installed frameworks, each slice
+  (`arch -x86_64` for the one Serato loads).
 
 Installing and uninstalling restart `coreaudiod`, with `AirPlayXPCHelper` (one left running can keep the new
-`coreaudiod` busy: `tools/restart-audio.sh`), and every logged-in user's `MIDIServer`.
+`coreaudiod` busy: `sudo tools/restart-audio.sh`), and every logged-in user's `MIDIServer`. The run-through
+stops and says so if `coreaudiod` doesn't settle.
 
-With a mixer, where one is available: `make hwtest` (`tools/latency/README.md`), the mixer in Audio MIDI
-Setup (audio and MIDI), the Sixty Control Panel and `sixtypanel`, playback and capture, and Serato DJ Pro
-2.5.5. The PR description says what was tested on hardware, on what, and what
-was not. Merge it when it is ready.
+With a mixer, where one is available: `make validate ARGS="--package Installer/RaneSixty-macOS-Universal.pkg"`
+(the loopback through the mixer, `tools/latency/README.md`; the package installed once before). It starts by
+listing the setup (the loopback through the mixer), says when the steps at the box come and how long the run
+takes, and waits for ENTER; it then asks for administrator approval once and checks the setup. Then the mixer
+in Audio MIDI Setup (audio and MIDI), the Sixty Control Panel and `sixtypanel`, playback and capture, and
+Serato DJ Pro 2.5.5. The PR description says what was tested on hardware, on what, and what was not. Merge it
+when it is ready.
 
 ## 5. Tag the merge commit and publish the release
 
-After the merge, check the merge commit holds what was tested, then tag it. Tags are annotated and
-signed, like the commits.
+After the push, check `main` holds what was tested, then tag its "Installers for X.Y.Z" commit. Tags are
+annotated and signed, like the commits.
 
 ```
 git fetch origin
-C=$(gh pr view N -R ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver --json mergeCommit -q .mergeCommit.oid)
-git diff --stat $C origin/<release branch>          # nothing: the merge holds the tested tree
+C=$(git rev-parse HEAD)                              # the "Installers for X.Y.Z" commit you tested
+git diff --stat $C origin/main                       # nothing: main holds the tested tree
 git tag -s vX.Y.Z $C -m "Release X.Y.Z ..."          # a few lines on what the release brings
 git tag -v vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-The release's files come from the merge commit, so they are exactly what is committed. Its notes are short,
+The release's files come from that commit, so they are exactly what is committed. Its notes are short,
 for a stranger to read first: whether the release has been tested on hardware, the quick start, what to do if
 macOS blocks it, how to stay up to date, the version's CHANGELOG section down to its known gaps (what is new
 in it is left to the CHANGELOG, linked at the tag), and the files' SHA-256. Until every model has been tested
@@ -160,6 +167,11 @@ gh release create vX.Y.Z -R ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver --ver
     --title "Rane Sixty-series driver X.Y.Z" --notes-file $D/notes.md \
     $D/RaneSixty-macOS-Universal.pkg $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
 ```
+
+Check that what GitHub serves is what was committed:
+
+    gh release download vX.Y.Z -R ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver -D $D/check
+    (cd $D/check && shasum -a 256 *)        # the same two lines as the notes'
 
 The README sends testers to the Releases page, whose newest pre-release carries these two files; their names
 stay the same from release to release.
