@@ -7,6 +7,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 ### Fixed
 
 - **The test kit's check "a stream starts" failed when another app had played through the mixer shortly before:** the driver counts each stream's frames from 0 and keeps the last stream's counts after it stops, and the kit waited for the counts to pass the earlier ones. It now sees the reset as the new stream's start (#8).
+- **The diagnostic didn't find the driver's host in the log on macOS 27.2.1**, which names the host's process `com.apple.audio.Core-Audio-Driver-Service.helper`, so its section on the host's errors, USB lines and sandbox refusals came out empty. It now matches that name (#8).
 
 ### Added
 

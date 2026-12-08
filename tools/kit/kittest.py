@@ -85,7 +85,9 @@
    after the prompt in its usual format, and the run finishes; without the driver's simulator the same prompt
    still waits for the person.
 5. sixtydiag --simulate, for each model: the report has every section, the firmware first (the mode, and the
-   version 0x01 gave), and the home path, user and host names planted in its simulated log are scrubbed.
+   version 0x01 gave), the home path, user and host names planted in its simulated log are scrubbed, and the
+   driver's host is found from log lines in the system log's own format, its process named as macOS 27.2.1 names
+   it ("com.apple.audio.Core-Audio-Driver-Service.helper[pid:tid]", #8), and its events listed.
 In each model's run, the config records the firmware: its version and build stamp, its mode (running firmware,
 from bcdDevice) and Rane's last for the model (plugin/SixtyModels.h).
 Nothing here opens a device: the simulations stand in for the mixer, the driver, CoreAudio and CoreMIDI.
@@ -1119,6 +1121,9 @@ def main():
             first = text.split("\n== ")[1] if "\n== " in text else ""
             check(first.startswith("Firmware") and "(running firmware)" in first and f"firmware version  {fw} (build stamp" in first,
                   f"sixtydiag {model}: the firmware first, with the mode and the version 0x01 gave ({fw})")
+            host = text.split("== The driver's host: its errors", 1)[-1].split("\n== ", 1)[0]
+            check(re.search(r"^host pids: 1890 *$", host, re.M) is not None and "(SIMULATED)" in host,
+                  f"sixtydiag {model}: the driver's host is found from its log lines (host pids: 1890), and its events listed")
             leaks = [x for x in [home, "/Users/"] if x in text]
             leaks += [u for u in users if re.search(r"(?<![A-Za-z0-9])" + re.escape(u) + r"(?![A-Za-z0-9])", text)]
             leaks += ["serial" for x in serials if x in text]

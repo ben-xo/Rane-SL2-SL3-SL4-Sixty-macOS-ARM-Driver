@@ -236,11 +236,16 @@ probe_host() {
 # What the driver's host logged of its own in the last 24 hours, beyond the driver's log: its errors and faults,
 # its lines about USB and IOKit, and the sandbox's refusals of anything it asked. The host's processes are the
 # ones the driver's log names (its pid changes at each restart). When coreaudiod hosts the driver, only lines that
-# name the driver are kept, as coreaudiod serves every device.
+# name the driver are kept, as coreaudiod serves every device. The two log reads are functions of their own, so
+# --simulate can give them canned lines in the system log's own format and the parsing below still runs.
+host_hal_lines() { /usr/bin/log show --last 1d --style compact --predicate 'subsystem == "com.rane.sixty" AND category == "HAL"' 2>/dev/null; }
+host_events() { /usr/bin/log show --last 1d --style compact --predicate "$1" 2>/dev/null; }
 probe_host_log() {
     local lines pids own cad pred p
-    lines=$(/usr/bin/log show --last 1d --style compact --predicate 'subsystem == "com.rane.sixty" AND category == "HAL"' 2>/dev/null)
-    own=$(printf '%s\n' "$lines" | sed -nE 's/^.* Core-Audio-Driver-Service[^[]*\[([0-9]+):[0-9a-fx]+\] \[com\.rane\.sixty.*/\1/p' | sort -un | tail -n 20)
+    lines=$(host_hal_lines)
+    # The host's process, as the log names it: "com.apple.audio.Core-Audio-Driver-Service.helper[pid:tid]" on
+    # macOS 27.2.1 [measured: #8], so the name is matched anywhere in its token.
+    own=$(printf '%s\n' "$lines" | sed -nE 's/^.*Core-Audio-Driver-Service[^[ ]*\[([0-9]+):[0-9a-fx]+\] \[com\.rane\.sixty.*/\1/p' | sort -un | tail -n 20)
     cad=$(printf '%s\n' "$lines" | sed -nE 's/^.* coreaudiod\[([0-9]+):[0-9a-fx]+\] \[com\.rane\.sixty.*/\1/p' | sort -un | tail -n 20)
     pids=$(printf '%s\n%s\n' "$own" "$cad" | grep -E '^[0-9]+$' || true)
     if [ -z "$pids" ]; then
@@ -253,7 +258,7 @@ probe_host_log() {
         pred="$pred${pred:+ OR }(processID == $p AND subsystem != \"com.rane.sixty\" AND (messageType >= 16 OR eventMessage CONTAINS[c] \"usb\" OR eventMessage CONTAINS[c] \"iokit\" OR eventMessage CONTAINS[c] \"ioservice\"))"
         pred="$pred OR (eventMessage CONTAINS \"Sandbox\" AND eventMessage CONTAINS \"($p)\")"
     done
-    /usr/bin/log show --last 1d --style compact --predicate "$pred" 2>/dev/null | awk -v cad=" $(printf '%s ' $cad)" '
+    host_events "$pred" | awk -v cad=" $(printf '%s ' $cad)" '
         /^Timestamp/ { next }
         { if (match($0, /\[[0-9]+:/)) { p = substr($0, RSTART + 1, RLENGTH - 2); if (index(cad, " " p " ") && $0 !~ /[Ss][Ii][Xx][Tt][Yy]/) next } print }' | tail -n 300
 }
@@ -321,7 +326,8 @@ if [ -n "$SIM" ]; then
     probe_log() { printf '2026-12-03 10:00:00.000 Df coreaudiod[123:456] [com.rane.sixty:HAL] %s USB connected\n' "$S_PROD"
                   printf '2026-12-03 10:00:01.000 Df MIDIServer[124:457] [com.rane.sixty:MIDI] read from %s/Library on %s for %s\n' "$HOME" "$(hostname -s)" "$(id -un)"; }
     probe_host() { printf 'driver_host: Core Audio Driver (SixtyDevice.driver), pid 1890, running for 01:02:03\ncoreaudiod: pid 123, running for 03:04:05\nother_driver_hosts: 2\n'; }
-    probe_host_log() { printf 'host pids: 1890\n'; }
+    host_hal_lines() { printf '2026-12-03 10:00:00.000 Df com.apple.audio.Core-Audio-Driver-Service.helper[1890:1fac7] [com.rane.sixty:HAL] [SIXTY] %s USB connected\n' "$S_PROD"; }
+    host_events() { printf '2026-12-03 10:00:00.500 E  com.apple.audio.Core-Audio-Driver-Service.helper[1890:1fac8] (IOKit) IOServiceOpen returned 0x0 (SIMULATED)\n'; }
     probe_serato() { printf 'serato_dj_pro: 2.5.5\n'; }
     probe_sys08() { printf "Rane's MIDI plug-ins: none installed\nmidiserver: arm64e\ncoremidi_lists_rane_device: yes\n"; }
 fi
