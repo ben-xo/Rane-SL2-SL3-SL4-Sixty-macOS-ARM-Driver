@@ -3,14 +3,48 @@
 This is the plan for the driver: what it reuses from the Rane SL 4 driver, what is new, and the order of the work.
 It covers the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and Sixty-Eight.
 
-**Nothing in this plan has been checked on a mixer.** No Sixty-series mixer is available to test on, so the
-work goes ahead untested and is pushed as it is. Every fact about the mixers below comes from Rane's 2.0.0b3 Mac
-drivers, the firmware inside them, or Serato DJ Pro 2.5.5's device descriptions and code. Each fact is marked:
+**One mixer has run the driver so far: a tester's Sixty-Four** (#8). No maintainer has a Sixty-series mixer, so
+the work goes ahead untested and is pushed as it is. The facts about the mixers below come from Rane's 2.0.0b3 Mac
+drivers, the firmware inside them, or Serato DJ Pro 2.5.5's device descriptions and code, except those #8
+measured on its Sixty-Four, listed under "Measured so far". Each fact is marked:
 
 - **[read]**: taken from Rane's or Serato's binaries, descriptors or firmware. The file and symbol or address is
   given.
-- **[measured]**: checked on a mixer. Nothing here is.
+- **[measured]**: checked on a mixer, with a test report behind it, naming the report and its test
+  configuration. A measurement holds for the model and configuration it was made on, not the other models.
 - **[inferred]**: reasoning from what was read.
+
+### Measured so far
+
+From #8 [measured: Sixty-Four, firmware 1.11, macOS 27.2.1, Apple silicon, USB port A through one hub, driver and
+test kit 0.1.1; `tools/kit/ingest.py`'s grading, by `docs/OPEN-QUESTIONS.md` question ID], on the Sixty-Four only;
+every other fact here stays [read] or [inferred]:
+- **USB:** product `Rane Sixty-Four`, product ID `0x0017`, serial `RH.01.00`, bcdDevice `0x0100` running its
+  firmware (USB-02); the registry's name for it is the product string, which Serato's lookup finds (USB-03); each
+  USB port is its own device with the same product ID and serial, `0x45` `[5]` 0 on A and 1 on B (PORT-01).
+- **HID:** every reply within 7.4 ms, none unanswered, so the driver's 150 ms wait is enough (HID-02); the
+  mixer's reports carry `1C C5 00 17` in bytes 1–4 (HID-03); `0x41` answered with `0x41` in 5.6 ms median, 8.8 ms
+  at most (HID-04); `0x01` gives firmware 1.11, build stamp `559af20d` (FW-01); `0x13` `[5]` is 0 on a running
+  mixer (FW-02).
+- **Audio:** playback and capture are 32-bit float, ±1.0, with no sample beyond ±1.0 and none non-finite in 44
+  capture streams (FMT-01, FMT-02, FMT-03); the clock ran at 47 998.05 Hz, −40.7 ppm, over 30 s (FMT-05, in
+  part); each USB playback pair reaches the channel Rane's manual gives (CH-02), and the loopback route through
+  the record bus works, at +1.65 dB (CH-06); full level for as long as a stream runs with no `0x37` heartbeat, no
+  glitches in 29 s (START-02); the early capture read works, with no input dropouts (CAP-02); the round trip is
+  7.646 ms at a 32-frame buffer to 27.646 ms at 512 (LAT-01).
+- **MIDI:** a request through CoreMIDI is answered in 12.4 ms median (LAT-03); no running status in 53 005
+  messages (MIDI-04); the firmware answers Serato's handshake on its own, with or without `init_midi_string`
+  first, through either USB port, in 12.2 ms median and 15.3 ms at most against Serato's 5 s (HS-01, HS-03, HS-04,
+  HS-06); Serato DJ Pro 2.5.5 accepted the Sixty-Four through this driver after 7.05 s (HS-07), offered no
+  install of Rane's driver (SERATO-01), and played its decks through "Rane Sixty-Four" (SERATO-03).
+- **The Mac:** the MIDI driver works from inside MIDIServer's sandbox (SYS-01); the MIDI device keeps its unique
+  ID across a replug (SYS-02); the mixer comes back after the Mac sleeps (SYS-04) and after an unplug, idle in
+  4.9 s and while streaming (SYS-05); macOS 27.2.1 hosts the driver in a process of its own (SYS-09).
+
+Not settled by #8, so still [read] or [inferred]: the copy of bit 0 between capture channels (FMT-04: through
+the mixer both frame parities agreed on every frame, and its silent channels arrived as zeros, not the smallest
+denormal), whether the rate is fixed (FMT-05: `0x4a` isn't sent by the kit), DVS timecode, a second computer on
+the other port, the `0x37` challenge (API-01), and everything about the other three models.
 
 "The SL 4" means the Rane SL 4 driver, [pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver),
 at its 1.4.0 release.
@@ -488,8 +522,8 @@ repo is laid out for that:
 ## 8. Phases
 
 Until the first release, the work is committed straight to `main`, one topic per commit (Ben, 2026-12-03). Each
-push leaves `main` finished and coherent: a port lands with its adaptation. Nothing is tested on a mixer, and
-nothing claims to be. In each phase, "without a mixer" lists what the phase can still prove.
+push leaves `main` finished and coherent: a port lands with its adaptation. Only what #8 ran on a Sixty-Four is
+tested on a mixer ("Measured so far", at the top), and nothing else claims to be. In each phase, "without a mixer" lists what the phase can still prove.
 
 | Phase | Work | What it can prove without a mixer |
 |---|---|---|
@@ -502,10 +536,10 @@ nothing claims to be. In each phase, "without a mixer" lists what the phase can 
 | **6. Firmware tools** (done, except a real update, and a recovery from an interrupted one, on a mixer) | `sixtydump` (read-only: it reads the updater's table with `0x15`, as the SL 4's does, but never sends `0x14`, `0x16`, `0x17` or `0x1a`/`0x1b`, and the flasher's code for them isn't built into it); the extractor; `sixtyflash` with the per-model table and every flasher safety check from the SL 4 and SL 2 #38: a typed yes, known-image hashes, the header ID check, `--check` (and `--check IMAGE`, with no mixer), verifying the whole image before finishing, distinct failure messages, the table backup. `sixtydump` ships in the package in `/usr/local/bin`; `sixtyflash` and the rest of `tools/firmware` stay in the repository, out of the package and the zip (decision 5); their docs and `--help` say plainly that `sixtyflash` hasn't been used on a mixer. `docs/SIXTY-COMMANDS.md` begins with the firmware and updater commands | The extractor finds and checks the images in a user's copy of Rane's frameworks (headers, CRCs, versions 1.20/2.53/1.11/1.40); `sixtyflash --check IMAGE` passes on those images and refuses a corrupted copy, another model's image and a truncated file, each with its own message (`tools/firmware/check-firmware-tools.sh`, run by hand on Rane's frameworks); `check-package.sh` finds no firmware image in the package or the zip. Nothing is written to a mixer |
 | **7. Control panel and tests** (done, except what needs a mixer: the app, `sixtypanel`, `hwtest.sh` and the latency tools run with one, and the loopback route through the record bus confirmed) | The Sixty Control Panel (`make controlpanel`): the attached model, firmware, USB port, driver status, level meters by the model's channels, the MIDI channels and beat clock where the model has them, the Audio MIDI Setup link, "not yet tested on hardware"; no volume, thru or rate. Its icon is a plain mixer, and the installer's background is drawn from it. `sixtypanel` (`make panel`). Both in the package, with `Control-Panel.command` in the zip. The latency tools (`make latency`: the attached model's device, channel counts from the device, 48 kHz, captured samples compared allowing the lowest mantissa bit) for a loopback through the mixer, [inferred] in `tools/latency/README.md`; `hwtest.sh` (`make hwtest`) per model; `install-sixty.sh`, `restart-audio.sh`; `AGENTS.md` and `CLAUDE.md`; `CHANGELOG.md` | The app builds for both slices and runs with no driver ("driver not loaded"); `sixtypanel --help`, and "No Sixty-series mixer connected" with none; `hwtest.sh` runs its no-mixer checks (the transaction lists, the frameworks' exports), then stops with exit 2; the latency tools report no device for `mixer`; `make package` and `check-package.sh` pass with the app and `sixtypanel` in the payload |
 | **First release** | `docs/RELEASING.md`, modelled on the SL 4's (written with phase 5); the first version, released as a test build for phase 8. **From here on, every change is a PR, and users get released versions** (Ben, 2026-12-03) | The release builds from a clean checkout, and installs and uninstalls on a Mac with no mixer |
-| **8. Community testing** (built, never run on a mixer: `docs/COMMUNITY-TESTING.md`) | The diagnostic (`sixtydiag`, `Diagnostic-Capture.command`); the test kit (`sixtykit`, `Test-Kit.command`), which checks what is built and answers `docs/OPEN-QUESTIONS.md` by question ID into one results zip (`docs/KIT-RESULTS.md`); `tools/kit/ingest.py` for maintainers; an issue form per model and a catch-all; all in the package and the zip. See below | `make kittest`: the kit simulated for every model with no device opened, every question's record against the document, the schema, the privacy rules and every send; the diagnostic simulated; the ingest helper on a simulated zip; `sixtykit --self-test`, the safety gate; `make package` with the new tools and commands |
+| **8. Community testing** (built; run once on a mixer, a Sixty-Four, #8: `docs/COMMUNITY-TESTING.md`) | The diagnostic (`sixtydiag`, `Diagnostic-Capture.command`); the test kit (`sixtykit`, `Test-Kit.command`), which checks what is built and answers `docs/OPEN-QUESTIONS.md` by question ID into one results zip (`docs/KIT-RESULTS.md`); `tools/kit/ingest.py` for maintainers; an issue form per model and a catch-all; all in the package and the zip. See below | `make kittest`: the kit simulated for every model with no device opened, every question's record against the document, the schema, the privacy rules and every send; the diagnostic simulated; the ingest helper on a simulated zip; `sixtykit --self-test`, the safety gate; `make package` with the new tools and commands |
 | **Harness: the simulated mixer** (permanent, for the project's developers; milestones 1 to 3 built: `docs/SIMULATOR.md`) | In a debug build only, the driver stands in for a mixer of any model with no USB device (`plugin/SixtySim.m`, switched by the plug-in object's `'sixS'`): it answers the HID commands from one facts file (`tools/sim/simdata.json`, each fact tagged and keyed by question ID, which the kit's simulation shares), sends the mixer's reports through the driver's own path, and streams on a timer of its own. `sixtysim` drives it. Everything shows it is simulated: the device and MIDI names, the status, the panels' banner, the kit's SIMULATED stamping, the issue forms' box. `sixtysim replay` plays a tester's results zip back as their mixer: their facts over the facts file's, their reports at their times, their clips as the capture, read and scrubbed in user space into a cache under the user's Library, and marked SIMULATED REPLAY everywhere, the kit's stamping included, so `ingest.py` always refuses its results. The debug run-through package (`make package-sim`) carries it; nothing released does. `sixtysim script` runs a script of its commands with checks between them (`tools/sim/scripts/`), against an installed debug driver or, with nothing installed, through `make simtest` | `make sixstest` (the simulator through `'sixS'` with a stub host; a replay of the kit's simulated zips, its facts, timing, audio, marking and privacy refusals; and none of it in a release build of the same source); `make simtest` (every script in `tools/sim/scripts`, through `sixtysim`'s own code to the driver's source in one process); `make kittest`'s runs against stand-ins for it and for a replay; `make package` (none of it shipped) and `make package-sim` (its marking, the simulator in the driver alone). A run-through on a Mac with no mixer needs an install |
 
-### Phase 8: community testing (built, never run on a mixer)
+### Phase 8: community testing (built; run once on a mixer, a Sixty-Four, #8)
 
 **0.1.0 pre-release readiness checklist.** Before Ben's first test build goes to Sixty-series owners, each of
 these must be true. Status as of 2026-12-03, each with its evidence; nothing here has been run on a mixer.
