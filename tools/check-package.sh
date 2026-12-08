@@ -19,7 +19,7 @@
 #      macOS's own bash, 3.2, which a tester's Terminal runs, whatever bash is first on this Mac's PATH. (A
 #      newer bash parses a case pattern without its opening parenthesis inside $(...); 3.2 doesn't.)
 #   6. The tools: sixtypanel, sixtydump, sixtydiag and sixtykit are in /usr/local/bin, sixtydump and the test
-#      kit say they have never been run on a mixer, and the diagnostic carries the version; the zip holds the
+#      kit say how far they have been run on a mixer (one Sixty-Four, #8), and the diagnostic carries the version; the zip holds the
 #      commands, the instructions, the package and the diagnostic (check 14 checks it holds nothing else);
 #      no firmware tool is in the package or the zip (sixtyflash, the extractor, the image installer, anything
 #      from tools/firmware: Ben, 2026-12-04, they stay in the repository for later); and neither the package nor the zip holds a firmware image (a .bin file, or any
@@ -219,10 +219,10 @@ for t in sixtypanel sixtydump sixtydiag sixtykit $([ $SIM = 1 ] && echo sixtysim
     [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
 done
 # grep reads all of strings' output (no -q), so strings never ends on a closed pipe under pipefail.
-strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep 'It has never been run on a mixer' >/dev/null || fail "sixtykit doesn't say it has never been run on a mixer"
+strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep 'It has run on one mixer so far' >/dev/null || fail "sixtykit doesn't say how far it has been run on a mixer"
 grep -q '^VERSION=@VERSION@$' "$P/usr/local/bin/sixtydiag" 2>/dev/null && fail "sixtydiag doesn't carry the version"
 grep -q "^VERSION=$VERSION\$" "$P/usr/local/bin/sixtydiag" 2>/dev/null || fail "sixtydiag isn't version $VERSION"
-strings "$P/usr/local/bin/sixtydump" 2>/dev/null | grep -q 'It has never been run on a mixer' || fail "sixtydump doesn't say it has never been run on a mixer"
+strings "$P/usr/local/bin/sixtydump" 2>/dev/null | grep 'with a mixer in its updater it has never been run' >/dev/null || fail "sixtydump doesn't say how far it has been run on a mixer"
 if [ -f "$ZIP" ]; then
     mkdir -p "$WORK/zip"
     unzip -q "$ZIP" -d "$WORK/zip"

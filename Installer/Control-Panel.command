@@ -22,8 +22,8 @@ msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
     "   Instagram: https://www.instagram.com/pepeleedj/        "
 echo "=========================================================="
 echo ""
-msg "WARNING: this driver has not been tested on hardware yet." \
-    "AVISO: este driver todavía no se ha probado con hardware."
+msg "WARNING: this driver has been tested on one Sixty-Four only so far." \
+    "AVISO: de momento este driver solo se ha probado con un Sixty-Four."
 echo ""
 # The Sixty Control Panel app if it is installed; if not, the status in Terminal.
 if [ -d "/Applications/Sixty Control Panel.app" ]; then

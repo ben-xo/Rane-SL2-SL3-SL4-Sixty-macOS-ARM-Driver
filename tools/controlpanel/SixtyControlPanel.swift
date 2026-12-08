@@ -596,7 +596,7 @@ struct UntestedNote: View {
         .fixedSize(horizontal: false, vertical: true)
     }
     private var note: AttributedString {
-        var text = AttributedString("Not yet tested on hardware: no Sixty-series mixer has been available to test this driver with, so it may not work yet. If you try it, please ")
+        var text = AttributedString("Tested on one Sixty-Four so far: the Sixty-One, Sixty-Two and Sixty-Eight have never been tried, so on those it may not work yet. If you try it, please ")
         var link = AttributedString("report what works and what doesn't")
         if let url = Self.issues { link.link = url }
         text.append(link)

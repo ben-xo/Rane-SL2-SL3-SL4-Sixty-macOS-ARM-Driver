@@ -16,8 +16,8 @@ msg "   RANE SIXTY-SERIES TEST KIT                             " \
     "   KIT DE PRUEBAS RANE SERIE SIXTY                        "
 echo "=========================================================="
 echo ""
-msg "WARNING: this driver has not been tested on hardware yet. Never test before a gig." \
-    "AVISO: este driver todavía no se ha probado con hardware. Nunca lo pruebes antes de una actuación."
+msg "WARNING: this driver has been tested on one Sixty-Four only so far. Never test before a gig." \
+    "AVISO: de momento este driver solo se ha probado con un Sixty-Four. Nunca lo pruebes antes de una actuación."
 msg "The test kit is guided: 18 minutes on a Sixty-Four, the only model timed so far, skipping the optional steps." \
     "El kit de pruebas es guiado: 18 minutos con un Sixty-Four, el único modelo cronometrado hasta ahora, sin los pasos opcionales."
 msg "It plays quiet tones, asks you to do a few things (plug and unplug the mixer, move its controls, play a source)" \

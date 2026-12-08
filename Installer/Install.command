@@ -28,12 +28,10 @@ msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
     "   Instagram: https://www.instagram.com/pepeleedj/        "
 echo "=========================================================="
 echo ""
-msg "WARNING: this driver has not been tested on hardware yet." \
-    "AVISO: este driver todavía no se ha probado con hardware."
-msg "No Sixty-series mixer has been available to test it on," \
-    "No ha habido ningún mezclador de la serie Sixty con el que"
-msg "so it may not work yet. If it doesn't work," \
-    "probarlo, así que puede que aún no funcione. Si no funciona,"
+msg "WARNING: this driver has been tested on one Sixty-Four only so far." \
+    "AVISO: de momento este driver solo se ha probado con un Sixty-Four."
+msg "On the Sixty-One, Sixty-Two and Sixty-Eight it may not work yet. If it doesn't work," \
+    "Con el Sixty-One, el Sixty-Two y el Sixty-Eight puede que aún no funcione. Si no funciona,"
 msg "Uninstall.command removes it." \
     "Desinstalar.command lo elimina."
 echo ""

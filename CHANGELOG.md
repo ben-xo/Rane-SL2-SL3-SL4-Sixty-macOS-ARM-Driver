@@ -6,6 +6,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Changed
 
+- **The installer's pages, the commands, the control panel, `sixtypanel`, `sixtydump`, the test kit and the issue forms say the driver has run on one Sixty-Four so far (#8)**, where they said it had never been tested on hardware; `sixtydump` says its updater mode has never been run.
 - **The test kit's times are measured, not estimated:** each step's time is what it took in #8's run on a Sixty-Four (18 minutes in all, the optional steps skipped), and the kit says which steps no run has timed yet; the instructions, the commands and the release notes say 18 minutes on a Sixty-Four, the only model timed so far, where they said 40 to 50 minutes by model.
 - **`make validate` asks for the loopback at the start, before its one sudo prompt**, as in the SL drivers: what to set on the mixer, the leftmost channel from USB 1-2 to the record bus, in the shared prompt format, rather than assuming it was set up.
 

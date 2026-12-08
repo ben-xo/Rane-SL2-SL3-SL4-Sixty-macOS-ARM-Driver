@@ -180,7 +180,7 @@ static void print_status(AudioObjectID dev, const SixtyModel *m) {
     }
     printf("==================================================\n");
     printf("  Rane %s — Hardware & CoreAudio Status\n", model_title(m));
-    printf("  (this driver is not yet tested on hardware)\n");
+    printf("  (this driver is tested on one Sixty-Four only so far)\n");
     printf("==================================================\n");
     printf("  Model         : %s (product ID 0x%04x)\n", model_title(m), m->pid);
     printf("  Audio Device  : %s\n", m->name);
@@ -247,7 +247,7 @@ static void help(FILE *f) {
     char channels[128], clock[128];
     fprintf(f,
         "sixtypanel %s — a Rane Sixty-series mixer's status and settings, through this project's driver\n"
-        "(not yet tested on hardware: no Sixty-series mixer has been available to test it with)\n"
+        "(tested on one Sixty-Four only so far: the other models have never been tried)\n"
         "\n"
         "Usage: sixtypanel [status]                    the mixer's and the driver's state\n"
         "       sixtypanel channels                    the model's input and output channels, numbered\n"
