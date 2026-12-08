@@ -90,7 +90,7 @@ cp build/RaneSixty-macOS-Universal.pkg Installer/
 cp build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip .
 ```
 
-## 4. Test, and raise the pull request
+## 4. Test, and push to main (from the first full release, raise a pull request)
 
 Test the release as for any change. Without a mixer:
 - the builds and host-side tests `AGENTS.md`'s "Testing" lists: `make plugin`, `make plugin DEBUG=1` (each
@@ -116,10 +116,12 @@ With a mixer, where one is available: `make validate ARGS="--package Installer/R
 listing the setup (the loopback through the mixer), says when the steps at the box come and how long the run
 takes, and waits for ENTER; it then asks for administrator approval once and checks the setup. Then the mixer
 in Audio MIDI Setup (audio and MIDI), the Sixty Control Panel and `sixtypanel`, playback and capture, and
-Serato DJ Pro 2.5.5. The PR description says what was tested on hardware, on what, and what was not. Merge it
-when it is ready.
+Serato DJ Pro 2.5.5. While releases are pre-releases, push the two commits to `main` once the tests pass, and
+the release notes say what was tested on hardware, on what, and what was not. From the first full release,
+raise a pull request instead: its description says what was tested on hardware, on what, and what was not,
+and it is merged when it is ready.
 
-## 5. Tag the merge commit and publish the release
+## 5. Tag the "Installers" commit and publish the release (from the first full release, the merge commit)
 
 After the push, check `main` holds what was tested, then tag its "Installers for X.Y.Z" commit. Tags are
 annotated and signed, like the commits.

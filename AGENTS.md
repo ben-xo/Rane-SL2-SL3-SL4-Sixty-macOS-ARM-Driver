@@ -271,10 +271,10 @@ Where it says "the three drivers", read the SL drivers and this one: the same ru
 
 `CONTRIBUTING.md`, sections 8 and 9. Beyond them, here:
 
-- **Until the first release, work is committed straight to `main`; from then on, every change is a PR** (draft,
-  which the maintainer marks ready), and users get released versions (`PLAN.md`, section 8). Either way, each
-  push leaves `main` finished and coherent: a port lands with its adaptation, never as a step that still
-  names the source driver.
+- **While releases are pre-releases, commit straight to `main`; from the first full release, every change is a
+  pull request** (draft, which the maintainer marks ready; Ben, 2026-12-07), and users get released versions
+  (`PLAN.md`, section 8). Either way, each push leaves `main` finished and coherent: a port lands with its
+  adaptation, never as a step that still names the source driver.
 - **Port first, then adapt.** A file from the SL 4 goes through `docs/UPSTREAM.md`'s rename map and is
   committed as the port, with nothing else; each adaptation follows in a commit of its own, and
   `docs/UPSTREAM.md` records the file.
