@@ -4,19 +4,43 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+## [0.1.2] — 2026-12-08
+
+A test build, from the second test report (#8): 0.1.1 worked on a Sixty-Four, and this build fixes the test kit's one false failure there. The driver is unchanged.
+
+### Known gaps: read this first
+
+This is a test build. One tester has used it with a Sixty-Four, where audio, MIDI and Serato DJ Pro 2.5.5 worked. Nobody has used it with the other models yet, so on those it may not work at all.
+
+**Never tried yet:**
+- the Sixty-One, Sixty-Two and Sixty-Eight, on any Mac;
+- playing with timecode (DVS) in Serato DJ Pro 2.5.5, on any mixer;
+- the Sixty-Two Z: it should look like a Sixty-Two to your Mac, but nobody has checked;
+- a second computer on the mixer's other USB port at the same time;
+- Intel Macs.
+
+**Not there, on purpose:**
+- no volume control on the Mac: use the mixer's faders and master level;
+- 48 kHz only;
+- no firmware updates: keep the firmware your mixer has (the test kit records its version).
+
+**Installing it removes Rane's own driver** for these mixers. Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
+
+**If you try it:** plug in your mixer and run the test kit, `Test-Kit.command` (in Spanish, `Español/Pruebas.command`). It plays only quiet tones and never touches the mixer's firmware. Whatever happens, it leaves one file on your Desktop and its last lines name it, usually a zip with the diagnostic in it: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose>. `Uninstall.command` removes the driver.
+
 ### Fixed
 
 - **The test kit's check "a stream starts" failed when another app had played through the mixer shortly before:** the driver counts each stream's frames from 0 and keeps the last stream's counts after it stops, and the kit waited for the counts to pass the earlier ones. It now sees the reset as the new stream's start (#8).
 - **The diagnostic didn't find the driver's host in the log on macOS 27.2.1**, which names the host's process `com.apple.audio.Core-Audio-Driver-Service.helper`, so its section on the host's errors, USB lines and sandbox refusals came out empty. It now matches that name (#8).
 
-### Added
-
-- **Where the newest test build is:** `README.txt` and `Español/LEEME.txt` say it is always at the top of the project's Releases page; and older releases' pages now say they are out of date and point there.
-
 ### Changed
 
 - **The issue forms' question on how the mixer is connected** says that a dock, or an adapter with more than one port, counts as a USB hub, and offers "Not sure"; the kit's file records the exact path either way (#8).
 - **The instructions and the release notes say what has been tested:** the driver has run on one tester's Sixty-Four (#8); the Sixty-One, Sixty-Two and Sixty-Eight, and Intel Macs, have never been tried.
+
+### Added
+
+- **Where the newest test build is:** `README.txt` and `Español/LEEME.txt` say it is always at the top of the project's Releases page; and older releases' pages now say they are out of date and point there.
 
 ## [0.1.1] — 2026-12-07
 
