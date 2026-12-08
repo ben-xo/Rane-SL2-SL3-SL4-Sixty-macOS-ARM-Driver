@@ -16,6 +16,10 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - **`make validate` opens with the setup and when you're needed, and checks the setup before the long automatic part**, as in the SL drivers: what to set on the mixer (the leftmost channel from USB 1-2 to the record bus), in the shared prompt format, confirmed with ENTER, then administrator approval once; then a tone through the loop, read on the driver's meters, and what to change until there's a signal. When you're needed is not yet timed on this model. Each step's line gives the time it started.
 - **hwtest's 1000 status reads run after the last step at the mixer**, as in the SL drivers, not between the idle and the mid-stream replugs, where the person waited for them; hwtest says ">>> That's all the steps at the mixer." first, and the reads check the driver's host across both replugs.
 
+### Fixed
+
+- When a stream stops, the driver aborts its USB transfers a second time once its own work has finished, so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces are released.
+
 ## [0.1.2] — 2026-12-08
 
 A test build, from the second test report (#8): 0.1.1 worked on a Sixty-Four, and this build fixes the test kit's one false failure there. The driver is unchanged.
