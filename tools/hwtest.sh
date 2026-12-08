@@ -1,6 +1,10 @@
 #!/bin/bash
-# hwtest.sh [--loopback] [--no-physical] | --help — the Sixty-series hardware tests in one run, with a
-# PASS / FAIL / SKIP summary. Run by `make hwtest` (ARGS="--loopback ..."), which builds what it needs first.
+# hwtest.sh [--loopback] [--no-physical] | --check-setup | --help — the Sixty-series hardware tests in one
+# run, with a PASS / FAIL / SKIP summary. Run by `make hwtest` (ARGS="--loopback ..."), which builds what it
+# needs first. --check-setup checks only the loopback's setup and exits (validate runs it before it installs
+# anything): what the mixer reports of it (nothing: the mixers report no setting the loop depends on), then
+# the loop's gain while a tone plays; anything wrong is said as an instruction and measured again until it's
+# right. Exit 0 right, 1 still wrong after HWTEST_WAIT, 2 not run (it can't be measured, or no mixer).
 #
 # NOT YET RUN ON A MIXER: no Sixty-series mixer has been available, so these tests, and what they expect
 # (the loopback route, the levels, the packet sizes), are untried. Report what they say.
@@ -20,7 +24,8 @@
 #      channels the model's, each MIDI setting the model has set and put back, the input safety offset
 #      setting, and the early capture read working;
 #   3. with --loopback (the loopback through the mixer, set up as tools/latency/README.md says; the tests
-#      play clicks and a loud tone into it): restarts, no stale audio at stream start, a glitch test (with
+#      play clicks and a loud tone into it): the loopback's gain (the route set up, with a signal through
+#      it), restarts, no stale audio at stream start, a glitch test (with
 #      no 0x37 heartbeat sent), IO buffer sizes, the level meters, and in a debug build (installed with
 #      make install DEBUG=1) the glitch test under load, the capture packet sizes, the early capture read
 #      and the fault hooks;
@@ -64,16 +69,27 @@ SUBSYS=com.rane.sixty
 LOOP_OUT=${SL_LOOP_OUT:-Deck 1 Out L}   # the loopback (the latency scripts read these too)
 LOOP_IN=${SL_LOOP_IN:-Record In L}
 export SL_LOOP_OUT="$LOOP_OUT" SL_LOOP_IN="$LOOP_IN"
+LOOPBACK="the leftmost channel to the record bus: its selector on USB 1-2, its fader up, every other channel down (each model's positions: tools/latency/README.md)"
+# The loop's gain (the "loopback gain" test, and --check-setup): sinetest's tone (-8 dB) on LOOP_OUT, read back
+# through the driver's meters on LOOP_IN: the input's peak minus the output's. The loop runs through the
+# mixer's channel and record bus, with no CD/PHONO switch, so the check only checks there's a signal: the
+# range is the one gain measured so far with a wide margin, +1.7 dB in #8's test kit run (Sixty-Four, firmware
+# 1.11, driver 0.1.1, 48 kHz: its CH-06 step played -30 dBFS on Deck 1 Out L and read -28.3 dBFS on Record In
+# L) [measured].
+LOOP_GAIN_CD="-10 10"               # the gain through the loopback, in dB: lowest and highest
+LOOP_GAIN_NONE=-40                  # a gain at or below this: no signal
+LOUD_FIX=""                         # what to do about a gain above the range ("" = nothing: accept it)
 WAIT_S=${HWTEST_WAIT:-300}          # how long a step at the mixer (and any other wait) waits for its change
 GATE_S=${HWTEST_GATE_WAIT:-900}     # how long the first step at the mixer waits: someone has to walk there
 UNPLUGGED_HOOK=${HWTEST_UNPLUGGED_HOOK:-}   # run while the mixer is unplugged in the idle replug (exit 0 = PASS)
 
-usage() { echo "usage: hwtest.sh [--loopback] [--no-physical] | --help"; }
-LOOPBACK=0; PHYSICAL=1
+usage() { echo "usage: hwtest.sh [--loopback] [--no-physical] | --check-setup | --help"; }
+WITH_LOOPBACK=0; PHYSICAL=1; SETUP_ONLY=0
 for a in "$@"; do
     case "$a" in
-        --loopback) LOOPBACK=1 ;;
+        --loopback) WITH_LOOPBACK=1 ;;
         --no-physical) PHYSICAL=0 ;;
+        --check-setup) SETUP_ONLY=1 ;;
         --help|-h) sed -n '2,/^set -u$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) usage; exit 2 ;;
     esac
@@ -159,6 +175,68 @@ chnum() {   # <in|out> <number or name>
 # The MIDI settings, as sixtypanel prints them: midi_get 'MIDI Out Ch' gives "1" or "off".
 midi_get() { "$PANEL" midi 2>/dev/null | sed -nE "s/^  $1 *: *//p" | head -1; }
 
+# What the mixer reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or nothing when
+# it's right. The mixers report no setting the loop depends on, so nothing.
+setup_reported() { :; }
+# The loop's gain, in dB, while sinetest plays its tone on LOOP_OUT and listens on LOOP_IN: the input's peak
+# minus the output's, from the driver's meters, whose line gives the inputs and then, after ", out", the
+# outputs (as many each way as the device has), by channel number (chnum). "noout" if the output's meter didn't
+# see the tone (no stream, or a driver without the meters).
+loop_gain() {
+    local m p
+    "$B/sinetest" "$DEV" "$LOOP_OUT" "$LOOP_IN" 3 >/dev/null 2>&1 &
+    p=$!
+    sleep 1
+    m=$("$B/meters" "$DEV" 1 2>/dev/null)
+    wait "$p" 2>/dev/null
+    echo "$m" | awk -v co="$(chnum out "$LOOP_OUT")" -v ci="$(chnum in "$LOOP_IN")" '{ sub(/ dB$/, "")
+        if (split($0, h, ", out ") != 2) { print "noout"; exit }
+        sub(/^in /, "", h[1]); split(h[1], in_, " "); split(h[2], out_, " ")
+        i = in_[ci]; o = out_[co]
+        if (o == "" || o == "-inf" || o + 0 < -40) { print "noout"; exit }
+        if (i == "" || i == "-inf") i = -200
+        printf "%.1f\n", i - o }'
+}
+# The loop's gain against the device's ranges, one line: "OK|<detail>", "<what is wrong>|<what to do>", or
+# "SKIP|<why>" if it can't be measured.
+gain_now() {
+    local g lo hi
+    g=$(loop_gain)
+    read -r lo hi <<< "$LOOP_GAIN_CD"
+    if [ "$g" = noout ]; then echo "SKIP|the tone didn't show on the $DEV's output meter (no stream, or a driver without meters)"
+    elif awk -v g="$g" -v n="$LOOP_GAIN_NONE" 'BEGIN { exit !(g <= n) }'; then
+        echo "no signal through the loopback (gain $g dB)|Connect $LOOPBACK."
+    elif awk -v g="$g" -v l="$lo" 'BEGIN { exit !(g < l) }'; then
+        echo "a weak signal through the loopback (gain $g dB, not $lo to $hi dB)|Check $LOOPBACK."
+    elif [ -n "$LOUD_FIX" ] && awk -v g="$g" -v h="$hi" 'BEGIN { exit !(g > h) }'; then
+        echo "the loopback is louder than it should be (gain $g dB, not $lo to $hi dB)|$LOUD_FIX"
+    else echo "OK|gain $g dB through the loopback (expected $lo to $hi dB)"
+    fi
+}
+# The setup as it is now: what the mixer reports first, then the loop's gain.
+setup_now() {
+    local r
+    r=$(setup_reported 2>/dev/null)
+    if [ -n "$r" ]; then echo "$r"; else gain_now; fi
+}
+# --check-setup: each problem said once as an instruction, in the shared prompt format, and measured again
+# every few seconds until it's right, for up to WAIT_S.
+check_setup() {
+    local now what fix said="" t0=$SECONDS
+    while :; do
+        now=$(setup_now); what=${now%%|*}; fix=${now#*|}
+        case $what in
+            OK) echo "the setup is right: $fix"; return 0 ;;
+            SKIP) echo "not run: $fix"; return 2 ;;
+        esac
+        if [ "$what" != "$said" ]; then
+            act setup.fix "$fix"; echo "    (found: $what)"; said=$what
+        fi
+        [ $((SECONDS - t0)) -ge $WAIT_S ] && { echo "still $what after $WAIT_S s"; return 1; }
+        sleep 2
+    done
+}
+
 # ---------------------------------------------------------------------------- 1. without a mixer
 
 echo "Sixty-series hardware tests, $(date)"
@@ -234,6 +312,11 @@ elif "$ROOT/tools/latency/driver-host.sh" "$DRIVER_BUNDLE" 2>&1 >/dev/null | gre
     echo "driver host: coreaudiod, pid $hp (this macOS runs no \"Core Audio Driver\" processes)"
 else
     echo "driver host: \"Core Audio Driver ($DRIVER_BUNDLE)\", pid $hp"
+fi
+# --check-setup: only that, then out.
+if [ $SETUP_ONLY = 1 ]; then
+    check_setup
+    exit $?
 fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
 echo "driver log: $DRVLOG"
@@ -356,21 +439,29 @@ echo
 echo "  == Step 3. loopback through the mixer ($(date +%H:%M:%S))"
 LOUT=$(chnum out "$LOOP_OUT"); LIN=$(chnum in "$LOOP_IN")
 NOUT=$(field 'Channels' | sed -nE 's/.*, ([0-9]+) out/\1/p'); NIN=$(field 'Channels' | sed -nE 's/^([0-9]+) in.*/\1/p')
-if [ $LOOPBACK = 0 ]; then
-    for t in "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
+if [ $WITH_LOOPBACK = 0 ]; then
+    for t in "loopback gain" "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "no --loopback"
     done
 elif [ -z "$LOUT" ] || [ -z "$LIN" ]; then
-    for t in "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
+    for t in "loopback gain" "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "level meters" "capture packet sizes" "early capture read" "early read reported not working" "fault hook: USB stall" "fault hook: errored capture packets"; do
         record SKIP "$t" "the $MODEL has no output '$LOOP_OUT' or no input '$LOOP_IN' (sixtypanel channels)"
     done
 else
     # The route is through the mixer, not a cable: the mixer's own settings carry the signal, and the
-    # driver can't see them, so they aren't checked (tools/latency/README.md).
+    # driver can't see them, so the loop's gain stands for them (tools/latency/README.md).
     echo "   (the loopback: out on $LOOP_OUT (USB channel $LOUT), through the leftmost channel, its selector on the position"
     echo "    that plays USB 1-2 (the USB symbol with 1, or A or B by this Mac's port on the Sixty-Two, 3A or 3B on the Sixty-Four),"
     echo "    fader up, EQ flat, no effects, to the record bus, and back on $LOOP_IN (USB channel $LIN); nothing else up on the"
     echo "    mixer: tools/latency/README.md)"
+
+    # The loop's gain first: the route set up, with a signal through it.
+    lg=$(gain_now)
+    case ${lg%%|*} in
+        OK) record PASS "loopback gain" "${lg#*|}" ;;
+        SKIP) record SKIP "loopback gain" "${lg#*|}" ;;
+        *) record FAIL "loopback gain" "${lg%%|*}: ${lg#*|}" ;;
+    esac
 
     # Three streams in a row, each starting cleanly and finding all its clicks.
     running "restarts (about 15 s)"

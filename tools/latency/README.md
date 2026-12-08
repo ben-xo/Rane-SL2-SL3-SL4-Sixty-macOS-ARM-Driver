@@ -111,7 +111,8 @@ runs them in the order that needs the fewest physical steps:
    slices; the Sixty-Four has none), 48 kHz with another rate refused, the device's channels the model's,
    each MIDI setting the model has, the input safety offset setting, and the early capture read working;
 3. with `ARGS="--loopback"`, which says the loopback is set up (the tests play clicks and a loud tone into
-   it): `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch test (with no 0x37
+   it): the loopback's gain (a tone through the mixer, read on the driver's meters: no signal, or a weak one,
+   fails it), `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch test (with no 0x37
    heartbeat sent), IO buffer sizes, the level meters, and with a debug build `dptest.sh`, the capture
    packet sizes and the `sixtydbg` fault hooks (a USB stall, errored capture packets);
 4. steps for someone at the mixer: sleeping and waking the Mac, and unplugging and replugging while idle

@@ -4,9 +4,10 @@
 # attached and the driver's package installed once. It stops early, saying why, if the box isn't attached.
 #   0. A prologue: the setup (LOOPBACK below) and when the person is needed (after AT_BOX_AFTER_MIN min, for
 #      AT_BOX_FOR_MIN, of RUN_MIN in all: minutes from a measured run, if any, rounded as docs/PHRASES.md
-#      says), confirmed with ENTER, then the one sudo prompt. Once the tools are built, the setup is checked: what the box reports
-#      of it (setup_reported), and the loop's gain while a tone plays (no cable, or a preamp in the loop);
-#      anything wrong is said as an instruction and measured again until it's right.
+#      says), confirmed with ENTER, then the one sudo prompt. Once the tools are built, hwtest checks the
+#      setup (hwtest.sh --check-setup): what the box reports of it, and the loop's gain while a tone plays
+#      (no cable, or a preamp in the loop); anything wrong is said as an instruction and measured again
+#      until it's right.
 #   1. It captures the driver's log to disk with a periodic sync, from first to last.
 #   2. The debug build: built and installed (checked against the build), then hwtest with the loopback at the
 #      box's rate and at the other rate, and the extra checks below (stress, rate changes).
@@ -40,24 +41,12 @@ USB_ID="7365 17  7365 9  7365 23  7365 4"    # the mixers' USB vendor and produc
                                              # 0x0004); any one
 USB_FIRMWARE=bcdDevice                       # how its firmware shows: bcdDevice > 0, or "name" (a USB Product Name)
 USB_BOOT_BCD=39168                           # a bcdDevice meaning no firmware: the updater's, 0x9900
-TOOLS="panel dump apitest latency"           # make targets built first, before the pre-checks (dump: hwtest's live reads)
+TOOLS="plugin panel dump apitest latency"    # make targets built first, before the pre-checks: hwtest
+                                             # --check-setup needs them (plugin: the driver it checks first;
+                                             # dump: its live reads)
 PANEL=./sixtypanel                           # the status tool (make panel): "Driver Build : release|DEBUG"
 RATES="48000"                                # the mixers' one rate
-LOOPBACK="the leftmost channel to the record bus: its selector on USB 1-2, its fader up, every other channel down (each model's positions: tools/latency/README.md)"
-LOOP_CH=1                                    # the loopback's output (Deck 1 Out L), for the setup check
-LOOP_IN=11                                   # and its input (Record In L: the 11th of every model's 12 inputs,
-                                             # plugin/SixtyModels.h [read])
-# The setup check plays sinetest's tone (-8 dB) on LOOP_CH and reads the driver's meters: the loop's gain is
-# the input's peak minus the output's. The loop runs through the mixer's channel and record bus, with no
-# CD/PHONO switch, so the check only checks there's a signal: the range is the one gain measured so far with
-# a wide margin, +1.7 dB in #8's test kit run (Sixty-Four, firmware 1.11, driver 0.1.1, 48 kHz: its CH-06
-# step played -30 dBFS on Deck 1 Out L and read -28.3 dBFS on Record In L) [measured].
-LOOP_GAIN_CD="-10 10"                        # the gain through the loopback, in dB: lowest and highest
-LOOP_GAIN_NONE=-40                           # a gain at or below this: no cable
-LOUD_FIX=""                                  # what to do about a gain above the range ("" = nothing: accept it)
-# What the box reports of the setup, if it can: "<what is wrong>|<what to do>", or nothing when it's right.
-# The mixers report no setting the loop depends on, so nothing.
-setup_reported() { :; }
+LOOPBACK="the leftmost channel to the record bus: its selector on USB 1-2, its fader up, every other channel down (each model's positions: tools/latency/README.md)"   # for the prologue
 # When the person is needed: not yet timed. No validate run on a Sixty-series mixer exists (#8 was a test kit
 # run, not a validate run), so the prologue says so instead of giving times.
 AT_BOX_AFTER_MIN=""
@@ -264,61 +253,6 @@ check_serato() {
     [ "$2" = 1 ] || { echo "$2 thru restore(s) after its last stop, not 1"; return 1; }
     echo "decks kept off thru while $SERATO ran; thru restored once after it stopped ($(echo "$lines" | tail -2 | cut -c12-23 | tr '\n' ' '))"
 }
-# The loop's gain, in dB, while sinetest plays its tone on LOOP_CH and listens on LOOP_IN (LOOP_CH if the
-# device sets none): the input's peak minus the output's, from the driver's meters, whose line gives the
-# inputs and then, after ", out", the outputs (as many each way as the device has). "noout" if the output's
-# meter didn't see the tone (the box muted, no stream, or a driver without the meters).
-loop_gain() {
-    local m p
-    "$B/sinetest" "$BOX" "$LOOP_CH" "${LOOP_IN:-$LOOP_CH}" 3 >/dev/null 2>&1 &
-    p=$!
-    sleep 1
-    m=$("$B/meters" "$BOX" 1 2>/dev/null)
-    wait "$p" 2>/dev/null
-    echo "$m" | awk -v co="$LOOP_CH" -v ci="${LOOP_IN:-$LOOP_CH}" '{ sub(/ dB$/, "")
-        if (split($0, h, ", out ") != 2) { print "noout"; exit }
-        sub(/^in /, "", h[1]); split(h[1], in_, " "); split(h[2], out_, " ")
-        i = in_[ci]; o = out_[co]
-        if (o == "" || o == "-inf" || o + 0 < -40) { print "noout"; exit }
-        if (i == "" || i == "-inf") i = -200
-        printf "%.1f\n", i - o }'
-}
-# The setup as it is now, one line: "OK|<detail>", "<what is wrong>|<what to do>", or "SKIP|<why>" if it
-# can't be measured. What the box reports comes first, then the loop's gain against the device's ranges.
-setup_now() {
-    local r g lo hi
-    r=$(setup_reported 2>/dev/null)
-    [ -n "$r" ] && { echo "$r"; return; }
-    g=$(loop_gain)
-    read -r lo hi <<< "$LOOP_GAIN_CD"
-    if [ "$g" = noout ]; then echo "SKIP|the tone didn't show on the $BOX's output meter (the $BOX muted, or a driver without meters)"
-    elif awk -v g="$g" -v n="$LOOP_GAIN_NONE" 'BEGIN { exit !(g <= n) }'; then
-        echo "no signal through the loopback (gain $g dB)|Connect $LOOPBACK."
-    elif awk -v g="$g" -v l="$lo" 'BEGIN { exit !(g < l) }'; then
-        echo "a weak signal through the loopback (gain $g dB, not $lo to $hi dB)|Check $LOOPBACK."
-    elif [ -n "$LOUD_FIX" ] && awk -v g="$g" -v h="$hi" 'BEGIN { exit !(g > h) }'; then
-        echo "the loopback is louder than it should be (gain $g dB, not $lo to $hi dB)|$LOUD_FIX"
-    else echo "OK|gain $g dB through the loopback (expected $lo to $hi dB)"
-    fi
-}
-# The setup checked, before anything installs: each problem said once as an instruction, in the shared prompt
-# format, and measured again every few seconds until it's right, for up to SETUP_WAIT_S.
-SETUP_WAIT_S=300
-check_setup() {
-    local now what fix said="" t0=$SECONDS
-    while :; do
-        now=$(setup_now); what=${now%%|*}; fix=${now#*|}
-        case $what in
-            OK) echo "the setup is right: $fix"; return 0 ;;
-            SKIP) echo "not run: $fix"; return 2 ;;
-        esac
-        if [ "$what" != "$said" ]; then
-            act validate.setup.fix "$fix" "$SETUP_WAIT_S"; echo "    (found: $what)"; said=$what
-        fi
-        [ $((SECONDS - t0)) -ge $SETUP_WAIT_S ] && { echo "still $what after $SETUP_WAIT_S s"; return 1; }
-        sleep 2
-    done
-}
 
 # ------------------------------------------------------------------------------------------- before anything
 
@@ -385,7 +319,7 @@ capture_start
 build_tools() { make $TOOLS && echo "make $TOOLS: built"; }
 step "tools built" build_tools || STOPPED=1
 if [ -z "${STOPPED:-}" ]; then
-    step "setup checked" check_setup
+    step "setup checked" tools/hwtest.sh --check-setup
     [ $? = 1 ] && { echo "stopping: the setup isn't right"; STOPPED=1; }
 fi
 for c in "${PRE_CHECKS[@]+"${PRE_CHECKS[@]}"}"; do
