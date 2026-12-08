@@ -205,18 +205,21 @@ It has never been run on a mixer.
 
 **How it runs** (review lens 36; `docs/TEST-DESIGN.md`: physical test steps respect the tester's time).
 - **What to expect, what you need, what to do; no list.** The kit says first what to expect: its time, from
-  the steps' estimates for the model as `sixtykit --plan` adds them up (41 minutes for a Sixty-One, 46 for a
-  Sixty-Four, 49 for a Sixty-Two or Sixty-Eight: estimates, not yet timed on a mixer), the automatic checks
-  first, the last steps optional; what the tester will need (the mixer connected, a turntable or CD player
+  the steps' times for the model as `sixtykit --plan` adds them up, the automatic checks first, the last steps
+  optional. Each step's time is what it took in the one run timed so far, #8's [measured: a Sixty-Four, kit
+  0.1.1; 18 minutes in all, 1079 s from its first report to its last, with the optional steps skipped, so
+  their times are for skipping them]; a step that run didn't have is untimed, and the kit says how many the
+  model has (the Api framework and timecode steps, `midi.api` and `serato.dvs`, on the other three models); what the tester will need (the mixer connected, a turntable or CD player
   with Serato timecode for the Serato part); and what to do (follow each `>>>` line, keep the main and
   headphone levels down, named as the model prints them, x to skip, Ctrl-C to stop). Against the driver's
-  simulated mixer it says only what to expect (the automatic steps' estimates: the kit does the rest itself)
-  and to press ENTER at the first prompt. It ends with what to do now. It prints no list of steps to
+  simulated mixer it says only what to expect (what the one timed run-through took: 2 min 36 s for the
+  simulated Sixty-Eight, Ben's of 2026-12-04 at `08dfa78`) and to press ENTER at the first prompt. It ends with what to do now. It prints no list of steps to
   read before acting: the steps come one at a time. It finds the mixer and asks for the model only where the
   product ID can't tell (a Sixty-Two or a Z; their steps are the same). For a maintainer, `sixtykit --plan
-  MODEL` prints every step by group, with its key, a rough time and its wait: from 21 guided steps and about
-  38 minutes of the tester's time (the Sixty-One) to 25 steps and about 46 minutes (the Sixty-Two and the
-  Sixty-Eight), after about 2 minutes of automatic checks.
+  MODEL` prints every step by group, with its key, its time in #8's run (or "untimed") and its wait: 22
+  guided steps and about 15 minutes of the tester's time for the Sixty-One, 26 steps and about 17 minutes for
+  the other three, with about 1 minute of automatic checks; the Sixty-One, Sixty-Two and Sixty-Eight each
+  have two steps untimed.
 - **At the start, at the Mac:** quit Serato DJ Pro and any other app using the mixer. Nothing else is
   asked until the automatic checks are done. Here and when Serato's steps end, the kit checks that Serato DJ
   Pro has quit (by its process, `Serato DJ Pro` in every version [read: its `Info.plist`]), and while it still
@@ -234,8 +237,7 @@ It has never been run on a mixer.
      then quit Serato.
   2. **At the mixer:** first the loopback's set-up (the leftmost channel's selector on the position that
      plays USB 1-2 from this Mac, its fader up, to the record bus: no cable), and straight after it the
-     measurements that need it, about 2 minutes, automatic (levels, stale audio, a 30 s glitch test,
-     latency), then setting the channel back; then reading off the mixer the labels no drawing of Rane's shows
+     measurements that need it, automatic (levels, stale audio, a 30 s glitch test, latency: 75 s in #8), then setting the channel back; then reading off the mixer the labels no drawing of Rane's shows
      (the front panel's: `docs/OPEN-QUESTIONS.md`, PANEL), the controls, the output pairs' tones, the USB aux
      and the FlexFX bus's USB insert, a source into each channel, the channel's settings, a channel at its
      loudest.
@@ -272,7 +274,8 @@ It has never been run on a mixer.
   tester's Serato uses (four decks: 1-2 on the leftmost pair of channels, or on the centre pair) and
   records it.
 - Every step can be skipped ("x": I can't do this), and the skip is recorded. A step that fails or is
-  skipped never stops the run. It takes about 40 to 50 minutes, by its estimates; a run stopped at any point carries on from
+  skipped never stops the run. It took 18 minutes on #8's Sixty-Four, the optional steps skipped; the other
+  models haven't been timed. A run stopped at any point carries on from
   there when the kit is run again, at the step it stopped in.
 - **Every run leaves one file to attach, and its last lines name it** (Ben, 2026-12-07: "simple and foolproof").
   Before the run, with no mixer connected, the kit asks for it and waits (`start.plug`, 300 s); with both of a

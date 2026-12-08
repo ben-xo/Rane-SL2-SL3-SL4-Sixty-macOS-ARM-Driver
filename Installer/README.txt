@@ -26,8 +26,9 @@ QUICK START: TESTING WITH YOUR MIXER
    signed by Apple: see "IF MACOS BLOCKS IT" below. Install.command then
    unblocks the rest of this folder.
 2. Plug the mixer into the Mac with its USB cable.
-3. Double-click Test-Kit.command, and follow it to the end (about 40 to
-   50 minutes, by model).
+3. Double-click Test-Kit.command, and follow it to the end (18 minutes
+   on a Sixty-Four, the only model timed so far, skipping the optional
+   steps).
 4. Go to https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
    (a free GitHub account is needed), choose your mixer's "test
    report", fill it in, and drag in the zip the kit left on your
@@ -53,11 +54,11 @@ macOS 12 to 14: right-click the command -> Open, then Open.
 WHICH ONE DO I RUN?
 -------------------
 - Install.command installs the driver; Uninstall.command removes it.
-- Test-Kit.command: to help test the driver with your mixer. Guided,
-  about 40 to 50 minutes by model: quiet tones, a few things to do at
-  the mixer and a few questions. It writes a zip on your Desktop that
-  already holds the diagnostic: attach the zip to the test report form
-  for your mixer on GitHub.
+- Test-Kit.command: to help test the driver with your mixer. Guided, 18
+  minutes on a Sixty-Four, the only model timed so far: quiet tones, a
+  few things to do at the mixer and a few questions. It writes a zip on
+  your Desktop that already holds the diagnostic: attach the zip to the
+  test report form for your mixer on GitHub.
 - Diagnostic-Capture.command: for when something's wrong. A few
   seconds, no questions, one text file on your Desktop: attach it to a
   Bug report on GitHub. It works before installing too.
@@ -277,14 +278,15 @@ docs/COMMUNITY-TESTING.md in the project on GitHub.
 
 - "Test-Kit.command" (the test kit) checks the driver step by step and
   asks you to do a few things: plug and unplug the mixer, move its
-  controls, play a source. It takes about 40 to 50 minutes, by model,
-  every step can be skipped, and it can be stopped and run again to
-  carry on. It plays only quiet test tones: keep the master, booth and
-  headphone levels down. It never updates the firmware. It writes
+  controls, play a source. It took 18 minutes on a Sixty-Four, the only
+  model timed so far, skipping the optional steps; every step can be
+  skipped, and it can be stopped and run again to carry on. It plays
+  only quiet test tones: keep the master, booth and headphone levels
+  down. It never updates the firmware. It writes
   rane-sixty-results-<model>-<date>.zip on your Desktop, with the
   diagnostic in it: attach the zip to the test report form for your
-  mixer on GitHub. If it can't test the mixer, it still leaves one
-  file to attach, and its last lines say which.
+  mixer on GitHub. If it can't test the mixer, it still leaves one file
+  to attach, and its last lines say which.
 - "Diagnostic-Capture.command" (the diagnostic) writes
   rane-sixty-diagnostic-<date>-<time>.txt on your Desktop: attach it
   to a Bug report, for something that's wrong.

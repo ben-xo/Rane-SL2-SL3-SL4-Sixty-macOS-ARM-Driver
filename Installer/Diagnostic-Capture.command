@@ -10,7 +10,7 @@ echo "=========================================================="
 echo ""
 echo "This takes a few seconds and asks nothing: it writes one text file on your Desktop with what this Mac,"
 echo "the driver and the mixer report. Use it when something's wrong, and attach the file to a Bug report on GitHub."
-echo "To help test the driver instead, run Test-Kit.command (guided, about 40 to 50 minutes; its zip includes this)."
+echo "To help test the driver instead, run Test-Kit.command (guided: 18 minutes on a Sixty-Four, the only model timed so far; its zip includes this)."
 echo "It keeps no names, serial numbers or personal files. Read it before you attach it."
 echo ""
 # The copy in this download, which works before the driver is installed; else the installed one.

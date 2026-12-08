@@ -26,8 +26,9 @@ the mixers comes from Rane's own drivers and firmware, and from Serato DJ Pro 2.
    Spanish: the `Español` folder, `LEEME.txt`).
 2. Run `Install.command`. The first time, macOS blocks it: `README.txt`, "IF MACOS BLOCKS IT", says what to do.
 3. Plug in your mixer, keep its master, booth and headphone levels down, and run `Test-Kit.command`. It is
-   guided and takes about 40 to 50 minutes, by model. It plays only quiet tones, asks you to do a few things at
-   the mixer and a few questions, and never touches the mixer's firmware.
+   guided: 18 minutes on a Sixty-Four, the only model timed so far, skipping the optional steps. It plays only
+   quiet tones, asks you to do a few things at the mixer and a few questions, and never touches the mixer's
+   firmware.
 4. Open a new issue with your model's test report form, and attach the zip it writes on your Desktop.
 
 If something's wrong instead, run `Diagnostic-Capture.command` (a few seconds, no questions) and attach the

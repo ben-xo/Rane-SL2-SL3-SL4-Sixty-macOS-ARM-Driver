@@ -644,7 +644,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
                 # the driver's passthrough (sixtydump's read-only queries 0x01, 0x13, 0x45 and 0x0a; it prints its
                 # "firmware version" line only when the mixer answers 0x01), and the driver host kept. sixtypanel's
                 # status reads the driver's cached status, so it can't show this.
-                running "1000 reads through the driver (about a minute)"
+                running "1000 reads through the driver (not timed on a mixer yet)"
                 h0=$(host_pid); bad=0
                 for i in $(seq 1000); do "$ROOT/sixtydump" 2>/dev/null | grep -q '^firmware version ' || bad=$((bad + 1)); done
                 h1=$(host_pid)

@@ -18,12 +18,12 @@ echo "=========================================================="
 echo ""
 msg "WARNING: this driver has not been tested on hardware yet. Never test before a gig." \
     "AVISO: este driver todavía no se ha probado con hardware. Nunca lo pruebes antes de una actuación."
-msg "The test kit is guided and takes about 40 to 50 minutes, by model. It plays quiet tones, asks you to do a few" \
-    "El kit de pruebas es guiado y tarda unos 40 a 50 minutos, según el modelo. Reproduce tonos suaves, te pide hacer"
-msg "things (plug and unplug the mixer, move its controls, play a source) and asks a few questions. Its results zip" \
-    "algunas cosas (conectar y desconectar el mezclador, mover sus controles, reproducir una fuente) y te hace unas"
-msg "includes the diagnostic: attach the zip to your model's test report on GitHub." \
-    "preguntas. Su zip de resultados incluye el diagnóstico: adjunta el zip al test report de tu modelo en GitHub."
+msg "The test kit is guided: 18 minutes on a Sixty-Four, the only model timed so far, skipping the optional steps." \
+    "El kit de pruebas es guiado: 18 minutos con un Sixty-Four, el único modelo cronometrado hasta ahora, sin los pasos opcionales."
+msg "It plays quiet tones, asks you to do a few things (plug and unplug the mixer, move its controls, play a source)" \
+    "Reproduce tonos suaves, te pide hacer algunas cosas (conectar y desconectar el mezclador, mover sus controles,"
+msg "and asks a few questions. Its results zip includes the diagnostic: attach the zip to your model's test report on GitHub." \
+    "reproducir una fuente) y te hace unas preguntas. Su zip de resultados incluye el diagnóstico: adjunta el zip al test report de tu modelo en GitHub."
 msg "If something's wrong and you only want to report it, run Diagnostic-Capture.command instead (a few seconds, no questions)." \
     "Si algo va mal y solo quieres informar, ejecuta Diagnostic-Capture.command, en la carpeta de arriba (unos segundos, sin preguntas; en inglés)."
 echo ""

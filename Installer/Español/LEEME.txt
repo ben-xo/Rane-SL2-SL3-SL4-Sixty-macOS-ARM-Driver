@@ -30,8 +30,9 @@ INICIO RÁPIDO: PROBAR CON TU MEZCLADOR
    de prueba no está firmada por Apple: mira "SI MACOS LO BLOQUEA" más
    abajo. Después, Instalar.command desbloquea el resto de la carpeta.
 2. Conecta el mezclador al Mac con su cable USB.
-3. Haz doble clic en Pruebas.command y síguelo hasta el final (unos 40
-   a 50 minutos, según el modelo).
+3. Haz doble clic en Pruebas.command y síguelo hasta el final (18
+   minutos con un Sixty-Four, el único modelo cronometrado hasta ahora,
+   saltando los pasos opcionales).
 4. Ve a https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
    (hace falta una cuenta gratuita de GitHub), elige el "test report"
    de tu mezclador, rellénalo y arrastra el zip que el kit dejó en tu
@@ -60,11 +61,11 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
 --------------
 - Instalar.command instala el driver; Desinstalar.command lo elimina.
 - Pruebas.command: para ayudar a probar el driver con tu mezclador.
-  Guiado, unos 40 a 50 minutos según el modelo: tonos suaves, algunas
-  cosas que hacer en el mezclador y algunas preguntas. Deja un zip en
-  tu Escritorio que ya incluye el diagnóstico: adjunta el zip al
-  formulario de informe de pruebas ("test report") de tu mezclador en
-  GitHub.
+  Guiado, 18 minutos con un Sixty-Four, el único modelo cronometrado
+  hasta ahora: tonos suaves, algunas cosas que hacer en el mezclador y
+  algunas preguntas. Deja un zip en tu Escritorio que ya incluye el
+  diagnóstico: adjunta el zip al formulario de informe de pruebas ("test
+  report") de tu mezclador en GitHub.
 - Diagnostic-Capture.command, en la carpeta de arriba (solo en
   inglés): para cuando algo va mal. Unos segundos, sin preguntas, un
   archivo de texto en tu Escritorio: adjúntalo a un "Bug report" en
@@ -297,8 +298,9 @@ inglés).
 
 - "Pruebas.command" (el kit de pruebas) comprueba el driver paso a
   paso y te pide hacer algunas cosas: conectar y desconectar el
-  mezclador, mover sus controles, reproducir una fuente. Tarda unos 40
-  a 50 minutos, según el modelo, cada paso se puede saltar, y se puede
+  mezclador, mover sus controles, reproducir una fuente. Tardó 18
+  minutos con un Sixty-Four, el único modelo cronometrado hasta ahora,
+  saltando los pasos opcionales; cada paso se puede saltar, y se puede
   parar y volver a ejecutar para seguir. Solo toca tonos de prueba
   suaves: mantén bajos el master, la cabina y los auriculares. Nunca
   actualiza el firmware. Deja rane-sixty-results-<modelo>-<fecha>.zip

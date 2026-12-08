@@ -110,6 +110,7 @@ typedef enum {
    with only the steps that need no driver. The driver connects a mixer as its hot-plug watch sees it appear,
    retrying for about a second (plugin/SixtyDevice.m, connect_box), so a minute leaves room for a slow Mac and for
    coreaudiod restarting the driver [inferred]. */
+#define KIT_UNTIMED (-1)   /* a step's time (KitStep.est) when no run has timed it yet */
 #define KIT_WAIT_DRIVER 60.0
 
 /* The two checks that say why a run tested less than it could: the mixer in the USB registry (recorded by the start,
@@ -381,7 +382,8 @@ typedef struct {
     const char *en, *es; /* its title, for the tester */
     KitPhase phase;
     char kind;           /* 'g' guided (it asks the tester something), 'a' automatic */
-    int est;             /* rough seconds: the tester's time for a guided step, the run's for an automatic one */
+    int est;             /* seconds, as #8's run took (steps.m): the tester's time for a guided step, the run's for an
+                            automatic one; KIT_UNTIMED if no run has timed it */
     int wait;            /* its longest wait on a condition, in seconds; 0: its prompts only ask (wait=none) */
     KitModels waitOnly;  /* the models that wait applies to (0: all of them; the others ask only) */
     const char *after;   /* an automatic step in a guided group: the guided setup it measures, run just before */
