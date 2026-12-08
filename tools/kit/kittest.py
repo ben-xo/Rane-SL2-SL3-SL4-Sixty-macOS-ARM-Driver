@@ -15,6 +15,7 @@
    - it finishes and writes rane-sixty-results-<model>-<date>.zip;
    - results.json matches tools/kit/results.schema.json, and its file list is the zip's;
    - results.json has run_seconds and at_box_seconds, and summary.txt's Time line gives them;
+   - the diagnostic in the results ends with its "== Run time", as sixtydiag's report does;
    - every question has a record: unsafe and none ones "not-asked" with their reason, the rest asked
      unless they don't apply to the model; the scripted skip recorded as skipped; nothing failed; every
      record's evidence is in the zip;
@@ -467,6 +468,9 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
     total = sum(st["seconds"] for st in res["steps"])
     want = f"Time: {run / 60:.1f} min in all; {box / 60:.1f} min from the first step for you to the last" if run is not None and box is not None else None
     summary = z.read(f"{top}/summary.txt").decode()
+    diag = [n for n in names if n.endswith("diagnostic.txt") and "/captures/" not in n]
+    check(diag and all(re.search(r"\n== Run time\n\d+\.\d\d s\n\n== end\n$", z.read(n).decode()) for n in diag),
+          f"{tag} the diagnostic in the results ends with its run time, as sixtydiag's does ({', '.join(n[len(top) + 1:] for n in diag)})")
     check(want and 0 < box < run and run >= total - 0.05 * len(res["steps"]) and want in summary.splitlines(),
           f"{tag} results.json has run_seconds ({run}, the steps' total {total:.1f}) and at_box_seconds ({box}), and summary.txt's Time line says them")
     check(res["config"].get("serato_deck_numbering"), f"{tag} the tester's Serato deck numbering is in the config")

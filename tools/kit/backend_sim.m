@@ -583,15 +583,17 @@
               @"loaded": @YES, @"opened": @YES, @"port_callback": @YES, @"port_status": @[ @(_port + 1), @0 ], @"hidimsg_reports": @12 };
 }
 
+/* The diagnostics, canned: each ends as sixtydiag's report does, with its run time on the simulation's clock, on
+   which they take none. */
 - (NSArray<NSString *> *)diagnostics {
     return @[ [NSString stringWithFormat:@"Rane Sixty-series diagnostic (SIMULATED)\nsixtydiag_version: 0.0.0\ndriver_installed: no\narch: Apple silicon\n"
               "home: %@\n\n== Rane's MIDI plug-ins (SYS-08)\nSixtyTwoMidiDriver.plugin: x86_64\nmidiserver: arm64e\n"
-              "coremidi_lists_rane_device: no\n\n== end\n", NSHomeDirectory()] ];
+              "coremidi_lists_rane_device: no\n\n== Run time\n0.00 s\n\n== end\n", NSHomeDirectory()] ];
 }
 
 - (NSString *)diagnosticNow {
     return [NSString stringWithFormat:@"Rane Sixty-series diagnostic (SIMULATED)\nsixtydiag_version: 0.0.0\ndriver_installed: yes\n"
-            "arch: Apple silicon\nhome: %@\n\n== end\n", NSHomeDirectory()];
+            "arch: Apple silicon\nhome: %@\n\n== Run time\n0.00 s\n\n== end\n", NSHomeDirectory()];
 }
 
 - (void)reveal:(NSString *)path {}
