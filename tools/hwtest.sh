@@ -30,10 +30,11 @@
 #      someone to walk there, and if nobody does it, every step at the mixer is skipped. Each later step
 #      waits up to HWTEST_WAIT (default 300 s) until it sees the change, so nothing needs typing. A step
 #      nobody does is recorded as SKIP with the reason, not FAIL. The unplug and the replug are seen in the
-#      USB registry, without the driver, so only what the driver does with them can fail. After the idle
-#      replug, 1000 reads through the driver must each be answered (sixtydump's read-only queries); while the
-#      mixer is unplugged there, HWTEST_UNPLUGGED_HOOK, if set, is run (a device's own check that needs the
-#      mixer gone); exit 0 is a PASS. The Sixty sets none.
+#      USB registry, without the driver, so only what the driver does with them can fail. While the mixer is
+#      unplugged for the idle replug, HWTEST_UNPLUGGED_HOOK, if set, is run (a device's own check that needs
+#      the mixer gone); exit 0 is a PASS. The Sixty sets none. After the last step, ">>> That's all the steps
+#      at the mixer.", and then, needing nobody, 1000 reads through the driver must each be answered
+#      (sixtydump's read-only queries), with the driver's host the same as after the idle replug.
 #
 # Every instruction for a person is two lines, in the format shared by the SL and Sixty test scripts and the
 # test kit (docs/TEST-DESIGN.md, goal 5): the instruction first, `>>> <text>`, then
@@ -537,7 +538,7 @@ echo
 # ---------------------------------------------------------------------------- 3. physical steps
 
 echo "== 3. steps at the mixer"
-PHYSICAL_TESTS=("the mixer after the Mac sleeps" "unplug and replug, idle" "MIDI settings survive a replug" "status reads after a replug" "unplug and replug, mid-stream")
+PHYSICAL_TESTS=("the mixer after the Mac sleeps" "unplug and replug, idle" "MIDI settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
 [ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check with the mixer unplugged")
 # There is no separate gate: the first step waits GATE_S for someone to walk there, every later one WAIT_S.
 # If nobody does the first step, every step at the mixer is skipped with that reason.
@@ -600,6 +601,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         v=$(midi_get 'Clock Send'); mwant=$(other_onoff "$v"); mline='Clock Send'; mset="clock-send $mwant"; mback="clock-send $v"
     fi
     [ -n "$mset" ] && "$PANEL" midi $mset >/dev/null 2>&1
+    # The status reads run after the last step at the mixer; a step here that doesn't happen says why they can't.
+    reads_skip=""; h0=""
     w=$(step_wait)
     act phys.replug.idle.unplug "Unplug the $MODEL's USB cable." "$w"
     if ! WAIT_S=$w wait_until "the mixer to leave USB" not on_usb; then
@@ -608,7 +611,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         else
             record SKIP "unplug and replug, idle" "not unplugged within ${w} s"
             record SKIP "MIDI settings survive a replug" "not unplugged within ${w} s"
-            record SKIP "status reads after a replug" "not unplugged within ${w} s"
+            reads_skip="not unplugged within ${w} s"
             [ -n "$UNPLUGGED_HOOK" ] && record SKIP "check with the mixer unplugged" "not unplugged within ${w} s"
         fi
     else
@@ -624,13 +627,13 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         if ! WAIT_S=10 wait_until "the driver to see the mixer go" not connected; then
             record FAIL "unplug and replug, idle" "the mixer left USB, but the driver still had it 10 s later"
             record SKIP "MIDI settings survive a replug" "the driver didn't see the unplug"
-            record SKIP "status reads after a replug" "the driver didn't see the unplug"
+            reads_skip="the driver didn't see the unplug"
         else
             act phys.replug.idle.plug "Plug it back in (into the same port on the mixer)."
             if ! wait_until "the mixer back on USB" on_usb; then
                 record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
                 record SKIP "MIDI settings survive a replug" "not plugged back in within ${WAIT_S} s"
-                record SKIP "status reads after a replug" "not plugged back in within ${WAIT_S} s"
+                reads_skip="not plugged back in within ${WAIT_S} s"
             elif WAIT_S=30 wait_until "the mixer to return" connected; then
                 record PASS "unplug and replug, idle"
                 if [ -n "$mset" ]; then
@@ -640,23 +643,12 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
                 else
                     record SKIP "MIDI settings survive a replug" "the $MODEL has no MIDI settings"
                 fi
-                # The HID side across the replug (the SL 2's 072ad86): 1000 reads, each live HID commands through
-                # the driver's passthrough (sixtydump's read-only queries 0x01, 0x13, 0x45 and 0x0a; it prints its
-                # "firmware version" line only when the mixer answers 0x01), and the driver host kept. sixtypanel's
-                # status reads the driver's cached status, so it can't show this.
-                running "1000 reads through the driver (not timed on a mixer yet)"
-                h0=$(host_pid); bad=0
-                for i in $(seq 1000); do "$ROOT/sixtydump" 2>/dev/null | grep -q '^firmware version ' || bad=$((bad + 1)); done
-                h1=$(host_pid)
-                if [ $bad = 0 ] && [ -n "$h0" ] && [ "$h0" = "$h1" ]; then
-                    record PASS "status reads after a replug" "1000 of 1000 answered; driver host pid $h0 kept"
-                else
-                    record FAIL "status reads after a replug" "$bad of 1000 unanswered; driver host pid ${h0:-not found} -> ${h1:-not found}"
-                fi
+                # The driver host after the idle replug, for the status reads after the last step.
+                h0=$(host_pid)
             else
                 record FAIL "unplug and replug, idle" "back on USB, but the driver hadn't reconnected it within 30 s"
                 record SKIP "MIDI settings survive a replug" "the mixer did not come back"
-                record SKIP "status reads after a replug" "the mixer did not come back"
+                reads_skip="the mixer did not come back"
             fi
         fi
     fi
@@ -671,6 +663,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # and the replug are seen on USB.
     if ! on_usb; then
         record SKIP "unplug and replug, mid-stream" "the mixer isn't attached (not plugged back in after the last step)"
+        reads_skip=${reads_skip:-"the mixer isn't attached"}
     else
         caud=$(pgrep -x coreaudiod)
         host=$(host_pid)
@@ -684,12 +677,14 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         if ! WAIT_S=$w wait_until "the mixer to leave USB" not on_usb; then
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
             record SKIP "unplug and replug, mid-stream" "not unplugged within ${w} s"
+            reads_skip=${reads_skip:-"the mid-stream unplug wasn't done within ${w} s"}
         else
             at_box=1
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
             act phys.replug.stream.plug "Plug it back in (into the same port on the mixer)."
             if ! wait_until "the mixer back on USB" on_usb; then
                 record SKIP "unplug and replug, mid-stream" "not plugged back in within ${WAIT_S} s"
+                reads_skip=${reads_skip:-"not plugged back in after the mid-stream unplug within ${WAIT_S} s"}
             else
                 WAIT_S=30 wait_until "the mixer to return" connected
                 back=$?
@@ -705,6 +700,30 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
                     record FAIL "unplug and replug, mid-stream" "returned $([ $back = 0 ] && echo yes || echo no), driver host pid ${host:-not found} -> ${host2:-not found}, coreaudiod pid $caud -> $(pgrep -x coreaudiod), stream end logged: ${ended:-no}, streams started $started"
                 fi
             fi
+        fi
+    fi
+fi
+
+if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
+    # The steps at the mixer are over (nothing waits on this line). Then the HID side after both replugs, which
+    # needs nobody: 1000 reads, each live HID commands through the driver's passthrough (sixtydump's read-only
+    # queries 0x01, 0x13, 0x45 and 0x0a; it prints its "firmware version" line only when the mixer answers
+    # 0x01; sixtypanel's status reads the driver's cached status, so it can't show this), with the driver host
+    # the same as after the idle replug (h0).
+    echo ">>> That's all the steps at the mixer."
+    if [ -n "$reads_skip" ]; then
+        record SKIP "status reads after a replug" "$reads_skip"
+    elif ! WAIT_S=30 wait_until "the mixer to return" connected; then
+        record SKIP "status reads after a replug" "the mixer isn't back after the mid-stream replug"
+    else
+        running "1000 reads through the driver (not yet timed)"
+        bad=0
+        for i in $(seq 1000); do "$ROOT/sixtydump" 2>/dev/null | grep -q '^firmware version ' || bad=$((bad + 1)); done
+        h1=$(host_pid)
+        if [ $bad = 0 ] && [ -n "$h0" ] && [ "$h0" = "$h1" ]; then
+            record PASS "status reads after a replug" "1000 of 1000 answered; driver host pid kept across both replugs"
+        else
+            record FAIL "status reads after a replug" "$bad of 1000 unanswered; driver host pid ${h0:-not found} -> ${h1:-not found}"
         fi
     fi
 fi

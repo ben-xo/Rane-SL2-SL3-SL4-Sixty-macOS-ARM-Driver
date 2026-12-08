@@ -10,6 +10,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - **Installing asks you to approve it when macOS asks, with your password or Touch ID**, where the instructions and the commands said to type your Mac's password, which is wrong on a Mac set up to use Touch ID for administrator approval.
 - **The test kit's times are measured, not estimated:** each step's time is what it took in #8's run on a Sixty-Four (18 minutes in all, the optional steps skipped), and the kit says which steps no run has timed yet; the instructions, the commands and the release notes say 18 minutes on a Sixty-Four, the only model timed so far, where they said 40 to 50 minutes by model.
 - **`make validate` opens with the setup and when you're needed, and checks the setup before the long automatic part**, as in the SL drivers: what to set on the mixer (the leftmost channel from USB 1-2 to the record bus), in the shared prompt format, confirmed with ENTER, then administrator approval once; then a tone through the loop, read on the driver's meters, and what to change until there's a signal. When you're needed is not yet timed on this model. Each step's line gives the time it started.
+- **hwtest's 1000 status reads run after the last step at the mixer**, as in the SL drivers, not between the idle and the mid-stream replugs, where the person waited for them; hwtest says ">>> That's all the steps at the mixer." first, and the reads check the driver's host across both replugs.
 
 ## [0.1.2] — 2026-12-08
 
