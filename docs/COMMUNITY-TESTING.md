@@ -205,11 +205,12 @@ It has run on one mixer so far, a Sixty-Four (#8: kit 0.1.1); the other models h
 
 **How it runs** (review lens 36; `docs/TEST-DESIGN.md`: physical test steps respect the tester's time).
 - **What to expect, what you need, what to do; no list.** The kit says first what to expect: its time, from
-  the steps' times for the model as `sixtykit --plan` adds them up, the automatic checks first, the last steps
-  optional. Each step's time is what it took in the one run timed so far, #8's [measured: a Sixty-Four, kit
+  the steps' times for the model as `sixtykit --plan` adds them up, on the model the run timed (on any other,
+  "not yet timed on this model", with the timed model's time beside it), the automatic checks first, the last
+  steps optional. Each step's time is what it took in the one run timed so far, #8's [measured: a Sixty-Four, kit
   0.1.1; 18 minutes in all, 1079 s from its first report to its last, with the optional steps skipped, so
-  their times are for skipping them]; a step that run didn't have is untimed, and the kit says how many the
-  model has (the Api framework and timecode steps, `midi.api` and `serato.dvs`, on the other three models); what the tester will need (the mixer connected, a turntable or CD player
+  their times are for skipping them]; a step that run didn't have is untimed (the Api framework and timecode
+  steps, `midi.api` and `serato.dvs`, on the other three models), and `sixtykit --plan` names them; what the tester will need (the mixer connected, a turntable or CD player
   with Serato timecode for the Serato part); and what to do (follow each `>>>` line, keep the main and
   headphone levels down, named as the model prints them, x to skip, Ctrl-C to stop). Against the driver's
   simulated mixer it says only what to expect (what the one timed run-through took: 2 min 36 s for the

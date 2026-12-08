@@ -50,10 +50,10 @@
      is in the plan; the first prompt of each guided group that watches for a change waits the gate wait
      (900 s), and no other prompt waits longer than the plan says for its step.
    - the language: sixtykit speaks Spanish only when UI_LANG is es (what the download's Español/Pruebas.command
-     sets), English otherwise; and the time the download's texts give for the kit ("18 minutes on a
-     Sixty-Four", in README.txt, Español/LEEME.txt, Test-Kit.command and Diagnostic-Capture.command) is the
-     Sixty-Four's plan total, guided and automatic, which is #8's run; every other model's plan names the
-     steps no run has timed.
+     sets), English otherwise; and the time the download's texts give for the kit, in docs/PHRASES.md's form
+     ("about 18 min on a Sixty-Four; not yet timed on the other models", in README.txt, Español/LEEME.txt,
+     Test-Kit.command and Diagnostic-Capture.command), is the Sixty-Four's plan total, guided and automatic,
+     which is #8's run; every other model's plan names the steps no run has timed.
    - FMT-03, from the driver's log over the run's capture streams: answered, 0 non-finite samples (the
      simulation logs no "capture: assumption broken" line), and its evidence says there was none.
    Then a run whose simulated driver logs that line at the first stream's stop (sim.nonfinite: 3): FMT-03 is
@@ -693,10 +693,11 @@ def check_language_and_time():
     plans = {model: plan(model, None) for model in MODELS}
     m = re.search(r"about (\d+) (min|s) of your time; about (\d+) (min|s) of automatic", plans["sixty-four"])
     total = round((secs(m.group(1), m.group(2)) + secs(m.group(3), m.group(4))) / 60) if m else None
-    untimed = {model: "Not timed yet" in out for model, out in plans.items()}
+    untimed = {model: "Not yet timed" in out for model, out in plans.items()}
     texts = {"README.txt": ROOT / "Installer" / "README.txt", "LEEME.txt": ROOT / "Installer" / "Español" / "LEEME.txt",
              "Test-Kit.command": ROOT / "Installer" / "Test-Kit.command", "Diagnostic-Capture.command": ROOT / "Installer" / "Diagnostic-Capture.command"}
-    said = {n: bool(re.search(r"18\s+minut\w*\s+(on|con)\s+(a|un)\s+Sixty-Four", p.read_text(encoding="utf-8"))) for n, p in texts.items()}
+    said = {n: bool(re.search(r"(about|unos)\s+18\s+min\s+(on|en)\s+(a|un)\s+Sixty-Four;\s+(not\s+yet\s+timed\s+on\s+the\s+other\s+models|"
+                              r"aún\s+sin\s+cronometrar\s+en\s+los\s+demás\s+modelos)", p.read_text(encoding="utf-8"))) for n, p in texts.items()}
     check(total == 18 and untimed == {model: model != "sixty-four" for model in MODELS} and all(said.values()),
           f"the Sixty-Four's plan adds up to #8's 18 min ({total}), as " + ", ".join(texts) + " say"
           + ("" if all(said.values()) else f" (not said in: {[n for n, v in said.items() if not v]})")

@@ -52,16 +52,23 @@ static NSString *minutes(int secs);
 /* A step's time in seconds for the sums, 0 if no run has timed it (KIT_UNTIMED: the sums then say so). */
 static int step_secs(const KitStep *s) { return s->est == KIT_UNTIMED ? 0 : s->est; }
 
-/* The intro, before the first step: what to expect (the run's time, from the steps' times for the model as
-   sixtykit --plan adds them up: #8's, steps.m), what is needed, what to do. Against the driver's simulator the time is
-   the one run-through that timed it; nothing is needed. */
+/* The model the steps' times come from: #8's run, on a Sixty-Four (steps.m). */
+#define KIT_TIMED_MODEL "sixty-four"
+
+/* The intro, before the first step: what to expect, what is needed, what to do. The time, as docs/PHRASES.md
+   section 2 gives it, is the steps' times for the model as sixtykit --plan adds them up, on the model the run timed;
+   any other model's is not yet timed, and the intro gives the timed model's beside it. Against the driver's
+   simulator the time is the one run-through that timed it; nothing is needed. */
 void kit_print_intro(const KitModelName *m, BOOL simulated) {
-    int guided = 0, automatic = 0, untimed = 0;
-    for (size_t i = 0; i < kKitNSteps; i++)
+    int guided = 0, automatic = 0, timedTotal = 0;
+    const KitModelName *tm = kit_model_named(KIT_TIMED_MODEL);
+    for (size_t i = 0; i < kKitNSteps; i++) {
         if (applies(&kKitSteps[i], m)) {
-            if (kKitSteps[i].est == KIT_UNTIMED) untimed++;
             if (kKitSteps[i].kind == 'g') guided += step_secs(&kKitSteps[i]); else automatic += step_secs(&kKitSteps[i]);
         }
+        if (tm && applies(&kKitSteps[i], tm)) timedTotal += step_secs(&kKitSteps[i]);
+    }
+    BOOL timed = tm && m && !strcmp(m->key, tm->key);
     if (simulated) {
         /* [measured: the run-through of 2026-12-04, 08dfa78, the simulated Sixty-Eight: 2 min 36 s] */
         printf("%s\n%s\n",
@@ -74,16 +81,20 @@ void kit_print_intro(const KitModelName *m, BOOL simulated) {
                kit_l(@"What to do: press ENTER at the first prompt. To stop: Ctrl-C.", @"Qué hacer: pulsa ENTER en la primera pregunta. Para parar: Ctrl-C.").UTF8String);
     } else {
         printf("%s\n%s\n%s %s %s\n",
-               [[NSString stringWithFormat:kit_l(@"What to expect: about %@, from one tester's run on a Sixty-Four (#8): about %@ of automatic checks "
-                                                 "first, then about %@ of steps for you, at the Mac, at the mixer and with its cable. The last ones "
-                                                 "are optional; that time is for skipping them.",
-                                                 @"Qué esperar: unos %@, según la prueba de un tester con un Sixty-Four (#8): primero unos %@ de pruebas "
-                                                 "automáticas, después unos %@ de pasos para ti, en el Mac, en el mezclador y con su cable. Los "
-                                                 "últimos son opcionales; ese tiempo es el de saltarlos."),
-                                      minutes(automatic + guided), minutes(automatic), minutes(guided)]
-                   stringByAppendingString:untimed ? [NSString stringWithFormat:kit_l(@" %d of this model's steps haven't been timed yet.",
-                                                                                     @" %d pasos de este modelo aún no se han cronometrado."), untimed]
-                                                   : @""].UTF8String,
+               (timed ? [NSString stringWithFormat:kit_l(@"What to expect: about %@: about %@ of automatic checks first, then about %@ of steps "
+                                                         "for you, at the Mac, at the mixer and with its cable. The last ones are optional; that "
+                                                         "time is for skipping them.",
+                                                         @"Qué esperar: unos %@: primero unos %@ de pruebas automáticas, después unos %@ de pasos "
+                                                         "para ti, en el Mac, en el mezclador y con su cable. Los últimos son opcionales; ese tiempo "
+                                                         "es el de saltarlos."),
+                                              minutes(automatic + guided), minutes(automatic), minutes(guided)]
+                      : [NSString stringWithFormat:kit_l(@"What to expect: how long it takes is not yet timed on this model (about %@ on a %s). "
+                                                         "The automatic checks come first, then steps for you, at the Mac, at the mixer and with "
+                                                         "its cable. The last ones are optional.",
+                                                         @"Qué esperar: cuánto tarda: aún sin cronometrar en este modelo (unos %@ en un %s). "
+                                                         "Primero las pruebas automáticas, después pasos para ti, en el Mac, en el mezclador y con "
+                                                         "su cable. Los últimos son opcionales."),
+                                              minutes(timedTotal), tm ? tm->title : "Sixty-Four"]).UTF8String,
                kit_l(@"What you need: the mixer connected; for Serato, a turntable or CD player with Serato timecode.",
                      @"Qué necesitas: el mezclador conectado; para Serato, un tocadiscos o un reproductor de CD con timecode de Serato.").UTF8String,
                kit_l(@"What to do: follow each line that starts >>>.", @"Qué hacer: sigue cada línea que empieza por >>>.").UTF8String,
@@ -790,8 +801,9 @@ static BOOL applies(const KitStep *s, const KitModelName *m) { return (s->models
 static int step_wait(const KitStep *s, const KitModelName *m) {
     return s->wait && (!s->waitOnly || (s->waitOnly & m->bit)) ? s->wait : 0;
 }
+/* A time as docs/PHRASES.md section 2 gives it: minutes, rounded to the nearest; under 2 minutes, seconds. */
 static NSString *minutes(int seconds) {
-    return seconds < 60 ? [NSString stringWithFormat:@"%d s", seconds] : [NSString stringWithFormat:@"%d min", (seconds + 30) / 60];
+    return seconds < 120 ? [NSString stringWithFormat:@"%d s", seconds] : [NSString stringWithFormat:@"%d min", (seconds + 30) / 60];
 }
 
 /* A phase's steps for the model, as plan lines: "- <key> ~<time> wait=<n>s|none|auto <what the tester does>", each in the
@@ -841,7 +853,7 @@ void kit_print_plan(const KitModelName *m) {
                                 guided, minutes(guidedSecs), minutes(autoSecs), longest].UTF8String);
     NSMutableArray<NSString *> *untimed = [NSMutableArray array];
     for (size_t i = 0; i < kKitNSteps; i++) if (applies(&kKitSteps[i], m) && kKitSteps[i].est == KIT_UNTIMED) [untimed addObject:@(kKitSteps[i].key)];
-    if (untimed.count) printf("   %s\n", [NSString stringWithFormat:kit_l(@"Not timed yet, so left out of those times: %@.", @"Sin medir aún, así que fuera de esos tiempos: %@."),
+    if (untimed.count) printf("   %s\n", [NSString stringWithFormat:kit_l(@"Not yet timed, so left out of those times: %@.", @"Aún sin cronometrar, así que fuera de esos tiempos: %@."),
                                                                    [untimed componentsJoinedByString:@", "]].UTF8String);
     printf("== [plan] end\n");
     fflush(stdout);

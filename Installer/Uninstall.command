@@ -28,8 +28,8 @@ msg "the sixtypanel, sixtydump, sixtydiag and sixtykit tools (and sixtysim, from
     "las utilidades sixtypanel, sixtydump, sixtydiag y sixtykit (y sixtysim, de un paquete de"
 msg "run-through package), and any developer tools and firmware images installed from the source." \
     "depuración), y las herramientas de desarrollo e imágenes de firmware instaladas desde el código fuente."
-msg "(macOS will ask you to approve it: your password or Touch ID)" \
-    "(macOS te pedirá que lo apruebes: tu contraseña o Touch ID)"
+msg "(Approve it when macOS asks: with your Mac's password or Touch ID.)" \
+    "(Apruébalo cuando macOS lo pida: con la contraseña de tu Mac o con Touch ID.)"
 echo ""
 
 sudo rm -rf "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"

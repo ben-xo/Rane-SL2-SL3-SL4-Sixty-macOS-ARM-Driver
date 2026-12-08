@@ -21,14 +21,15 @@ BEFORE YOU START
 
 QUICK START: TESTING WITH YOUR MIXER
 ------------------------------------
-1. Double-click Install.command, and approve it when macOS asks (your
-   password or Touch ID). The first time, macOS blocks it, because this
-   test build isn't signed by Apple: see "IF MACOS BLOCKS IT" below.
+1. Double-click Install.command, and approve it when macOS asks (with
+   your Mac's password or Touch ID). The first time, macOS blocks it,
+   because this test build isn't signed by Apple: see "IF MACOS BLOCKS
+   IT" below.
    Install.command then unblocks the rest of this folder.
 2. Plug the mixer into the Mac with its USB cable.
-3. Double-click Test-Kit.command, and follow it to the end (18 minutes
-   on a Sixty-Four, the only model timed so far, skipping the optional
-   steps).
+3. Double-click Test-Kit.command, and follow it to the end (about 18
+   min on a Sixty-Four; not yet timed on the other models. That's
+   without the optional steps).
 4. Go to https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
    (a free GitHub account is needed), choose your mixer's "test
    report", fill it in, and drag in the zip the kit left on your
@@ -207,15 +208,15 @@ Rane's original driver loaded):
 OPTION A (Recommended and quickest):
 1. Double-click "Install.command".
    (If macOS blocks it, see "IF MACOS BLOCKS IT", at the top.)
-2. Approve it when macOS asks: your password and ENTER, or Touch ID.
+2. Approve it when macOS asks (with your Mac's password or Touch ID).
 3. The audio engine and the MIDI server restart by themselves.
 
 OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
 1. Double-click "RaneSixty-macOS-Universal.pkg" to see the installer.
 2. If macOS blocks it, because the package isn't signed by Apple, see
    "IF MACOS BLOCKS IT", at the top: the same steps, for the .pkg.
-3. Follow the installer's steps, and approve it when macOS asks (your
-   password or Touch ID).
+3. Follow the installer's steps, and approve it when macOS asks (with
+   your Mac's password or Touch ID).
 
 * IF THE OTHER MAC BLOCKS FILES COPIED FROM A USB STICK OR A DOWNLOAD:
   If Apple's security warning appears after copying the folder to
@@ -279,9 +280,10 @@ docs/COMMUNITY-TESTING.md in the project on GitHub.
 
 - "Test-Kit.command" (the test kit) checks the driver step by step and
   asks you to do a few things: plug and unplug the mixer, move its
-  controls, play a source. It took 18 minutes on a Sixty-Four, the only
-  model timed so far, skipping the optional steps; every step can be
-  skipped, and it can be stopped and run again to carry on. It plays
+  controls, play a source. It takes about 18 min on a Sixty-Four; not
+  yet timed on the other models (that's without the optional steps).
+  Every step can be skipped, and it can be stopped and run again to
+  carry on. It plays
   only quiet test tones: keep the master, booth and headphone levels
   down. It never updates the firmware. It writes
   rane-sixty-results-<model>-<date>.zip on your Desktop, with the

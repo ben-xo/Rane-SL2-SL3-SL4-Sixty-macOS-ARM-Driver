@@ -18,8 +18,8 @@ echo "=========================================================="
 echo ""
 msg "WARNING: this driver has been tested on one Sixty-Four only so far. Never test before a gig." \
     "AVISO: de momento este driver solo se ha probado con un Sixty-Four. Nunca lo pruebes antes de una actuación."
-msg "The test kit is guided: 18 minutes on a Sixty-Four, the only model timed so far, skipping the optional steps." \
-    "El kit de pruebas es guiado: 18 minutos con un Sixty-Four, el único modelo cronometrado hasta ahora, sin los pasos opcionales."
+msg "The test kit is guided: about 18 min on a Sixty-Four; not yet timed on the other models. That's without the optional steps." \
+    "El kit de pruebas es guiado: unos 18 min en un Sixty-Four; aún sin cronometrar en los demás modelos. Eso, sin los pasos opcionales."
 msg "It plays quiet tones, asks you to do a few things (plug and unplug the mixer, move its controls, play a source)" \
     "Reproduce tonos suaves, te pide hacer algunas cosas (conectar y desconectar el mezclador, mover sus controles,"
 msg "and asks a few questions. Its results zip includes the diagnostic: attach the zip to your model's test report on GitHub." \

@@ -26,7 +26,8 @@ ANTES DE EMPEZAR
 INICIO RÁPIDO: PROBAR CON TU MEZCLADOR
 --------------------------------------
 1. Haz doble clic en Instalar.command y apruébalo cuando macOS lo pida
-   (tu contraseña o Touch ID). La primera vez macOS lo bloquea, porque
+   (con la contraseña de tu Mac o con Touch ID). La primera vez macOS lo
+   bloquea, porque
    esta versión de prueba no está firmada por Apple: mira "SI MACOS LO
    BLOQUEA" más abajo. Después, Instalar.command desbloquea el resto de
    la carpeta.
@@ -62,8 +63,8 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
 --------------
 - Instalar.command instala el driver; Desinstalar.command lo elimina.
 - Pruebas.command: para ayudar a probar el driver con tu mezclador.
-  Guiado, 18 minutos con un Sixty-Four, el único modelo cronometrado
-  hasta ahora: tonos suaves, algunas cosas que hacer en el mezclador y
+  Guiado, unos 18 min en un Sixty-Four; aún sin cronometrar en los demás
+  modelos (sin los pasos opcionales). Tonos suaves, algunas cosas que hacer en el mezclador y
   algunas preguntas. Deja un zip en tu Escritorio que ya incluye el
   diagnóstico: adjunta el zip al formulario de informe de pruebas ("test
   report") de tu mezclador en GitHub.
@@ -224,7 +225,8 @@ cargado el driver original de Rane):
 OPCIÓN A (Recomendada y más rápida):
 1. Haz doble clic en "Instalar.command".
    (Si macOS lo bloquea, mira "SI MACOS LO BLOQUEA", al principio).
-2. Apruébalo cuando macOS lo pida: tu contraseña y ENTER, o Touch ID.
+2. Apruébalo cuando macOS lo pida (con la contraseña de tu Mac o con
+   Touch ID).
 3. El motor de audio y el servidor MIDI se recargarán solos.
 
 OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
@@ -233,8 +235,8 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
 2. Si macOS lo bloquea, porque el paquete no está firmado por Apple,
    mira "SI MACOS LO BLOQUEA", al principio: los mismos pasos, para el
    .pkg.
-3. Sigue los pasos del instalador, y apruébalo cuando macOS lo pida (tu
-   contraseña o Touch ID).
+3. Sigue los pasos del instalador, y apruébalo cuando macOS lo pida
+   (con la contraseña de tu Mac o con Touch ID).
 
 * NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:
   Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de Apple,
