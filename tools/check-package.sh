@@ -47,7 +47,10 @@
 #      `    (waits up to <n> s for the change; <id>)`; nothing else in hwtest prints a `>>>` line but the one that
 #      ends the steps at the mixer, ">>> That's all the steps at the mixer."; nothing of the old gate or prompt
 #      format is left (PROMPT, ack_wait, the ready file, the step list); every act call has a stable id; and every
-#      wait for a person is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait).
+#      wait for a person is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait). Its
+#      dividers are `  == Step N. <name> (<time>)`, numbered from 1 in order, and `  == summary (...)`, indented
+#      two spaces (validate's are `--- Phase M.` and `== <group>`), and its header names the step with the steps
+#      at the mixer (one line, the same with and without the loopback: not yet timed on this model).
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
 #      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
 #      "Docs"; review lens 12a).
@@ -420,7 +423,25 @@ check_hwtest_prompts() {
     for w in $(sed -nE 's/.*HWTEST_(GATE_)?WAIT:-([0-9]+).*/\2/p' "$H") $(grep -E '^ *act ' "$H" | grep -oE '" [0-9]+( |$)' | tr -d '" '); do
         [ "$w" -ge 300 ] || fail "hwtest waits $w s for a person: under 300 s"
     done
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') act calls with stable ids; no gate or step list; every wait 300 s or more"; fi
+    # Its dividers, indented two spaces so they can't be taken for validate's: `  == Step N. <name> (<time>)`,
+    # numbered from 1 in order, and `  == summary (...)`. Its header names the step with the steps at the mixer.
+    local divs steps atbox
+    divs=$(grep -nE '^ *echo " *==' "$H" || true)
+    [ -n "$divs" ] || fail "hwtest prints no dividers"
+    printf '%s\n' "$divs" | grep -vqE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' &&
+        fail "hwtest has a divider that isn't '  == Step N. <name> (<time>)' or '  == summary (...)': $(printf '%s\n' "$divs" | grep -vE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' | head -1)"
+    steps=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+' | grep -oE '[0-9]+$' | tr '\n' ' ')
+    [ "$steps" = "$(seq 1 $(printf '%s' "$steps" | wc -w) | tr '\n' ' ')" ] || fail "hwtest's steps aren't numbered 1, 2, ... in order: $steps"
+    atbox=$(printf '%s\n' "$divs" | grep -oE '== Step [0-9]+\. steps at the mixer' | grep -oE '[0-9]+' || true)
+    if [ -z "$atbox" ]; then fail "hwtest has no '  == Step N. steps at the mixer' divider"
+    else
+        # One line, the same with and without the loopback (not yet timed on this model), and none naming
+        # another step.
+        [ "$(grep -cE "The steps at the mixer come last, in step $atbox[:,]" "$H")" -ge 1 ] &&
+            [ "$(grep -cE 'The steps at the mixer come last, in step [0-9]+' "$H")" = "$(grep -cE "The steps at the mixer come last, in step $atbox[:,]" "$H")" ] ||
+            fail "hwtest's header doesn't say that the steps at the mixer are in step $atbox"
+    fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the mixer in step $atbox"; fi
 }
 check_hwtest_prompts
 

@@ -7,24 +7,24 @@
 #
 # The mixers run at 48 kHz only and have no thru, and the driver has no output volume, so nothing here
 # switches a rate, a thru or a volume. The tests run in the order that needs the fewest physical steps:
-#   0. with no mixer needed: the tools are built; the driver built in this tree, and the installed one if
+#   1. with no mixer needed: the tools are built; the driver built in this tree, and the installed one if
 #      there is one, keep their transaction lists inside a memory page (check-txlists: one that crosses
 #      a page can panic the Mac); the Api frameworks built here export Rane's names. Then, with no
 #      Sixty-series mixer attached (or one in its firmware updater, or no driver loaded), it says so and
 #      stops: nothing below runs. With a debug driver's simulated mixer on instead (sixtysim,
 #      docs/SIMULATOR.md), it fails and stops: these tests are for a mixer. Up to here nothing opens a device:
 #      the checks read files, CoreAudio's device list and the USB registry;
-#   1. with the mixer attached, nothing else: driver status (the model, running firmware, a high-speed
+#   2. with the mixer attached, nothing else: driver status (the model, running firmware, a high-speed
 #      link, this Mac's USB port), the model's Api framework as Serato calls it (sixtyapitest, both
 #      slices; the Sixty-Four has none), the device at 48 kHz with another rate refused, the device's
 #      channels the model's, each MIDI setting the model has set and put back, the input safety offset
 #      setting, and the early capture read working;
-#   2. with --loopback (the loopback through the mixer, set up as tools/latency/README.md says; the tests
+#   3. with --loopback (the loopback through the mixer, set up as tools/latency/README.md says; the tests
 #      play clicks and a loud tone into it): restarts, no stale audio at stream start, a glitch test (with
 #      no 0x37 heartbeat sent), IO buffer sizes, the level meters, and in a debug build (installed with
 #      make install DEBUG=1) the glitch test under load, the capture packet sizes, the early capture read
 #      and the fault hooks;
-#   3. unless --no-physical: steps for a person at the mixer (sleep and wake the Mac, unplug and replug
+#   4. unless --no-physical: steps for a person at the mixer (sleep and wake the Mac, unplug and replug
 #      while idle and while a stream runs), all of them last. The loopback cable and the wiring stay as they
 #      are. There is no separate gate: the first step waits up to HWTEST_GATE_WAIT (default 900 s) for
 #      someone to walk there, and if nobody does it, every step at the mixer is skipped. Each later step
@@ -159,12 +159,12 @@ chnum() {   # <in|out> <number or name>
 # The MIDI settings, as sixtypanel prints them: midi_get 'MIDI Out Ch' gives "1" or "off".
 midi_get() { "$PANEL" midi 2>/dev/null | sed -nE "s/^  $1 *: *//p" | head -1; }
 
-# ---------------------------------------------------------------------------- 0. without a mixer
+# ---------------------------------------------------------------------------- 1. without a mixer
 
 echo "Sixty-series hardware tests, $(date)"
 echo "(not yet run on a mixer: report what they say)"
 echo
-echo "== 0. without a mixer"
+echo "  == Step 1. without a mixer ($(date +%H:%M:%S))"
 for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sixtydbg" "$B/chrec" "$B/meters" "$B/startcheck" "$B/devprobe" "$B/memload" "$ROOT/SixtyDevice" "$ROOT/sixtydump"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
@@ -237,11 +237,14 @@ else
 fi
 [ $BUILD = release ] && echo "(the debug-only tests will be skipped: make install DEBUG=1 installs a debug build)"
 echo "driver log: $DRVLOG"
+# When the person is needed: not yet timed on this model (no hwtest has run on a mixer), so the line is the
+# same with and without --loopback.
+[ $PHYSICAL = 1 ] && echo "The steps at the mixer come last, in step 4, after the automatic tests: not yet timed on this model."
 echo
 
-# ---------------------------------------------------------------------------- 1. the mixer only
+# ---------------------------------------------------------------------------- 2. the mixer only
 
-echo "== 1. mixer attached, nothing else"
+echo "  == Step 2. mixer attached, nothing else ($(date +%H:%M:%S))"
 
 # The status: the model, running firmware with a version (the firmware updater is caught above), a
 # serial string (every mixer reports the same one, RH.01.00), a high-speed link (full speed carries no
@@ -348,9 +351,9 @@ else
 fi
 echo
 
-# ---------------------------------------------------------------------------- 2. loopback
+# ---------------------------------------------------------------------------- 3. loopback
 
-echo "== 2. loopback through the mixer"
+echo "  == Step 3. loopback through the mixer ($(date +%H:%M:%S))"
 LOUT=$(chnum out "$LOOP_OUT"); LIN=$(chnum in "$LOOP_IN")
 NOUT=$(field 'Channels' | sed -nE 's/.*, ([0-9]+) out/\1/p'); NIN=$(field 'Channels' | sed -nE 's/^([0-9]+) in.*/\1/p')
 if [ $LOOPBACK = 0 ]; then
@@ -535,9 +538,9 @@ else
 fi
 echo
 
-# ---------------------------------------------------------------------------- 3. physical steps
+# ---------------------------------------------------------------------------- 4. physical steps
 
-echo "== 3. steps at the mixer"
+echo "  == Step 4. steps at the mixer ($(date +%H:%M:%S))"
 PHYSICAL_TESTS=("the mixer after the Mac sleeps" "unplug and replug, idle" "MIDI settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
 [ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check with the mixer unplugged")
 # There is no separate gate: the first step waits GATE_S for someone to walk there, every later one WAIT_S.
@@ -734,7 +737,7 @@ echo
 # configuration: short enough to paste.
 
 pass=0; fail=0; skip=0
-echo "== summary (the $MODEL, $BUILD build, 48 kHz)"
+echo "  == summary (the $MODEL, $BUILD build, 48 kHz)"
 for r in "${RESULTS[@]}"; do
     IFS='|' read -r s name detail <<< "$r"
     printf '%-4s  %s\n' "$s" "$name"
