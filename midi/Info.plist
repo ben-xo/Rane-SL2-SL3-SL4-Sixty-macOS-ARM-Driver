@@ -14,10 +14,11 @@
 	<string>Rane Sixty-series MIDI Driver</string>
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
+	<!-- The version comes from VERSION: make midi stamps these two at build time. -->
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.2</string>
+	<string>0.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>0.1.2</string>
+	<string>0.0.0</string>
 	<key>CFPlugInDynamicRegistration</key>
 	<string>NO</string>
 	<key>CFPlugInFactories</key>
