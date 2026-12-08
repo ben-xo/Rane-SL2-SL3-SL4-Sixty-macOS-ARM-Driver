@@ -119,4 +119,4 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    more is queued, and the second abort takes what was. Found reading the SL drivers' stop path, which is this
    one. Test: a debug build logs, at each stop, the transfers still queued after each abort (`dbg_xf_queued`),
    and `tools/latency/restartcheck.sh` fails if one is left after the second; the race itself can't be
-   produced on demand. Ported as it is from the SL 2's `c379c30`.
+   produced on demand. Commit `61d2ff4`, ported as it is from the SL 2's `c379c30`.
