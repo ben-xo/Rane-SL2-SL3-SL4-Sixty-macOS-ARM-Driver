@@ -1,7 +1,7 @@
 #!/bin/bash
 # validate.sh [--package <pkg>] [--serato] [--no-physical] — a whole validation pass of this checkout on the
 # box, in one terminal window with one sudo prompt (docs/TEST-DESIGN.md, goal 1a). Before running it: the box
-# attached and the driver's package installed once, and the loopback cable in (see LOOPBACK below). It
+# attached and the driver's package installed once; it asks for the loopback cable (LOOPBACK below) first. It
 # stops early, saying why, if the box isn't attached.
 #   1. It captures the driver's log to disk with a periodic sync, from first to last.
 #   2. The debug build: built and installed (checked against the build), then hwtest with the loopback at the
@@ -35,7 +35,7 @@ USB_BOOT_BCD=39168                           # a bcdDevice meaning no firmware: 
 TOOLS="panel dump apitest latency"           # make targets built first, before the pre-checks (dump: hwtest's live reads)
 PANEL=./sixtypanel                           # the status tool (make panel): "Driver Build : release|DEBUG"
 RATES="48000"                                # the mixers' one rate
-LOOPBACK="the loopback through the mixer, as tools/latency/README.md sets it up (a channel's selector on a USB position, its fader up, to the record bus)"
+LOOPBACK="the mixer's leftmost channel from USB 1-2 (Deck 1 Out) to the record bus: its selector on the USB 1-2 position, its fader up, HIGH, MID, LOW and FILTER centred, FLEXFX off, the crossfader in the middle or the channel's CROSSFADER switch on POST, every other channel down and the microphone off (each model's positions: tools/latency/README.md, \"The loopback, through the mixer\")"
 RTLAT_ARGS=("Deck 1 Out L" "Record In L" 20 64)   # rtlat's out channel, in channel, clicks and IO buffer
 RTLAT_REF="not measured yet"                 # the round trip measured at that buffer, to compare with
 PRE_CHECKS=('! ./sixtypanel status 2>/dev/null | grep -q "SIMULATED MIXER" || { echo "not run: the debug driver'"'"'s simulated mixer is on (sixtysim off first)"; exit 2; }')
@@ -240,9 +240,12 @@ RUN="$ROOT/build/validate-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$RUN"
 exec > >(tee "$RUN/validate.txt") 2>&1
 echo "$BOX validation, $(date); this checkout at $(git rev-parse --short HEAD 2>/dev/null)$(git diff --quiet 2>/dev/null || echo ' (with local changes)'), version $VERSION"
-echo "Assumes $LOOPBACK. Run folder: $RUN"
+echo "Run folder: $RUN"
 
-# One sudo prompt, kept alive for the run, and dropped at the end.
+# The loopback cable, asked for before the one sudo prompt, so nothing plays until it is in: sudo -k first, so
+# the password prompt always comes. sudo is then kept alive for the run, and dropped at the end.
+printf '>>> Connect %s.\n    (then type your Mac'\''s password below to start; validate.loopback)\n' "$LOOPBACK"
+sudo -k
 sudo -v || { echo "not run: sudo is needed to install the driver"; exit 2; }
 ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) &
 SUDO_PID=$!

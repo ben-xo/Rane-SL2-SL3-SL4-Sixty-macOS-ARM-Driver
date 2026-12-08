@@ -194,8 +194,8 @@ hwtest: plugin api panel dump apitest latency
 
 # a whole validation pass in one window (tools/validate.sh, the SL drivers' shared script; docs/TEST-DESIGN.md
 # goal 1a): it installs the debug build and then the release package itself (one sudo prompt), captures the
-# driver's log, runs every automatic check, the steps at the mixer last, and prints one summary. The loopback
-# set up through the mixer, the package installed once before. ARGS="--package <pkg>" tests a given package,
+# driver's log, runs every automatic check, the steps at the mixer last, and prints one summary. It asks for the
+# loopback through the mixer first, the package installed once before. ARGS="--package <pkg>" tests a given package,
 # "--no-physical" leaves out the steps at the mixer. Never run on a mixer: none has been available.
 validate: panel dump apitest latency
 	tools/validate.sh $(ARGS)

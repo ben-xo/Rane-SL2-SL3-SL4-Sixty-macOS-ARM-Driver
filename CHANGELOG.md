@@ -4,6 +4,10 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+### Changed
+
+- **`make validate` asks for the loopback at the start, before its one sudo prompt**, as in the SL drivers: what to set on the mixer, the leftmost channel from USB 1-2 to the record bus, in the shared prompt format, rather than assuming it was set up.
+
 ## [0.1.2] — 2026-12-08
 
 A test build, from the second test report (#8): 0.1.1 worked on a Sixty-Four, and this build fixes the test kit's one false failure there. The driver is unchanged.
