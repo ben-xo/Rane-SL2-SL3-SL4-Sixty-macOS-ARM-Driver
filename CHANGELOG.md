@@ -4,6 +4,10 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+### Fixed
+
+- **The test kit's check "a stream starts" failed when another app had played through the mixer shortly before:** the driver counts each stream's frames from 0 and keeps the last stream's counts after it stops, and the kit waited for the counts to pass the earlier ones. It now sees the reset as the new stream's start (#8).
+
 ### Added
 
 - **Where the newest test build is:** `README.txt` and `Español/LEEME.txt` say it is always at the top of the project's Releases page; and older releases' pages now say they are out of date and point there.

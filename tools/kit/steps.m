@@ -1354,10 +1354,15 @@ static void step_loop_start(KitRun *k) {
     spec.maxSeconds = 5;
     NSString *err = [k audioStart:spec];
     if (err) { [k part:@"START-01" name:@"start" status:FLD value:nil evidence:nil notes:err]; return; }
+    /* The driver counts each stream's frames from 0, and keeps the last stream's counts after it stops: a count below
+       the one read before the start is this stream's, from 0 (an earlier stream, the kit's or another app's, left the
+       higher one: #8). */
     double t0 = [k.be now], rose = -1;
+    uint64_t cap0 = s0.cap_frames, play0 = s0.play_frames;
     while ([k.be now] - t0 < 1.0) {
         [k statusNow:&s];
-        if (s.cap_frames > s0.cap_frames && s.play_frames > s0.play_frames) { rose = [k.be now] - t0; break; }
+        if (s.cap_frames < cap0 || s.play_frames < play0) cap0 = play0 = 0;
+        if (s.cap_frames > cap0 && s.play_frames > play0) { rose = [k.be now] - t0; break; }
         [k.be sleep:0.02];
     }
     [k.be sleep:3.5];

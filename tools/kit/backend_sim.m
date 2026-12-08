@@ -40,6 +40,9 @@
     double _t;
     BOOL _attached, _loopback, _insert, _otherComputer, _uninstalled, _midiOffline;
     BOOL _noDriver;                 /* the answer sim.driver_device: never: the driver never has a device for the mixer */
+    uint64_t _lastFrames;           /* the frame counts the last stream left: the driver keeps them after a stop and
+                                       resets them at the next start; the answer sim.earlier_stream_s plays an earlier
+                                       client's stream before the run, as a tester's Mac may (#8) */
     uint32_t _driverSim;            /* standing in for a debug driver's simulator too: its status's simulated (kit_sim_backend) */
     int _port;                      /* 0 = A, 1 = B */
     int _source;                    /* the channel a source plays into (1-4), 0 = none */
@@ -73,6 +76,7 @@
            kit's prompt (start.plug). */
         _attached = ![_answers[@"sim.usb"] isEqual:@"late"];
         _noDriver = [_answers[@"sim.driver_device"] isEqual:@"never"];
+        _lastFrames = (uint64_t)([_answers[@"sim.earlier_stream_s"] doubleValue] * KIT_RATE);
         _connectedAt = -600;
         _due = [NSMutableArray array];
         _log = [NSMutableArray array];
@@ -405,9 +409,9 @@
     memcpy(st->serial, SIMDATA_SERIAL, strlen(SIMDATA_SERIAL));
     st->port_a = (uint8_t)(_port + 1);
     st->port_b = _otherComputer ? (uint8_t)(2 - _port) : 0;
+    /* The frame counts as the driver keeps them: from 0 at each stream's start, and after a stop, the last stream's. */
     double run = _spec ? _t - _audioStart - 0.01 : 0;
-    uint64_t base = (uint64_t)_streams * 1000000;
-    st->cap_frames = base + (uint64_t)(fmax(0, run) * KIT_RATE);
+    st->cap_frames = _spec ? (uint64_t)(fmax(0, run) * KIT_RATE) : _lastFrames;
     st->play_frames = st->cap_frames;
     st->in_safety_us = 1500;
     /* The driver's simulator has no USB timing to judge the early read by: never judged there. */
@@ -478,6 +482,7 @@
 - (KitCapture *)audioStop {
     KitAudioSpec *spec = _spec;
     if (!spec) return nil;
+    _lastFrames = (uint64_t)(fmax(0, _t - _audioStart - 0.01) * KIT_RATE);
     _spec = nil;
     _streams++;
     if (_attached) {

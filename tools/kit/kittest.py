@@ -61,7 +61,9 @@
    Then the paths that test less, each leaving one file to attach: a run whose driver never has a device for the
    mixer (sim.driver_device: never) runs only the steps that need no driver, asks nothing else, and writes its zip
    with the diagnostic and the driver's log, the driver's device the one failed check; a mixer connected only at the
-   kit's first prompt (sim.usb: late) gives a run as usual; with no mixer ever, the kit saves the diagnostic instead
+   kit's first prompt (sim.usb: late) gives a run as usual; a run after another app's stream through the mixer
+   (sim.earlier_stream_s: the driver keeps its frame counts, and counts the kit's first stream from 0, as in #8)
+   answers START-01 with no failed check; with no mixer ever, the kit saves the diagnostic instead
    and names it; a safety stop (the mixer not plugged back in) writes the zip with the diagnostic, says how to carry
    on, and a second session finishes the run without the stop.
    Then a run where nobody comes to the physical steps (the group's first prompt, phys.idle.unplug, sees no
@@ -735,6 +737,20 @@ def check_one_file(date):
             check("Done, without the driver" in r.stdout and f"attach {zpath}" in r.stdout, f"{tag} the last lines say why, and to attach the zip")
             check_prompts(tag, r.stdout)
             check_results(tag, r.stdout)
+        else:
+            print(r.stdout[-2000:], r.stderr[-2000:])
+    # Another app streamed through the mixer before the run (#8): the driver keeps that stream's frame counts after it
+    # stops and counts the kit's first stream from 0, so the stream-start check must see the counts rise all the same.
+    with tempfile.TemporaryDirectory() as tmp:
+        r = run_sim("sixty-four", {"sim.earlier_stream_s": 283}, tmp)
+        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+        tag = "an earlier stream before the run:"
+        if check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
+            res = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))
+            rec = res["records"]["START-01"]
+            failed = [c["name"] for c in res["validation"] if c["result"] == "fail"]
+            check(rec["status"] == "answered" and 0 <= rec["value"]["start"]["counters_rose_after_s"] < 1 and not failed,
+                  f"{tag} START-01 answered, the counts seen to rise from 0, no check fails" + (f" ({failed[:3]})" if failed else ""))
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
     # The mixer connected only once the kit asks: the run goes on as usual.
