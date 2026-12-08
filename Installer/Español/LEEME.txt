@@ -14,9 +14,9 @@ El instalador (.pkg) sigue el idioma del Mac.
 
 ANTES DE EMPEZAR
 ----------------
-- Es una versión de prueba: nunca se ha usado con un mezclador de la
-  serie Sixty. Nunca lo pruebes antes de una actuación, ni en un Mac
-  que no pueda permitirse fallar.
+- Es una versión de prueba: hasta ahora se ha usado con un Sixty-Four,
+  y nunca con los demás modelos. Nunca lo pruebes antes de una
+  actuación, ni en un Mac que no pueda permitirse fallar.
 - Mantén bajos el master, la cabina y los auriculares del mezclador
   mientras pruebas.
 - Al instalarlo se elimina el driver propio de Rane para estos
@@ -74,14 +74,14 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
 Issues en GitHub: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
-AVISO: TODAVÍA NO SE HA PROBADO CON HARDWARE
---------------------------------------------
-No ha habido ningún mezclador de la serie Sixty con el que probar este
-driver, así que puede que aún no funcione. Lo que sabe de los
-mezcladores sale de los drivers y el firmware de la propia Rane, no de
-un mezclador. Si no funciona, "Desinstalar.command" lo
-elimina; después puedes volver a instalar el driver original de Rane
-si tu Mac lo admite.
+AVISO: DE MOMENTO, PROBADO CON UN SOLO MEZCLADOR
+------------------------------------------------
+Un tester ha usado este driver con un Sixty-Four. El Sixty-One, el
+Sixty-Two y el Sixty-Eight no se han probado nunca, así que con ellos
+puede que aún no funcione: lo que sabe de ellos sale de los drivers y
+el firmware de la propia Rane, no de un mezclador. Si no funciona,
+"Desinstalar.command" lo elimina; después puedes volver a instalar el
+driver original de Rane si tu Mac lo admite.
 
 
 LO QUE NECESITAS
@@ -96,15 +96,15 @@ LO QUE AÚN FALTA: LÉELO PRIMERO
 -------------------------------
 (La misma lista en inglés: README.txt, en la carpeta de arriba.)
 
-Es una versión de prueba. Nadie lo ha usado todavía con un mezclador de
-la serie Sixty, así que puede que no funcione en absoluto.
+Es una versión de prueba. Un tester lo ha usado con un Sixty-Four, y
+el audio, el MIDI y Serato DJ Pro 2.5.5 funcionaron. Nadie lo ha usado
+todavía con los demás modelos, así que con ellos puede que no funcione
+en absoluto.
 
 Sin probar todavía:
-- ninguno de los cuatro mezcladores, en ningún Mac;
-- que Serato DJ Pro 2.5.5 encuentre tu mezclador, y pinchar con
-  timecode (DVS);
-- el Sixty-Four con Serato: parte de cómo Serato comprueba que habla
-  con un Sixty-Four es una suposición nuestra;
+- el Sixty-One, el Sixty-Two y el Sixty-Eight, en ningún Mac;
+- pinchar con timecode (DVS) en Serato DJ Pro 2.5.5, con ningún
+  mezclador;
 - el Sixty-Two Z: tu Mac debería verlo como un Sixty-Two, pero nadie
   lo ha comprobado;
 - un segundo ordenador en el otro puerto USB del mezclador a la vez;
@@ -256,9 +256,9 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
   través de su librería Api (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi),
   y con el Sixty-Four por MIDI.
 - Conecta tu mezclador por USB y abre Serato DJ Pro 2.5.5. Como el driver
-  no se ha probado con hardware, no se sabe todavía si Serato lo
-  detectará: si lo pruebas, cuenta lo que veas en la página del
-  proyecto en GitHub:
+  solo se ha probado con un Sixty-Four, no se sabe todavía si Serato
+  detectará los demás modelos: si lo pruebas, cuenta lo que veas en la
+  página del proyecto en GitHub:
   https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
@@ -289,10 +289,11 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
 
 6. PROBAR E INFORMAR
 --------------------
-Este driver aún no se ha probado con un mezclador: tus resultados
-ayudan. Nunca lo pruebes antes de una actuación. La página de pruebas,
-con cada paso y lo que demuestra, es docs/COMMUNITY-TESTING.md en el
-proyecto en GitHub (en inglés).
+De momento este driver se ha probado con un solo Sixty-Four: tus
+resultados ayudan, sobre todo con los demás modelos. Nunca lo pruebes
+antes de una actuación. La página de pruebas, con cada paso y lo que
+demuestra, es docs/COMMUNITY-TESTING.md en el proyecto en GitHub (en
+inglés).
 
 - "Pruebas.command" (el kit de pruebas) comprueba el driver paso a
   paso y te pide hacer algunas cosas: conectar y desconectar el

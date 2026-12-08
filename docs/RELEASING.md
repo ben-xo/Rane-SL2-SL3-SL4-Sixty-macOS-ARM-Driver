@@ -129,14 +129,15 @@ git push origin vX.Y.Z
 The release's files come from the merge commit, so they are exactly what is committed. Its notes are short,
 for a stranger to read first: whether the release has been tested on hardware, the quick start, what to do if
 macOS blocks it, how to stay up to date, the version's CHANGELOG section down to its known gaps (what is new
-in it is left to the CHANGELOG, linked at the tag), and the files' SHA-256. Until a release has been tested on a mixer, its notes say plainly that it hasn't, and it is
-published as a pre-release (`--prerelease`):
+in it is left to the CHANGELOG, linked at the tag), and the files' SHA-256. Until every model has been tested
+on a mixer, its notes say plainly which have and which haven't, and it is published as a pre-release
+(`--prerelease`):
 
 ```
 D=$(mktemp -d)
 git show $C:Installer/RaneSixty-macOS-Universal.pkg > $D/RaneSixty-macOS-Universal.pkg
 git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
-{ echo '**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on. Never test before a gig, or on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels down while testing. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
+{ echo '**Tested on one mixer so far:** one tester'"'"'s Sixty-Four has run this driver (#8); the Sixty-One, Sixty-Two and Sixty-Eight, and Intel Macs, have never been tried. Never test before a gig, or on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels down while testing. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
   echo
   echo '**Quick start: testing with your mixer**'
   echo '1. Download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip` below and double-click it. In the `Rane-Sixty-Installer` folder, double-click `Install.command` and type your Mac'"'"'s password when it asks. The first time, macOS blocks it (see below); it then unblocks the rest of the folder.'

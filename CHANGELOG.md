@@ -16,6 +16,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 ### Changed
 
 - **The issue forms' question on how the mixer is connected** says that a dock, or an adapter with more than one port, counts as a USB hub, and offers "Not sure"; the kit's file records the exact path either way (#8).
+- **The instructions and the release notes say what has been tested:** the driver has run on one tester's Sixty-Four (#8); the Sixty-One, Sixty-Two and Sixty-Eight, and Intel Macs, have never been tried.
 
 ## [0.1.1] — 2026-12-07
 

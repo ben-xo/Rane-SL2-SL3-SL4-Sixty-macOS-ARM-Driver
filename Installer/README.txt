@@ -10,9 +10,9 @@ los comandos en español.
 
 BEFORE YOU START
 ----------------
-- This is a test build: it has never been run on a Sixty-series mixer.
-  Never test before a gig, or on a Mac you can't afford to have
-  misbehave.
+- This is a test build: so far it has run on one Sixty-Four, and never
+  on the other models. Never test before a gig, or on a Mac you can't
+  afford to have misbehave.
 - Keep the mixer's master, booth and headphone levels down while
   testing.
 - Installing it removes Rane's own driver for these mixers.
@@ -66,13 +66,14 @@ WHICH ONE DO I RUN?
 GitHub issues: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
-WARNING: NOT YET TESTED ON HARDWARE
+WARNING: TESTED ON ONE MIXER SO FAR
 -----------------------------------
-No Sixty-series mixer has been available to test this driver on, so it
-may not work yet. What it knows about the mixers comes from Rane's own
-drivers and firmware, not from a mixer. If it doesn't work,
-"Uninstall.command" removes it; you can then reinstall
-Rane's original driver if your Mac supports it.
+One tester has run this driver on a Sixty-Four. The Sixty-One,
+Sixty-Two and Sixty-Eight have never been tried, so on those it may not
+work yet: what it knows about them comes from Rane's own drivers and
+firmware, not from a mixer. If it doesn't work, "Uninstall.command"
+removes it; you can then reinstall Rane's original driver if your Mac
+supports it.
 
 
 YOU NEED
@@ -87,15 +88,13 @@ KNOWN GAPS: READ THIS FIRST
 ---------------------------
 (The same list in Spanish: Español/LEEME.txt.)
 
-This is a test build. Nobody has used it with a Sixty-series mixer
-yet, so it may not work at all.
+This is a test build. One tester has used it with a Sixty-Four, where
+audio, MIDI and Serato DJ Pro 2.5.5 worked. Nobody has used it with the
+other models yet, so on those it may not work at all.
 
 Never tried yet:
-- any of the four mixers, on any Mac;
-- Serato DJ Pro 2.5.5 finding your mixer, and playing with timecode
-  (DVS);
-- the Sixty-Four with Serato: part of how Serato checks it's talking
-  to a Sixty-Four is our best guess;
+- the Sixty-One, Sixty-Two and Sixty-Eight, on any Mac;
+- playing with timecode (DVS) in Serato DJ Pro 2.5.5, on any mixer;
 - the Sixty-Two Z: it should look like a Sixty-Two to your Mac, but
   nobody has checked;
 - a second computer on the mixer's other USB port at the same time;
@@ -239,9 +238,9 @@ OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
   their Api library (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi), and to
   the Sixty-Four over MIDI.
 - Connect your mixer over USB and open Serato DJ Pro 2.5.5. As the
-  driver hasn't been tested on hardware, it isn't known yet whether
-  Serato will find the mixer: if you try it, please report what you see
-  on the project's GitHub page:
+  driver has only been tested on a Sixty-Four, it isn't known yet
+  whether Serato will find the other models: if you try it, please
+  report what you see on the project's GitHub page:
   https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
@@ -271,9 +270,10 @@ OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
 
 6. TESTING AND REPORTING
 ------------------------
-This driver has not been tested with a mixer yet: your results help.
-Never test before a gig. The test page, with every step and what it
-proves, is docs/COMMUNITY-TESTING.md in the project on GitHub.
+This driver has been tested on one Sixty-Four so far: your results
+help, above all with the other models. Never test before a gig. The
+test page, with every step and what it proves, is
+docs/COMMUNITY-TESTING.md in the project on GitHub.
 
 - "Test-Kit.command" (the test kit) checks the driver step by step and
   asks you to do a few things: plug and unplug the mixer, move its
