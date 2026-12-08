@@ -7,6 +7,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 ### Added
 
 - `CONTRIBUTING.md`: how to set up, build, install a development build, read the driver's log, test with and without a mixer (the simulated mixer and the test kit's simulation included), and send a pull request, shared with the other Rane drivers but for its per-device lines. `AGENTS.md` keeps the rules and what's known about the mixers, and points to it for how to commit, install and run a validation pass; `CLAUDE.md` imports both. The README points to it.
+- Every test run records how long it took, for the times the texts give (`docs/PHRASES.md`, section 2): hwtest writes `hwtest-timings.txt` (each step, test and progress label, and the steps at the mixer), and its summary lists any test whose label says "(not yet timed)" with the seconds it took.
 
 ### Changed
 

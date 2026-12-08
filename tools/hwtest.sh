@@ -97,6 +97,11 @@ done
 
 LOG="${TMPDIR:-/tmp}"; LOG="${LOG%/}/sixty-hwtest-$(date +%Y%m%d-%H%M%S).log"
 exec > >(tee "$LOG") 2>&1
+# The timings, for tools/timings.sh: `key value` lines, a time as HH:MM:SS then seconds since 1970. Beside the
+# log, or where validate says (HWTEST_TIMINGS, its run folder, which holds every hwtest run it makes).
+TIMINGS=${HWTEST_TIMINGS:-${LOG%.log}-timings.txt}
+T_START=$(date +%s)
+printf 'hwtest_start %s %s %s\n' "$(date -r "$T_START" +%H:%M:%S)" "$T_START" "${HWTEST_LABEL:-hwtest $*}" >> "$TIMINGS"
 
 # The driver's log, streamed to a file for the whole run and synced to disk every 5 s (docs/TEST-DESIGN.md,
 # goal 12): a crash, even of the Mac, can't take more than the last few seconds. log stream writes each line
@@ -115,7 +120,42 @@ RESULTS=()
 record() {   # <PASS|FAIL|SKIP> <test> [detail]
     RESULTS+=("$1|$2|${3:-}")
     printf '%-4s  %s%s\n' "$1" "$2" "${3:+  ($3)}"
+    # Its seconds, from the result before it (or its step's start); the open progress label ends here so far.
+    local t; t=$(date +%s)
+    tm "test $((t - T_MARK)) $1 $2"
+    T_MARK=$t
+    [ -n "$RUN_LABEL" ] && RUN_END=$t
 }
+
+# The timings (TIMINGS, above): one line each.
+tm() { echo "$*" >> "$TIMINGS"; }
+clock() { date -r "$1" +%H:%M:%S; }   # <seconds since 1970>: HH:MM:SS
+T_MARK=$T_START          # the last result's time, or the step's start
+STEP_N=; STEP_NAME=; STEP_T0=
+RUN_LABEL=; RUN_T0=; RUN_END=
+UNTIMED=()               # "<seconds>|<label>": the progress labels that say "(not yet timed)", as measured
+# The open progress label's seconds, from the label to its block's last result, and a label that says
+# "(not yet timed)" kept for the summary.
+label_end() {
+    [ -n "$RUN_LABEL" ] || return 0
+    local secs=$(( ${RUN_END:-$RUN_T0} - RUN_T0 ))
+    tm "running $secs $RUN_LABEL"
+    case $RUN_LABEL in *"(not yet timed)"*) UNTIMED+=("$secs|$RUN_LABEL") ;; esac
+    RUN_LABEL=
+}
+# step_mark <n> <name>: after a step's divider, the step before it ends and this one starts.
+step_mark() {
+    label_end; step_end
+    STEP_N=$1; STEP_NAME=$2; STEP_T0=$(date +%s); T_MARK=$STEP_T0
+}
+step_end() {
+    [ -n "$STEP_N" ] || return 0
+    local t; t=$(date +%s)
+    tm "step $STEP_N $(clock "$STEP_T0") $(clock "$t") $((t - STEP_T0)) $STEP_NAME"
+    STEP_N=
+}
+# at_box_mark <start|end>: the first prompt at the mixer, and the end of the last step at the mixer.
+at_box_mark() { local t; t=$(date +%s); tm "at_box_$1 $(clock "$t") $t"; }
 
 status() { "$PANEL" status 2>&1; }
 connected() { [ "$(field 'USB Connected')" = YES ]; }
@@ -132,7 +172,12 @@ wait_until() {   # <description> <command...>: poll every half second, up to WAI
     done
 }
 not() { ! "$@"; }
-running() { echo "      ... $1"; }   # before a test that takes a while, so the script never looks stuck
+# running <label>: before a test that takes a while, so the script never looks stuck; its time is recorded.
+running() {
+    label_end
+    RUN_LABEL=$1; RUN_T0=$(date +%s); RUN_END=
+    echo "      ... $1"
+}
 # <id> <instruction> [seconds]: one instruction for the person at the mixer, in the shared prompt format: the
 # instruction first, then its wait and step id on the next line. One printf, so both lines go out whole and
 # at once.
@@ -243,6 +288,7 @@ echo "Sixty-series hardware tests, $(date)"
 echo "(not yet run on a mixer: report what they say)"
 echo
 echo "  == Step 1. without a mixer ($(date +%H:%M:%S))"
+step_mark 1 "without a mixer"
 for tool in "$PANEL" "$APITEST" "$B/rtlat" "$B/sinetest" "$B/setrate" "$B/sixtydbg" "$B/chrec" "$B/meters" "$B/startcheck" "$B/devprobe" "$B/memload" "$ROOT/SixtyDevice" "$ROOT/sixtydump"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
@@ -297,6 +343,7 @@ if status | grep -q 'SIMULATED MIXER'; then
 fi
 # A debug build accepts the driver's debug commands; errpkts 0 changes nothing.
 if "$B/sixtydbg" errpkts 0 >/dev/null 2>&1; then BUILD=debug; else BUILD=release; fi
+tm "build $BUILD"
 MODEL=$(field 'Model' | sed -E 's/ \(.*//')
 PID=$(field 'Model' | grep -oE '0x[0-9a-f]{4}')
 RATE=$(rate_now)
@@ -328,6 +375,7 @@ echo
 # ---------------------------------------------------------------------------- 2. the mixer only
 
 echo "  == Step 2. mixer attached, nothing else ($(date +%H:%M:%S))"
+step_mark 2 "mixer attached, nothing else"
 
 # The status: the model, running firmware with a version (the firmware updater is caught above), a
 # serial string (every mixer reports the same one, RH.01.00), a high-speed link (full speed carries no
@@ -437,6 +485,7 @@ echo
 # ---------------------------------------------------------------------------- 3. loopback
 
 echo "  == Step 3. loopback through the mixer ($(date +%H:%M:%S))"
+step_mark 3 "loopback through the mixer"
 LOUT=$(chnum out "$LOOP_OUT"); LIN=$(chnum in "$LOOP_IN")
 NOUT=$(field 'Channels' | sed -nE 's/.*, ([0-9]+) out/\1/p'); NIN=$(field 'Channels' | sed -nE 's/^([0-9]+) in.*/\1/p')
 if [ $WITH_LOOPBACK = 0 ]; then
@@ -632,6 +681,7 @@ echo
 # ---------------------------------------------------------------------------- 4. physical steps
 
 echo "  == Step 4. steps at the mixer ($(date +%H:%M:%S))"
+step_mark 4 "steps at the mixer"
 PHYSICAL_TESTS=("the mixer after the Mac sleeps" "unplug and replug, idle" "MIDI settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
 [ -n "$UNPLUGGED_HOOK" ] && PHYSICAL_TESTS+=("check with the mixer unplugged")
 # There is no separate gate: the first step waits GATE_S for someone to walk there, every later one WAIT_S.
@@ -660,6 +710,7 @@ else
         sleeps0=$(pm_events | grep -c Sleep)
         port0=$(field 'USB Port')
         w=$(step_wait)
+        [ $at_box = 0 ] && at_box_mark start
         act phys.sleep "Put the Mac to sleep (Apple menu > Sleep). Wait about 15 s, then wake it." "$w"
         slept=0
         for i in $(seq 1 $((w / 2))); do
@@ -681,7 +732,7 @@ else
         fi
     fi
 fi
-[ $nobody = 1 ] && skip_rest "nobody at the mixer: no sleep and wake seen within ${GATE_S} s"
+[ $nobody = 1 ] && { tm "at_box_skipped nobody at the mixer"; skip_rest "nobody at the mixer: no sleep and wake seen within ${GATE_S} s"; }
 
 if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # Unplug and replug with nothing playing: the device goes and comes back. The driver keeps the MIDI
@@ -698,6 +749,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # The status reads run after the last step at the mixer; a step here that doesn't happen says why they can't.
     reads_skip=""; h0=""
     w=$(step_wait)
+    [ $at_box = 0 ] && at_box_mark start
     act phys.replug.idle.unplug "Unplug the $MODEL's USB cable." "$w"
     if ! WAIT_S=$w wait_until "the mixer to leave USB" not on_usb; then
         if [ $at_box = 0 ]; then
@@ -747,7 +799,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         fi
     fi
     [ -n "$mback" ] && "$PANEL" midi $mback >/dev/null 2>&1
-    [ $nobody = 1 ] && skip_rest "nobody at the mixer: no step at the mixer seen within ${GATE_S} s"
+    [ $nobody = 1 ] && { tm "at_box_skipped nobody at the mixer"; skip_rest "nobody at the mixer: no step at the mixer seen within ${GATE_S} s"; }
 fi
 
 if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
@@ -805,6 +857,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # 0x01; sixtypanel's status reads the driver's cached status, so it can't show this), with the driver host
     # the same as after the idle replug (h0).
     echo ">>> That's all the steps at the mixer."
+    at_box_mark end
     if [ -n "$reads_skip" ]; then
         record SKIP "status reads after a replug" "$reads_skip"
     elif ! WAIT_S=30 wait_until "the mixer to return" connected; then
@@ -828,6 +881,8 @@ echo
 # configuration: short enough to paste.
 
 pass=0; fail=0; skip=0
+label_end; step_end
+tm "hwtest_end $(clock "$(date +%s)") $(date +%s) $(( $(date +%s) - T_START ))"
 echo "  == summary (the $MODEL, $BUILD build, 48 kHz)"
 for r in "${RESULTS[@]}"; do
     IFS='|' read -r s name detail <<< "$r"
@@ -850,8 +905,15 @@ if [ $skip -gt 0 ]; then
         [ "$s" = SKIP ] && printf '  %s: %s\n' "$name" "${detail:-no reason recorded}"
     done
 fi
+# Tests whose progress label says "(not yet timed)": what this run measured, for the label (docs/PHRASES.md,
+# section 2).
+if [ ${#UNTIMED[@]} -gt 0 ]; then
+    echo "Timed in this run (their labels say \"(not yet timed)\"):"
+    for u in "${UNTIMED[@]}"; do printf '  %s: %s s\n' "${u#*|}" "${u%%|*}"; done
+fi
 echo "Configuration: $CONFIG"
 echo "Log: $LOG"
 echo "Driver log: $DRVLOG"
+echo "Timings: $TIMINGS"
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"
 exit $([ $fail = 0 ] && echo 0 || echo 1)
