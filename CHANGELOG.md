@@ -13,6 +13,10 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 - **Where the newest test build is:** `README.txt` and `Español/LEEME.txt` say it is always at the top of the project's Releases page; and older releases' pages now say they are out of date and point there.
 
+### Changed
+
+- **The issue forms' question on how the mixer is connected** says that a dock, or an adapter with more than one port, counts as a USB hub, and offers "Not sure"; the kit's file records the exact path either way (#8).
+
 ## [0.1.1] — 2026-12-07
 
 A test build, from the first test report (#5): the driver now finds the mixer, which 0.1.0 never did, and the test kit always leaves one file to attach.

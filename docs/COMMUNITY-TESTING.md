@@ -52,7 +52,9 @@ file and says: "read it, then drag it into your GitHub issue".
 One GitHub issue form per model (`Sixty-One`, `Sixty-Two` / `Sixty-Two Z`, `Sixty-Four`, `Sixty-Eight`), in
 `.github/ISSUE_TEMPLATE`. Each has the model's own test steps (section 3) as pass / fail / didn't try, and asks
 for:
-- the USB connection: direct or through a hub, and port A or B on the two-port models;
+- the USB connection: direct or through a hub (a dock, or an adapter with more than one port, counts as one, as it
+  has a hub inside), or not sure, and port A or B on the two-port models. The answer is only a hint: the kit's file
+  and the diagnostic record the actual USB path from the registry;
 - what went wrong, in the tester's words, naming a channel by its place from the left and its label;
 - how the test kit ended, by its last lines (done, done without the driver, stopped early, the diagnostic saved
   instead, or it didn't end);

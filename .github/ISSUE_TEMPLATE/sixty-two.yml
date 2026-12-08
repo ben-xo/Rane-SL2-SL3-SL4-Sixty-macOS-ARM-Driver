@@ -23,9 +23,11 @@ body:
     id: connection
     attributes:
       label: How is the mixer connected to the Mac?
+      description: A dock, or an adapter with more than one port, has a USB hub inside, so it counts as a hub. The test kit's file records the exact path either way.
       options:
-        - Directly
-        - Through a USB hub
+        - Directly, or through an adapter with one port
+        - Through a USB hub, a dock, or an adapter with more than one port
+        - Not sure
     validations:
       required: true
   - type: input
