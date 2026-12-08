@@ -4,12 +4,9 @@ A user-space CoreAudio and CoreMIDI driver for Rane's Sixty-series mixers on cur
 and Intel. Rane's own drivers are Intel-only kernel extensions, last supported on macOS 10.14 Mojave or
 10.15 Catalina, depending on the mixer.
 
-> ⚠️ **A test build, not yet tested on hardware.** No Sixty-series mixer has been available, so none of
-> this has been run on one, and it may not work yet. What is known about the mixers comes from Rane's
-> drivers and firmware, not from a mixer. If you own one of these mixers and can help test, download the
-> latest pre-release from [Releases](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases)
-> and follow its quick start; its test kit writes a zip to attach to a new
-> [issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose).
+> ⚠️ **Test builds are out; nothing is confirmed on a mixer yet.** The newest is at the top of
+> [Releases](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases): if you own a Sixty-series mixer, follow its quick start
+> and attach the file its test kit leaves to a new [issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose).
 
 ## Supported mixers
 
@@ -68,6 +65,17 @@ become one universal build for all of them.
 - 🎛️ **Rane SL 2:** [pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver)
 - 🎛️ **Rane SL 3:** [pepeleedj/Rane-SL3-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver)
 - 🎛️ **Rane SL 4:** [pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)
+
+### 🔗 Rane drivers for current Macs
+
+Four separate projects, one per family of Rane hardware: install the one for yours.
+
+| Project | Supports | Status |
+|---|---|---|
+| [Rane SL 2 driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver) | Rane SL 2 | Released |
+| [Rane SL 3 driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) | Rane SL 3 | Released |
+| [Rane SL 4 driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) | Rane SL 4 | Released |
+| [Rane Sixty-series driver](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver) | Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four, Sixty-Eight | Test builds: not yet confirmed on a mixer |
 
 ## Credits and licence
 
