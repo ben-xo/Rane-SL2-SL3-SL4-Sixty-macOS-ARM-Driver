@@ -124,7 +124,9 @@ record() {   # <PASS|FAIL|SKIP> <test> [detail]
     local t; t=$(date +%s)
     tm "test $((t - T_MARK)) $1 $2"
     T_MARK=$t
-    [ -n "$RUN_LABEL" ] && RUN_END=$t
+    [ -z "$RUN_LABEL" ] || RUN_END=$t
+    # Always 0: callers write `cond && record PASS ... || record FAIL ...`, which would record both on a 1.
+    return 0
 }
 
 # The timings (TIMINGS, above): one line each.

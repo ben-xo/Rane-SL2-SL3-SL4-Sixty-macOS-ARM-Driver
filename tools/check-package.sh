@@ -50,7 +50,9 @@
 #      wait for a person is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait). Its
 #      dividers are `  == Step N. <name> (<time>)`, numbered from 1 in order, and `  == summary (...)`, indented
 #      two spaces (validate's are `--- Phase M.` and `== <group>`), and its header names the step with the steps
-#      at the mixer (one line, the same with and without the loopback: not yet timed on this model).
+#      at the mixer (one line, the same with and without the loopback: not yet timed on this model). hwtest's
+#      record() and validate's result() return 0, with and without a progress label open, so a caller's
+#      `cond && record PASS ... || record FAIL ...` records one result, not two.
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
 #      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
 #      "Docs"; review lens 12a).
@@ -449,6 +451,26 @@ check_hwtest_prompts() {
     if [ "$FAILS" = "$mark" ]; then pass "hwtest's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the mixer in step $atbox"; fi
 }
 check_hwtest_prompts
+# Each recorder, run with stand-ins for what it writes to: `true && <it> PASS ... || <it> FAIL ...` must record
+# one result, and `false && ...` one FAIL. hwtest's with no progress label open and with one.
+check_recorders() {
+    local mark=$FAILS out want
+    out=$(RESULTS=(); T_MARK=0; RUN_LABEL=; RUN_END=; tm() { :; }
+          eval "$(sed -n '/^record() {/,/^}/p' "$ROOT/tools/hwtest.sh")"
+          { true && record PASS a || record FAIL a
+            RUN_LABEL=label; true && record PASS b || record FAIL b
+            false && record PASS c || record FAIL c; } >/dev/null
+          printf '%s\n' "${RESULTS[@]}")
+    want=$'PASS|a|\nPASS|b|\nFAIL|c|'
+    [ "$out" = "$want" ] || fail "hwtest's record() doesn't return 0, so 'cond && record PASS || record FAIL' records twice: $(printf '%s' "$out" | tr '\n' ' ')"
+    out=$(RESULTS=(); US=$'\x1f'
+          eval "$(sed -n '/^result() {/,/^}/p' "$ROOT/tools/validate.sh")"
+          { true && result PASS v || result FAIL v; } >/dev/null
+          printf '%s\n' "${RESULTS[@]}" | tr "$US" '|')
+    [ "$out" = "PASS|v|" ] || fail "validate's result() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's record() and validate's result() return 0: 'cond && record PASS || record FAIL' records one result, a label open or not"; fi
+}
+check_recorders
 
 # 12. The CHANGELOG: one line per entry and per sub-bullet, never hard-wrapped.
 check_changelog() {
