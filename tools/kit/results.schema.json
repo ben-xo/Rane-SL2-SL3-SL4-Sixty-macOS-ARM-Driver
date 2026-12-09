@@ -91,6 +91,8 @@
     },
     "files": { "type": "array", "items": { "type": "string" } },
     "run_seconds": { "type": "number", "minimum": 0 },
-    "at_box_seconds": { "type": "number", "minimum": 0 }
+    "at_box_seconds": { "type": "number", "minimum": 0 },
+    "at_box_prompt_seconds": { "type": "number", "minimum": 0 },
+    "at_box_wait_seconds": { "type": "number", "minimum": 0 }
   }
 }

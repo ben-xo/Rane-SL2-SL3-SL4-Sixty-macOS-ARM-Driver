@@ -512,8 +512,17 @@ static NSString *usb_why(KitUSBState u) {
 /* The first prompt of a guided group is its gate (docs/TEST-DESIGN.md, goal 2): an answer, or a change seen,
    means the tester is there. A change the kit watches for waits up to the gate wait then; if nothing comes,
    nobody is at the mixer, and every guided step from there on is skipped with that reason (kit_run_all). */
+/* The steps at the mixer are timed from the first change the tester makes, not from the first prompt, so the wait
+   for someone to get there is in neither: the first prompt of a step for the tester (at_box_prompt), and the
+   first answer or change seen after one (at_box_start), each once a run, in seconds since the run started. */
+- (void)markTester:(NSString *)mark {
+    if (self.forTester && !self.scratch[mark]) self.scratch[mark] = @([self.be now] - self.runStart);
+}
+
 - (NSString *)ask:(NSString *)key en:(NSString *)en es:(NSString *)es kind:(KitAskKind)kind {
+    [self markTester:@"at_box_prompt"];
     NSString *a = [self.be ask:key text:kit_l(en, es) kind:kind];
+    if (a) [self markTester:@"at_box_start"];
     self.awaitingTester = nil;
     return a;
 }
@@ -521,7 +530,9 @@ static NSString *usb_why(KitUSBState u) {
 - (BOOL)waitFor:(NSString *)key en:(NSString *)en es:(NSString *)es until:(BOOL (^)(void))cond timeout:(double)s {
     NSString *group = self.awaitingTester;
     double t = group ? MAX(s, kit_gate_wait()) : s, t0 = [self.be now];
+    [self markTester:@"at_box_prompt"];
     BOOL ok = [self.be waitFor:key text:kit_l(en, es) until:cond timeout:t];
+    if (ok) [self markTester:@"at_box_start"];
     if (group && !ok && [self.be now] - t0 >= t - 1)
         self.nobody = [NSString stringWithFormat:@"not run: nobody at the mixer: nothing seen within %.0f s of the %@ steps' first prompt (%@)", t, group, key];
     self.awaitingTester = nil;
@@ -762,12 +773,16 @@ static NSArray *folder_files(NSString *dir) {
         @"simulated": @((BOOL)([self.be isSimulation] || self.simulatedMixer)), @"config": self.config, @"validation": self.validation,
         @"records": records, @"steps": steps, @"files": folder_files(self.outDir),
     } mutableCopy];
-    /* The run's times (tools/timings.sh reads them): the whole run so far, from its start (a break between sessions
-       included), and from the first step for the tester to the end of the last, once one has run. */
+    /* The run's times (tools/timings.sh reads them), each to a tenth of a second: the whole run so far, from its start
+       (a break between sessions included); the time at the mixer, from the first change the tester makes in a step for
+       them to the end of the last such step; when the first of those steps' prompts came, in seconds since the run
+       started; and the wait from that prompt to that change, someone getting to the mixer, which is in neither. */
     double runSecs = -1, atBoxSecs = -1;
+    NSNumber *prompt = self.scratch[@"at_box_prompt"], *start = self.scratch[@"at_box_start"], *end = self.scratch[@"at_box_end"];
     if (self.scratch[@"run_started"]) results[@"run_seconds"] = @(runSecs = round(([self.be now] - self.runStart) * 10) / 10);
-    if (self.scratch[@"at_box_start"] && self.scratch[@"at_box_end"])
-        results[@"at_box_seconds"] = @(atBoxSecs = round(([self.scratch[@"at_box_end"] doubleValue] - [self.scratch[@"at_box_start"] doubleValue]) * 10) / 10);
+    if (start && end) results[@"at_box_seconds"] = @(atBoxSecs = round((end.doubleValue - start.doubleValue) * 10) / 10);
+    if (prompt) results[@"at_box_prompt_seconds"] = @(round(prompt.doubleValue * 10) / 10);
+    if (prompt && start) results[@"at_box_wait_seconds"] = @(round((start.doubleValue - prompt.doubleValue) * 10) / 10);
     [self writeJSON:results name:@"results.json"];
 
     /* summary.txt: the same, for a person to read before attaching the zip. */
@@ -1069,11 +1084,11 @@ NSString *kit_run_all(KitRun *k) {
             printf("\n-- [%s] %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String);
             fflush(stdout);
             /* Run it; a step that fails is recorded and the run goes on. The steps for the tester (the guided phases'
-               guided steps, and the ones that measure a guided setup) are the time at the mixer: from the first one's
-               start to the last one's end, in seconds since the run started. */
+               guided steps, and the ones that measure a guided setup) are the time at the mixer: from the first change
+               the tester makes in one (markTester) to the last one's end, in seconds since the run started. */
             double t0 = [k.be now];
             BOOL forTester = phase_guided(ph) && (s->kind == 'g' || s->after);
-            if (forTester && !k.scratch[@"at_box_start"]) k.scratch[@"at_box_start"] = @(t0 - k.runStart);
+            k.forTester = forTester;
             NSString *status = @"done";
             k.stepParts = [NSMutableArray array];
             k.stepChecks = [NSMutableArray array];
@@ -1091,7 +1106,8 @@ NSString *kit_run_all(KitRun *k) {
             k.stepParts = nil;
             k.stepChecks = nil;
             k.stepState[key] = @{ @"status": status, @"seconds": @(round(([k.be now] - t0) * 10) / 10) };
-            if (forTester) k.scratch[@"at_box_end"] = @([k.be now] - k.runStart);
+            k.forTester = NO;
+            if (forTester && k.scratch[@"at_box_start"]) k.scratch[@"at_box_end"] = @([k.be now] - k.runStart);
             [k save];
         }
     }

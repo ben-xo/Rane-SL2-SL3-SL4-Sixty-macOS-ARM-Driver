@@ -15,6 +15,8 @@
    - it finishes and writes rane-sixty-results-<model>-<date>.zip;
    - results.json matches tools/kit/results.schema.json, and its file list is the zip's;
    - results.json has run_seconds and at_box_seconds, and summary.txt's Time line gives them;
+   - results.json has at_box_prompt_seconds and at_box_wait_seconds (the first prompt for the tester, and the wait
+     from it to the first change they make, where the time at the mixer starts), and the three fit in the run;
    - the diagnostic in the results ends with its "== Run time", as sixtydiag's report does;
    - every question has a record: unsafe and none ones "not-asked" with their reason, the rest asked
      unless they don't apply to the model; the scripted skip recorded as skipped; nothing failed; every
@@ -473,6 +475,11 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
           f"{tag} the diagnostic in the results ends with its run time, as sixtydiag's does ({', '.join(n[len(top) + 1:] for n in diag)})")
     check(want and 0 < box < run and run >= total - 0.05 * len(res["steps"]) and want in summary.splitlines(),
           f"{tag} results.json has run_seconds ({run}, the steps' total {total:.1f}) and at_box_seconds ({box}), and summary.txt's Time line says them")
+    # The time at the mixer starts at the first change the tester makes, after the first prompt for them: the prompt's
+    # time and the wait to that change are apart, and the three fit in the run.
+    prompt, wait = res.get("at_box_prompt_seconds"), res.get("at_box_wait_seconds")
+    check(prompt is not None and wait is not None and box is not None and 0 < prompt and 0 <= wait and prompt + wait + box <= run + 0.2,
+          f"{tag} results.json has at_box_prompt_seconds ({prompt}) and at_box_wait_seconds ({wait}), and prompt + wait + at the mixer fit in the run")
     check(res["config"].get("serato_deck_numbering"), f"{tag} the tester's Serato deck numbering is in the config")
     last = {"sixty-one": "1.20", "sixty-two": "2.53", "sixty-two-z": "2.53", "sixty-four": "1.11", "sixty-eight": "1.40"}[model]
     check(res["config"].get("firmware_mode", "").startswith("running firmware") and res["config"].get("firmware_rane_last") == last

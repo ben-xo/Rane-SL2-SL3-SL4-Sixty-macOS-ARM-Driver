@@ -287,6 +287,8 @@ void kit_say_no_answer(double limit);
                                               why every step that needs the driver is skipped from then on */
 @property double runStart;                 /* when the run started, on this session's clock (before 0 in a run carried
                                               on from an earlier session): where a log read over the whole run starts */
+@property BOOL forTester;                  /* the running step is one for the tester, in a guided phase: its first
+                                              prompt and the first change it sees time the steps at the mixer */
 
 /* Record one part of a question's answer. status: answered, partial, skipped, not-asked, failed. */
 - (void)part:(NSString *)qid name:(NSString *)part status:(NSString *)status value:(id)value

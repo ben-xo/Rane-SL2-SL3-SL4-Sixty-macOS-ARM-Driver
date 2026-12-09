@@ -55,7 +55,9 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
   "steps": [ { "key": "loop.latency", "section": "5. The loopback through the mixer", "status": "done", "seconds": 61.2 }, ... ],
   "files": [ "captures/hid-reports.txt", ... ],
   "run_seconds": 1079.4,
-  "at_box_seconds": 960.2
+  "at_box_seconds": 960.2,
+  "at_box_prompt_seconds": 74.8,
+  "at_box_wait_seconds": 12.5
 }
 ```
 
@@ -108,11 +110,14 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
   how long it took. `section` is its section of the test script (`docs/COMMUNITY-TESTING.md`, section 3).
 - **`files`**: every file in the folder, as the zip holds them.
 - **`run_seconds`**: the whole run, from its start to its results, a break between sessions included (a run
-  carried on after a safety stop). **`at_box_seconds`**: from the start of the first step for the tester (the
-  guided steps of "1. At the Mac", "2. At the mixer" and "3. Physical steps", and the steps that measure a guided
-  setup) to the end of the last; absent when none ran. Both in seconds, to a tenth; `summary.txt` gives them as
-  its `Time:` line, and `tools/timings.sh <zip>` as the texts give times (`docs/PHRASES.md`, section 2), with
-  each step's seconds.
+  carried on after a safety stop). **`at_box_seconds`**: the steps for the tester (the guided steps of "1. At
+  the Mac", "2. At the mixer" and "3. Physical steps", and the steps that measure a guided setup), from the first
+  answer or change the tester makes in one to the end of the last; absent when none was made. It starts at that
+  change, not at the first prompt, so the wait for someone to get there is in no time but its own:
+  **`at_box_prompt_seconds`**, when the first of those steps' prompts came, since the run started; and
+  **`at_box_wait_seconds`**, from that prompt to the first change. Each in seconds, to a tenth; `summary.txt`
+  gives the run and the time at the mixer as its `Time:` line, and `tools/timings.sh <zip>` as the texts give
+  times (`docs/PHRASES.md`, section 2), with each step's seconds.
 
 ## What is never in it
 
