@@ -154,7 +154,9 @@ step_end() {
     tm "step $STEP_N $(clock "$STEP_T0") $(clock "$t") $((t - STEP_T0)) $STEP_NAME"
     STEP_N=
 }
-# at_box_mark <start|end>: the first prompt at the mixer, and the end of the last step at the mixer.
+# at_box_mark <prompt|start|end>: the first prompt at the mixer; the first change made there (what that prompt
+# waits for), where the steps at the mixer start, so the wait for someone to reach the mixer isn't counted in them;
+# and the end of the last step at the mixer.
 at_box_mark() { local t; t=$(date +%s); tm "at_box_$1 $(clock "$t") $t"; }
 
 status() { "$PANEL" status 2>&1; }
@@ -713,7 +715,7 @@ else
         sleeps0=$(pm_events | grep -c Sleep)
         port0=$(field 'USB Port')
         w=$(step_wait)
-        [ $at_box = 0 ] && at_box_mark start
+        [ $at_box = 0 ] && at_box_mark prompt
         act phys.sleep "Put the Mac to sleep (Apple menu > Sleep). Wait about 15 s, then wake it." "$w"
         slept=0
         for i in $(seq 1 $((w / 2))); do
@@ -725,6 +727,7 @@ else
             [ $at_box = 0 ] && nobody=1
             record SKIP "the mixer after the Mac sleeps" "no sleep and wake seen within ${w} s"
         else
+            [ $at_box = 0 ] && at_box_mark start
             at_box=1
             sleep 8   # the driver's settle check runs 4 s after the wake
             if connected && [ "$(rate_now)" = 48000 ] && [ "$(field 'USB Port')" = "$port0" ]; then
@@ -752,7 +755,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # The status reads run after the last step at the mixer; a step here that doesn't happen says why they can't.
     reads_skip=""; h0=""
     w=$(step_wait)
-    [ $at_box = 0 ] && at_box_mark start
+    [ $at_box = 0 ] && at_box_mark prompt
     act phys.replug.idle.unplug "Unplug the $MODEL's USB cable." "$w"
     if ! WAIT_S=$w wait_until "the mixer to leave USB" not on_usb; then
         if [ $at_box = 0 ]; then
@@ -765,6 +768,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         fi
     else
         # Seen leaving USB: someone is at the mixer.
+        [ $at_box = 0 ] && at_box_mark start
         at_box=1
         # The device's own check that needs the mixer gone, while it surely is (before the replug prompt).
         if [ -n "$UNPLUGGED_HOOK" ]; then
