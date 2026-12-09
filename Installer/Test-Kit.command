@@ -26,8 +26,8 @@ msg "It plays quiet tones, asks you to do a few things (plug and unplug the mixe
     "Reproduce tonos suaves, te pide hacer algunas cosas (conectar y desconectar el mezclador, mover sus controles,"
 msg "and asks a few questions. Its results zip includes the diagnostic: attach the zip to your model's test report on GitHub." \
     "reproducir una fuente) y te hace unas preguntas. Su zip de resultados incluye el diagnóstico: adjunta el zip al test report de tu modelo en GitHub."
-msg "If something's wrong and you only want to report it, run Diagnostic-Capture.command instead (no questions)." \
-    "Si algo va mal y solo quieres informar, ejecuta Diagnostic-Capture.command, en la carpeta de arriba (sin preguntas; en inglés)."
+msg "To report a problem only, run Diagnostic-Capture.command instead, for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report." \
+    "Para solo informar de un problema, ejecuta en su lugar Diagnostic-Capture.command, en la carpeta de arriba (en inglés), para cuando algo falla: sin preguntas, un archivo de texto en el Escritorio para adjuntar a un \"Bug report\"."
 echo ""
 if [ -x /usr/local/bin/sixtykit ]; then
     /usr/local/bin/sixtykit

@@ -67,8 +67,8 @@ msg " - Serato DJ (2.5.5) libraries: SixtyOneApi, SixtyTwoApi and" \
     " - Librerías Serato DJ (2.5.5): SixtyOneApi, SixtyTwoApi y"
 msg "   SIXTY-EIGHTApi.framework, in /Library/Frameworks" \
     "   SIXTY-EIGHTApi.framework, en /Library/Frameworks"
-msg " - The audio engine (coreaudiod) and MIDI server (MIDIServer) were restarted." \
-    " - Motor de audio (coreaudiod) y servidor MIDI (MIDIServer) recargados."
+msg " - The audio engine (coreaudiod) has been restarted. So has the MIDI server (MIDIServer)." \
+    " - Se ha reiniciado el motor de audio (coreaudiod). También el servidor MIDI (MIDIServer)."
 msg " - If Rane's original driver was installed, it has been removed." \
     " - Si estaba instalado el driver original de Rane, se ha eliminado."
 msg " - No restart needed, except on an Intel Mac that had" \

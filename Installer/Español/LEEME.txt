@@ -39,9 +39,9 @@ INICIO RÁPIDO: PROBAR CON TU MEZCLADOR
    (hace falta una cuenta gratuita de GitHub), elige el "test report"
    de tu mezclador, rellénalo y arrastra el zip que el kit dejó en tu
    Escritorio.
-¿Algo va mal? Haz doble clic en Diagnostic-Capture.command, en la
-carpeta de arriba, y adjunta el archivo que escribe a un "Bug report",
-en el mismo enlace.
+Haz doble clic en Diagnostic-Capture.command, en la carpeta de arriba,
+para cuando algo falla: sin preguntas, un archivo de texto en el
+Escritorio para adjuntar a un "Bug report", en el mismo enlace.
 
 
 SI MACOS LO BLOQUEA
@@ -69,9 +69,9 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
   Escritorio que ya incluye el diagnóstico: adjunta el zip al formulario
   de informe de pruebas ("test report") de tu mezclador en GitHub.
 - Diagnostic-Capture.command, en la carpeta de arriba (solo en
-  inglés): para cuando algo va mal. Sin preguntas, un archivo de texto
-  en tu Escritorio: adjúntalo a un "Bug report" en GitHub. También
-  funciona antes de instalar.
+  inglés). Para cuando algo falla: sin preguntas, un archivo de texto en
+  el Escritorio para adjuntar a un "Bug report". También funciona antes
+  de instalar.
 - Panel-de-Control.command muestra el estado del mezclador (la app
   Sixty Control Panel).
 Issues en GitHub: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
@@ -131,9 +131,10 @@ del mezclador. Deja un zip en tu Escritorio, con el diagnóstico dentro:
 adjúntalo a un issue nuevo en GitHub, con el formulario de tu
 mezclador, en
 https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
-Si algo va mal, "Diagnostic-Capture.command" (en la carpeta de arriba)
-escribe un archivo para un "Bug report", y "Desinstalar.command"
-elimina el driver.
+Ejecuta "Diagnostic-Capture.command" (en la carpeta de arriba) para
+cuando algo falla: sin preguntas, un archivo de texto en el Escritorio
+para adjuntar a un "Bug report". "Desinstalar.command" elimina el
+driver.
 
 
 ENTÉRATE DE LO NUEVO
@@ -318,8 +319,9 @@ proyecto en GitHub (en inglés).
   deja igualmente un archivo para adjuntar, y sus últimas líneas dicen
   cuál.
 - "Diagnostic-Capture.command" (el diagnóstico, en la carpeta de
-  arriba) deja rane-sixty-diagnostic-<fecha>-<hora>.txt en tu
-  Escritorio: adjúntalo a un "Bug report", si algo va mal.
+  arriba). Para cuando algo falla: sin preguntas, un archivo de texto en
+  el Escritorio para adjuntar a un "Bug report". Deja
+  rane-sixty-diagnostic-<fecha>-<hora>.txt.
 - Ninguno guarda tu nombre, el nombre de tu Mac, números de serie ni
   archivos personales. Lee lo que han escrito antes de adjuntarlo.
 

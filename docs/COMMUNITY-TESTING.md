@@ -9,8 +9,9 @@ What the testing has to answer, one question per ID, is in `docs/OPEN-QUESTIONS.
 
 ## 1. The diagnostic: one command, one file
 
-A tester runs one command, `sixtydiag`, or double-clicks `Diagnostic-Capture.command` (the diagnostic: no
-questions; English only, `docs/LOCALISATION.md`) from the download, which runs the download's own copy, so it
+A tester runs one command, `sixtydiag`, or double-clicks `Diagnostic-Capture.command` (the diagnostic,
+for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report; English only,
+`docs/LOCALISATION.md`) from the download, which runs the download's own copy, so it
 works before the driver is installed. It is `tools/sixtydiag.sh`. It needs no `sudo`, sends nothing to the mixer except the read-only queries `sixtydump` already makes, and
 writes one plain-text file to the Desktop: `rane-sixty-diagnostic-<date>-<time>.txt`. It then opens the
 file and says: "read it, then drag it into your GitHub issue".

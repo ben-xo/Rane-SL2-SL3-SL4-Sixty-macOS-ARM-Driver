@@ -31,8 +31,8 @@ the mixers comes from Rane's own drivers and firmware, and from Serato DJ Pro 2.
    mixer's firmware.
 4. Open a new issue with your model's test report form, and attach the zip it writes on your Desktop.
 
-If something's wrong instead, run `Diagnostic-Capture.command` (no questions) and attach the
-file it writes to a Bug report. Never test before a gig. `Uninstall.command` removes the driver.
+Run `Diagnostic-Capture.command` for when something's wrong: no questions, one text file on your Desktop to
+attach to a Bug report. Never test before a gig. `Uninstall.command` removes the driver.
 
 **What we most want to know first:** whether your Mac sees the mixer and plays through it, and which firmware
 your mixer runs (the test kit and the diagnostic record it).

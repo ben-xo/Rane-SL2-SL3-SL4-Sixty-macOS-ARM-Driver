@@ -34,8 +34,9 @@ QUICK START: TESTING WITH YOUR MIXER
    (a free GitHub account is needed), choose your mixer's "test
    report", fill it in, and drag in the zip the kit left on your
    Desktop.
-Something wrong instead? Double-click Diagnostic-Capture.command, and
-attach the file it writes to a "Bug report", at the same link.
+Double-click Diagnostic-Capture.command for when something's wrong: no
+questions, one text file on your Desktop to attach to a Bug report, at
+the same link.
 
 
 IF MACOS BLOCKS IT
@@ -61,9 +62,9 @@ WHICH ONE DO I RUN?
   mixer and a few questions. It writes a zip on
   your Desktop that already holds the diagnostic: attach the zip to the
   test report form for your mixer on GitHub.
-- Diagnostic-Capture.command: for when something's wrong. No
-  questions, one text file on your Desktop: attach it to a Bug report on
-  GitHub. It works before installing too.
+- Diagnostic-Capture.command. For when something's wrong: no questions,
+  one text file on your Desktop to attach to a Bug report. It works
+  before installing too.
 - Control-Panel.command shows the mixer's status (the Sixty Control
   Panel app).
 GitHub issues: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
@@ -120,8 +121,9 @@ If you try it: plug in your mixer and run the test kit,
 mixer's firmware. It saves a zip on your Desktop, with the diagnostic
 in it: attach it to a new issue for your mixer at
 https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
-If something goes wrong, "Diagnostic-Capture.command" writes one file
-for a Bug report, and "Uninstall.command" removes the driver.
+Run "Diagnostic-Capture.command" for when something's wrong: no
+questions, one text file on your Desktop to attach to a Bug report.
+"Uninstall.command" removes the driver.
 
 
 STAY UP TO DATE
@@ -293,9 +295,9 @@ finds out: docs/COMMUNITY-TESTING.md in the project on GitHub.
   diagnostic in it: attach the zip to the test report form for your
   mixer on GitHub. If it can't test the mixer, it still leaves one file
   to attach, and its last lines say which.
-- "Diagnostic-Capture.command" (the diagnostic) writes
-  rane-sixty-diagnostic-<date>-<time>.txt on your Desktop: attach it
-  to a Bug report, for something that's wrong.
+- "Diagnostic-Capture.command" (the diagnostic). For when something's
+  wrong: no questions, one text file on your Desktop to attach to a Bug
+  report. It writes rane-sixty-diagnostic-<date>-<time>.txt.
 - Neither keeps your name, your Mac's name, serial numbers or personal
   files. Read what they wrote before you attach it.
 
