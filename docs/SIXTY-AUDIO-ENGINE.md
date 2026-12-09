@@ -109,17 +109,17 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    product ID; the start-up line "USB at start: sees ..." names what the search finds. The test kit's search
    had the same fault and fix. Test: `make usbmatchtest`, which FAILs with the vendor-keyed search. Commits
    `72d4e5a`, `12e75e2`.
-5. **A transfer could still be queued when a stream's endpoints were removed.** Symptom: none seen; a narrow
-   race in the stop path [read]. Cause: `cap_submit` and `dp_submit` run on the USB queue. Each checks
-   `stream_live()` and then queues its transfer a few microseconds later. The stop moves the generation on and
-   aborts both pipes from the HAL's thread. A handler or retry that passed its check just before can therefore
-   queue a transfer after the abort has returned. That transfer is still queued when `usb_release_audio`
-   selects alternate setting 0 (no endpoints) and destroys the interface. Fix: `usb_release_audio` aborts both
-   pipes, waits for the USB queue, and aborts them again before it releases anything. After the wait nothing
-   more is queued, and the second abort takes what was. Found reading the SL drivers' stop path, which is this
-   one. Test: a debug build logs, at each stop, the transfers still queued after each abort (`dbg_xf_queued`),
-   and `tools/latency/restartcheck.sh` fails if one is left after the second; the race itself can't be
-   produced on demand. Commit `61d2ff4`, ported as it is from the SL 2's `c379c30`.
+5. **A transfer could still be queued when a stream's endpoints were removed.** Symptom: none seen; a narrow race
+   in the stop path [read]. Cause: `cap_submit` and `dp_submit` run on the USB queue. Each checks `stream_live()`
+   and then queues its transfer a few microseconds later. The stop moves the generation on and aborts both pipes
+   from the HAL's thread. A handler or retry that passed its check just before can therefore queue a transfer
+   after the abort has returned. That transfer is still queued when `usb_release_audio` selects alternate setting
+   0 (no endpoints) and destroys the interface. Fix: `usb_release_audio` aborts both pipes, waits for the USB
+   queue, and aborts them again before it releases anything. After the wait nothing more is queued, and the second
+   abort takes what was. Found reading the SL drivers' stop path, which is this one. Test: a debug build logs, at
+   each stop, the transfers still queued after each abort (`dbg_xf_queued`). `tools/stoplog.sh` reads those lines
+   for `tools/latency/restartcheck.sh` and `make validate`, by entry 6's rule. The race itself can't be produced
+   on demand. Commit `61d2ff4`, ported as it is from the SL 2's `c379c30`.
 6. **A stop can find all 192 transfers still queued after the second abort.** Open: what the driver logs to tell
    the two causes apart. Symptom: a debug build's "DBG stop: 192 transfer(s) queued and not completed after the
    second abort", every transfer of the stream (64 capture, 128 playback). Not seen on a Sixty-series mixer: none
@@ -144,10 +144,12 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    entry 5's second abort is there to prevent. Found: the SL 3's validation runs, then its trace of the stop path.
    Test: `make plugin` and `make plugin DEBUG=1`, with 0 warnings, check-txlists and check-kernel-buffers; the
    stop itself can't be produced on demand, and the lines are read from the driver logs of the next runs on a
-   mixer (`tools/latency/restartcheck.sh`, `make validate`). `make validate`'s driver-log check reads them. It
-   fails a failed abort with the mixer attached, a "still" line, a count after the second abort with no completion
-   line before the next stream starts, and a completion later than 30 ms (the top of the stall range). A count
-   that drained within 30 ms passes, as a note ("N stop(s) delivered a completion late (max X ms), none failed").
-   A log without the completion lines fails any count. The SL 3's first run with the lines had one such stop: a
-   count of 1, completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log,
-   2026-12-09]. Commit `cb3d298`, ported from the SL 2's `269d7c4`.
+   mixer (`tools/latency/restartcheck.sh`, `make validate`). `tools/stoplog.sh` reads them, for `make validate`'s
+   driver-log check and `tools/latency/restartcheck.sh` alike. It fails a failed abort with the mixer attached, a
+   "still" line, a count after the second abort with no completion line before the next stream starts, and a
+   completion later than 30 ms (the top of the stall range). A count that drained within 30 ms passes, as a note
+   ("N stop(s) delivered a completion late (max X ms), none failed"). A stop with the mixer gone is exempt from
+   the count rules: with the device gone its completions may never arrive, so a count proves nothing. A log
+   without the completion lines fails any count. The SL 3's first run with the lines had one such stop: a count of
+   1, completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
+   Commit `cb3d298`, ported from the SL 2's `269d7c4`.
