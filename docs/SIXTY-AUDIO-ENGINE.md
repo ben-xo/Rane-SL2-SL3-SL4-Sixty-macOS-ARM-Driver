@@ -163,4 +163,4 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    retried for up to a second, so `port_a` stayed 0 meanwhile. Fix: the MIDI driver also needs the status's
    `connected`, which the plug-in sets only after the connect queries have been answered; a device not yet
    usable is looked at again every 200 ms, as before. Test: `make midipushtest` checks that the transport doesn't
-   take a listed mixer that isn't open, and takes it once it is (it fails without the fix); `make miditest`.
+   take a listed mixer that isn't open, and takes it once it is (it fails without the fix); `make miditest`. Commit `140634f`.
