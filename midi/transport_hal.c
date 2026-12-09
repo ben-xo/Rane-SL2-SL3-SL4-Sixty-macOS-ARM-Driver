@@ -194,15 +194,17 @@ static void tp_rescan(void) {
         dev = tp_device_for(&kSixtyModels[i]);
         if (dev != kAudioObjectUnknown) pid = kSixtyModels[i].pid;
     }
-    /* Usable: its status says this model, running firmware. A device listed but not yet usable (the
-       plug-in lists it as the mixer arrives, and opens it just after; or the mixer is in its firmware
+    /* Usable: its status says this model, running firmware, and the mixer open (connected, which the
+       plug-in sets once its connect queries have been answered, so the status's port_a is this Mac's port
+       by then). A device listed but not yet usable (the plug-in lists it as the mixer arrives, and opens it
+       just after, or up to a second later when the first open is refused; or the mixer is in its firmware
        updater, and may leave it without the list changing) is looked at again shortly. */
     bool usable = false;
     uint32_t sim = 0;
     if (dev != kAudioObjectUnknown) {
         SixtyStatusPacket st;
         CFIndex n = tp_read_data(dev, kTpPropStatus, &st, sizeof st);
-        usable = n >= (CFIndex)offsetof(SixtyStatusPacket, nch_out) && !st.boot_mode && (int)st.model_pid == pid;
+        usable = n >= (CFIndex)offsetof(SixtyStatusPacket, nch_out) && !st.boot_mode && st.connected && (int)st.model_pid == pid;
         sim = usable ? st.simulated : 0;   /* zero-filled from a driver whose status predates the field */
         if (!usable) tp_rescan_later(n >= 0 && st.boot_mode ? TP_BOOT_MS : TP_RETRY_MS);
     }

@@ -140,9 +140,10 @@ where the installer (phase 5) puts it.
   without the location a mixer on another USB port stays the same MIDI device.
 - **Lifecycle.** The device is made with `MIDIDeviceCreate` and `MIDIDeviceNewEntity`, and added with
   `MIDISetupAddDevice`, the first time its mixer appears. At Start the driver takes its devices back from the
-  list MIDIServer passes, by `USBVendorProduct`, and marks them offline. When a mixer comes or goes its device
-  goes online or offline (`kMIDIPropertyOffline`); it isn't removed, so its unique ID, which Serato pairs by, and
-  any settings a user gave it stay. This is what `MIDISetup.h` asks of drivers and what Rane's plug-ins did.
+  list MIDIServer passes, by `USBVendorProduct`, and marks them offline. When a mixer comes (once the HAL
+  plug-in has it open: its status's `connected`, so `port_a` is known by then) or goes, its device goes online
+  or offline (`kMIDIPropertyOffline`); it isn't removed, so its unique ID, which Serato pairs by, and any
+  settings a user gave it stay. This is what `MIDISetup.h` asks of drivers and what Rane's plug-ins did.
   - A device added with `MIDISetupAddDevice` from a version 2 driver's Start appears to clients; one added only
     to Start's list doesn't [measured: a probe plug-in in MIDIServer, macOS 27.0.1, Apple silicon, no mixer].
   - The probe used `MIDIDeviceAddEntity`; this driver uses `MIDIDeviceNewEntity`, which takes the protocol

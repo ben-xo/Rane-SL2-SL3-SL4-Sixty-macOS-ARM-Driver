@@ -153,3 +153,14 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    without the completion lines fails any count. The SL 3's first run with the lines had one such stop: a count of
    1, completed 0.0 ms after the release, and no failed abort [measured: the SL 3's driver log, 2026-12-09].
    Commit `cb3d298`, ported from the SL 2's `269d7c4`.
+7. **The MIDI device could go online before the driver knew this Mac's USB port.** Symptom: none seen (no mixer
+   has run it); reported by a client: an app that reads `'sixs'`'s `port_a` when the MIDI device appears (as
+   Serato DJ Pro does when it classifies a mixer) could read 0, not known, and take this Mac for port A. Cause:
+   the MIDI driver took the HAL's device as usable once the plug-in listed it with the model's product ID and
+   running firmware, without the mixer being open, though its comment said "with the mixer open". The plug-in
+   lists the device after its first open, whose connect queries (0x45 among them) fill `port_a` first; but when
+   that open is refused, about 1 connect in 30 on the SL boxes [measured], the device is listed and the opens are
+   retried for up to a second, so `port_a` stayed 0 meanwhile. Fix: the MIDI driver also needs the status's
+   `connected`, which the plug-in sets only after the connect queries have been answered; a device not yet
+   usable is looked at again every 200 ms, as before. Test: `make midipushtest` checks that the transport doesn't
+   take a listed mixer that isn't open, and takes it once it is (it fails without the fix); `make miditest`.

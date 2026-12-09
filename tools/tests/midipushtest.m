@@ -13,7 +13,9 @@
  *     plug-in's SIXTY_GetPropertyData, in place of the HAL's calls to coreaudiod;
  *   - the driver's input path (on_hidi: policy, parser, packets, event list) as built, with
  *     MIDIReceivedEventList replaced by a stub that notes when each message arrives.
- * The transport's safety-net read is stopped, so every report has to come by push.
+ * First, the transport takes the device only once the engine has the mixer open (its status's connected), so
+ * the status's port_a has been read by then. Then the transport's safety-net read is stopped, so every report
+ * has to come by push.
  *
  * What it measures: from unsol_push to MIDIReceivedEventList, through the engine's notification queue,
  * the listener's queue, the 'sixq' read, the parser and the event list: everything of this project's on
@@ -193,10 +195,19 @@ int main(void) {
     for (size_t i = 0; i < SIXTY_NMODELS; i++) g_set[i] = SIXTY_MIDI_SETTINGS_DEFAULT;
     static const TpCallbacks cb = { .present = present_now, .hidi = on_hidi, .settings = on_settings };
     tp_start(&cb);
-    /* The mixer must be found, and then nothing but the push may bring its MIDI: stop the safety net. */
+    /* Listed but not yet open (its connect queries unanswered, so its port not known): not taken. Once the
+       engine has opened it, the transport's next look, within TP_RETRY_MS, takes it. */
     __block bool found = false;
-    dispatch_sync(g_tp_q, ^{ found = atomic_load(&g_tp_pid) == 0x0011; dispatch_source_cancel(g_tp_timer); });
-    CHECK(found, "the transport didn't find the Sixty-One's device");
+    dispatch_sync(g_tp_q, ^{ found = atomic_load(&g_tp_pid) != 0; });
+    CHECK(!found, "the transport took the Sixty-One's device before the mixer was open");
+    atomic_store(&g_hw_connected, true);
+    for (int i = 0; i < 100 && !found; i++) {
+        usleep(10000);
+        dispatch_sync(g_tp_q, ^{ found = atomic_load(&g_tp_pid) == 0x0011; });
+    }
+    /* The mixer must be found, and then nothing but the push may bring its MIDI: stop the safety net. */
+    dispatch_sync(g_tp_q, ^{ dispatch_source_cancel(g_tp_timer); });
+    CHECK(found, "the transport didn't find the Sixty-One's device once the mixer was open");
 
     run("single reports, 5 ms apart", 0, 400, 1, 5000);
     run("one report every 1 ms", 400, 2400, 1, 1000);
