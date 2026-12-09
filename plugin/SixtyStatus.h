@@ -7,6 +7,7 @@
  */
 #ifndef SIXTY_STATUS_H
 #define SIXTY_STATUS_H
+#include <stddef.h>
 #include <stdint.h>
 
 typedef struct {
@@ -43,6 +44,33 @@ typedef struct {
                                        SIXTY_SIMULATED_REPLAY while it replays a tester's results (sixtysim
                                        replay); 0 = a mixer */
 } SixtyStatusPacket;
+
+/* The layout is fixed: clients read the packet by offset, including ones built apart from this repository, so a
+   field never moves or changes size, and a new one goes after the last. The build fails if one moves, on every
+   slice. */
+_Static_assert(offsetof(SixtyStatusPacket, connected)    ==   0, "status layout: connected");
+_Static_assert(offsetof(SixtyStatusPacket, streaming)    ==   4, "status layout: streaming");
+_Static_assert(offsetof(SixtyStatusPacket, sample_rate)  ==   8, "status layout: sample_rate");
+_Static_assert(offsetof(SixtyStatusPacket, version_maj)  ==  12, "status layout: version_maj");
+_Static_assert(offsetof(SixtyStatusPacket, version_min)  ==  16, "status layout: version_min");
+_Static_assert(offsetof(SixtyStatusPacket, serial)       ==  20, "status layout: serial");
+_Static_assert(offsetof(SixtyStatusPacket, reserved1)    ==  52, "status layout: reserved1");
+_Static_assert(offsetof(SixtyStatusPacket, port_a)       ==  60, "status layout: port_a");
+_Static_assert(offsetof(SixtyStatusPacket, port_b)       ==  61, "status layout: port_b");
+_Static_assert(offsetof(SixtyStatusPacket, cap_frames)   ==  64, "status layout: cap_frames");
+_Static_assert(offsetof(SixtyStatusPacket, play_frames)  ==  72, "status layout: play_frames");
+_Static_assert(offsetof(SixtyStatusPacket, boot_mode)    ==  80, "status layout: boot_mode");
+_Static_assert(offsetof(SixtyStatusPacket, debug_build)  ==  84, "status layout: debug_build");
+_Static_assert(offsetof(SixtyStatusPacket, in_safety_us) ==  88, "status layout: in_safety_us");
+_Static_assert(offsetof(SixtyStatusPacket, early_read)   ==  92, "status layout: early_read");
+_Static_assert(offsetof(SixtyStatusPacket, hub_depth)    ==  96, "status layout: hub_depth");
+_Static_assert(offsetof(SixtyStatusPacket, in_dropouts)  == 104, "status layout: in_dropouts");
+_Static_assert(offsetof(SixtyStatusPacket, usb_link)     == 112, "status layout: usb_link");
+_Static_assert(offsetof(SixtyStatusPacket, model_pid)    == 116, "status layout: model_pid");
+_Static_assert(offsetof(SixtyStatusPacket, nch_out)      == 120, "status layout: nch_out");
+_Static_assert(offsetof(SixtyStatusPacket, nch_in)       == 124, "status layout: nch_in");
+_Static_assert(offsetof(SixtyStatusPacket, simulated)    == 128, "status layout: simulated");
+_Static_assert(sizeof(SixtyStatusPacket)                 == 136, "status layout: size");
 
 /* The status's simulated. */
 #define SIXTY_SIMULATED        1
