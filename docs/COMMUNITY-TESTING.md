@@ -9,8 +9,8 @@ What the testing has to answer, one question per ID, is in `docs/OPEN-QUESTIONS.
 
 ## 1. The diagnostic: one command, one file
 
-A tester runs one command, `sixtydiag`, or double-clicks `Diagnostic-Capture.command` (the diagnostic: a few
-seconds, no questions; English only, `docs/LOCALISATION.md`) from the download, which runs the download's own copy, so it
+A tester runs one command, `sixtydiag`, or double-clicks `Diagnostic-Capture.command` (the diagnostic: no
+questions; English only, `docs/LOCALISATION.md`) from the download, which runs the download's own copy, so it
 works before the driver is installed. It is `tools/sixtydiag.sh`. It needs no `sudo`, sends nothing to the mixer except the read-only queries `sixtydump` already makes, and
 writes one plain-text file to the Desktop: `rane-sixty-diagnostic-<date>-<time>.txt`. It then opens the
 file and says: "read it, then drag it into your GitHub issue".
@@ -113,7 +113,7 @@ steps that need the tester, grouped by where the tester is.
 
 - Test builds are GitHub **pre-releases** (`docs/RELEASING.md`). Their notes say, first, that the build is
   untested, and link to the test page.
-- **Never install one before a gig, or on a Mac you can't afford to have misbehave.** Installing restarts
+- **Never test before a gig.** Nor install a test build on a Mac you can't afford to have misbehave. Installing restarts
   macOS's audio and MIDI services, which interrupts every app using sound.
 - **macOS blocks the first command a tester opens**, because the download isn't notarized. Unzipping a
   downloaded zip passes its quarantine to every file in it, and Gatekeeper rejects each command ("no usable
@@ -194,7 +194,7 @@ Ben's answers to this design's questions (2026-12-03):
 ## 8. The test kit
 
 `sixtykit` (`tools/kit/`), run by double-clicking `Test-Kit.command` (in Spanish, `Español/Pruebas.command`) or from Terminal.
-It has run on one mixer so far, a Sixty-Four (#8: kit 0.1.1); the other models have never been tried.
+Tested on one Sixty-Four so far (#8: kit 0.1.1); the other models have never been tried.
 
 **Two roles in one run.**
 - **It checks what is built**, step by step, as `make hwtest` does: the driver's status, the read-only
@@ -216,7 +216,7 @@ It has run on one mixer so far, a Sixty-Four (#8: kit 0.1.1); the other models h
   with Serato timecode for the Serato part); and what to do (follow each `>>>` line, keep the main and
   headphone levels down, named as the model prints them, x to skip, Ctrl-C to stop). Against the driver's
   simulated mixer it says only what to expect (what the one timed run-through took: 2 min 36 s for the
-  simulated Sixty-Eight, Ben's of 2026-12-04 at `08dfa78`) and to press ENTER at the first prompt. It ends with what to do now. It prints no list of steps to
+  simulated Sixty-Eight, Ben's of 2026-12-04 at `08dfa78`) and to press Return at the first prompt. It ends with what to do now. It prints no list of steps to
   read before acting: the steps come one at a time. It finds the mixer and asks for the model only where the
   product ID can't tell (a Sixty-Two or a Z; their steps are the same). For a maintainer, `sixtykit --plan
   MODEL` prints every step by group, with its key, its time in #8's run (or "untimed") and its wait: 22
@@ -268,7 +268,7 @@ It has run on one mixer so far, a Sixty-Four (#8: kit 0.1.1); the other models h
   for the tester to do something gives them 300 s (900 s as its group's first prompt), or 600 s where an
   optional step may mean fetching another device. A control step (each control, each channel's selector) ends
   by itself once the control has moved and then been still for 3 s, with nothing to press; the record source,
-  set in a menu that may send nothing, ends with ENTER. Every step ends with one result line: `PASS`, `FAIL`
+  set in a menu that may send nothing, ends with Return. Every step ends with one result line: `PASS`, `FAIL`
   or `SKIP` for a check, or one that sums the step up, `DONE` with its checks counted and the questions it
   answered by status (`FAIL` if one failed, `SKIP` and the reason if it ran nothing); steps not run one after
   another for the same reason are given once, by their keys. The driver's log is streamed to the results folder for the

@@ -10,13 +10,13 @@ los comandos en español.
 
 BEFORE YOU START
 ----------------
-- This is a test build: so far it has run on one Sixty-Four, and never
-  on the other models. Never test before a gig, or on a Mac you can't
-  afford to have misbehave.
-- Keep the mixer's master, booth and headphone levels down while
-  testing.
-- Installing it removes Rane's own driver for these mixers.
-  Uninstall.command removes this one.
+- This is a test build. Tested on one Sixty-Four so far; the other
+  models have never been tried. Never test before a gig. Nor on a Mac
+  you can't afford to have misbehave.
+- Keep the mixer's master, booth and headphone levels low.
+- If Rane's original driver is installed, the installer removes it: this
+  driver replaces it. To uninstall, double-click "Uninstall.command", in
+  this folder.
 
 
 QUICK START: TESTING WITH YOUR MIXER
@@ -55,22 +55,23 @@ macOS 12 to 14: right-click the command -> Open, then Open.
 WHICH ONE DO I RUN?
 -------------------
 - Install.command installs the driver; Uninstall.command removes it.
-- Test-Kit.command: to help test the driver with your mixer. Guided, 18
-  minutes on a Sixty-Four, the only model timed so far: quiet tones, a
-  few things to do at the mixer and a few questions. It writes a zip on
+- Test-Kit.command: to help test the driver with your mixer. Guided,
+  about 18 min on a Sixty-Four; not yet timed on the other models
+  (without the optional steps). Quiet tones, a few things to do at the
+  mixer and a few questions. It writes a zip on
   your Desktop that already holds the diagnostic: attach the zip to the
   test report form for your mixer on GitHub.
-- Diagnostic-Capture.command: for when something's wrong. A few
-  seconds, no questions, one text file on your Desktop: attach it to a
-  Bug report on GitHub. It works before installing too.
+- Diagnostic-Capture.command: for when something's wrong. No
+  questions, one text file on your Desktop: attach it to a Bug report on
+  GitHub. It works before installing too.
 - Control-Panel.command shows the mixer's status (the Sixty Control
   Panel app).
 GitHub issues: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
-WARNING: TESTED ON ONE MIXER SO FAR
------------------------------------
-One tester has run this driver on a Sixty-Four. The Sixty-One,
+WARNING: TESTED ON ONE SIXTY-FOUR SO FAR
+----------------------------------------
+Tested on one Sixty-Four so far: one tester's. The Sixty-One,
 Sixty-Two and Sixty-Eight have never been tried, so on those it may not
 work yet: what it knows about them comes from Rane's own drivers and
 firmware, not from a mixer. If it doesn't work, "Uninstall.command"
@@ -82,8 +83,9 @@ YOU NEED
 --------
 - a Mac on macOS 12 (Monterey) or later, Apple Silicon or Intel;
 - the mixer and its USB cable;
-- Serato DJ Pro 2.5.5, if you want to test DVS (later versions don't
-  support these mixers for DVS).
+- Serato DJ Pro 2.5.5, if you want to test DVS. Serato DJ Pro 2.5.5 is
+  the last official version to support the Sixty-One, Sixty-Two,
+  Sixty-Four and Sixty-Eight.
 
 
 KNOWN GAPS: READ THIS FIRST
@@ -109,9 +111,9 @@ Not there, on purpose:
 - no firmware updates: keep the firmware your mixer has (the test kit
   records its version).
 
-Installing it removes Rane's own driver for these mixers. Uninstalling
-removes this one, and you can then put Rane's back if your Mac can run
-it.
+If Rane's original driver is installed, the installer removes it: this
+driver replaces it. Uninstalling removes this one, and you can then put
+Rane's back if your Mac can run it.
 
 If you try it: plug in your mixer and run the test kit,
 "Test-Kit.command". It plays only quiet tones and never touches the
@@ -146,8 +148,9 @@ STAY UP TO DATE
 - Operating system: macOS Monterey (12), Ventura (13), Sonoma (14),
   Sequoia (15), Tahoe (26) & Golden Gate (27).
 - Serato DJ Pro and DAWs:
-  * Made for Serato DJ Pro 2.5.5. Serato DJ Pro versions after 2.5.5
-    don't support these mixers for DVS.
+  * Made for Serato DJ Pro 2.5.5. Serato DJ Pro 2.5.5 is the last
+    official version to support the Sixty-One, Sixty-Two, Sixty-Four and
+    Sixty-Eight.
   * Each mixer appears as a 48 kHz sound card in Ableton Live, Traktor,
     Mixxx, Logic Pro and macOS's system audio, and as a MIDI device.
 - Architecture: a user-space CoreAudio driver (a HAL plug-in on
@@ -157,10 +160,10 @@ STAY UP TO DATE
   need the Mac's security lowered (SIP / Reduced Security). It installs
   one empty extension per mixer in /Library/Extensions, with no code,
   because Serato DJ Pro 2.5.5 looks for it there.
-- If Rane's original driver for any of the four mixers was installed
-  (its kext, its "Audio Control Panel", its settings service, its Api
-  library and its MIDI driver), the installer removes it: this driver
-  replaces it.
+- If Rane's original driver is installed, the installer removes it: this
+  driver replaces it. For any of the four mixers, it removes its kext,
+  its "Audio Control Panel", its settings service, its Api library and
+  its MIDI driver.
 
 
 2. WHAT IS IN THIS FOLDER
@@ -201,15 +204,16 @@ STAY UP TO DATE
 
 3. HOW TO INSTALL IT ON ANY MAC
 -------------------------------
-There are two ways to install it (both install exactly the same, and
-NEITHER needs the computer restarted, except an Intel Mac that had
-Rane's original driver loaded):
+There are two ways to install it, and both install exactly the same.
+No restart needed, except on an Intel Mac that had Rane's original
+driver loaded.
 
 OPTION A (Recommended and quickest):
 1. Double-click "Install.command".
    (If macOS blocks it, see "IF MACOS BLOCKS IT", at the top.)
 2. Approve it when macOS asks (with your Mac's password or Touch ID).
-3. The audio engine and the MIDI server restart by themselves.
+3. The audio engine (coreaudiod) restarts by itself. So does the MIDI
+   server (MIDIServer).
 
 OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
 1. Double-click "RaneSixty-macOS-Universal.pkg" to see the installer.
@@ -220,10 +224,10 @@ OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
 
 * IF THE OTHER MAC BLOCKS FILES COPIED FROM A USB STICK OR A DOWNLOAD:
   If Apple's security warning appears after copying the folder to
-  another Mac, open the Terminal app, type:
+  another Mac, open the Terminal app and type:
     xattr -cr
   (with a space at the end), drag the Rane-Sixty-Installer folder into
-  Terminal and press ENTER. Then open "Install.command" or the ".pkg".
+  Terminal and press Return. Then open "Install.command" or the ".pkg".
 
 * The installer and the uninstaller restart macOS's MIDI server
   (MIDIServer) for every logged-in user: close apps that use MIDI
@@ -232,24 +236,25 @@ OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
 
 4. USE WITH SERATO DJ PRO 2.5.5
 -------------------------------
-- Serato DJ Pro versions after 2.5.5 don't support these mixers for
-  DVS. Download and install Serato DJ Pro 2.5.5.
-- On Macs with an M1/M2/M3/M4 processor, the first time you open an
-  Intel app such as Serato DJ Pro 2.5.5, macOS offers to install
+- Download and install Serato DJ Pro 2.5.5. Serato DJ Pro 2.5.5 is the
+  last official version to support the Sixty-One, Sixty-Two, Sixty-Four
+  and Sixty-Eight.
+- On a Mac with an M1, M2, M3 or M4 processor, the first time you open
+  an Intel app such as Serato DJ Pro 2.5.5, macOS offers to install
   Rosetta 2 in one click if it isn't installed yet.
 - Serato talks to the Sixty-One, Sixty-Two and Sixty-Eight through
   their Api library (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi), and to
   the Sixty-Four over MIDI.
-- Connect your mixer over USB and open Serato DJ Pro 2.5.5. As the
-  driver has only been tested on a Sixty-Four, it isn't known yet
-  whether Serato will find the other models: if you try it, please
+- Connect your mixer over USB and open Serato DJ Pro 2.5.5. Tested on
+  one Sixty-Four so far, so it isn't known yet whether Serato will find
+  the other models: if you try it, please
   report what you see on the project's GitHub page:
   https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
 5. HOW THE DRIVER WORKS DAY TO DAY
 ---------------------------------
-- Hot-plugging: you can plug and unplug the mixer's USB at any time.
+- Hot plugging: you can plug and unplug the mixer's USB at any time.
 - Audio channels, at 48 kHz:
     * Sixty-One and Sixty-Two: 8 outputs and 12 inputs.
     * Sixty-Four and Sixty-Eight: 10 outputs and 12 inputs.
@@ -273,20 +278,18 @@ OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
 
 6. TESTING AND REPORTING
 ------------------------
-This driver has been tested on one Sixty-Four so far: your results
-help, above all with the other models. Never test before a gig. The
-test page, with every step and what it proves, is
-docs/COMMUNITY-TESTING.md in the project on GitHub.
+Tested on one Sixty-Four so far: your results help, above all with the
+other models. Never test before a gig. How to test, and what each step
+finds out: docs/COMMUNITY-TESTING.md in the project on GitHub.
 
 - "Test-Kit.command" (the test kit) checks the driver step by step and
   asks you to do a few things: plug and unplug the mixer, move its
   controls, play a source. It takes about 18 min on a Sixty-Four; not
   yet timed on the other models (that's without the optional steps).
   Every step can be skipped, and it can be stopped and run again to
-  carry on. It plays
-  only quiet test tones: keep the master, booth and headphone levels
-  down. It never updates the firmware. It writes
-  rane-sixty-results-<model>-<date>.zip on your Desktop, with the
+  carry on. It plays only quiet test tones. Keep the mixer's master,
+  booth and headphone levels low. It never updates the firmware. It
+  writes rane-sixty-results-<model>-<date>.zip on your Desktop, with the
   diagnostic in it: attach the zip to the test report form for your
   mixer on GitHub. If it can't test the mixer, it still leaves one file
   to attach, and its last lines say which.

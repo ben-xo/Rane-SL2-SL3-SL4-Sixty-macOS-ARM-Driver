@@ -333,7 +333,7 @@ final class PanelModel: ObservableObject {
         timer = repeatingTimer(every: 0.5) { [weak self] in self?.refresh() }
     }
 
-    /// Show a notice for a few seconds.
+    /// Show a notice for 5 s.
     func show(_ text: String) {
         notice = text
         noticeGeneration += 1

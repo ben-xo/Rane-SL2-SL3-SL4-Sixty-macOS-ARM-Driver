@@ -40,7 +40,7 @@
      "Channel names are Serato's"), and a channel is named by its place and its printed labels.
    - every control it names comes from the panel data (tools/sim/simdata.json, review lens 36): each quoted
      label ('DECK 1', 'SOURCE', the '1' after the USB symbol) is one the model's panel data prints; a word in
-     capitals outside quotes is one of the few that aren't labels (ENTER, USB, MIDI...); a label no drawing shows
+     capitals outside quotes is one of the few that aren't labels (USB, MIDI, BPM...); a label no drawing shows
      comes asked, "(labelled 'FLEXFX MIX LEVEL'?)"; no placeholder is left unfilled; and none of this project's
      own names for controls is used ("gain", "clip", "input selector", "record source selector", "FX on",
      "monitors", "master", in English or Spanish).
@@ -115,6 +115,9 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 KIT = ROOT / "sixtykit"
 MODELS = ["sixty-one", "sixty-two", "sixty-two-z", "sixty-four", "sixty-eight"]
+# Each model's title, as plugin/SixtyModels.h and the kit print it.
+MODEL_TITLE = {"sixty-one": "Sixty-One", "sixty-two": "Sixty-Two", "sixty-two-z": "Sixty-Two Z", "sixty-four": "Sixty-Four",
+               "sixty-eight": "Sixty-Eight"}
 FAILS = []
 # The shared prompt format: the instruction first, then, untranslated, what it waits for and its key.
 PROMPT_RE = re.compile(r"^>>> [^\[\s].*\S$")
@@ -295,7 +298,7 @@ def check_names(tag, out):
 # A quoted label: an opening quote not after a letter (so not an apostrophe: "Mac's"), to the next quote not before one.
 QUOTED_RE = re.compile(r"(?<![A-Za-z])'([^']+?)'(?![A-Za-z])")
 # Words in capitals a prompt may use outside quotes: none of them a label.
-CAPS_OK = {"ENTER", "USB", "MIDI", "BPM", "DJ", "CD", "SL", "DVS"}
+CAPS_OK = {"USB", "MIDI", "BPM", "DJ", "CD", "SL", "DVS"}
 # This project's own names for controls, which no Sixty prints (English and Spanish).
 OWN_NAMES_RE = re.compile(r"\b(gain|trim|clip|input selector|record source selector|FX on|monitors?|master|ganancia|piloto de clip|"
                           r"selector de entrada|selector de fuente de grabación|monitores)\b", re.I)
@@ -432,7 +435,7 @@ def check_format_mutations(run, plan):
         got = FAILS[before:]
         del FAILS[before:]
         return got
-    quit_ = "Quit Serato DJ Pro and any other app using the mixer, then press ENTER. [ENTER when done; x and ENTER if you can't do this]"
+    quit_ = "Quit Serato DJ Pro and any other app using the mixer, then press Return. [Return when done; x and Return if you can't do this]"
     replug = "(waits up to 300 s for the change; phys.idle.replug)"
     broken = {
         "a bracket block before the instruction": run.replace(">>> " + quit_, ">>> [PROMPT start.quit wait=none] " + quit_, 1),
@@ -468,7 +471,8 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
     # step for the tester to the last, within it; the summary's Time line gives both.
     run, box = res.get("run_seconds"), res.get("at_box_seconds")
     total = sum(st["seconds"] for st in res["steps"])
-    want = f"Time: {run / 60:.1f} min in all; {box / 60:.1f} min from the first step for you to the last" if run is not None and box is not None else None
+    want = (f"Time: {run / 60:.1f} min in all; {box / 60:.1f} min of it with the {MODEL_TITLE[model]}."
+            if run is not None and box is not None else None)
     summary = z.read(f"{top}/summary.txt").decode()
     diag = [n for n in names if n.endswith("diagnostic.txt") and "/captures/" not in n]
     check(diag and all(re.search(r"\n== Run time\n\d+\.\d\d s\n\n== end\n$", z.read(n).decode()) for n in diag),
@@ -887,19 +891,19 @@ def main():
             res = check_zip(model, zpath, schema, inits[model], private, skipped)
             check_prompts(f"{model}:", r.stdout)
             check_results(f"{model}:", r.stdout)
-            # The controls end on their own: each midi.ctl prompt watches for the change, with no ENTER to press, and
+            # The controls end on their own: each midi.ctl prompt watches for the change, with no Return to press, and
             # every control the simulated tester moved (all but cue1, which it can't) is captured. The record source,
-            # set in a menu that may send nothing, ends with ENTER.
+            # set in a menu that may send nothing, ends with Return.
             out_lines = r.stdout.splitlines()
             ctl = [(prompt_key(out_lines, i), out_lines[i], out_lines[i + 1]) for i, line in enumerate(out_lines)
                    if line.startswith(">>>") and (prompt_key(out_lines, i) or "").startswith("midi.ctl.")]
             entered = [p[4:50] for k_, p, w in ctl
-                       if not (("ENTER" in p and "for your answer" in w) if k_ == "midi.ctl.recsource" else ("ENTER" not in p and "for the change" in w))]
+                       if not (("Return" in p and "for your answer" in w) if k_ == "midi.ctl.recsource" else ("Return" not in p and "for the change" in w))]
             moved = res["records"]["MIDI-01"]["value"]["controls"] if res else {}
             empty = [n for n, v in moved.items() if n not in ("cue1", "recsource") and not (isinstance(v, str) and v.startswith("not asked"))
                      and not (isinstance(v, dict) and v.get("raw"))]
             check(ctl and not entered and moved and not empty,
-                  f"{model}: each control step ({len(ctl)}) waits for the control, with no ENTER (the record source with ENTER), and captures what it sent"
+                  f"{model}: each control step ({len(ctl)}) waits for the control, with no Return (the record source with Return), and captures what it sent"
                   + (f" (not: {(entered + empty)[:3]})" if entered or empty else ""))
             plan_out = subprocess.run([str(KIT), "--plan", model], capture_output=True, text=True, check=True).stdout
             check_names(f"{model}:", plan_out + r.stdout)
@@ -974,8 +978,8 @@ def main():
                   "the line in the record and its evidence")
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
-    # 3c2. Serato still running after the tester's ENTER: the kit says so and asks again, at the start and after the
-    # Serato steps, until it has quit (sim.serato_stays: how many ENTERs each prompt takes).
+    # 3c2. Serato still running after the tester's Return: the kit says so and asks again, at the start and after the
+    # Serato steps, until it has quit (sim.serato_stays: how many Returns each prompt takes).
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"
         ans.write_text(json.dumps({"sim.serato_stays": {"start.quit": 1, "serato.quit": 2}}))
@@ -1024,6 +1028,13 @@ def main():
             check_prompts(tag, r.stdout)
             res = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))
             recs = res["records"]
+            # The summary's Time line, in the run's language (docs/PHRASES.md, section 2).
+            time_re = (rf"Tiempo: \d+\.\d min en total; \d+\.\d min de ellos con el {MODEL_TITLE[model]}\." if lang == "es"
+                       else rf"Time: \d+\.\d min in all; \d+\.\d min of it with the {MODEL_TITLE[model]}\.")
+            tline = [l for l in zipfile.ZipFile(zpath).read(f"{zpath.stem}/summary.txt").decode().splitlines()
+                     if l.startswith(("Time:", "Tiempo:"))]
+            check(len(tline) == 1 and re.fullmatch(time_re, tline[0]), f"{tag} summary.txt's Time line is in the run's language"
+                  + (f" ({tline})" if not (len(tline) == 1 and re.fullmatch(time_re, tline[0])) else f": {tline[0]}"))
             asked = {key for key in ("serato.open", "serato.offer", "serato.numbering", "serato.quit")
                      if re.search(rf"^    \(waits for your answer; {re.escape(key)}\)$", r.stdout, re.M)}
             # Each part's notes lead with its name ("serato: ..."); HS-07 and SERATO-03 are the Sixty-Four's only.

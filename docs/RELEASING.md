@@ -109,7 +109,7 @@ stops and says so if `coreaudiod` doesn't settle.
 With a mixer, where one is available: `make validate ARGS="--package Installer/RaneSixty-macOS-Universal.pkg"`
 (the loopback through the mixer, `tools/latency/README.md`; the package installed once before). It starts by
 listing the setup (the loopback through the mixer), says when the steps at the box come and how long the run
-takes, and waits for ENTER; it then asks for administrator approval once and checks the setup. Then the mixer
+takes, and waits for Return; it then asks for administrator approval once and checks the setup. Then the mixer
 in Audio MIDI Setup (audio and MIDI), the Sixty Control Panel and `sixtypanel`, playback and capture, and
 Serato DJ Pro 2.5.5. While releases are pre-releases, push the two commits to `main` once the tests pass, and
 the release notes say what was tested on hardware, on what, and what was not. From the first full release,
@@ -141,7 +141,7 @@ on a mixer, its notes say plainly which have and which haven't, and it is publis
 D=$(mktemp -d)
 git show $C:Installer/RaneSixty-macOS-Universal.pkg > $D/RaneSixty-macOS-Universal.pkg
 git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
-{ echo '**Tested on one mixer so far:** one tester'"'"'s Sixty-Four has run this driver (#8); the Sixty-One, Sixty-Two and Sixty-Eight, and Intel Macs, have never been tried. Never test before a gig, or on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels down while testing. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
+{ echo '**Tested on one Sixty-Four so far** (#8); the Sixty-One, Sixty-Two and Sixty-Eight, and Intel Macs, have never been tried. Never test before a gig. Nor on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels low. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
   echo
   echo '**Quick start: testing with your mixer**'
   echo '1. Download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip` below and double-click it. In the `Rane-Sixty-Installer` folder, double-click `Install.command` and approve it when macOS asks (with your Mac's password or Touch ID). The first time, macOS blocks it (see below); it then unblocks the rest of the folder.'
@@ -151,7 +151,7 @@ git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-M
   echo
   echo 'Something wrong instead? `Diagnostic-Capture.command`, and a "Bug report" at the same link. `README.txt` in the folder has the rest. En español: la carpeta `Español` (`LEEME.txt`, `Instalar.command`, `Pruebas.command`).'
   echo
-  echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command (with your password or Touch ID, if asked). macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
+  echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command. If macOS asks for your password or Touch ID, give it. macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
   echo
   echo '**Stay up to date:** Watch → Custom → Releases on this page, or the feed, https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom. Your own issue is your thread: we answer there, and say there when a build fixes what you found. For one short note per test build, subscribe to the pinned issue "Sixty testing: status".'
   echo

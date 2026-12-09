@@ -34,7 +34,7 @@
 static void help(FILE *f) {
     fprintf(f,
         "sixtykit %s: the Rane Sixty-series community test kit (docs/COMMUNITY-TESTING.md)\n"
-        "It has run on one mixer so far, a Sixty-Four (#8); the other models have never been tried.\n"
+        "Tested on one Sixty-Four so far (#8); the other models have never been tried.\n"
         "\n"
         "usage: sixtykit [--out DIR] [--level DBFS] [--fresh]\n"
         "       sixtykit --simulate MODEL [--answers FILE] [--out DIR] [--fresh]\n"

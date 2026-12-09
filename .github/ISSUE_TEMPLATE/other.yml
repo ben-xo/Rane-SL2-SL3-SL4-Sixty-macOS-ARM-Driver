@@ -23,13 +23,13 @@ body:
     id: diagnostic
     attributes:
       label: The diagnostic, if a mixer or the driver is involved
-      description: Double-click Diagnostic-Capture.command in the download (a few seconds, no questions; or run sixtydiag), then drag the file it writes to your Desktop into this box.
+      description: Double-click Diagnostic-Capture.command in the download (no questions; or run sixtydiag), then drag the file it writes to your Desktop into this box.
   - type: checkboxes
     id: read
     attributes:
       label: Before you submit
       options:
-        - label: I have read anything I attach, and it holds nothing I don't want public.
+        - label: I have read what I attach, and it holds nothing I don't want public.
           required: true
         - label: These results are from a real mixer, not the simulator.
           required: true

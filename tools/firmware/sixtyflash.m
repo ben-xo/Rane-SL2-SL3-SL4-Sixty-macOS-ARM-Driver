@@ -493,8 +493,8 @@ static void updater_close(void) {
 }
 
 /* Open the box in its updater: the device, configured with its interfaces not offered to other
-   drivers; its HID interface; the two interrupt pipes. Retries for a few seconds, since the
-   interfaces appear only after the device has been configured. */
+   drivers; its HID interface; the two interrupt pipes. Retries for up to 5 s for the device and
+   5 s for the interface, since the interfaces appear only after the device has been configured. */
 static bool updater_open(io_service_t svc) {
     if (!g_q) g_q = dispatch_queue_create("sixtyflash.usb", DISPATCH_QUEUE_SERIAL);
     if (!g_report_sem) g_report_sem = dispatch_semaphore_create(0);

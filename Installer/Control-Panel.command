@@ -22,8 +22,8 @@ msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
     "   Instagram: https://www.instagram.com/pepeleedj/        "
 echo "=========================================================="
 echo ""
-msg "WARNING: this driver has been tested on one Sixty-Four only so far." \
-    "AVISO: de momento este driver solo se ha probado con un Sixty-Four."
+msg "WARNING: Tested on one Sixty-Four so far." \
+    "AVISO: De momento, probado con un Sixty-Four."
 echo ""
 # The Sixty Control Panel app if it is installed; if not, the status in Terminal.
 if [ -d "/Applications/Sixty Control Panel.app" ]; then
@@ -38,4 +38,4 @@ else
         "Ejecuta primero Instalar.command o RaneSixty-macOS-Universal.pkg."
 fi
 echo ""
-read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")" || true
+read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

@@ -32,10 +32,10 @@
   <ul>
     <li><strong>Audio:</strong> the mixer as a CoreAudio device at 48 kHz, with Rane's device name: 8 outputs and 12 inputs on the Sixty-One and Sixty-Two, 10 outputs and 12 inputs on the Sixty-Four and Sixty-Eight.</li>
     <li><strong>MIDI:</strong> the mixer's controls as a MIDI device, with Rane's name.</li>
-    <li><strong>Serato DJ Pro 2.5.5:</strong> includes <code>SixtyOneApi</code>, <code>SixtyTwoApi</code> and <code>SIXTY-EIGHTApi.framework</code>, which Serato loads for those mixers; it finds the Sixty-Four over MIDI. Serato DJ Pro versions after 2.5.5 don't support these mixers for DVS.</li>
+    <li><strong>Serato DJ Pro 2.5.5:</strong> includes <code>SixtyOneApi</code>, <code>SixtyTwoApi</code> and <code>SIXTY-EIGHTApi.framework</code>, which Serato loads for those mixers; it finds the Sixty-Four over MIDI. Serato DJ Pro 2.5.5 is the last official version to support the Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight.</li>
     <li><strong>Sixty Control Panel</strong> (in Applications, macOS 12 or later) and <code>sixtypanel</code> in Terminal: the attached mixer, its firmware, its USB port, the level of each channel, and its MIDI channel and beat-clock settings.</li>
-    <li><strong>Replaces Rane's own drivers</strong> for the four mixers, if they are installed: their kernel extensions, control panels, settings services, Api frameworks and MIDI drivers are removed.</li>
-    <li><strong>No need to turn off System Integrity Protection (SIP),</strong> and no restart, unless Rane's old driver is still loaded on an Intel Mac.</li>
+    <li><strong>If Rane's original driver is installed, the installer removes it: this driver replaces it.</strong> For any of the four mixers, it removes its kernel extension, control panel, settings service, Api framework and MIDI driver.</li>
+    <li><strong>No need to turn off System Integrity Protection (SIP).</strong> No restart needed, unless Rane's old driver is still loaded on an Intel Mac.</li>
   </ul>
   <div class="credits">
     Built on the Rane SL drivers: <strong>original idea and project by pepelee (PPLEE)</strong>, Instagram <a href="https://www.instagram.com/pepeleedj/">@pepeleedj</a>; audio engine and CoreAudio architecture by <strong>Ben XO</strong>.

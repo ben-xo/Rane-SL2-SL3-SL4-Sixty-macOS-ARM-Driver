@@ -96,7 +96,7 @@ for KEXT in SixtyOne SixtyTwo SixtyFour SIXTY-EIGHT; do
     cp -X "$PKGSRC/metadata/$KEXT-kext-Info.plist" "$STAGE/Library/Extensions/$KEXT.10.9.kext/Contents/Info.plist"
 done
 
-# The control panel app and the command-line tools.
+# The control panel app and the Terminal tools.
 mkdir -p "$STAGE/Applications" "$STAGE/usr/local/bin"
 ditto --noextattr --noqtn "$WORK/Sixty Control Panel.app" "$STAGE/Applications/Sixty Control Panel.app"
 TOOLS="sixtypanel sixtydump sixtykit"

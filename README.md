@@ -39,10 +39,10 @@ and Intel. Rane's own drivers are Intel-only kernel extensions, last supported o
 
 ## Serato DJ Pro
 
-Serato DJ Pro versions after 2.5.5 don't support these mixers for DVS. This project targets Serato DJ Pro
-2.5.5, which connects to the Sixty-One, Sixty-Two and Sixty-Eight through an Api framework and to the
-Sixty-Four over MIDI. Other apps (Mixxx, Traktor, Ableton Live and so on) are meant to see each mixer as an
-ordinary CoreAudio and CoreMIDI device.
+Serato DJ Pro 2.5.5 is the last official version to support the Sixty-One, Sixty-Two, Sixty-Four and
+Sixty-Eight. This project targets Serato DJ Pro 2.5.5, which connects to the Sixty-One, Sixty-Two and
+Sixty-Eight through an Api framework and to the Sixty-Four over MIDI. Other apps (Mixxx, Traktor, Ableton Live
+and so on) are meant to see each mixer as an ordinary CoreAudio and CoreMIDI device.
 
 ## Documentation
 
@@ -130,10 +130,10 @@ funcionaron por última vez en macOS 10.14 Mojave o 10.15 Catalina, según el me
 
 ### Serato DJ Pro
 
-Las versiones de Serato DJ Pro posteriores a la 2.5.5 no admiten estos mezcladores para DVS. Este proyecto
-está hecho para Serato DJ Pro 2.5.5, que se conecta al Sixty-One, al Sixty-Two y al Sixty-Eight mediante un
-framework Api, y al Sixty-Four por MIDI. Las demás apps (Mixxx, Traktor, Ableton Live, etc.) deberían ver
-cada mezclador como un dispositivo CoreAudio y CoreMIDI normal.
+Serato DJ Pro 2.5.5 es la última versión oficial compatible con el Sixty-One, el Sixty-Two, el Sixty-Four y
+el Sixty-Eight. Este proyecto está hecho para Serato DJ Pro 2.5.5, que se conecta al Sixty-One, al
+Sixty-Two y al Sixty-Eight mediante un framework Api, y al Sixty-Four por MIDI. Las demás apps (Mixxx,
+Traktor, Ableton Live, etc.) deberían ver cada mezclador como un dispositivo CoreAudio y CoreMIDI normal.
 
 Para trabajar en el código: [`CONTRIBUTING.md`](CONTRIBUTING.md) (en inglés).
 

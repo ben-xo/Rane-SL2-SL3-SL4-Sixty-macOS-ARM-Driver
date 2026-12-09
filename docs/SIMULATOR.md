@@ -337,7 +337,7 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    Sixty-Two and Sixty-Four. `sixtysim controls` lists each model's controls.
 5. **The kit, end to end.** With `sixtysim on 68` (or any model), run `sixtykit` (or `Test-Kit.command`).
    It says what to expect against the simulated mixer and what to do, and names its folder SIMULATED; it prints no
-   list of steps (`sixtykit --plan 68` does, for reading beforehand). Press ENTER at `start.quit`: that is the
+   list of steps (`sixtykit --plan 68` does, for reading beforehand). Press Return at `start.quit`: that is the
    one prompt. In `make runthrough` it waits up to 900 s, its own questions' limit, then the run goes on as if x
    was typed (`SIXTYKIT_ASK_WAIT`, which the kit honours only against the driver's simulator; a run with a mixer
    always waits for the person). The automatic checks run on their own, then what the driver can carry, which the kit acts out

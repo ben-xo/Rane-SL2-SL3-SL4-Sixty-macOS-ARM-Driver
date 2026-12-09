@@ -28,8 +28,8 @@ msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
     "   Instagram: https://www.instagram.com/pepeleedj/        "
 echo "=========================================================="
 echo ""
-msg "WARNING: this driver has been tested on one Sixty-Four only so far." \
-    "AVISO: de momento este driver solo se ha probado con un Sixty-Four."
+msg "WARNING: Tested on one Sixty-Four so far." \
+    "AVISO: De momento, probado con un Sixty-Four."
 msg "On the Sixty-One, Sixty-Two and Sixty-Eight it may not work yet. If it doesn't work," \
     "Con el Sixty-One, el Sixty-Two y el Sixty-Eight puede que aún no funcione. Si no funciona,"
 msg "Uninstall.command removes it." \
@@ -39,7 +39,7 @@ echo ""
 if [ ! -f "$PKG" ]; then
     msg "Error: $PKG isn't in this folder." \
         "Error: No se encuentra $PKG en esta carpeta."
-    read -p "$(msg "Press ENTER to quit..." "Pulsa ENTER para salir...")"
+    read -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")"
     exit 1
 fi
 
@@ -57,7 +57,7 @@ sudo installer -pkg "$PKG" -target /
 echo ""
 echo "=========================================================="
 msg "   INSTALLATION COMPLETE                                  " \
-    "   INSTALACION COMPLETADA                                 "
+    "   INSTALACIÓN COMPLETADA                                 "
 echo "=========================================================="
 msg " - CoreAudio driver: /Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" \
     " - Driver CoreAudio: /Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
@@ -71,9 +71,9 @@ msg " - The audio engine (coreaudiod) and MIDI server (MIDIServer) were restarte
     " - Motor de audio (coreaudiod) y servidor MIDI (MIDIServer) recargados."
 msg " - If Rane's original driver was installed, it has been removed." \
     " - Si estaba instalado el driver original de Rane, se ha eliminado."
-msg " - No need to restart the Mac, except an Intel Mac that had" \
-    " - No es necesario reiniciar el Mac, salvo en un Mac Intel que"
+msg " - No restart needed, except on an Intel Mac that had" \
+    " - No hace falta reiniciar el Mac, salvo en un Mac Intel que"
 msg "   Rane's original driver loaded." \
     "   tuviera cargado el driver original de Rane."
 echo ""
-read -p "$(msg "Press ENTER to close this window..." "Pulsa ENTER para cerrar esta ventana...")" || true
+read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

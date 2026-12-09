@@ -479,7 +479,7 @@ else
                 || record FAIL "input safety offset setting" "status: $(field 'Input Safety')"
 fi
 
-# The early capture read: after a few seconds of capture (any input, no loopback needed), the driver
+# The early capture read: after 3 s of capture (any input, no loopback needed), the driver
 # must judge it working, and no input must have dropped out during it (the dropout count runs from
 # when the mixer connected, so compare before and after).
 drops0=$(field 'Input Dropouts')
@@ -713,10 +713,10 @@ if [ $PHYSICAL = 0 ]; then
     for t in "${PHYSICAL_TESTS[@]}"; do record SKIP "$t" "--no-physical"; done
 else
     # The Mac sleeping and waking, with nothing playing: the mixer is suspended with the Mac and resumed
-    # after it. A few seconds after the wake the mixer must be connected again, at 48 kHz, on the same
+    # after it. 8 s after the wake the mixer must be connected again, at 48 kHz, on the same
     # USB port. The sleep and the full wake are read from the power management log (pmset -g log): a
-    # short sleep can't be told from the wall clock, as the Mac runs processes again in a DarkWake a few
-    # seconds in, before the user wakes it. As the first step it is the gate.
+    # short sleep can't be told from the wall clock, as the Mac runs processes again in a DarkWake
+    # soon after it sleeps, before the user wakes it. As the first step it is the gate.
     if pmset -g assertions 2>/dev/null | grep -qE '^ *PreventSystemSleep +1'; then
         record SKIP "the mixer after the Mac sleeps" "something holds a PreventSystemSleep assertion (pmset -g assertions; Internet Sharing does)"
     else

@@ -15,7 +15,7 @@
 #   5. takes the snapshot again and compares it with the first, and prints one summary to paste.
 # Everything goes to build/runthrough-<date>-<time>/ too: this run's output, the driver's log, the kit's results.
 # It installs, so it restarts coreaudiod and MIDIServer (each install and uninstall), which stops every audio
-# device on the Mac for a few seconds: run it only when nothing else needs audio. It waits for coreaudiod to be
+# device on the Mac for a moment: run it only when nothing else needs audio. It waits for coreaudiod to be
 # idle before it starts and after each install and uninstall, and stops if it isn't; a step that asks CoreAudio
 # has a time limit. It never runs beside a Sixty-series mixer (the simulator never stands in beside one).
 # Exit status: 0 = nothing failed, 1 = something failed, 2 = not run.
@@ -51,7 +51,7 @@ result() {   # <PASS|FAIL|SKIP> <step> [detail]
 }
 # A question for the person at the Mac, in the shared prompt format (TEST-DESIGN.md, goals 5 and 6): y or n.
 ask() {   # <id> <question>: 0 for y, 1 for n, 2 for no answer
-    printf '>>> %s [y or n, then ENTER]\n    (waits for your answer; %s)\n' "$2" "$1"
+    printf '>>> %s [y or n, then Return]\n    (waits for your answer; %s)\n' "$2" "$1"
     local a
     read -r -t "$WAIT_S" a || return 2
     case "$a" in y*|Y*|s*|S*) return 0 ;; n*|N*) return 1 ;; *) return 2 ;; esac
@@ -105,7 +105,7 @@ install_pkg() {   # <pkg>: installed, and the driver loaded again (its "Initiali
     done
     sleep 2
 }
-# The end-user uninstaller, answered with ENTER, with the terminal's TERM, so its output is what a tester sees (it
+# The end-user uninstaller, answered with Return, with the terminal's TERM, so its output is what a tester sees (it
 # gets past its screen clear with none too: check-package.sh, check 13). Its exit status is kept.
 uninstall() {
     local rc
@@ -220,9 +220,9 @@ echo "Sixty-series run-through: $(git rev-parse --short HEAD 2>/dev/null)$(git d
 # The time is the last full run-through's [measured: Ben's, 2026-12-04, 08dfa78: 4 min 7 s from start to end,
 # 34 s of it building the two packages, already built once; the simulated kit 2 min 36 s of it].
 echo "What to expect: about 4 minutes in all (the last run: 4 min 7 s, both packages already built once): it builds"
-echo "  both packages, asks for administrator approval once, then runs. The Mac's audio stops for a few seconds at"
+echo "  both packages, asks for administrator approval once, then runs. The Mac's audio stops for a moment at"
 echo "  each of its two installs and two uninstalls."
-echo "What to do: answer two questions about the control panel, and press ENTER once when the test kit starts."
+echo "What to do: answer two questions about the control panel, and press Return once when the test kit starts."
 echo "Run folder: $RUN"
 
 # The packages, before the sudo prompt.
@@ -317,7 +317,7 @@ if [ "${SEEN:-0}" = 1 ]; then
     if [ $KIT = 1 ]; then
         asks_audio 20 "sixtysim on 68, for the kit" "$SIM" on 68; sleep 3
         echo
-        echo "Next: the test kit, against the simulated Sixty-Eight. Press ENTER at its first prompt; the rest runs on its own."
+        echo "Next: the test kit, against the simulated Sixty-Eight. Press Return at its first prompt; the rest runs on its own."
         t0=$(now)
         SIXTYKIT_ASK_WAIT=$WAIT_S /usr/local/bin/sixtykit --out "$RUN" --fresh
         z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)

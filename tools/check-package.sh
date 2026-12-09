@@ -63,7 +63,7 @@
 #      install and uninstall commands' set -e it stopped them before they printed or did anything. The cut that
 #      runs ends at the clear's line number and is refused if it would run sudo, installer, pkgutil, rm,
 #      launchctl or killall; stand-ins check that a bare clear ends it at the clear and that both refusals work.
-#      And they end with exit status 0 at the end of input: a closing "Press ENTER" read is `read ... || true`.
+#      And they end with exit status 0 at the end of input: a closing "Press Return" read is `read ... || true`.
 #      Every bash a launcher runs is /bin/bash, macOS's own (3.2), never the first bash on PATH (a tester's
 #      Homebrew bash 5 would run what these checks never did); the checks here run /bin/bash too.
 #  14. The zip's layout: one folder, Rane-Sixty-Installer, holding exactly the English commands (Install,
@@ -233,7 +233,7 @@ for t in sixtypanel sixtydump sixtydiag sixtykit $([ $SIM = 1 ] && echo sixtysim
     [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
 done
 # grep reads all of strings' output (no -q), so strings never ends on a closed pipe under pipefail.
-strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep 'It has run on one mixer so far' >/dev/null || fail "sixtykit doesn't say how far it has been run on a mixer"
+strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep 'Tested on one Sixty-Four so far' >/dev/null || fail "sixtykit doesn't say how far it has been run on a mixer"
 grep -q '^VERSION=@VERSION@$' "$P/usr/local/bin/sixtydiag" 2>/dev/null && fail "sixtydiag doesn't carry the version"
 grep -q "^VERSION=$VERSION\$" "$P/usr/local/bin/sixtydiag" 2>/dev/null || fail "sixtydiag isn't version $VERSION"
 strings "$P/usr/local/bin/sixtydump" 2>/dev/null | grep 'with a mixer in its updater it has never been run' >/dev/null || fail "sixtydump doesn't say how far it has been run on a mixer"
@@ -421,7 +421,7 @@ check_hwtest_prompts() {
     local other="^[0-9]+:#|printf '>>> %s|^[0-9]+: *echo \">>> That's all the steps at the mixer\.\"$"
     grep -nE '>>>' "$H" | grep -vE "$other" >/dev/null && fail "hwtest prints a '>>>' line outside act(): $(grep -nE '>>>' "$H" | grep -vE "$other" | head -1)"
     [ "$(grep -cE '^ *echo ">>> That'"'"'s all the steps at the mixer\."$' "$H")" = 1 ] || fail "hwtest doesn't end its steps at the mixer with one '>>> That's all the steps at the mixer.' line"
-    # No up-front list and no Enter gate (goal 2): the first step's own wait is the gate.
+    # No up-front list and no Return gate (goal 2): the first step's own wait is the gate.
     old=$(grep -nE 'PROMPT|ack_wait|READY_FILE|HWTEST_AT_BOX|physical_plan|at_box_gate|read -r -t' "$H" | grep -vE '^[0-9]+: *#' || true)
     [ -z "$old" ] || fail "hwtest still has the old gate or prompt format: $(printf '%s\n' "$old" | head -1)"
     # The prompt ids at every call of act.
@@ -522,7 +522,7 @@ check_launchers_clear() {
         n=$((n + 1)); name=${f#"$TOP"/}
         # Every bash it runs is macOS's own, /bin/bash, the one the checks here parse and run with.
         grep -v '^[[:space:]]*#' "$f" | grep -qE '(^|[^/[:alnum:]_.-])bash([[:space:]]|$)' && fail "$name runs bash from PATH, not /bin/bash"
-        # Its closing "Press ENTER" read: at the end of input (stdin closed, or run from a script) it still exits 0.
+        # Its closing "Press Return" read: at the end of input (stdin closed, or run from a script) it still exits 0.
         last=$(grep -v '^[[:space:]]*$' "$f" | tail -n 1)
         case $last in (read\ *) case $last in (*'|| true') ;; (*) fail "$name: its closing read isn't followed by || true, so it exits 1 at the end of input" ;; esac ;; esac
         grep -qE '^[[:space:]]*clear([[:space:]]|$)' "$f" || continue   # no screen clear (the SL 2's and SL 3's firmware launchers): nothing to stop on

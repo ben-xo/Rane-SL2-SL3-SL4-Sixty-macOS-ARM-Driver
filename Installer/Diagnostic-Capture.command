@@ -1,5 +1,5 @@
 #!/bin/bash
-# The diagnostic, for when something's wrong: a few seconds, no questions, one text file on the Desktop for a Bug
+# The diagnostic, for when something's wrong: no questions, one text file on the Desktop for a Bug
 # report. English only: it has no Español/ twin, and the diagnostic it runs speaks English (UI_LANG=en).
 export UI_LANG=en
 
@@ -23,4 +23,4 @@ else
     echo "The diagnostic isn't here: keep this command in the download's folder, beside its tools folder, or install the driver first."
 fi
 echo ""
-read -r -p "Press ENTER to close this window..." || true
+read -r -p "Press Return to close this window..." || true

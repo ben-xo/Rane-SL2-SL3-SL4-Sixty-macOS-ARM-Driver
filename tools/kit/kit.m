@@ -108,7 +108,7 @@ void kit_print_intro(const KitModelName *m, BOOL simulated) {
                      @"Qué esperar: unos 3 min con el mezclador simulado (2 min 36 s para el Sixty-Eight en una prueba completa): las pruebas "
                      "automáticas, después el bucle y los controles, que el kit hace él mismo. Lo que necesita un mezclador de verdad, Serato o una "
                      "persona se salta, diciendo por qué.").UTF8String,
-               kit_l(@"What to do: press ENTER at the first prompt. To stop: Ctrl-C.", @"Qué hacer: pulsa ENTER en la primera pregunta. Para parar: Ctrl-C.").UTF8String);
+               kit_l(@"What to do: press Return at the first prompt. To stop: Ctrl-C.", @"Qué hacer: pulsa Retorno en la primera pregunta. Para parar: Ctrl-C.").UTF8String);
     } else {
         printf("%s\n%s\n%s %s %s\n",
                (timed ? [NSString stringWithFormat:kit_l(@"What to expect: about %@: about %@ of automatic checks first, then about %@ of steps "
@@ -129,8 +129,8 @@ void kit_print_intro(const KitModelName *m, BOOL simulated) {
                      @"Qué necesitas: el mezclador conectado; para Serato, un tocadiscos o un reproductor de CD con timecode de Serato.").UTF8String,
                kit_l(@"What to do: follow each line that starts >>>.", @"Qué hacer: sigue cada línea que empieza por >>>.").UTF8String,
                kit_l(g_reminder_en, g_reminder_es).UTF8String,
-               kit_l(@"To skip a step: x and ENTER. To stop: Ctrl-C; run the kit again to carry on.",
-                     @"Para saltar un paso: x y ENTER. Para parar: Ctrl-C; vuelve a ejecutar el kit para seguir.").UTF8String);
+               kit_l(@"To skip a step: x and Return. To stop: Ctrl-C; run the kit again to carry on.",
+                     @"Para saltar un paso: x y Retorno. Para parar: Ctrl-C; vuelve a ejecutar el kit para seguir.").UTF8String);
     }
     fflush(stdout);
 }
@@ -146,9 +146,9 @@ static void kit_prompt(NSString *key, NSString *text, NSString *waits) {
 }
 
 void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind) {
-    NSString *keys = kind == KitAskDo ? kit_l(@"[ENTER when done; x and ENTER if you can't do this]", @"[ENTER cuando termines; x y ENTER si no puedes hacerlo]")
-                   : kind == KitAskYesNo ? kit_l(@"[y or n, then ENTER; x if you can't tell]", @"[s o n, y ENTER; x si no lo sabes]")
-                                         : kit_l(@"[type your answer and ENTER; x if you can't do this]", @"[escribe tu respuesta y ENTER; x si no puedes hacerlo]");
+    NSString *keys = kind == KitAskDo ? kit_l(@"[Return when done; x and Return if you can't do this]", @"[Retorno cuando termines; x y Retorno si no puedes hacerlo]")
+                   : kind == KitAskYesNo ? kit_l(@"[y or n, then Return; x if you can't tell]", @"[s o n, y Retorno; x si no lo sabes]")
+                                         : kit_l(@"[type your answer and Return; x if you can't do this]", @"[escribe tu respuesta y Retorno; x si no puedes hacerlo]");
     kit_prompt(key, [NSString stringWithFormat:@"%@ %@", one_line(text), keys], @"waits for your answer");
 }
 
@@ -821,9 +821,13 @@ static NSArray *folder_files(NSString *dir) {
                                                                   [self.be isSimulation] ? @" (SIMULATED: no mixer)" : @""];
     for (NSString *key in [self.config.allKeys sortedArrayUsingSelector:@selector(compare:)])
         [t appendFormat:@"  %-16@ %@\n", key, self.config[key]];
-    if (runSecs >= 0)
-        [t appendFormat:@"\nTime: %.1f min in all%@\n", runSecs / 60, atBoxSecs >= 0 ?
-            [NSString stringWithFormat:@"; %.1f min from the first step for you to the last", atBoxSecs / 60] : @""];
+    /* The Time line, in the tester's language (docs/PHRASES.md, section 2): the whole run, and the time with the mixer. */
+    if (runSecs >= 0 && atBoxSecs >= 0)
+        [t appendFormat:@"\n%@\n", [NSString stringWithFormat:kit_l(@"Time: %.1f min in all; %.1f min of it with the %s.",
+                                                                     @"Tiempo: %.1f min en total; %.1f min de ellos con el %s."),
+                                                               runSecs / 60, atBoxSecs / 60, self.model->title]];
+    else if (runSecs >= 0)
+        [t appendFormat:@"\n%@\n", [NSString stringWithFormat:kit_l(@"Time: %.1f min in all.", @"Tiempo: %.1f min en total."), runSecs / 60]];
     [t appendString:@"\nChecks of what is built:\n"];
     for (NSDictionary *v in self.validation)
         [t appendFormat:@"  %-4@  %@%@%@\n", [v[@"result"] uppercaseString], v[@"name"], [v[@"detail"] length] ? @"  — " : @"", v[@"detail"]];

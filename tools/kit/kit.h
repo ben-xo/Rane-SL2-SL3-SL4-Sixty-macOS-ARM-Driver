@@ -107,7 +107,7 @@ typedef struct { double in_sample, out_sample; uint64_t host_ns; UInt32 frames; 
 
 /* How a prompt is answered. */
 typedef enum {
-    KitAskDo,         /* do something, then ENTER */
+    KitAskDo,         /* do something, then Return */
     KitAskText,       /* type an answer */
     KitAskYesNo,      /* y/s or n */
 } KitAskKind;
@@ -130,7 +130,7 @@ typedef enum {
 #define KIT_CHECK_MIXER  @"a Sixty-series mixer, running its firmware, alone on USB"
 #define KIT_CHECK_DRIVER @"the driver has a device for the mixer"
 /* A control step ends once the control has moved and then sent nothing for this long: the move is done, with no
-   ENTER to press (steps.m, capture_control). */
+   Return to press (steps.m, capture_control). */
 #define KIT_CONTROL_QUIET 3.0
 
 /* Every prompt, whichever backend shows it, in the format shared by the kit and the hwtest scripts

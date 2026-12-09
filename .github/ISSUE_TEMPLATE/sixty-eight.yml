@@ -6,10 +6,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for testing. This driver has run on one Sixty-Four so far: everything you find helps, above all on the other models.
-        The test steps, and what each proves, are on the test page: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/docs/COMMUNITY-TESTING.md
-        Never install a test build before a gig, or on a Mac you can't afford to have misbehave. Keep the master,
-        booth and headphone levels down while testing.
+        Thank you for testing. Tested on one Sixty-Four so far: your results help. The other models have never been tried.
+        How to test, and what each step finds out: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/docs/COMMUNITY-TESTING.md
+        Never test before a gig. Nor on a Mac you can't afford to have misbehave. Keep the mixer's master, booth and
+        headphone levels low.
   - type: dropdown
     id: connection
     attributes:
@@ -144,8 +144,9 @@ body:
     id: read
     attributes:
       label: Before you submit
+      description: What you attach is summary.txt and diagnostic.txt in the results folder, or the diagnostic file.
       options:
-        - label: I have read what I'm attaching (summary.txt and diagnostic.txt in the results folder, or the diagnostic file) before attaching it.
+        - label: I have read what I attach, and it holds nothing I don't want public.
           required: true
         - label: These results are from a real mixer, not the simulator.
           required: true

@@ -25,13 +25,13 @@ the mixers comes from Rane's own drivers and firmware, and from Serato DJ Pro 2.
 1. Download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip` from the release, unzip it, and read `README.txt` (in
    Spanish: the `Español` folder, `LEEME.txt`).
 2. Run `Install.command`. The first time, macOS blocks it: `README.txt`, "IF MACOS BLOCKS IT", says what to do.
-3. Plug in your mixer, keep its master, booth and headphone levels down, and run `Test-Kit.command`. It is
-   guided: 18 minutes on a Sixty-Four, the only model timed so far, skipping the optional steps. It plays only
-   quiet tones, asks you to do a few things at the mixer and a few questions, and never touches the mixer's
-   firmware.
+3. Plug in your mixer and run `Test-Kit.command`. Keep the mixer's master, booth and headphone levels low. It
+   is guided: about 18 min on a Sixty-Four; not yet timed on the other models (without the optional steps). It
+   plays only quiet tones, asks you to do a few things at the mixer and a few questions, and never touches the
+   mixer's firmware.
 4. Open a new issue with your model's test report form, and attach the zip it writes on your Desktop.
 
-If something's wrong instead, run `Diagnostic-Capture.command` (a few seconds, no questions) and attach the
+If something's wrong instead, run `Diagnostic-Capture.command` (no questions) and attach the
 file it writes to a Bug report. Never test before a gig. `Uninstall.command` removes the driver.
 
 **What we most want to know first:** whether your Mac sees the mixer and plays through it, and which firmware

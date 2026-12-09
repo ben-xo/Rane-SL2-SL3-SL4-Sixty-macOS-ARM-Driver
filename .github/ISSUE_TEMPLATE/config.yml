@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: How to test, and what each step proves
+  - name: How to test, and what each step finds out
     url: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/docs/COMMUNITY-TESTING.md
     about: Read this before testing with a Sixty-series mixer.
