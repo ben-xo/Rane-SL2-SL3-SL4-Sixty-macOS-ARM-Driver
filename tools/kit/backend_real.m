@@ -291,14 +291,13 @@ static NSArray *kit_payload_paths(void) {
     NSMutableDictionary *paths = [NSMutableDictionary dictionary];
     for (NSString *p in kit_payload_paths()) paths[p] = @([fm fileExistsAtPath:p]);
     NSDictionary *drv = [NSDictionary dictionaryWithContentsOfFile:@"/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/Info.plist"];
-    NSDictionary *ser = [NSDictionary dictionaryWithContentsOfFile:@"/Applications/Serato DJ Pro.app/Contents/Info.plist"];
     NSMutableDictionary *rane = [NSMutableDictionary dictionary];
     for (NSString *n in @[ @"SixtyOneMidiDriver", @"SixtyTwoMidiDriver", @"SixtyFourMidiDriver", @"SixtyEightMidiDriver" ]) {
         NSBundle *b = [NSBundle bundleWithPath:[NSString stringWithFormat:@"/Library/Audio/MIDI Drivers/%@.plugin", n]];
         if (b) rane[n] = [b.executableArchitectures valueForKey:@"stringValue"] ?: @[];
     }
     return @{ @"driver_version": drv[@"CFBundleVersion"] ?: @"not installed", @"kit_paths": paths,
-              @"serato_version": ser[@"CFBundleShortVersionString"] ?: @"not installed", @"rane_midi_plugins": rane };
+              @"serato_version": kit_serato_versions([self seratoCopies]), @"rane_midi_plugins": rane };
 }
 
 - (NSArray<NSString *> *)privateStrings {
@@ -809,7 +808,54 @@ static NSArray<NSNumber *> *pids_named(const char *name) {
 
 - (int)coreaudiodPid { return [pids_named("coreaudiod").firstObject intValue]; }
 
-- (BOOL)seratoRunning { return pids_named("Serato DJ Pro").count > 0; }
+- (BOOL)seratoRunning { return pids_named(KIT_SERATO_EXE).count > 0; }
+
+/* An app's version and path if it is a copy of Serato DJ Pro (its bundle ID), else nil. */
+static NSDictionary *serato_copy(NSString *app) {
+    NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"Contents/Info.plist"]];
+    if (![info[@"CFBundleIdentifier"] isEqual:KIT_SERATO_ID]) return nil;
+    NSString *v = [info[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? info[@"CFBundleShortVersionString"] : @"";
+    return @{ @"version": v, @"path": app };
+}
+
+- (NSArray<NSDictionary *> *)seratoCopies {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSMutableSet<NSString *> *apps = [NSMutableSet set];
+    /* The copies Spotlight has indexed. */
+    NSString *md = run(@"/usr/bin/mdfind", @[ [NSString stringWithFormat:@"kMDItemCFBundleIdentifier == '%@'", KIT_SERATO_ID] ]);
+    for (NSString *l in [md componentsSeparatedByString:@"\n"]) if (l.length) [apps addObject:l];
+    /* The Applications folders: an app there, or in a folder there. */
+    for (NSString *dir in @[ @"/Applications", [NSHomeDirectory() stringByAppendingPathComponent:@"Applications"] ])
+        for (NSString *n in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+            NSString *p = [dir stringByAppendingPathComponent:n];
+            BOOL isDir = NO;
+            if (![fm fileExistsAtPath:p isDirectory:&isDir] || !isDir) continue;
+            if ([n.pathExtension isEqual:@"app"]) { [apps addObject:p]; continue; }
+            for (NSString *m in [fm contentsOfDirectoryAtPath:p error:nil])
+                if ([m.pathExtension isEqual:@"app"]) [apps addObject:[p stringByAppendingPathComponent:m]];
+        }
+    /* Each one that is Serato DJ Pro, by its bundle ID. */
+    NSMutableArray *copies = [NSMutableArray array];
+    for (NSString *a in [apps.allObjects sortedArrayUsingSelector:@selector(compare:)]) {
+        NSDictionary *c = serato_copy(a);
+        if (c) [copies addObject:c];
+    }
+    return copies;
+}
+
+- (NSDictionary *)seratoRunningCopy {
+    for (NSNumber *pid in pids_named(KIT_SERATO_EXE)) {
+        char path[PROC_PIDPATHINFO_MAXSIZE] = "";
+        if (proc_pidpath(pid.intValue, path, sizeof path) <= 0) continue;
+        /* The app around its executable: <app>.app/Contents/MacOS/<executable>. */
+        NSString *exe = @(path);
+        NSRange r = [exe rangeOfString:@".app/Contents/MacOS/" options:NSBackwardsSearch];
+        if (r.location == NSNotFound) continue;
+        NSDictionary *c = serato_copy([exe substringToIndex:r.location + 4]);
+        if (c) return c;
+    }
+    return nil;
+}
 
 /* The driver's bundle, which CoreAudio names its host process after: "Core Audio Driver (<bundle>)". (A host
    test may supply another driver's, to see the lookup find a host.) */

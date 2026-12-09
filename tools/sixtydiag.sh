@@ -13,8 +13,8 @@
 # between it and the Mac, by vendor and product ID and speed, and the location IDs); sixtypanel status and
 # channels; sixtydump; the driver's CoreAudio and CoreMIDI devices (sixtykit --probe); the process that hosts
 # the driver, and that process's errors and sandbox refusals; the driver's log for the last 24 hours
-# (subsystem com.rane.sixty only); Serato DJ Pro's version; and, for SYS-08, Rane's MIDI plug-ins and
-# MIDIServer's architectures.
+# (subsystem com.rane.sixty only); every copy of Serato DJ Pro, by bundle ID, with its version; and, for
+# SYS-08, Rane's MIDI plug-ins and MIDIServer's architectures.
 # It never collects user or host names, anything from the home folder (paths become ~), serial numbers
 # (the mixer's is only "RH.01.00" or "other"), other devices' names (a hub is given by its IDs), other
 # drivers' names (their hosts are only counted), network details, or any app's files.
@@ -263,10 +263,31 @@ probe_host_log() {
         { if (match($0, /\[[0-9]+:/)) { p = substr($0, RSTART + 1, RLENGTH - 2); if (index(cad, " " p " ") && $0 !~ /[Ss][Ii][Xx][Tt][Yy]/) next } print }' | tail -n 300
 }
 
+# Serato DJ Pro's copies on this Mac, found by its bundle ID, not by name: a copy can be renamed, and several
+# versions can sit side by side. Spotlight finds what it has indexed, and a scan of SERATO_DIRS (an app there, or
+# in a folder there) what it hasn't. serato_copies prints "<version><TAB><path>" for each copy. The same as in
+# tools/validate.sh; the test kit finds them the same way (tools/kit/backend_real.m, seratoCopies).
+SERATO_ID=com.serato.seratodj
+SERATO_DIRS=("/Applications" "$HOME/Applications")
+serato_info() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
+serato_copies() {
+    local a
+    { mdfind "kMDItemCFBundleIdentifier == '$SERATO_ID'" 2>/dev/null
+      find "${SERATO_DIRS[@]}" -maxdepth 2 -name '*.app' -type d -prune 2>/dev/null; } | sort -u |
+    while IFS= read -r a; do
+        [ "$(serato_info "$a" CFBundleIdentifier)" = "$SERATO_ID" ] || continue
+        printf '%s\t%s\n' "$(serato_info "$a" CFBundleShortVersionString)" "$a"
+    done
+    return 0
+}
+# Every copy of Serato DJ Pro: "serato_dj_pro: <version> at <path>", the home folder as ~.
 probe_serato() {
-    local p="/Applications/Serato DJ Pro.app/Contents/Info.plist"
-    if [ -f "$p" ]; then printf 'serato_dj_pro: %s\n' "$(plutil -extract CFBundleShortVersionString raw -o - "$p" 2>/dev/null)"
-    else printf 'serato_dj_pro: not installed\n'; fi
+    local v a n=0
+    while IFS=$'\t' read -r v a; do
+        case $a in "$HOME"/*) a="~${a#"$HOME"}" ;; esac
+        printf 'serato_dj_pro: %s at %s\n' "${v:-version not known}" "$a"; n=$((n + 1))
+    done < <(serato_copies)
+    [ $n -gt 0 ] || printf 'serato_dj_pro: not installed\n'
 }
 
 # SYS-08: can MIDIServer load Rane's x86_64-only MIDI plug-ins? Their architectures and MIDIServer's, whether
@@ -328,7 +349,7 @@ if [ -n "$SIM" ]; then
     probe_host() { printf 'driver_host: Core Audio Driver (SixtyDevice.driver), pid 1890, running for 01:02:03\ncoreaudiod: pid 123, running for 03:04:05\nother_driver_hosts: 2\n'; }
     host_hal_lines() { printf '2026-12-03 10:00:00.000 Df com.apple.audio.Core-Audio-Driver-Service.helper[1890:1fac7] [com.rane.sixty:HAL] [SIXTY] %s USB connected\n' "$S_PROD"; }
     host_events() { printf '2026-12-03 10:00:00.500 E  com.apple.audio.Core-Audio-Driver-Service.helper[1890:1fac8] (IOKit) IOServiceOpen returned 0x0 (SIMULATED)\n'; }
-    probe_serato() { printf 'serato_dj_pro: 2.5.5\n'; }
+    probe_serato() { printf 'serato_dj_pro: 2.5.5 at /Applications/Serato DJ Pro.app\n'; }
     probe_sys08() { printf "Rane's MIDI plug-ins: none installed\nmidiserver: arm64e\ncoremidi_lists_rane_device: yes\n"; }
 fi
 

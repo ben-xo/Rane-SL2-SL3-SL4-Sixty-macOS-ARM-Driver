@@ -58,9 +58,12 @@
     double _audioStart;
     int _streams;
     /* Serato DJ Pro: running, and how many more times each quit prompt leaves it running (the answer
-       sim.serato_stays: {"start.quit": n, "serato.quit": n}). */
+       sim.serato_stays: {"start.quit": n, "serato.quit": n}); its copies on the Mac (the answer sim.serato_copies:
+       [{version, path}], a path under ~ in the home folder; one 2.5.5 in /Applications if not given), and the
+       version the tester opens (sim.serato_opened; 2.5.5 if not given). */
     BOOL _seratoUp;
     NSMutableDictionary *_seratoStays;
+    NSArray<NSDictionary *> *_seratoCopies;
 }
 
 - (instancetype)initWithModel:(const KitModelName *)m answers:(NSDictionary *)answers driverSim:(uint32_t)driverSim {
@@ -72,6 +75,11 @@
         _seratoStays = [_answers[@"sim.serato_stays"] isKindOfClass:[NSDictionary class]] ? [_answers[@"sim.serato_stays"] mutableCopy]
                                                                                         : [NSMutableDictionary dictionary];
         _seratoUp = [_seratoStays[@"start.quit"] intValue] > 0;
+        NSMutableArray *sc = [NSMutableArray array];
+        id given = _answers[@"sim.serato_copies"];
+        for (NSDictionary *c in [given isKindOfClass:[NSArray class]] ? given : @[ @{ @"version": @"2.5.5", @"path": @"/Applications/Serato DJ Pro.app" } ])
+            [sc addObject:@{ @"version": c[@"version"] ?: @"", @"path": [c[@"path"] stringByExpandingTildeInPath] }];
+        _seratoCopies = [sc sortedArrayUsingDescriptors:@[ [NSSortDescriptor sortDescriptorWithKey:@"path" ascending:YES selector:@selector(compare:)] ]];
         /* The answer sim.usb: late: the mixer isn't connected as the kit starts, until the tester connects it at the
            kit's prompt (start.plug). */
         _attached = ![_answers[@"sim.usb"] isEqual:@"late"];
@@ -259,7 +267,7 @@
     else if ([key isEqual:@"out.insert.off"]) _insert = NO;
     else if ([key isEqual:@"end.uninstall"]) _uninstalled = YES;
     else if ([key isEqual:@"serato.open"]) _seratoUp = YES;
-    else if ([key isEqual:@"start.quit"] || [key isEqual:@"serato.quit"]) {
+    else if ([key isEqual:@"start.quit"] || [key isEqual:@"serato.open.quit"] || [key isEqual:@"serato.quit"]) {
         int n = [_seratoStays[key] intValue];
         if (n > 0) _seratoStays[key] = @(n - 1);
         else _seratoUp = NO;
@@ -374,7 +382,7 @@
 - (NSDictionary *)installed {
     NSMutableDictionary *paths = [NSMutableDictionary dictionary];
     for (NSString *p in @[ @"/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver", @"/usr/local/bin/sixtykit" ]) paths[p] = @(!_uninstalled);
-    return @{ @"driver_version": @(SIXTY_VERSION), @"kit_paths": paths, @"serato_version": @"2.5.5", @"rane_midi_plugins": @{}, @"midiserver_archs": @"arm64e" };
+    return @{ @"driver_version": @(SIXTY_VERSION), @"kit_paths": paths, @"serato_version": kit_serato_versions(_seratoCopies), @"rane_midi_plugins": @{}, @"midiserver_archs": @"arm64e" };
 }
 
 - (NSArray<NSString *> *)privateStrings { return kit_user_strings(); }
@@ -573,6 +581,13 @@
 
 - (int)coreaudiodPid { return 123; }
 - (BOOL)seratoRunning { return _seratoUp; }
+- (NSArray<NSDictionary *> *)seratoCopies { return _seratoCopies; }
+/* The copy of the version the tester opened, one in an Applications folder first; a version with no copy on the
+   Mac (an app that isn't Serato DJ Pro's, as its process name alone would match) answers nil. */
+- (NSDictionary *)seratoRunningCopy {
+    if (!_seratoUp) return nil;
+    return kit_serato_pick(_seratoCopies, [_answers[@"sim.serato_opened"] isKindOfClass:[NSString class]] ? _answers[@"sim.serato_opened"] : @"2.5.5");
+}
 /* A host of its own, as macOS 27 runs it, marked simulated. */
 - (NSDictionary *)driverHost {
     return @{ @"case": @"own", @"pid": @456, @"name": @"Core Audio Driver (SixtyDevice.driver)", @"simulated": @YES };

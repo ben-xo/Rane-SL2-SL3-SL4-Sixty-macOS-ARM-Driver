@@ -994,7 +994,63 @@ def main():
             check("what it sends the mixer may show" not in r.stdout, f"{tag} once it has quit, no warning that it still runs")
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
-    # 3c3. Every path leaves the tester one file to attach (Ben, 2026-12-07: "simple and foolproof").
+    # 3c3. Serato DJ Pro found by its bundle ID, not by its name (sim.serato_copies, sim.serato_opened): the prompt names
+    # the 2.5.5 copy and where it is, in English and Spanish, and SERATO-01 the copy that ran; another version opened
+    # skips the Serato questions with no question asked, and still asks to quit it; no 2.5.5 skips before any prompt,
+    # with the versions found.
+    renamed = [{"version": "5.1.0", "path": "/Applications/Serato DJ Pro.app"},
+               {"version": "2.5.5", "path": "/Applications/_Serato DJ Pro 2.5.5.app"}]
+    for name, answers, lang in (
+            ("renamed 2.5.5", {"sim.serato_copies": renamed}, "en"),
+            ("renamed 2.5.5, in Spanish", {"sim.serato_copies": renamed}, "es"),
+            ("2.5.5 in a folder in ~", {"sim.serato_copies": [{"version": "2.5.5", "path": "~/Old Serato/Serato DJ Pro.app"}]}, "en"),
+            ("another version opened", {"sim.serato_copies": renamed, "sim.serato_opened": "5.1.0"}, "en"),
+            ("no 2.5.5", {"sim.serato_copies": renamed[:1]}, "en"),
+            ("another version opened, Sixty-Four", {"sim.serato_copies": renamed, "sim.serato_opened": "5.1.0"}, "en")):
+        model = "sixty-four" if name.endswith("Sixty-Four") else "sixty-eight"
+        with tempfile.TemporaryDirectory() as tmp:
+            ans = pathlib.Path(tmp) / "answers.json"
+            ans.write_text(json.dumps(answers))
+            env = {k: v for k, v in os.environ.items() if k != "UI_LANG"}
+            if lang == "es":
+                env["UI_LANG"] = "es"
+            r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300, env=env)
+            zpath = pathlib.Path(tmp) / f"rane-sixty-results-{model}-{date}.zip"
+            tag = f"Serato by bundle ID, {name}:"
+            if not check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
+                print(r.stdout[-2000:], r.stderr[-2000:])
+                continue
+            check_prompts(tag, r.stdout)
+            res = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))
+            recs = res["records"]
+            asked = {key for key in ("serato.open", "serato.offer", "serato.numbering", "serato.quit")
+                     if re.search(rf"^    \(waits for your answer; {re.escape(key)}\)$", r.stdout, re.M)}
+            # Each part's notes lead with its name ("serato: ..."); HS-07 and SERATO-03 are the Sixty-Four's only.
+            qs = ("SERATO-01", "HS-07", "SERATO-03") if model == "sixty-four" else ("SERATO-01",)
+            notes = {q: (recs[q]["status"], recs[q]["notes"].split(": ", 1)[-1]) for q in qs}
+            versions = res["config"].get("serato_version")
+            if name.startswith("renamed"):
+                want = (">>> Abre ahora _Serato DJ Pro 2.5.5 desde Aplicaciones, con el mezclador conectado." if lang == "es"
+                        else ">>> Open _Serato DJ Pro 2.5.5 from Applications now, with the mixer connected.")
+                check(want in r.stdout and asked >= {"serato.open", "serato.offer", "serato.quit"}
+                      and notes["SERATO-01"] == ("answered", "Serato DJ Pro 2.5.5 at /Applications/_Serato DJ Pro 2.5.5.app")
+                      and versions == "5.1.0, 2.5.5",
+                      f"{tag} the prompt names the copy ('{want[4:40]}...'), SERATO-01 the copy that ran, the config both versions "
+                      f"({notes['SERATO-01']}, {versions!r})")
+            elif name.startswith("2.5.5 in a folder"):
+                want = ">>> Open Serato DJ Pro from ~/Old Serato now, with the mixer connected."
+                check(want in r.stdout and notes["SERATO-01"] == ("answered", "Serato DJ Pro 2.5.5 at ~/Old Serato/Serato DJ Pro.app"),
+                      f"{tag} the prompt says where it is, the home folder as ~, and SERATO-01 names it ({notes['SERATO-01']})")
+            elif name.startswith("another version opened"):
+                why = "Serato DJ Pro 5.1.0 was opened, not 2.5.5"
+                check(all(n == ("skipped", why) for n in notes.values()) and asked == {"serato.open", "serato.quit"},
+                      f"{tag} the Serato questions skipped, '{why}', none asked, and it is asked to quit ({sorted(asked)}, {notes})")
+            else:
+                why = "no copy of Serato DJ Pro 2.5.5 on this Mac (found: 5.1.0)"
+                check(all(n == ("skipped", why) for n in notes.values()) and not asked & {"serato.open", "serato.offer", "serato.quit"},
+                      f"{tag} skipped before any prompt, '{why}' ({sorted(asked)}, {notes['SERATO-01']})")
+    # 3c4. Every path leaves the tester one file to attach (Ben, 2026-12-07: "simple and foolproof").
     check_one_file(date)
     # 3d. The language, and the kit's time as the download gives it.
     check_language_and_time()

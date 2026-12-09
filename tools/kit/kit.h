@@ -27,6 +27,18 @@
 extern BOOL g_kit_es;
 NSString *kit_l(NSString *en, NSString *es);
 
+/* ---- Serato DJ Pro's copies (KitBackend's seratoCopies: {version, path} each) ---- */
+
+/* A path with the home folder as ~, as the results and the diagnostic give it. */
+NSString *kit_tilde(NSString *path);
+/* The versions of the copies, in their order, "2.5.5, 5.1.0", or "not installed". */
+NSString *kit_serato_versions(NSArray<NSDictionary *> *copies);
+/* A version's copy, one in an Applications folder (/Applications, ~/Applications) first; nil if none. */
+NSDictionary *kit_serato_pick(NSArray<NSDictionary *> *copies, NSString *version);
+/* Where a copy is, for a prompt: "from Applications" for /Applications and ~/Applications, else "from <its
+   folder>" (the home folder as ~); in Spanish "desde Aplicaciones", "desde <its folder>". */
+NSString *kit_serato_from(NSString *path, BOOL es);
+
 /* ---- Models ---- */
 
 /* The models a question applies to. The Sixty-Two Z is its own bit: it reports the Sixty-Two's product ID
@@ -138,6 +150,11 @@ void kit_print_intro(const KitModelName *m, BOOL simulated);
    (SIXTYKIT_GATE_WAIT, default 900 s). */
 double kit_gate_wait(void);
 
+/* Serato DJ Pro's bundle ID, the same in every version [read: CFBundleIdentifier in 2.5.5's and 5.1.0's
+   Info.plist], and its executable's name. */
+#define KIT_SERATO_ID  @"com.serato.seratodj"
+#define KIT_SERATO_EXE "Serato DJ Pro"
+
 @protocol KitBackend <NSObject>
 - (BOOL)isSimulation;
 /* A debug driver's simulated mixer stands in for the mixer (its status says simulated: docs/SIMULATOR.md, which
@@ -226,6 +243,14 @@ double kit_gate_wait(void);
 /* Serato DJ Pro is running: a process whose executable is named "Serato DJ Pro", as every version names it
    [read: CFBundleExecutable in 2.5.5's and 5.1.0's Info.plist]. */
 - (BOOL)seratoRunning;
+/* Every copy of Serato DJ Pro on the Mac, found by its bundle ID (KIT_SERATO_ID), not by its name: a tester can
+   rename a copy, or keep several versions side by side. Spotlight finds the copies it has indexed
+   (kMDItemCFBundleIdentifier), and a scan of /Applications and ~/Applications (an app there, or in a folder
+   there) the ones it hasn't. Each {version, path}, sorted by path; the version "" if its Info.plist gives none. */
+- (NSArray<NSDictionary *> *)seratoCopies;
+/* The copy of Serato DJ Pro that is running, from its process (its executable's path, then its Info.plist):
+   {version, path}, or nil if none runs. */
+- (NSDictionary *)seratoRunningCopy;
 
 /* The model's Api framework as Serato DJ Pro 2.5.5 loads it, probed in a child process (its own 'sixq'
    reader), in the given architecture: {loaded, opened, port_callback, port_status, hidimsg_reports, error}.

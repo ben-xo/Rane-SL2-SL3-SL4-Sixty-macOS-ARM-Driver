@@ -32,6 +32,36 @@ NSArray<NSString *> *kit_user_strings(void) {
 }
 NSString *kit_l(NSString *en, NSString *es) { return g_kit_es ? es : en; }
 
+NSString *kit_tilde(NSString *path) {
+    NSString *home = NSHomeDirectory();
+    if (home.length > 1 && [path hasPrefix:[home stringByAppendingString:@"/"]]) return [@"~" stringByAppendingString:[path substringFromIndex:home.length]];
+    return path;
+}
+
+NSString *kit_serato_versions(NSArray<NSDictionary *> *copies) {
+    if (!copies.count) return @"not installed";
+    NSMutableArray *v = [NSMutableArray array];
+    for (NSDictionary *c in copies) [v addObject:[c[@"version"] length] ? c[@"version"] : @"version not known"];
+    return [v componentsJoinedByString:@", "];
+}
+
+NSDictionary *kit_serato_pick(NSArray<NSDictionary *> *copies, NSString *version) {
+    NSDictionary *other = nil;
+    for (NSDictionary *c in copies) {
+        if (![c[@"version"] isEqual:version]) continue;
+        NSString *p = kit_tilde(c[@"path"]);
+        if ([p hasPrefix:@"/Applications/"] || [p hasPrefix:@"~/Applications/"]) return c;
+        if (!other) other = c;
+    }
+    return other;
+}
+
+NSString *kit_serato_from(NSString *path, BOOL es) {
+    NSString *d = kit_tilde(path.stringByDeletingLastPathComponent);
+    if ([d isEqual:@"/Applications"] || [d isEqual:@"~/Applications"]) return es ? @"desde Aplicaciones" : @"from Applications";
+    return [NSString stringWithFormat:es ? @"desde %@" : @"from %@", d];
+}
+
 /* ---- Prompts: the shared format (kit.h; docs/TEST-DESIGN.md, goals 5 and 6; docs/LOCALISATION.md) ---- */
 
 static NSString *one_line(NSString *s) {
