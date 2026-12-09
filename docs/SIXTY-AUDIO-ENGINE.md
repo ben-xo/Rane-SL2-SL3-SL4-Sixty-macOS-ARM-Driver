@@ -143,4 +143,4 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    validation runs, then its trace of the stop path. Test: `make plugin` and `make plugin DEBUG=1`, with 0
    warnings, check-txlists and check-kernel-buffers; the stop itself can't be produced on demand, and the lines
    are read from the driver logs of the next runs on a mixer (`tools/latency/restartcheck.sh`, `make validate`).
-   Ported from the SL 2's `269d7c4`.
+   Commit `cb3d298`, ported from the SL 2's `269d7c4`.
