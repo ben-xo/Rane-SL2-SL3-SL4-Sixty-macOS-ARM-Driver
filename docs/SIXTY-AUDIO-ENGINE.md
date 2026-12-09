@@ -120,3 +120,27 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    one. Test: a debug build logs, at each stop, the transfers still queued after each abort (`dbg_xf_queued`),
    and `tools/latency/restartcheck.sh` fails if one is left after the second; the race itself can't be
    produced on demand. Commit `61d2ff4`, ported as it is from the SL 2's `c379c30`.
+6. **A stop can find all 192 transfers still queued after the second abort.** Open: what the driver logs to tell
+   the two causes apart. Symptom: a debug build's "DBG stop: 192 transfer(s) queued and not completed after the
+   second abort", every transfer of the stream (64 capture, 128 playback). Not seen on a Sixty-series mixer: none
+   has run dptest, or any test, on one. Seen on the SL 3, whose stop path is the same and has the same counts:
+   once, at the end of dptest's loaded stream at 44.1 kHz; 1 of 212 stops in the SL 3's validation run, and 1 of
+   about 1,100 across the SL 2's, SL 3's and SL 4's runs. The next stop counted 0, so the transfers did complete,
+   later [measured: the SL 3's driver logs]. Cause, not yet known; two candidates: the kernel delivered the
+   aborted transfers' completions to the USB queue late, after the release block had run, as completion delivery
+   stalls for 5–30 ms whatever the priority (`AGENTS.md`, "Platform lessons"). Of that range, 5–11 ms about once a
+   minute was measured on the SL drivers (the SL 4 driver's `docs/SL4-AUDIO-ENGINE.md`, "Platform facts worth
+   knowing"), and up to 30 ms under load is other projects' report; the SL 3's stop came under dptest's load. The
+   more likely, as the next stop counted 0 [inferred]. Or an abort returned early without aborting, which can't be
+   ruled out, as both aborts passed `error:nil` and a refused abort went unseen. Diagnostics, no change to
+   behaviour: every build logs an abort that returns NO, with its error ("Stop: the capture pipe's first abort
+   failed: …"; `usb_abort`): a line there points to the abort, none, with the debug line below, to late delivery.
+   A debug build times the transfers still queued when the buffers are released: "DBG stop: the last queued
+   transfer completed N ms after the release" once the count reaches 0 (`dbg_xf_done`), or, if it hasn't by the
+   next stream's start, "DBG stop: still N transfer(s) queued X ms after the last release, at this stream's
+   start". A time within the 5–30 ms stalls fits late delivery; a count still there at the next start means the
+   transfers outlived their buffers' release, which entry 5's second abort is there to prevent. Found: the SL 3's
+   validation runs, then its trace of the stop path. Test: `make plugin` and `make plugin DEBUG=1`, with 0
+   warnings, check-txlists and check-kernel-buffers; the stop itself can't be produced on demand, and the lines
+   are read from the driver logs of the next runs on a mixer (`tools/latency/restartcheck.sh`, `make validate`).
+   Ported from the SL 2's `269d7c4`.
