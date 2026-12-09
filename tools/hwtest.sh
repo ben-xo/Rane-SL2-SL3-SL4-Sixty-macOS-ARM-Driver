@@ -100,6 +100,9 @@ exec > >(tee "$LOG") 2>&1
 # The timings, for tools/timings.sh: `key value` lines, a time as HH:MM:SS then seconds since 1970. Beside the
 # log, or where validate says (HWTEST_TIMINGS, its run folder, which holds every hwtest run it makes).
 TIMINGS=${HWTEST_TIMINGS:-${LOG%.log}-timings.txt}
+# Raw tool output kept to diagnose a failure (the test's FAIL detail names its file): in the same folder as the
+# timings, each file named after this run's log, so validate's several hwtest runs keep theirs apart.
+KEEP=$(dirname "$TIMINGS")/$(basename "${LOG%.log}")
 T_START=$(date +%s)
 printf 'hwtest_start %s %s %s\n' "$(date -r "$T_START" +%H:%M:%S)" "$T_START" "${HWTEST_LABEL:-hwtest $*}" >> "$TIMINGS"
 
@@ -553,15 +556,18 @@ else
     # Records what each size gives; the round trip includes the mixer's own path from channel to record
     # bus.
     running "IO buffer sizes, 7 sizes (about 1 min)"
-    ok=1; detail=""
+    ok=1; detail=""; raw="$KEEP-io-buffer-sizes.txt"; : > "$raw"
     for buf in 32 48 64 96 128 256 512; do
-        lat=$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 4 $buf | grep -E 'mean|not found' | head -1)
+        # rtlat's whole output kept for each size, then its result line read from it.
+        out=$("$B/rtlat" "$DEV" "$LOOP_OUT" "$LOOP_IN" 4 $buf 2>&1)
+        printf '== %s Hz, IO buffer %s frames\n%s\n\n' 48000 "$buf" "$out" >> "$raw"
+        lat=$(echo "$out" | grep -E 'mean|not found' | head -1)
         rt=$(echo "$lat" | grep -oE 'DVS round trip est\. [0-9.]+' | grep -oE '[0-9.]+$')
         echo "$lat" | grep -q '(4/4 clicks)' || { ok=0; rt="FAIL"; }
         detail="$detail $buf:${rt:-?}"
     done
     [ $ok = 1 ] && record PASS "IO buffer sizes" "48 kHz, round trip ms:$detail" \
-                || record FAIL "IO buffer sizes" "48 kHz, round trip ms:$detail"
+                || record FAIL "IO buffer sizes" "48 kHz, round trip ms:$detail; rtlat's output: $raw"
 
     # The level meters ('sixm', which the control panel shows: the inputs, then the outputs): while
     # sinetest plays its 0.4 tone (-8 dB) on the loopback's output, that output must read -8 dB +-1, the
