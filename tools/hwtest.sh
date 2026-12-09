@@ -170,12 +170,13 @@ field() {    # the value of a sixtypanel status line, e.g. field 'Sample Rate'
     status | sed -nE "s/^  $1 *: *//p" | head -1
 }
 
-wait_until() {   # <description> <command...>: poll every half second, up to WAIT_S
-    local what=$1; shift
-    local t=0
+# <description> <command...>: poll every half second, up to WAIT_S seconds by the clock ($SECONDS), as each check
+# takes time of its own (a status read through the driver).
+wait_until() {
+    local what=$1 t0=$SECONDS; shift
     while ! "$@" >/dev/null 2>&1; do
-        sleep 0.5; t=$((t + 1))
-        if [ $t -ge $((WAIT_S * 2)) ]; then echo "      timed out after ${WAIT_S} s waiting for: $what"; return 1; fi
+        if [ $((SECONDS - t0)) -ge "$WAIT_S" ]; then echo "      timed out after ${WAIT_S} s waiting for: $what"; return 1; fi
+        sleep 0.5
     done
 }
 not() { ! "$@"; }
@@ -725,8 +726,9 @@ else
         w=$(step_wait)
         [ $at_box = 0 ] && at_box_mark prompt
         act phys.sleep "Put the Mac to sleep (Apple menu > Sleep). Wait about 15 s, then wake it." "$w"
-        slept=0
-        for i in $(seq 1 $((w / 2))); do
+        # Every 2 s, up to the wait by the clock: each read of the power management log takes seconds itself.
+        slept=0; ts0=$SECONDS
+        while [ $((SECONDS - ts0)) -lt "$w" ]; do
             sleep 2; ev=$(pm_events)
             # A sleep since the prompt, and the last event since then a full wake.
             if [ "$(echo "$ev" | grep -c Sleep)" -gt "$sleeps0" ] && [ "$(echo "$ev" | tail -1)" = "Wake " ]; then slept=1; break; fi
