@@ -16,6 +16,8 @@
  *   - real-time bytes, dropped both ways on the Sixty-One and Sixty-Eight, gated by the beat-clock
  *     settings on the Sixty-Two and Sixty-Four;
  *   - Serato DJ Pro's 26-byte Sixty-Four handshake sysex, both ways, byte for byte, in one Hidi message;
+ *   - the Sixty-One's lamp unlock (F0 17 18 55 F7) after its init_midi_string, unchanged and whole in one Hidi
+ *     message, with every setting that lets MIDI reach the mixer;
  *   - Serato's init_midi_string for each model (plugin/SixtyModels.h), packed into one Hidi message unchanged;
  *   - the Universal MIDI Packets CoreMIDI's event lists carry: every kind of message and sysex run to
  *     packets and back unchanged, sysex packet statuses, packets of other types skipped by their size,
@@ -414,6 +416,36 @@ static void test_init_string(void) {
     }
 }
 
+/* The Sixty-One's lamp unlock (F0 17 18 55 F7: its firmware passes the host's notes to its lamps only after it
+   [read: Sixty-One 2.0.0b3, 0x9308], and its Hidi takes F0 17 18 only as 5 bytes in one message [read: around
+   0xeaa8]) after Serato's init_midi_string for it: unchanged and whole in one Hidi message, with every
+   setting that lets MIDI reach the mixer. */
+static void test_unlock_61(void) {
+    static const uint8_t unlock[5] = { 0xF0, 0x17, 0x18, 0x55, 0xF7 };
+    SixtyMidiSettings set[64];
+    int nset = settings_list(set);
+    const SixtyModel *m = sixty_model_for_pid(0x0011);
+    uint8_t in[64], out[64];
+    size_t n = m->init_midi_len;
+    memcpy(in, m->init_midi, n);
+    memcpy(in + n, unlock, sizeof unlock);
+    for (int k = 0; k < nset; k++) {
+        if (set[k].in_channel == 0) continue;   /* MIDI off to the mixer */
+        HidiPolicy pol = hidi_policy_out(m->pid, &set[k]);
+        Sent s;
+        pack(&pol, in, n + sizeof unlock, &s);
+        CHECK(sent_bytes(&s, out) == n + sizeof unlock && memcmp(in, out, n + sizeof unlock) == 0,
+              "Sixty-One, MIDI in channel %d: init_midi_string and the unlock changed", set[k].in_channel);
+        bool whole = false;
+        for (int i = 0; i < s.n; i++)
+            for (size_t j = 0; j + sizeof unlock <= s.len[i]; j++)
+                if (!memcmp(s.msg[i] + j, unlock, sizeof unlock)) whole = true;
+        CHECK(whole, "Sixty-One, MIDI in channel %d: the unlock was cut across Hidi messages", set[k].in_channel);
+        pack(&pol, unlock, sizeof unlock, &s);
+        CHECK(s.n == 1 && s.len[0] == 5 && !memcmp(s.msg[0], unlock, 5), "Sixty-One, MIDI in channel %d: the unlock alone changed", set[k].in_channel);
+    }
+}
+
 /* ---- Universal MIDI Packets ---- */
 
 /* Packets from ump_from_event, one after another */
@@ -519,6 +551,7 @@ int main(void) {
     test_realtime();
     test_handshake();
     test_init_string();
+    test_unlock_61();
     test_ump();
     test_handshake_ump();
     printf(g_fails ? "miditest: FAIL (%d)\n" : "miditest: PASS (%d failures)\n", g_fails);
