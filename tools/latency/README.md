@@ -11,8 +11,10 @@ report what the tools give (an issue with the output of `make hwtest` helps most
 The measurement tools work with any CoreAudio device: give them `mixer` for the attached Sixty-series mixer
 (whichever model: they find the driver's device by its UID, from `plugin/SixtyModels.h`), or a device name.
 Channels can be given by number, from 1, or by their name on the device, which is the model's name for
-them (`sixtypanel channels` lists them). `dptest.sh`, `restartcheck.sh` and `logq.sh` take the device, the
-driver's log subsystem and the loopback's channels from environment variables:
+them (`sixtypanel channels` lists them). `dptest.sh`, `restartcheck.sh` and `logq.sh` take the device and the
+driver's log subsystem from environment variables, and `dptest.sh` and `restartcheck.sh` the loopback too:
+`SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets
+(default 1, Deck 1 Out L, and 11, Record In L); or `SL_LOOP_CH`, one channel for both:
 
 ```
 SL_DEVICE=mixer SL_LOG_SUBSYSTEM=com.rane.sixty SL_LOOP_OUT="Deck 1 Out L" SL_LOOP_IN="Record In L" tools/latency/restartcheck.sh
