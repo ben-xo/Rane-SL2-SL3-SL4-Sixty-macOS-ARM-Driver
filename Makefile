@@ -183,13 +183,15 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h plugin/SixtyModels
 	@mkdir -p tools/latency/bin
 	$(CC) $(ARCH) -O2 -Wall -mmacosx-version-min=12.0 -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
 
-# the hardware tests in one run (tools/hwtest.sh), on the installed driver with a mixer attached (install a
-# debug build first, make install DEBUG=1, to also run the debug-only tests). With no mixer it runs only
-# the checks that need none, then stops (exit 2). Never run on a mixer yet:
+# the hardware tests in one run (tools/hwtest.sh, the SL drivers' shared script: only its device block is the
+# Sixty's), on the installed driver with a mixer attached (install a debug build first, make install DEBUG=1, to
+# also run the debug-only tests). With no mixer, one in its firmware updater, or the simulated mixer on, it
+# stops (exit 2). It builds sixtydump for its live reads and sixtyflash for its read-only firmware checks
+# (--check, which changes nothing). Never run on a mixer yet:
 #   make hwtest ARGS="--loopback"   with the loopback set up through the mixer (tools/latency/README.md);
 #                                   add --no-physical to skip the steps that need someone at the mixer
 #                                   (sleep, unplug and replug)
-hwtest: plugin api panel dump apitest latency
+hwtest: panel dump apitest latency flash
 	tools/hwtest.sh $(ARGS)
 
 # a whole validation pass in one window (tools/validate.sh, the SL drivers' shared script; docs/TEST-DESIGN.md

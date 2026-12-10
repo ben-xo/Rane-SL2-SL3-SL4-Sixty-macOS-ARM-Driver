@@ -20,6 +20,13 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - **hwtest's 1000 status reads run after the last step at the mixer**, as in the SL drivers, not between the idle and the mid-stream replugs, where the person waited for them; hwtest says ">>> That's all the steps at the mixer." first, and the reads check the driver's host across both replugs.
 - The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package, `make midi` and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
 - **`make hwtest ARGS="--loopback"` checks the loopback's gain first** (a tone through the mixer, on the driver's meters: no signal, or a weak one, fails it), and `tools/hwtest.sh --check-setup` checks only the setup, which `make validate` runs before it installs anything, as in the SL drivers. A gain above the range, where the mixer has no switch to change, is accepted and said to be ("the setup is accepted: gain … above the expected …, with no switch to change"), not called right.
+- **`make hwtest` is the shared script of the four Rane drivers** (`tools/hwtest.sh`'s body, the same in all four as `make validate`'s, with the Sixty's facts in its device block; `make package` checks it, check 16), not this driver's own copy. For a run on a mixer:
+  - step 1 records the installed driver's transaction lists, checks that a capture stream delivers the model's 12 channels, and checks that the mixer runs the version of the installed firmware images (`sixtyflash --check`, which only reads the mixer; SKIP with no images installed, or a mixer newer than them);
+  - while the mixer is unplugged in the idle replug, `sixtyflash --check` must find no mixer (only with no other Rane device on USB);
+  - hwtest runs the stop stress (`stopstress.sh`) itself, in a debug build, and `make validate` no longer does;
+  - a mixer in its firmware updater, or the debug driver's simulated mixer, stops it before any test (exit 2, not run), and the message names what was found;
+  - it no longer checks the driver built here or the Api frameworks' exports (`make plugin` and `make api` do), and `make hwtest` builds `sixtydump` and `sixtyflash` instead;
+  - the names of its results are the four drivers' shared list, `tools/hwtest-tests.txt`, which `make package` checks (check 11).
 
 ### Fixed
 

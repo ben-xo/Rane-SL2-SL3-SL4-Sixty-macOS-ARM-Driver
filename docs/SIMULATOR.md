@@ -258,7 +258,7 @@ The simulator stands in at the USB pipe, so it shows the driver's own code and i
 - `make package`'s `tools/check-package.sh` fails if any Mach-O file in the package holds any of it, if
   `sixtysim` is in it, or if its pages carry the run-through marking.
 - `make sixstest` builds the same source as a release and checks it has none of it.
-- `tools/hwtest.sh` fails and stops if the status says simulated: its tests are for a mixer.
+- `tools/hwtest.sh` stops before any test (exit 2, not run) if the status says simulated: its tests are for a mixer.
 - `sixtysim` is built only for the run-through package; `make package` never builds it.
 - The test kit stamps a run against the simulator SIMULATED in every file and record (SIMULATED REPLAY against a
   replay), `ingest.py` refuses its zip (a replay's always), and the issue forms ask the tester to tick "These

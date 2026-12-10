@@ -106,17 +106,21 @@ What the route means for the results:
 summary; the full output goes to a log file it names. `tools/hwtest.sh --help` describes every step. It
 runs them in the order that needs the fewest physical steps:
 
-1. with no mixer needed: the transaction-list check on the driver built here and the installed one, and
-   the Api frameworks' exports. With no mixer attached it stops there, says so, and exits 2;
+1. before anything else: the installed driver's transaction lists, none of which may cross a memory page. If one
+   can, or with no mixer attached, one in its firmware updater, or the debug driver's simulated mixer on, it
+   stops there, says so, and exits 2;
 2. with only the mixer attached: the driver's status (the model, its USB port, and that it is not in its
-   firmware updater), the model's Api framework as Serato DJ Pro 2.5.5 calls it (`sixtyapitest`, both
-   slices; the Sixty-Four has none), 48 kHz with another rate refused, the device's channels the model's,
-   each MIDI setting the model has, the input safety offset setting, and the early capture read working;
+   firmware updater), the firmware (`sixtyflash --check`, which only reads the mixer, has nothing to do: the
+   mixer runs the version of the installed images; SKIP with none installed), the model's Api framework as
+   Serato DJ Pro 2.5.5 calls it (`sixtyapitest`, both slices; the Sixty-Four has none), the device's channels
+   the model's and a capture stream delivering them all, 48 kHz, each MIDI setting the model has, the input
+   safety offset setting, and the early capture read working;
 3. with `ARGS="--loopback"`, which says the loopback is set up (the tests play clicks and a loud tone into
    it): the loopback's gain (a tone through the mixer, read on the driver's meters: no signal, or a weak one,
    fails it), `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch test (with no 0x37
    heartbeat sent), IO buffer sizes, the level meters, and with a debug build `dptest.sh`, the capture
-   packet sizes and the `sixtydbg` fault hooks (a USB stall, errored capture packets);
+   packet sizes and the `sixtydbg` fault hooks (a USB stall, errored capture packets). Then, with a debug
+   build, with or without the loopback: streams stopped under stress (`stopstress.sh`);
 4. steps for someone at the mixer: sleeping and waking the Mac, and unplugging and replugging while idle
    (a MIDI setting must survive it) and while a (silent) stream runs. They all come last, and the loopback
    stays as it is. There is no separate gate: the first step waits up to `HWTEST_GATE_WAIT` (default 900 s)
@@ -124,10 +128,11 @@ runs them in the order that needs the fewest physical steps:
    step waits up to `HWTEST_WAIT` (default 300 s) until it sees the change, so nothing needs typing. A step
    nobody does is reported as SKIP with the reason, not as a failure; the unplug and replug are seen in the
    USB registry, so only what the driver does with them can fail. While the mixer is unplugged for the idle
-   replug, `HWTEST_UNPLUGGED_HOOK`, if set, is run as a check of its own. After the last step hwtest says
-   ">>> That's all the steps at the mixer.", and then, with nobody needed, 1000 reads through the driver
-   (`sixtydump`'s read-only queries) must each be answered, with the driver's host the same as after the
-   idle replug. `ARGS="--no-physical"` skips the steps at the mixer.
+   replug, `sixtyflash --check` must find no mixer; it runs only behind the attached-device guard
+   (`tools/firmware/rane-attached.sh`), so with another Rane device on USB, or no images installed, it is
+   SKIP. After the last step hwtest says ">>> That's all the steps at the mixer.", and then, with nobody
+   needed, 1000 live reads through the driver (`sixtydump`'s read-only queries) must each be answered, with
+   the driver's host the same as after the idle replug. `ARGS="--no-physical"` skips the steps at the mixer.
    Each instruction is two lines: the instruction first, `>>> <text>`, then
    `    (waits up to <n> s for the change; <id>)`. It's the format the SL and Sixty test scripts and the test
    kit share (`docs/TEST-DESIGN.md`, goal 5), so a watcher can grep for `>>>`. The summary at the end gives
