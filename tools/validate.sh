@@ -63,10 +63,11 @@ EXTRA_CHECKS=("tools/latency/stopstress.sh") # commands, after the debug hwtest 
 UNPLUGGED_HOOK=""                            # run by hwtest while the box is unplugged (HWTEST_UNPLUGGED_HOOK): none
 SERATO=""                                    # the client's process name, for --serato ("" = no Serato step): the
                                              # body's Serato check is about thru, which the mixers don't have
-RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases/latest/download/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
-                                             # printed (never run) if anything fails: puts the released driver back.
-                                             # Before the first release there is none: Installer/Uninstall.command
-                                             # removes the driver instead. AirPlayXPCHelper restarts
+RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases/download/v0.1.2/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
+                                             # printed (never run) if anything fails: puts the released driver back,
+                                             # the current release's, by its tag: GitHub's releases/latest skips
+                                             # pre-releases, and every Sixty release is one. docs/RELEASING.md, step 5,
+                                             # moves the tag with each release. AirPlayXPCHelper restarts
                                              # after coreaudiod, as in the SL drivers' block, whose released
                                              # postinstalls don't restart it; every Sixty release's postinstall does
 # ============================================================================================================

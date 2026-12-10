@@ -6,7 +6,8 @@ installers alone.
 
 Changes are committed straight to `main`, and users get released versions, published as pre-releases. A
 release is two commits on `main`, "Version X.Y.Z" (step 2) and "Installers for X.Y.Z" (step 3), tested before
-they are pushed; the tag and the GitHub release are made from the second afterwards.
+they are pushed; the tag and the GitHub release are made from the second afterwards, and a last commit points
+`make validate`'s restore line at the new release (step 5).
 
 ## 1. Choose the version
 
@@ -181,6 +182,18 @@ any that already have the banner, keeps the rest of each one's notes exactly, an
 ```
 tools/mark-old-releases.sh vX.Y.Z --dry-run    # which it would mark
 tools/mark-old-releases.sh vX.Y.Z              # ends in mark-old-releases: PASS
+```
+
+Last, point `make validate`'s restore line at the new release. If a validation run fails, validate prints a
+command that downloads and installs the released package (`RESTORE`, in `tools/validate.sh`'s device block). It
+names the release by its tag: GitHub's `releases/latest` skips pre-releases, and every release here is one. Move
+the tag once the release is published, so the command never names one that isn't there yet, and commit it on its
+own ("validate: restore X.Y.Z"):
+
+```
+sed -i '' 's#/releases/download/v[0-9.]*/#/releases/download/vX.Y.Z/#' tools/validate.sh
+git diff tools/validate.sh                     # one line: the RESTORE URL, now vX.Y.Z
+curl -fsIL -o /dev/null -w '%{http_code}\n' https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases/download/vX.Y.Z/RaneSixty-macOS-Universal.pkg   # 200
 ```
 
 ## 6. Install it

@@ -23,6 +23,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Fixed
 
+- `make validate`'s restore command, printed when a run fails, downloads the current release by its tag (`docs/RELEASING.md`, step 5, moves the tag with each release): it pointed at GitHub's `releases/latest`, which skips pre-releases, and every release is one, so it found no package.
 - **The test kit and the diagnostic find Serato DJ Pro by its bundle ID, not by its name**, so a renamed copy of 2.5.5 (such as "_Serato DJ Pro 2.5.5.app") or one kept beside a later version is found: the kit's Serato step names the 2.5.5 copy to open and where it is, skips with the versions found when there is none, and skips its Serato questions when another version is opened; the diagnostic lists every copy with its version and path. They looked only at "/Applications/Serato DJ Pro.app".
 - The MIDI device goes online only once the driver has the mixer open, so an app that reads the driver's status when it appears finds which of the mixer's USB ports this Mac is on; when the first open was refused and retried, the port could read as not known.
 - When a stream stops, the driver aborts its USB transfers a second time once its own work has finished, so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces are released.
