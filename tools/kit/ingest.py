@@ -37,6 +37,22 @@ def load_schema_checker():
     return mod.validate
 
 
+def used_in(cell):
+    """A "Used in" cell's places, each a file and what in it: split at ", " outside brackets and backticks."""
+    places, cur, depth, tick = [], "", 0, False
+    for i, ch in enumerate(cell):
+        if ch == "`":
+            tick = not tick
+        elif not tick and ch in "()":
+            depth += 1 if ch == "(" else -1
+        if not tick and depth == 0 and cell[i:i + 2] == ", ":
+            places.append(cur.strip())
+            cur = ""
+            continue
+        cur += ch
+    return [p.replace("`", "") for p in places + [cur.strip()] if p]
+
+
 def questions(doc):
     """The document's rows, in order: {id, area, question, used_in, how, models}, by the tables' own headers."""
     rows, header, area = [], None, ""
@@ -53,7 +69,7 @@ def questions(doc):
         if header and re.fullmatch(r"[A-Z]+-\d\d", cells[0]) and len(cells) >= len(header):
             row = dict(zip(header, cells))
             rows.append({"id": cells[0], "area": area, "question": row.get("Question", ""),
-                         "used_in": re.findall(r"`([^`]+:\d+(?:-\d+)?)`", row.get("Used in", "")),
+                         "used_in": used_in(row.get("Used in", "")),
                          "how": row.get("How a tester's run answers it", ""), "models": row.get("Models", "")})
     return rows
 
