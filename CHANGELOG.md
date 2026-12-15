@@ -16,7 +16,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 ### Changed and fixed, for people working on the driver
 
 - `chrec`, the recording tool in `tools/latency`, is the same file in all four Rane drivers. Ctrl-C now ends it early and keeps what it recorded, and it stops for a sample-rate change only if the rate really changed.
-- The driver's `Info.plist` names the two USB user clients it opens (`AudioServerPlugIn_IOKitUserClients`), as the SL drivers' do. On macOS 12 to 26 a driver without it may be refused access to the mixer (inferred, not measured); on macOS 27 it changes nothing.
+- The driver's `Info.plist` names the two USB user clients it opens (`AudioServerPlugIn_IOKitUserClients`), as the SL drivers' do and as Apple's `AudioServerPlugIn.h` asks of a driver that opens one, because the process that hosts it is sandboxed. macOS 27.2.1 doesn't enforce this (measured with the SL drivers), nor does macOS 26.3 (two other USB audio drivers work there without it); whether macOS 12 to 15 does isn't known, and nobody has reported a failure.
 - The driver's names, its package's and the mixers' USB IDs are in one file, `tools/device.sh`, which the build, `make validate`, `make hwtest` and the install scripts read. `make package` checks it against the driver's own table of models, and its checks are now the same script in all four Rane drivers.
 - `make validate`'s summary gives your home folder as `~`, so what you paste no longer shows your Mac's user name.
 - `CONTRIBUTING.md` starts with how to test the driver and report a bug, asks contributors to change this repository only, and no longer asks them to sign commits. `AGENTS.md` says the driver has run on one Sixty-Four (#8).
