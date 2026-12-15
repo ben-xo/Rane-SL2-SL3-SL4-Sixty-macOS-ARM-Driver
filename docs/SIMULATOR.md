@@ -23,6 +23,8 @@ guesses; `sixtysim facts` lists which. What it can never show is listed under "W
     state dump: every control's current value, one message a report, and on the Sixty-Eight its active port.
     On the Sixty-Four, Serato's handshake request gets a dummy answer of the right shape: the request's 9-byte
     header, 16 fixed nibbles (`F A C E` four times), `F7`. It holds no key and is never a real answer. The
+    Sixty-Four also sends its beat clock all the time its reports are on, an `F8` every 27 ms [measured: #8]; it isn't
+    counted in `sixtysim status`'s reports sent, and a replay of a tester's reports has their own instead. The
     model's other `init_midi_string` messages are taken and do nothing.
   - **The mixer's reports.** What `sixtysim` injects, the state dump and the handshake answer go through the
     driver's `hid_report`, as a report read from the HID pipe does: so to `'sixq'`, its listeners, the MIDI
@@ -284,7 +286,7 @@ The same uninstaller removes it, `sixtysim` included, and installing the release
 - `make sixstest` (`tools/tests/sixstest.m`): the driver's source with `SIXTY_DEBUG` and a stub host. It switches
   the simulator on through `'sixS'` and checks the device's listing, name and status; every query against the
   facts; the refusals; an injected fader move reaching `'sixq'` as a `0x40` report, and dropped with the
-  reports off; the state dump; the other port's reports; the audio clock (the zero timestamp, the tones' levels
+  reports off; the state dump; the other port's reports; the Sixty-Four's beat clock; the audio clock (the zero timestamp, the tones' levels
   and frequencies, the bit-0 copy, the loopback through the fader); a model switch; and off. Then a replay:
   the kit's simulated results zips (`sixtykit --simulate`), the Sixty-Eight's with its facts changed, loaded by
   `sixtysim`'s loader into a temporary cache and handed over as `sixtysim` does. It checks the zip's model and

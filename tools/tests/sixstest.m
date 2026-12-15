@@ -21,7 +21,8 @@
  *     period boundary on the line, each input pair carries its tone (its level and frequency), the DSP's
  *     copy of bit 0 is there, and playback on the leftmost channel's pair comes back on Record In, through
  *     its fader, the loop delay later; with the fader down, Record In is silent;
- *   - switching the model takes the device away and brings it back as the new model; off takes it away.
+ *   - switching the model takes the device away and brings it back as the new model; off takes it away;
+ *   - the Sixty-Four, and no other model, sends its beat clock, at the facts' rate, not counted as sent.
  * Then a replay of the kit's own simulated results (sixtykit --simulate, made here), loaded by sixtysim's
  * loader (tools/sim/replay.m) into a cache in a temporary folder and handed over through 'sixS' as sixtysim
  * does, with the Sixty-Eight zip's config and records changed so that its facts differ from the facts file's:
@@ -590,6 +591,27 @@ int main(void) {
         usleep(2200000);   /* past the reports' start-up gap and the driver's settle check */
         CHECK([sim_get()[@"reports"] boolValue], "the Sixty-One's reports aren't on after the settle check");
         check_audio(m61);
+
+        /* The beat clock: from the Sixty-Four, an F8 in a report of its own every beat_clock_ms; from the Sixty-One, none. */
+        int beats[2];
+        for (int i = 0; i < 2; i++) {
+            if (i) {
+                CHECK(sim_set(@{ @"cmd": @"on", @"pid": @0x0017 }) == 0 && wait_for(^bool { return [sim_get()[@"pid"] intValue] == 0x0017 && listed(); }), "'sixS' on (Sixty-Four) refused");
+                usleep(2200000);
+            }
+            uint32_t sent0 = [sim_get()[@"injected"] unsignedIntValue];
+            sixq();
+            usleep(1000000);
+            NSData *c = sixq();
+            beats[i] = 0;
+            for (NSUInteger off = 0; off + 64 <= c.length; off += 64) {
+                const uint8_t *b = (const uint8_t *)c.bytes + off;
+                if (b[0] == SIXTY_REPORT_HIDI && b[5] == 1 && b[6] == 0xF8) beats[i]++;
+            }
+            CHECK([sim_get()[@"injected"] unsignedIntValue] == sent0, "the beat clock was counted as sent");
+        }
+        const double want = 1000.0 / SIMDATA_BEAT_CLOCK_MS;
+        CHECK(beats[0] == 0 && beats[1] > want * 0.8 && beats[1] < want * 1.2, "the beat clock in 1 s: %d from the Sixty-One, %d from the Sixty-Four (want 0, %.0f)", beats[0], beats[1], want);
 
         /* A replay of a tester's results. */
         check_replay();

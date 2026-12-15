@@ -234,6 +234,24 @@ static void sim_state_dump(void) {
     }
 }
 
+/* The Sixty-Four's beat clock (the facts' beat_clock_ms): an F8 in a report of its own, while the session lasts and the
+   mixer's reports are on. Not counted as sent or dropped: those counts are of what sixtysim and the host asked for. A
+   replay of a tester's reports has their own clock. Its timer is strict, as a mixer's clock keeps its own time: macOS
+   would fire a loose one together with the Mac's other timers. */
+static void sim_beat_clock_start(uint32_t session) {
+    if (sim_rp(SIM_RP_REPORTS)) return;
+    dispatch_source_t t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, g_sim_q);
+    dispatch_source_set_event_handler(t, ^{
+        if (!sim_on() || atomic_load(&g_sim_session) != session) { dispatch_source_cancel(t); return; }
+        if (!atomic_load(&g_sim_reports)) return;
+        uint8_t r[HID_REPORT_LEN];
+        sim_hidi_report((const uint8_t[]){ 0xF8 }, 1, r);
+        hid_report(r);
+    });
+    dispatch_source_set_timer(t, dispatch_time(DISPATCH_TIME_NOW, 0), (uint64_t)(SIMDATA_BEAT_CLOCK_MS * NSEC_PER_MSEC), 0);
+    dispatch_resume(t);
+}
+
 /* MIDI from the host (a Hidi message, 0x41): the state dump for F0 17 04 F7; on the Sixty-Four, the fixed fake
    handshake answer for Serato's request; anything else is taken and does nothing. */
 static void sim_take_midi(const uint8_t *b, size_t n) {
@@ -549,6 +567,7 @@ static void sim_turn_on(const SixtyModel *m, bool z, int port, SimRpLoad *rp) {
         pthread_mutex_unlock(&g_mutex);
         if (sim_rp(SIM_RP_REPORTS)) dispatch_async(g_sim_q, ^{ sim_rp_start(session); });
     });
+    if (m->pid == SIM_PID_SIXTY_FOUR) sim_beat_clock_start(session);
     /* Listed, as a mixer is when it arrives. */
     in_safety_apply();
     notify_device_list_changed();
