@@ -584,27 +584,6 @@ struct SimulatedBanner: View {
     }
 }
 
-/// Says that the driver hasn't been tried on a mixer, and where to report what happens.
-struct UntestedNote: View {
-    static let issues = URL(string: "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues")
-    var body: some View {
-        Label {
-            Text(note)
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-    private var note: AttributedString {
-        var text = AttributedString("Tested on one Sixty-Four so far: the Sixty-One, Sixty-Two and Sixty-Eight have never been tried, so on those it may not work yet. If you try it, please ")
-        var link = AttributedString("report what works and what doesn't")
-        if let url = Self.issues { link.link = url }
-        text.append(link)
-        text.append(AttributedString("."))
-        return text
-    }
-}
-
 struct PanelView: View {
     @ObservedObject var model: PanelModel
 
@@ -686,8 +665,6 @@ struct PanelView: View {
             }
         } header: {
             Text("Rane \(mixer.model.name)")
-        } footer: {
-            UntestedNote()
         }
         Section {
             if mixer.model.usbPorts == 2 {
@@ -884,7 +861,6 @@ struct Message: View {
             // Wrapped, not cut off: the column's width is fixed, so each text takes the height it needs.
             Text(title).font(.title3).bold().multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             Text(text).multilineTextAlignment(.center).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            UntestedNote().font(.callout).padding(.top, 8)
         }
         .padding(32)
         .frame(width: PanelView.columnWidth)

@@ -22,9 +22,6 @@ msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
     "   Instagram: https://www.instagram.com/pepeleedj/        "
 echo "=========================================================="
 echo ""
-msg "WARNING: Tested on one Sixty-Four so far." \
-    "AVISO: De momento, probado con un Sixty-Four."
-echo ""
 # The Sixty Control Panel app if it is installed; if not, the status in Terminal.
 if [ -d "/Applications/Sixty Control Panel.app" ]; then
     open "/Applications/Sixty Control Panel.app"
