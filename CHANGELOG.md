@@ -4,6 +4,10 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+### Changed and fixed, for people working on the driver
+
+- `make package` (check-package, check 5) no longer fails on a single quote inside a `$(...)` in the word of a `${NAME:-word}` expansion, which macOS's bash reads right.
+
 ## [0.1.3] — 2026-12-15
 
 A test build: two small fixes in the driver, a test kit and a diagnostic that find Serato DJ Pro 2.5.5 under any name, and clearer instructions.
