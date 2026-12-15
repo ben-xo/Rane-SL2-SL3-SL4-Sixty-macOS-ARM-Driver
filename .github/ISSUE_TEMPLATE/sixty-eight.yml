@@ -144,7 +144,7 @@ body:
     id: read
     attributes:
       label: Before you submit
-      description: What you attach is summary.txt and diagnostic.txt in the results folder, or the diagnostic file, or the summary you pasted (its paths can show your Mac's user name).
+      description: What you attach is summary.txt and diagnostic.txt in the results folder, or the diagnostic file, or the summary you pasted.
       options:
         - label: I have read what I attach, and it holds nothing I don't want public.
           required: true
