@@ -140,13 +140,18 @@ for a stranger to read first: whether the release has been tested on hardware, t
 macOS blocks it, how to stay up to date, the version's CHANGELOG section down to its known gaps (what is new
 in it is left to the CHANGELOG, linked at the tag), and the files' SHA-256. Until every model has been tested
 on a mixer, its notes say plainly which have and which haven't, and it is published as a pre-release
-(`--prerelease`):
+(`--prerelease`).
+
+**Known gaps carry over.** Each gap in the last release's notes goes into this one's too, until it is fixed: compare the
+two before publishing, and take a gap out of the block below only with the fix. The current one is Intel Macs, in the
+opening line and in `GAPS`, which the block puts at the end of the CHANGELOG section's known gaps:
 
 ```
 D=$(mktemp -d)
 git show $C:Installer/RaneSixty-macOS-Universal.pkg > $D/RaneSixty-macOS-Universal.pkg
 git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
-{ echo '**Tested on one Sixty-Four so far** (#8), with 0.1.1: the driver changes since then haven'"'"'t been tried on a mixer. The Sixty-One, Sixty-Two and Sixty-Eight, and Intel Macs, have never been tried. Never test before a gig. Nor on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels low. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
+export GAPS='**It probably won'"'"'t work on an Intel Mac yet.** Nobody has tried it on one with a mixer, but two people on Intel Macs report that our Rane SL 2 driver can'"'"'t open the SL 2, and this driver finds the mixer the same way.'
+{ echo '**Tested on one Sixty-Four so far** (#8), with 0.1.1: the driver changes since then haven'"'"'t been tried on a mixer. The Sixty-One, Sixty-Two and Sixty-Eight have never been tried. **It probably won'"'"'t work on an Intel Mac yet** (see Known gaps). Never test before a gig. Nor on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels low. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
   echo
   echo '**Quick start: testing with your mixer**'
   echo '1. Download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip` below and double-click it. In the `Rane-Sixty-Installer` folder, double-click `Install.command` and approve it when macOS asks (with your Mac'"'"'s password or Touch ID). The first time, macOS blocks it (see below); it then unblocks the rest of the folder.'
@@ -160,7 +165,7 @@ git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-M
   echo
   echo '**Stay up to date:** Watch → Custom → Releases on this page, or the feed, https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom. Your own issue is your thread: we answer there, and say there when a build fixes what you found. For one short note per test build, subscribe to the pinned issue "Sixty testing: status".'
   echo
-  git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f && /^### Added/{exit} f'
+  git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f && /^### Known gaps/{g=1;print;next} g && /^### /{gaps()} f && /^### Added/{exit} f END{gaps()} function gaps(){if(!p)print ENVIRON["GAPS"] "\n"; p=1; g=0}'
   echo 'Everything in this build: [CHANGELOG.md](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/vX.Y.Z/CHANGELOG.md).'
   echo; echo '**SHA-256**'; echo '```'
   (cd $D && shasum -a 256 RaneSixty-macOS-Universal.pkg Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip)
