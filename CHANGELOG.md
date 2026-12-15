@@ -4,7 +4,43 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
-### Added
+## [0.1.3] — 2026-12-15
+
+A test build: two small fixes in the driver, a test kit and a diagnostic that find Serato DJ Pro 2.5.5 under any name, and clearer instructions.
+
+### Known gaps: read this first
+
+**This build's driver changes haven't been tried on a mixer.** One tester has used an earlier build, 0.1.1, with a Sixty-Four, where audio, MIDI and Serato DJ Pro 2.5.5 worked. Nobody has used any build with the other models yet, so on those it may not work at all.
+
+**Never tried yet:**
+- the Sixty-One, Sixty-Two and Sixty-Eight, on any Mac;
+- playing with timecode (DVS) in Serato DJ Pro 2.5.5, on any mixer;
+- the Sixty-Two Z: it should look like a Sixty-Two to your Mac, but nobody has checked;
+- a second computer on the mixer's other USB port at the same time;
+- Intel Macs.
+
+**Not there, on purpose:**
+- no volume control on the Mac: use the mixer's faders and master level;
+- 48 kHz only;
+- no firmware updates: keep the firmware your mixer has (the test kit records its version).
+
+**Installing it removes Rane's own driver** for these mixers. Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
+
+**If you try it:** plug in your mixer and run the test kit, `Test-Kit.command` (in Spanish, `Español/Pruebas.command`). It plays only quiet tones and never touches the mixer's firmware. Whatever happens, it leaves one file on your Desktop and its last lines name it, usually a zip with the diagnostic in it: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose>. `Uninstall.command` removes the driver.
+
+### Fixed
+
+- **When a stream stops,** the driver aborts its USB transfers a second time once its own work has finished, so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces are released. Not tried on a mixer yet.
+- **The MIDI device goes online only once the driver has the mixer open,** so an app that reads the driver's status when it appears finds which of the mixer's USB ports this Mac is on; when the first open was refused and retried, the port could read as not known. Not tried on a mixer yet.
+- **The test kit and the diagnostic find Serato DJ Pro by its bundle ID, not by its name**, so a renamed copy of 2.5.5 (such as "_Serato DJ Pro 2.5.5.app") or one kept beside a later version is found: the kit's Serato step names the 2.5.5 copy to open and where it is, skips with the versions found when there is none, and skips its Serato questions when another version is opened; the diagnostic lists every copy with its version and path. They looked only at "/Applications/Serato DJ Pro.app".
+
+### Changed
+
+- **The installer's pages, the commands, the control panel, `sixtypanel`, `sixtydump`, the test kit and the issue forms say the driver has run on one Sixty-Four so far (#8)**, where they said it had never been tested on hardware; `sixtydump` says its updater mode has never been run.
+- **Installing asks you to approve it when macOS asks (with your Mac's password or Touch ID)**, in the wording all four drivers share (`docs/PHRASES.md`), where the instructions and the commands said to type your Mac's password, which is wrong on a Mac set up to use Touch ID for administrator approval.
+- **The test kit's times are measured, not estimated:** each step's time is what it took in #8's run on a Sixty-Four (18 minutes in all, the optional steps skipped), and the kit gives its time only on the model that was timed ("not yet timed on this model" on the others), with seconds under 2 min; the instructions, the commands and the release notes say "about 18 min on a Sixty-Four; not yet timed on the other models" (`docs/PHRASES.md`), where they said 40 to 50 minutes by model. The diagnostic no longer says it takes a few seconds.
+
+### Added, for people working on the driver
 
 - `tools/shared.txt` lists the files the four Rane drivers share (the shared texts and scripts, the Spanish wrappers, the language snippet, and validate's body outside its device block) with their md5s, and the names each device block must set; `make package` fails when one doesn't match (check-package's check 16).
 - `CONTRIBUTING.md`: how to set up, build, install a development build, read the driver's log, test with and without a mixer (the simulated mixer and the test kit's simulation included), and send a pull request, shared with the other Rane drivers but for its per-device lines. `AGENTS.md` keeps the rules and what's known about the mixers, and points to it for how to commit, install and run a validation pass; `CLAUDE.md` imports both. The README points to it.
@@ -13,11 +49,8 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - `make package` (check-package, check 17) fails on a tracked text file that cites a source or doc file by line number (`file.m:<n>`, `#L<n>`, "line <n>" with a file name, "(:<n>)"), which goes stale; `docs/OPEN-QUESTIONS.md` cites each place by a heading, catalogue entry, function, name or quoted phrase.
 - `tools/latency/bin/chrec <device> <seconds> -` only holds a stream open: it counts the frames and keeps none, so its memory stays the same however long it runs.
 
-### Changed
+### Changed and fixed, for people working on the driver
 
-- **The installer's pages, the commands, the control panel, `sixtypanel`, `sixtydump`, the test kit and the issue forms say the driver has run on one Sixty-Four so far (#8)**, where they said it had never been tested on hardware; `sixtydump` says its updater mode has never been run.
-- **Installing asks you to approve it when macOS asks (with your Mac's password or Touch ID)**, in the wording all four drivers share (`docs/PHRASES.md`), where the instructions and the commands said to type your Mac's password, which is wrong on a Mac set up to use Touch ID for administrator approval.
-- **The test kit's times are measured, not estimated:** each step's time is what it took in #8's run on a Sixty-Four (18 minutes in all, the optional steps skipped), and the kit gives its time only on the model that was timed ("not yet timed on this model" on the others), with seconds under 2 min; the instructions, the commands and the release notes say "about 18 min on a Sixty-Four; not yet timed on the other models" (`docs/PHRASES.md`), where they said 40 to 50 minutes by model. The diagnostic no longer says it takes a few seconds.
 - **`make validate` opens with the setup and when you're needed, and checks the setup before the long automatic part**, as in the SL drivers: what to set on the mixer (the leftmost channel from USB 1-2 to the record bus), in the shared prompt format, confirmed with ENTER, then administrator approval once; then a tone through the loop, read on the driver's meters, and what to change until there's a signal. When you're needed is not yet timed on this model. Its steps are lettered phases (`--- Phase M.`), each line with the time it started, and hwtest's are numbered steps on indented dividers (`  == Step N.`, each with the time it started; the steps at the mixer are step 4, which hwtest says at its start), so neither is taken for the other.
 - **hwtest's 1000 status reads run after the last step at the mixer**, as in the SL drivers, not between the idle and the mid-stream replugs, where the person waited for them; hwtest says ">>> That's all the steps at the mixer." first, and the reads check the driver's host across both replugs.
 - The version is kept only in `VERSION`: `make install` stamps it into the installed driver's Info.plist, as the package, `make midi` and the control panel build already do, so a release changes only `VERSION` and the CHANGELOG.
@@ -29,13 +62,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
   - a mixer in its firmware updater, or the debug driver's simulated mixer, stops it before any test (exit 2, not run), and the message names what was found;
   - it no longer checks the driver built here or the Api frameworks' exports (`make plugin` and `make api` do), and `make hwtest` builds `sixtydump` and `sixtyflash` instead;
   - the names of its results are the four drivers' shared list, `tools/hwtest-tests.txt`, which `make package` checks (check 11).
-
-### Fixed
-
 - `make validate`'s restore command, printed when a run fails, downloads the current release by its tag (`docs/RELEASING.md`, step 5, moves the tag with each release): it pointed at GitHub's `releases/latest`, which skips pre-releases, and every release is one, so it found no package.
-- **The test kit and the diagnostic find Serato DJ Pro by its bundle ID, not by its name**, so a renamed copy of 2.5.5 (such as "_Serato DJ Pro 2.5.5.app") or one kept beside a later version is found: the kit's Serato step names the 2.5.5 copy to open and where it is, skips with the versions found when there is none, and skips its Serato questions when another version is opened; the diagnostic lists every copy with its version and path. They looked only at "/Applications/Serato DJ Pro.app".
-- The MIDI device goes online only once the driver has the mixer open, so an app that reads the driver's status when it appears finds which of the mixer's USB ports this Mac is on; when the first open was refused and retried, the port could read as not known.
-- When a stream stops, the driver aborts its USB transfers a second time once its own work has finished, so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces are released.
 
 ## [0.1.2] — 2026-12-08
 
