@@ -7,9 +7,11 @@
 # Nothing is installed or run: the package is only listed and expanded, and the zip listed and unpacked,
 # into a temporary folder.
 #   1. Its payload, as pkgutil --payload-files lists it, is exactly Installer/package/payload.txt.
-#   2. Its receipt ID is io.github.ben-xo.ranesixty.driver, and the package, the driver, the MIDI
-#      plug-in and the control panel app carry the version (default: VERSION); no page is left with
-#      @VERSION@; the installer's background (drawn from the app's icon) is a PNG in its resources.
+#   2. Its receipt ID is io.github.ben-xo.ranesixty.driver, and every part has the version asked for (default:
+#      VERSION): the package and its Distribution; the Info.plists of the driver, the MIDI plug-in and the control
+#      panel app; the binaries of the driver, the MIDI plug-in, the Api frameworks, sixtypanel and the test kit, in
+#      both slices; and the Welcome pages. No page is left with @VERSION@; the installer's background (drawn from
+#      the app's icon) is a PNG in its resources.
 #   3. Every Mach-O file has an arm64 and an x86_64 slice, each built for macOS 12.0 (the Makefile's
 #      -mmacosx-version-min, and build-app.sh's -target for the control panel app), and a valid
 #      signature, both slices signed; the driver is a release build (no debug log lines).
@@ -151,12 +153,35 @@ for plist in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/Info.plist"
         [ "$v" = "$VERSION" ] || fail "$plist: $key is '$v', not $VERSION"
     done
 done
+# The version each binary prints or logs (SIXTY_VERSION is a string of its own there), and each Api framework's
+# current version.
+for b in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/MacOS/SixtyDevice" \
+         "Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver" \
+         Library/Frameworks/SixtyOneApi.framework/Versions/A/SixtyOneApi \
+         Library/Frameworks/SixtyTwoApi.framework/Versions/A/SixtyTwoApi \
+         Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/A/SIXTY-EIGHTApi \
+         usr/local/bin/sixtypanel usr/local/bin/sixtykit; do
+    for a in arm64 x86_64; do
+        v=$(strings -arch "$a" "$P/$b" 2>/dev/null || true)
+        if ! grep -qxF -- "$VERSION" <<< "$v"; then
+            v=$(grep -xE '[0-9]+\.[0-9]+\.[0-9]+' <<< "$v" | sort -u | tr '\n' ' ' || true)
+            fail "$b ($a): version ${v:-unknown }isn't $VERSION"
+        fi
+        case $b in *.framework/*)
+            v=$(otool -arch "$a" -l "$P/$b" 2>/dev/null | awk '/LC_ID_DYLIB/ { p = 1 } p && /current version/ { print $3; p = 0 }')
+            [ "$v" = "$VERSION" ] || fail "$b ($a): current version is '$v', not $VERSION" ;;
+        esac
+    done
+done
 grep -q "version=\"$VERSION\"" "$WORK/x/Distribution" || fail "Distribution doesn't carry version $VERSION"
+for f in "$WORK/x/Resources"/*.lproj/Welcome.html; do
+    grep -qF -- "$VERSION" "$f" || fail "${f#"$WORK/x/"} doesn't say $VERSION"
+done
 if grep -rl '@VERSION@' "$WORK/x/Distribution" "$WORK/x/Resources" >/dev/null 2>&1; then
     fail "@VERSION@ left in: $(grep -rl '@VERSION@' "$WORK/x/Distribution" "$WORK/x/Resources" | sed "s#^$WORK/x/##" | tr '\n' ' ')"
 fi
 file -b "$WORK/x/Resources/background.png" 2>/dev/null | grep -q '^PNG image' || fail "no installer background (Resources/background.png)"
-[ "$FAILS" = "$mark" ] && pass "version $VERSION in the package, the driver, the MIDI plug-in, the app and the pages; the background is there"
+[ "$FAILS" = "$mark" ] && pass "version $VERSION in the package, the driver, the MIDI plug-in, the Api frameworks, sixtypanel, the test kit, the app and the pages; the background is there"
 
 # 3. Every Mach-O file: both architectures, macOS 12.0, a valid signature.
 mark=$FAILS

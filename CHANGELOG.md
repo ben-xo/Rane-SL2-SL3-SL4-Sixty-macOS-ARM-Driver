@@ -7,6 +7,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 ### Changed and fixed, for people working on the driver
 
 - `make package` (check-package, check 5) no longer fails on a single quote inside a `$(...)` in the word of a `${NAME:-word}` expansion, which macOS's bash reads right.
+- `make package VERSION=x.y.z`, and `Installer/build-pkg.sh x.y.z` run by itself, give the control panel app that version too: it kept the `VERSION` file's. `make package` (check-package, check 2) also fails when the driver's, the MIDI driver's, an Api framework's, `sixtypanel`'s or the test kit's own binary has another version.
 
 ## [0.1.3] — 2026-12-15
 

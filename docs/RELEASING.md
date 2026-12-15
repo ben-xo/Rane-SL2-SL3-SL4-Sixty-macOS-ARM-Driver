@@ -41,13 +41,17 @@ In `CHANGELOG.md`, turn `## [Unreleased]` into
 make package        # build/RaneSixty-macOS-Universal.pkg and build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
 ```
 
+For a test package with its own numeric version, pass it without changing `VERSION` (for example,
+`make package VERSION=0.1.4`). The package, driver, tools, control panel and test kit all receive that version.
+
 `build-pkg.sh` builds everything from source (the release driver, no debug code) and fills the version into
 the installer's pages. `make package` then runs `tools/check-package.sh`, which must end in `check-package:
 PASS`. It checks, without installing anything:
 - the payload against `Installer/package/payload.txt` (change that list in the same commit as anything that
   changes what the package installs);
-- the receipt ID and the version of the package, the driver, the MIDI plug-in, the control panel app and
-  the pages, and that the installer's background is there;
+- the receipt ID and the version of the package, the driver, the MIDI plug-in, the Api frameworks, `sixtypanel`,
+  the test kit (these five in both slices), the control panel app and the pages, and that the installer's
+  background is there;
 - that every binary has both architectures, is built for macOS 12.0 and is
   signed, and that the driver is a release build;
 - that each stub kext's version passes Serato's check;

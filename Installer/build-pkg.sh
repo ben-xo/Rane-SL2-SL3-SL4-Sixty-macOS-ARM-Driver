@@ -62,7 +62,7 @@ if [ $SIM = 1 ]; then
 else
     make VERSION="$VERSION" DEBUG= plugin api midi panel dump flash kit
 fi
-tools/controlpanel/build-app.sh "$WORK"
+VERSION="$VERSION" tools/controlpanel/build-app.sh "$WORK"
 
 # The driver bundle.
 DRV="$STAGE/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
