@@ -6,7 +6,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Changed
 
-- The Sixty Control Panel, `sixtypanel` and `Control-Panel.command` no longer say which mixers the driver has been tested on. `README.md` does.
+- The Sixty Control Panel, `sixtypanel`, `sixtydump` and `Control-Panel.command` no longer say which mixers the driver has been tested on. `README.md` does.
 
 ### Fixed
 

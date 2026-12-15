@@ -164,21 +164,24 @@ check_sim() {
     fi
 }
 
-# The Sixty-series' own parts of check 6: sixtydump and the test kit say how far they have been run on a mixer (one
-# Sixty-Four, #8); the installed diagnostic has the version and is the zip's; and no firmware tool is in the package or
+# The Sixty-series' own parts of check 6: the test kit says how far it has been run on a mixer (one Sixty-Four, #8), and
+# the control panel, sixtypanel and sixtydump don't (Ben, 2026-12-15: that is for the documentation); the installed diagnostic has the version and is the zip's; and no firmware tool is in the package or
 # the zip (sixtyflash, the extractor, the image installer, anything from tools/firmware: Ben, 2026-12-04, they stay in
 # the repository for later).
 check_sixty() {
     local mark=$FAILS f t DIAG="$P/usr/local/bin/sixtydiag"
     strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep 'Tested on one Sixty-Four so far' >/dev/null || fail "sixtykit doesn't say how far it has been run on a mixer"
-    strings "$P/usr/local/bin/sixtydump" 2>/dev/null | grep 'with a mixer in its updater it has never been run' >/dev/null || fail "sixtydump doesn't say how far it has been run on a mixer"
+    for f in "$P/Applications/Sixty Control Panel.app/Contents/MacOS/SixtyControlPanel" "$P/usr/local/bin/sixtypanel" "$P/usr/local/bin/sixtydump"; do
+        [ -f "$f" ] || { fail "no ${f##*/} in the package"; continue; }
+        if strings "$f" | grep -iE 'tested on one|never been (tried|run|tested)' >/dev/null; then fail "${f##*/} says how far it has been tested, which is for the documentation"; fi
+    done
     grep -q "^VERSION=$VERSION\$" "$DIAG" 2>/dev/null || fail "sixtydiag isn't version $VERSION"
     cmp -s "$DIAG" "$TOP/tools/sixtydiag.sh" || fail "the package's sixtydiag isn't the zip's"
     t=$( (cd "$ROOT" && git ls-files tools/firmware; echo sixtyflash) | sed 's#.*/##' | grep -vxE 'README\.md|\.gitignore' | sort -u)
     while IFS= read -r -d '' f; do
         if printf '%s\n' "$t" | grep -qxF "${f##*/}"; then fail "a firmware tool in the package or zip: ${f#"$WORK"/}"; fi
     done < <(find "$P" "$WORK/zip" -print0 2>/dev/null)
-    if [ "$FAILS" = "$mark" ]; then pass "sixtydump and the kit say how far they have been run; sixtydiag is version $VERSION, the same in the zip; no firmware tool"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "the kit says how far it has been run, and the control panel, sixtypanel and sixtydump don't; sixtydiag is version $VERSION, the same in the zip; no firmware tool"; fi
 }
 # tools/device.sh's facts against the two places that hold their own: the driver's model table (plugin/SixtyModels.h: each
 # model's product ID, then the one it takes after 0x1a) and the diagnostic, which is installed without device.sh.
