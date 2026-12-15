@@ -94,7 +94,7 @@ in its updater, as before. It never writes a section.
 
 ## Usage
 
-```
+```bash
 tools/firmware/extract-sixty-firmware.py RaneSixtyTwo_2.0.0b3.pkg      # into sixty-fw-out/
 sudo tools/firmware/sixty-firmware-install.sh sixty-fw-out/sixty-two_firmware_2.53.bin
 make flash dump

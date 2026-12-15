@@ -26,7 +26,7 @@ frameworks' `-current_version`), and `make midi` stamps it into the MIDI plug-in
 stamp it into the Info.plists they install or package; the repo copies (`plugin/Device-Info.plist`,
 `midi/Info.plist`, `tools/controlpanel/Info.plist`) hold `0.0.0`. All of them stop if `VERSION` is missing.
 
-```
+```bash
 echo X.Y.Z > VERSION
 git grep -n 'OLD' -- ':!CHANGELOG.md' ':!docs'     # nothing should be left
 ```
@@ -37,7 +37,7 @@ In `CHANGELOG.md`, turn `## [Unreleased]` into
 
 ## 3. Build and check the installers
 
-```
+```bash
 make package STRICT=1   # build/RaneSixty-macOS-Universal.pkg and build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
 ```
 
@@ -81,7 +81,7 @@ section 1). Go on only if the last line `make package` prints is `check-package:
 
 Then look at what it doesn't check:
 
-```
+```bash
 D=$(mktemp -d); pkgutil --expand-full build/RaneSixty-macOS-Universal.pkg "$D/x"
 grep -h 'class="sub"' "$D"/x/Resources/*/Welcome.html                  # X.Y.Z in English and Spanish
 unzip -l build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip                # Rane-Sixty-Installer/, with Español/ and tools/
@@ -89,7 +89,7 @@ unzip -l build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip                # Rane-Si
 
 Then copy the results over the committed installers and commit them on their own:
 
-```
+```bash
 cp build/RaneSixty-macOS-Universal.pkg Installer/
 cp build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip .
 ```
@@ -130,7 +130,7 @@ and it is merged when it is ready.
 After the push, check `main` holds what was tested, then tag its "Installers for X.Y.Z" commit. Tags are
 annotated and signed, like the commits.
 
-```
+```bash
 git fetch origin
 C=$(git rev-parse HEAD)                              # the "Installers for X.Y.Z" commit you tested
 git diff --stat $C origin/main                       # nothing: main holds the tested tree
@@ -150,7 +150,7 @@ on a mixer, its notes say plainly which have and which haven't, and it is publis
 two before publishing, and take a gap out of the block below only with the fix. The current one is Intel Macs, in the
 opening line and in `GAPS`, which the block puts at the end of the CHANGELOG section's known gaps:
 
-```
+```bash
 D=$(mktemp -d)
 git show $C:Installer/RaneSixty-macOS-Universal.pkg > $D/RaneSixty-macOS-Universal.pkg
 git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
@@ -192,7 +192,7 @@ Then mark every older release as out of date. Old comments and posts link to a r
 the latest is at the top of the Releases page (Ben, 2026-12-07). The script never touches the new release, skips
 any that already have the banner, keeps the rest of each one's notes exactly, and reads each edit back:
 
-```
+```bash
 tools/mark-old-releases.sh vX.Y.Z --dry-run    # which it would mark
 tools/mark-old-releases.sh vX.Y.Z              # ends in mark-old-releases: PASS
 ```
@@ -203,7 +203,7 @@ names the release by its tag: GitHub's `releases/latest` skips pre-releases, and
 the tag once the release is published, so the command never names one that isn't there yet, and commit it on its
 own ("validate: restore X.Y.Z"):
 
-```
+```bash
 sed -i '' 's#/releases/download/v[0-9.]*/#/releases/download/vX.Y.Z/#' tools/validate.sh
 git diff tools/validate.sh                     # one line: the RESTORE URL, now vX.Y.Z
 curl -fsIL -o /dev/null -w '%{http_code}\n' https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases/download/vX.Y.Z/RaneSixty-macOS-Universal.pkg   # 200

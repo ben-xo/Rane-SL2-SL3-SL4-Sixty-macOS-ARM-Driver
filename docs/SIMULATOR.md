@@ -163,7 +163,7 @@ simulator, `sixtysim` and the kit's simulation all follow. A tester's reading of
 `sixtysim replay` loads a tester's results zip (`docs/KIT-RESULTS.md`) and switches the simulator on as that
 tester's mixer, so a reported problem can be looked at without the mixer (Ben, 2026-12-03). For example:
 
-```
+```bash
 sixtysim replay rane-sixty-results-sixty-four-2026-12-01.zip            # their reports at their times, once
 sixtysim replay rane-sixty-results-sixty-four-2026-12-01.zip --speed 10 --loop --audio in-channel2
 sixtysim replay status

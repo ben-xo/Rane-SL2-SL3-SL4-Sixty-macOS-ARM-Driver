@@ -20,7 +20,7 @@ driver's log subsystem from environment variables, and `dptest.sh` and `restartc
 `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets
 (default 1, Deck 1 Out L, and 11, Record In L); or `SL_LOOP_CH`, one channel for both:
 
-```
+```bash
 SL_DEVICE=mixer SL_LOG_SUBSYSTEM=com.rane.sixty SL_LOOP_OUT="Deck 1 Out L" SL_LOOP_IN="Record In L" tools/latency/restartcheck.sh
 ```
 
@@ -57,7 +57,7 @@ The tools need the audio they play to come back to them. On the SL boxes a cable
 to its input jack does that. On a Sixty-series mixer the loopback goes **through the mixer** instead, with
 no cable:
 
-```
+```text
 USB out "Deck 1 Out L" (channel 1) → the leftmost channel, its selector on the position that plays USB 1-2
     → the main mix → the record bus → USB in "Record In L" (channel 11)
 ```
