@@ -21,30 +21,58 @@ test kit 0.1.1; `tools/kit/ingest.py`'s grading, by `docs/OPEN-QUESTIONS.md` que
 every other fact here stays [read] or [inferred]:
 - **USB:** product `Rane Sixty-Four`, product ID `0x0017`, serial `RH.01.00`, bcdDevice `0x0100` running its
   firmware (USB-02); the registry's name for it is the product string, which Serato's lookup finds (USB-03); each
-  USB port is its own device with the same product ID and serial, `0x45` `[5]` 0 on A and 1 on B (PORT-01).
-- **HID:** every reply within 7.4 ms, none unanswered, so the driver's 150 ms wait is enough (HID-02); the
-  mixer's reports carry `1C C5 00 17` in bytes 1–4 (HID-03); `0x41` answered with `0x41` in 5.6 ms median, 8.8 ms
-  at most (HID-04); `0x01` gives firmware 1.11, build stamp `559af20d` (FW-01); `0x13` `[5]` is 0 on a running
-  mixer (FW-02).
+  USB port is its own device with the same product ID and serial, `0x45` `[5]` 0 on A and 1 on B (PORT-01); the
+  interfaces are the four read from its firmware, by their number, class and endpoint count (USB-01, in part);
+  `0x0a` gives 2 on a high-speed link (USB-05, in part).
+- **HID:** every reply within 7.4 ms, none unanswered, so the driver's 150 ms wait is enough (HID-02); a reply
+  echoes the opcode and the tag, with its results from byte 5 (HID-01, in part); the mixer's reports carry
+  `1C C5 00 17` in bytes 1–4 (HID-03); `0x41` answered with `0x41` in 5.6 ms median, 8.8 ms at most (HID-04);
+  `0x01` gives firmware 1.11, build stamp `559af20d` (FW-01); `0x13` `[5]` is 0 on a running mixer (FW-02).
+- **The mixer's reports:** they come after the driver's `0x36` at connect, and again after a replug (START-03).
+  With the mixer's power on they didn't stop again after a replug, as the SL 4's do (START-04), nor after the Mac
+  slept (SYS-04). Switching the mixer on wasn't tried, so the driver's settle check stays.
 - **Audio:** playback and capture are 32-bit float, ±1.0, with no sample beyond ±1.0 and none non-finite in 44
-  capture streams (FMT-01, FMT-02, FMT-03); the clock ran at 47 998.05 Hz, −40.7 ppm, over 30 s (FMT-05, in
-  part); each USB playback pair reaches the channel Rane's manual gives (CH-02), and the loopback route through
-  the record bus works, at +1.65 dB (CH-06); full level for as long as a stream runs with no `0x37` heartbeat, no
-  glitches in 29 s (START-02); the early capture read works, with no input dropouts (CAP-02); the round trip is
-  7.646 ms at a 32-frame buffer to 27.646 ms at 512 (LAT-01).
-- **MIDI:** a request through CoreMIDI is answered in 12.4 ms median (LAT-03); no running status in 53 005
-  messages (MIDI-04); the firmware answers Serato's handshake on its own, with or without `init_midi_string`
-  first, through either USB port, in 12.2 ms median and 15.3 ms at most against Serato's 5 s (HS-01, HS-03, HS-04,
-  HS-06); Serato DJ Pro 2.5.5 accepted the Sixty-Four through this driver after 7.05 s (HS-07), offered no
-  install of Rane's driver (SERATO-01), and played its decks through "Rane Sixty-Four" (SERATO-03).
+  capture streams, the loudest at −9.2 dBFS (FMT-01, FMT-02, FMT-03); the clock ran at 47 998.05 Hz, −40.7 ppm,
+  over 30 s (FMT-05, in part); audio flows with `0x36` and alternate setting 1 alone (START-01: the kit's own check
+  failed, by a fault in how it counted frames); a stream starts with exact zeros, 2 863 frames of them before a
+  tone played from the first frame came back (START-06), and with none of the stream before it (START-05, in
+  part); full level for as long as a stream runs with no `0x37` heartbeat, no glitches in 29 s (START-02,
+  PLAY-01, in part: idle); the early capture read works, with no input dropouts (CAP-02; LAT-02, in part: idle);
+  the round trip is 7.646 ms at a 32-frame buffer to 27.646 ms at 512 (LAT-01).
+- **The channels:** each USB playback pair reaches the channel Rane's manual gives, 1-2 to 7-8 on `DECK 3`,
+  `DECK 1`, `DECK 2` and `DECK 4`, from the left (CH-01, CH-02: port A's positions only); a source in the nth
+  channel from the left comes on the nth record pair (CH-03). As it was found, the leftmost channel's record pair was
+  taken before its selector, LOW knob and fader; with its record source changed in the mixer's menu it was the same
+  signal as `Record In`, so after the fader (CH-04). The loopback route through the record bus works, at +1.65 dB
+  (CH-06); the FlexFX insert's return reaches the record bus (CH-05; its send isn't settled). The headphone jacks on
+  the front are labelled `PHONES` (PANEL-01).
+- **MIDI:** every control the tester moved sends on channel 1: crossfader CC 0, the second fader from the left CC
+  84, the leftmost channel's `HIGH` CC 101, `FILTER` CC 65, `CUE` note 69 and `FLEXFX` note 68, and the input
+  selectors CC 116–119 from the left, 1 on port A's USB position and 2 on `PH/CD` (MIDI-01). The state dump is 7
+  reports in about 30 ms, with 82 control messages and the BPM sysex, `F0 17 54 …` (MIDI-05, HS-05); `B0 2E 7F` comes
+  back as it was sent, and the tester saw nothing change (MIDI-05, MIDI-06). The mixer sends beat clock, an `F8`
+  about every 27 ms, all the time (MIDI-09, in part). No running status in 53 005 messages (MIDI-04); the longest of
+  186 sysex was 26 bytes, each in one report (MIDI-07, in part). A request through CoreMIDI is answered in 12.4 ms
+  median (LAT-03).
+- **The handshake and Serato:** the firmware answers Serato's handshake on its own, with or without
+  `init_midi_string` first, through either USB port, in 12.2 ms median and 15.3 ms at most against Serato's 5 s
+  (HS-01, HS-03, HS-04, HS-06). The answer is one 26-byte sysex in one report, its 16 nibbles at offset 9, and its
+  header ends `02` where the request's ends `01` (HS-02). Serato DJ Pro 2.5.5 accepted the Sixty-Four through this
+  driver after 7.05 s (HS-07), offered no install of Rane's driver (SERATO-01), played its decks through "Rane
+  Sixty-Four" (SERATO-03) and followed the input selector (SERATO-04, in part); the mixer followed Serato's BPM
+  (SERATO-07, in part).
 - **The Mac:** the MIDI driver works from inside MIDIServer's sandbox (SYS-01); the MIDI device keeps its unique
   ID across a replug (SYS-02); the mixer comes back after the Mac sleeps (SYS-04) and after an unplug, idle in
   4.9 s and while streaming (SYS-05); macOS 27.2.1 hosts the driver in a process of its own (SYS-09).
 
-Not settled by #8, so still [read] or [inferred]: the copy of bit 0 between capture channels (FMT-04: through
-the mixer both frame parities agreed on every frame, and its silent channels arrived as zeros, not the smallest
-denormal), whether the rate is fixed (FMT-05: `0x4a` isn't sent by the kit), DVS timecode, a second computer on
-the other port, the `0x37` challenge (API-01), and everything about the other three models.
+Not settled by #8, so still [read] or [inferred]: the endpoints' addresses, sizes and intervals (USB-01), an opcode
+the mixer lacks (HID-01), the copy of bit 0 between capture channels (FMT-04: through the mixer both frame parities
+agreed on every frame, and its silent channels arrived as zeros, not the smallest denormal), whether the rate is
+fixed (FMT-05: `0x4a` isn't sent by the kit), the packet sizes and anything under load (START-05, PLAY-01, LAT-02:
+they need a debug build), a mixer switched on while connected (START-04), the rest of the controls' messages
+(MIDI-01), beat clock to the mixer (MIDI-09), a split sysex (MIDI-07), whether Serato follows the faders
+(SERATO-04), DVS timecode, a second computer on the other port, the `0x37` challenge (API-01), and everything
+about the other three models.
 
 "The SL 4" means the Rane SL 4 driver, [pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver),
 at its 1.4.0 release.
@@ -179,7 +207,11 @@ channel on the position that plays 1-2.
   `audio_channel_setup` set-ups above are taken to be these [inferred]. So the leftmost channel is Serato's
   deck 1 in (a) and deck 3 in (b); the second from the left deck 2 in (a), deck 1 in (b); the third deck 3
   in (a), deck 2 in (b); the rightmost deck 4 in both.
-- **Still open** (CH-01 to CH-03): all of the above on a mixer, and that the CCs run from the left.
+- **On a Sixty-Four, checked** [measured: #8, "Measured so far"]: the playback pairs, port A's positions, the
+  record pairs, and that the input selectors' CCs, 116–119, run from the left; the second fader from the left is
+  CC 84, as that order has it.
+- **Still open** (CH-01 to CH-03, MIDI-01): the other three models; on the Sixty-Four, port B's positions, and the
+  order of the EQ and filter CCs beyond the leftmost channel's.
 
 **Endpoint names are not panel names.** The driver keeps Serato's names for the USB pairs, because Serato finds
 the channels by them; they are names for the Mac's channels only. On the Sixty-One and Sixty-Two, "Deck 1 In"
@@ -375,13 +407,14 @@ The replacements keep:
 - **Pairing with the device description.** Serato then calls `IOServiceNameMatching` with the product string, and
   reads `idVendor`/`idProduct` from the USB device's registry entry. Those pick the description, by
   `vendor_id`/`product_id` (`0x100b9dc4c`, `0x100b9aaf0`, `0x100301bf0`).
-  - The registry entry is the USB device's own, named by the OS from its product string [inferred]. It needs
-    nothing from the driver.
+  - The registry entry is the USB device's own, named by the OS from its product string [inferred; measured on a
+    Sixty-Four: #8]. It needs nothing from the driver.
 - **Pairing input with output.** Serato pairs the two by the unique ID of the CoreMIDI *device* that owns them.
   So one driver-owned device, with one entity holding one source and one destination, is required. Rane's
   plug-ins create exactly that, with manufacturer "Rane".
-- **How Serato picks the Sixty-Four's audio device** (whose `mac_audio_device_name` is empty) isn't traced yet.
-  It is still open, with the other questions in `docs/SIXTY-MIDI.md`, "Not checked yet".
+- **How Serato picks the Sixty-Four's audio device** (whose `mac_audio_device_name` is empty) isn't traced yet,
+  though with this driver it plays through "Rane Sixty-Four" [measured: #8]. It is
+  still open, with the other questions in `docs/SIXTY-MIDI.md`, "Not checked yet".
 
 ### What travels over MIDI [read]
 
@@ -393,7 +426,7 @@ The replacements keep:
 - **Serato's `init_midi_string`:**
   - `F0 17 04 F7` asks the mixer to send every control's state (as on the SL 4).
   - `F0 17 20 01 F7`, `F0 17 55 00 F7` and `B0 2E 7F` are handled in the firmware alone. Their meaning is
-    unknown.
+    unknown; the tester of #8 saw nothing change on a Sixty-Four after `B0 2E 7F` [measured].
 - **Hidi, the HID carriage:**
   - HID `0x41` out and `0x40` in, as on the SL 4.
   - Each message is a length byte plus up to 58 raw MIDI bytes.
@@ -407,7 +440,7 @@ The replacements keep:
     beat-clock setting.
   - Defaults: channel 1 in and out; beat clock to the host off, from the host on.
 
-### The Sixty-Four's handshake [read; one link inferred]
+### The Sixty-Four's handshake [read; the mixer's answer measured]
 
 - **What Serato sends** (`MIDIDeviceVerifier`, builder at `0x100178206`): a 26-byte sysex:
   - a Serato header;
@@ -423,7 +456,8 @@ The replacements keep:
   - The key and the XXTEA constant appear in the Sixty-Four's ARM application code and in no other Sixty's.
   - No host-side Rane binary contains them, and Rane's MIDI plug-in never parses sysex.
   - The same key serves the TTM57mkII, which has no Rane MIDI driver at all.
-  - The ARM reply routine itself hasn't been disassembled, so that last link is [inferred].
+  - A Sixty-Four answered every request, with no key on the Mac, and Serato accepted it [measured: #8]. The ARM
+    reply routine itself hasn't been disassembled.
 - **So the driver only has to carry sysex both ways, unchanged and promptly.** No secret lives in this project.
 
 ### Design: a CoreMIDI driver plug-in
@@ -459,9 +493,9 @@ The alternatives:
   denial [measured: a probe plug-in, macOS 27.0.1, Apple silicon, no mixer]. MIDIServer loaded it ad-hoc
   signed. Devices it added with `MIDISetupAddDevice` appeared to clients; ones added only to Start's list
   didn't.
-- Custom properties, writes and notifications go over the same channel to coreaudiod [inferred]. They can be
-  tried only with a mixer's device published, after the driver is installed.
-- The transport is one file behind `midi/transport.h`, so a fallback can replace it if they don't work.
+- Custom properties, writes and notifications go over the same channel to coreaudiod, and work with a mixer's
+  device published [measured: #8, SYS-01].
+- The transport is one file behind `midi/transport.h`, so a fallback can replace it.
 
 ---
 
@@ -534,7 +568,7 @@ tested on a mixer ("Measured so far", at the top), and nothing else claims to be
 | **4. MIDI** (done; on a Mac with no mixer, 2026-12-03, from the phase 6 package [measured: macOS 27.0.1, Apple silicon]: MIDIServer loads the plug-in from `/Library/Audio/MIDI Drivers` with interface version 3, with no sandbox denials, and it stays loaded through a coreaudiod restart. What needs a mixer: the HAL's custom properties and notifications from inside MIDIServer, the device names, and the MIDI itself) | The sandbox check first (a probe plug-in: CoreAudio reads work in MIDIServer), then `SixtyMidiDriver.plugin` (`make midi`): device and endpoint names, Hidi packing and unpacking, channel rewriting and real-time gating per model, MIDI-channel and beat-clock settings; `'sixq'` notifications in the engine, so the mixer's MIDI comes by push; `docs/SIXTY-MIDI.md` | Host-side tests: `make miditest` (the 58-byte cut, sysex both ways, running status, channel rewriting and MIDI off, real-time gating, the handshake, `init_midi_string`, the packet conversion) and `make midipushtest` (the push path and its latency); the built bundle loads through CFPlugIn on both slices |
 | **5. Installer** (done; `sixtyflash` and `sixtydump` joined the package with phase 6; installed and uninstalled on a Mac with no mixer, 2026-12-03, from the phase 6 package [measured: macOS 27.0.1, Apple silicon]: the receipt lists exactly the payload, the driver, frameworks, MIDI plug-in and tools work as far as they can without a mixer, and the uninstaller leaves the Mac as it was. The control panel and `sixtypanel`, added with phase 7, haven't been through an install yet) | The package; preinstall removing Rane's Sixty components (kexts, frameworks, MIDI plug-ins, control panels, settings daemons, preferences, per Rane's own preinstalls); the four stub kexts; the uninstaller; the installer's pages, commands and instructions (`README.txt`, `Español/LEEME.txt`), which say it is not yet tested on hardware | The package builds (`make package`); `tools/check-package.sh` passes: its payload matches `Installer/package/payload.txt`, every binary has both slices for macOS 12.0 and is signed, each stub kext passes Serato's version check, and every script parses; installing and uninstalling on a Mac with no mixer leaves nothing behind (this restarts `coreaudiod` and MIDIServer, so it is done only when Ben says) |
 | **6. Firmware tools** (done, except a real update, and a recovery from an interrupted one, on a mixer) | `sixtydump` (read-only: it reads the updater's table with `0x15`, as the SL 4's does, but never sends `0x14`, `0x16`, `0x17` or `0x1a`/`0x1b`, and the flasher's code for them isn't built into it); the extractor; `sixtyflash` with the per-model table and every flasher safety check from the SL 4 and SL 2 #38: a typed yes, known-image hashes, the header ID check, `--check` (and `--check IMAGE`, with no mixer), verifying the whole image before finishing, distinct failure messages, the table backup. `sixtydump` ships in the package in `/usr/local/bin`; `sixtyflash` and the rest of `tools/firmware` stay in the repository, out of the package and the zip (decision 5); their docs and `--help` say plainly that `sixtyflash` hasn't been used on a mixer. `docs/SIXTY-COMMANDS.md` begins with the firmware and updater commands | The extractor finds and checks the images in a user's copy of Rane's frameworks (headers, CRCs, versions 1.20/2.53/1.11/1.40); `sixtyflash --check IMAGE` passes on those images and refuses a corrupted copy, another model's image and a truncated file, each with its own message (`tools/firmware/check-firmware-tools.sh`, run by hand on Rane's frameworks); `check-package.sh` finds no firmware image in the package or the zip. Nothing is written to a mixer |
-| **7. Control panel and tests** (done, except what needs a mixer: the app, `sixtypanel`, `hwtest.sh` and the latency tools run with one, and the loopback route through the record bus confirmed) | The Sixty Control Panel (`make controlpanel`): the attached model, firmware, USB port, driver status, level meters by the model's channels, the MIDI channels and beat clock where the model has them, the Audio MIDI Setup link, "not yet tested on hardware"; no volume, thru or rate. Its icon is a plain mixer, and the installer's background is drawn from it. `sixtypanel` (`make panel`). Both in the package, with `Control-Panel.command` in the zip. The latency tools (`make latency`: the attached model's device, channel counts from the device, 48 kHz, captured samples compared allowing the lowest mantissa bit) for a loopback through the mixer, [inferred] in `tools/latency/README.md`; `hwtest.sh` (`make hwtest`) per model; `install-sixty.sh`, `restart-audio.sh`; `AGENTS.md` and `CLAUDE.md`; `CHANGELOG.md` | The app builds for both slices and runs with no driver ("driver not loaded"); `sixtypanel --help`, and "No Sixty-series mixer connected" with none; `hwtest.sh` runs its no-mixer checks (the transaction lists, the frameworks' exports), then stops with exit 2; the latency tools report no device for `mixer`; `make package` and `check-package.sh` pass with the app and `sixtypanel` in the payload |
+| **7. Control panel and tests** (done, except what needs a mixer: the app, `sixtypanel`, `hwtest.sh` and the latency tools run with one; the loopback route through the record bus is confirmed on a Sixty-Four, #8) | The Sixty Control Panel (`make controlpanel`): the attached model, firmware, USB port, driver status, level meters by the model's channels, the MIDI channels and beat clock where the model has them, the Audio MIDI Setup link, "not yet tested on hardware"; no volume, thru or rate. Its icon is a plain mixer, and the installer's background is drawn from it. `sixtypanel` (`make panel`). Both in the package, with `Control-Panel.command` in the zip. The latency tools (`make latency`: the attached model's device, channel counts from the device, 48 kHz, captured samples compared allowing the lowest mantissa bit) for a loopback through the mixer, [inferred] in `tools/latency/README.md`; `hwtest.sh` (`make hwtest`) per model; `install-sixty.sh`, `restart-audio.sh`; `AGENTS.md` and `CLAUDE.md`; `CHANGELOG.md` | The app builds for both slices and runs with no driver ("driver not loaded"); `sixtypanel --help`, and "No Sixty-series mixer connected" with none; `hwtest.sh` runs its no-mixer checks (the transaction lists, the frameworks' exports), then stops with exit 2; the latency tools report no device for `mixer`; `make package` and `check-package.sh` pass with the app and `sixtypanel` in the payload |
 | **First release** | `docs/RELEASING.md`, modelled on the SL 4's (written with phase 5); the first version, released as a test build for phase 8. **From the first full release on, every change is a PR, and users get released versions** (Ben, 2026-12-03; until then, pre-releases cut from `main`: Ben, 2026-12-07) | The release builds from a clean checkout, and installs and uninstalls on a Mac with no mixer |
 | **8. Community testing** (built; run once on a mixer, a Sixty-Four, #8: `docs/COMMUNITY-TESTING.md`) | The diagnostic (`sixtydiag`, `Diagnostic-Capture.command`); the test kit (`sixtykit`, `Test-Kit.command`), which checks what is built and answers `docs/OPEN-QUESTIONS.md` by question ID into one results zip (`docs/KIT-RESULTS.md`); `tools/kit/ingest.py` for maintainers; an issue form per model and a catch-all; all in the package and the zip. See below | `make kittest`: the kit simulated for every model with no device opened, every question's record against the document, the schema, the privacy rules and every send; the diagnostic simulated; the ingest helper on a simulated zip; `sixtykit --self-test`, the safety gate; `make package` with the new tools and commands |
 | **Harness: the simulated mixer** (permanent, for the project's developers; milestones 1 to 3 built: `docs/SIMULATOR.md`) | In a debug build only, the driver stands in for a mixer of any model with no USB device (`plugin/SixtySim.m`, switched by the plug-in object's `'sixS'`): it answers the HID commands from one facts file (`tools/sim/simdata.json`, each fact tagged and keyed by question ID, which the kit's simulation shares), sends the mixer's reports through the driver's own path, and streams on a timer of its own. `sixtysim` drives it. Everything shows it is simulated: the device and MIDI names, the status, the panels' banner, the kit's SIMULATED stamping, the issue forms' box. `sixtysim replay` plays a tester's results zip back as their mixer: their facts over the facts file's, their reports at their times, their clips as the capture, read and scrubbed in user space into a cache under the user's Library, and marked SIMULATED REPLAY everywhere, the kit's stamping included, so `ingest.py` always refuses its results. The debug run-through package (`make package-sim`) carries it; nothing released does. `sixtysim script` runs a script of its commands with checks between them (`tools/sim/scripts/`), against an installed debug driver or, with nothing installed, through `make simtest` | `make sixstest` (the simulator through `'sixS'` with a stub host; a replay of the kit's simulated zips, its facts, timing, audio, marking and privacy refusals; and none of it in a release build of the same source); `make simtest` (every script in `tools/sim/scripts`, through `sixtysim`'s own code to the driver's source in one process); `make kittest`'s runs against stand-ins for it and for a replay; `make package` (none of it shipped) and `make package-sim` (its marking, the simulator in the driver alone). A run-through on a Mac with no mixer needs an install |
@@ -623,24 +657,25 @@ the same simulator could serve the SL boxes with facts files of their own. That 
 ## 9. Facts that need a real mixer
 
 Every open question, from this table, the docs and the code, with how a tester's run answers it: `docs/OPEN-QUESTIONS.md`.
+One run, #8 on a Sixty-Four, has answered some for that model ("Measured so far", at the top); each stays open for the others.
 
 | Fact | Why it matters | Best evidence so far |
 |---|---|---|
-| The samples are float32 little-endian, ±1.0, both ways | The engine's sample path | [read] descriptors and Rane's kext code |
-| The channel order, per model | Every channel name, and Serato's routing | [inferred] from Serato's endpoint order |
-| Streaming starts with `0x36` and alt 1 alone | Stream start | [read] Rane's kexts do only that |
+| The samples are float32 little-endian, ±1.0, both ways | The engine's sample path | [read] descriptors and Rane's kext code; [measured on a Sixty-Four: #8] |
+| The channel order, per model | Every channel name, and Serato's routing | [read] Rane's owner's manuals and Serato's endpoint order; [measured on a Sixty-Four: #8] |
+| Streaming starts with `0x36` and alt 1 alone | Stream start | [read] Rane's kexts do only that; [measured on a Sixty-Four: #8] |
 | The 5/6/7-frame packet pattern, and the two stale capture packets | The capture check and the first-millisecond discard | The two stale packets [read] in the FX2 code; the 5–7-frame window [read] in Rane's kext (`DoInputCopy` takes 240–383 bytes); the pattern, 6 with the odd 5 or 7, [inferred] from the SL 4, where it is [measured] |
-| Whether the early read works on float data | Capture latency | [inferred] |
-| Port status, A/B indexes, and changeover with two computers | Dual-USB models | [read] the port-status code |
-| Which MIDI messages the mixer sends and accepts, on which channel before rewriting | The MIDI driver, and Serato's mappings | [read] Serato's mappings and Rane's plug-ins |
-| Whether the Sixty-Four answers Serato's handshake, how fast, and whether it needs `init_midi_string` first | Serato on the Sixty-Four | [read] the key in its ARM code; reply [inferred] |
-| What `F0 17 20 01`, `F0 17 55 00`, `B0 2E 7F` and HID `0x44` (Sixty-Eight only) do | Completeness | firmware only |
-| Sysex longer than 58 bytes: split across reports? | Hidi carriage | unknown |
-| The firmware version query (`0x01`) and the update path on each model | `sixtydump`; `sixtyflash`, in the repository only (decision 5) | [read] the same opcodes and flow as the SL 4 |
+| Whether the early read works on float data | Capture latency | [inferred]; [measured on a Sixty-Four: #8] |
+| Port status, A/B indexes, and changeover with two computers | Dual-USB models | [read] the port-status code; the indexes [measured on a Sixty-Four: #8], a changeover not tried |
+| Which MIDI messages the mixer sends and accepts, on which channel before rewriting | The MIDI driver, and Serato's mappings | [read] Serato's mappings and Rane's plug-ins; some of the Sixty-Four's controls [measured: #8, MIDI-01] |
+| Whether the Sixty-Four answers Serato's handshake, how fast, and whether it needs `init_midi_string` first | Serato on the Sixty-Four | [read] the key in its ARM code; it does, in 12.2 ms median, with no need of it [measured: #8] |
+| What `F0 17 20 01`, `F0 17 55 00`, `B0 2E 7F` and HID `0x44` (Sixty-Eight only) do | Completeness | firmware only; after `B0 2E 7F` the tester of #8 saw nothing change on a Sixty-Four [measured] |
+| Sysex longer than 58 bytes: split across reports? | Hidi carriage | unknown; none longer than 26 bytes came from a Sixty-Four [measured: #8] |
+| The firmware version query (`0x01`) and the update path on each model | `sixtydump`; `sixtyflash`, in the repository only (decision 5) | [read] the same opcodes and flow as the SL 4; the query [measured on a Sixty-Four: #8] |
 | Whether the Sixty firmware answers the `0x37` challenge as the SL 4's does | Serato on the Api models | [read] Rane's Api forwards it |
 | The Sixty-Two Z's PID | The model table | [inferred] the Sixty-Two's |
-| Latency | The engine's figures | — |
-| The loopback route: a mixer channel on its USB input reaches USB In "Record" (11–12) through the program mix and record bus, at a usable level | The latency and glitch tests, and `hwtest --loopback` | [inferred] from the channel names (`tools/latency/README.md`) |
+| Latency | The engine's figures | 7.646 ms round trip at a 32-frame buffer [measured on a Sixty-Four: #8] |
+| The loopback route: a mixer channel on its USB input reaches USB In "Record" (11–12) through the program mix and record bus, at a usable level | The latency and glitch tests, and `hwtest --loopback` | [inferred] from the channel names (`tools/latency/README.md`); it does, at +1.65 dB [measured on a Sixty-Four: #8] |
 
 ---
 

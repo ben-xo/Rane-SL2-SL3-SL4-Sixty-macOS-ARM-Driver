@@ -109,8 +109,13 @@ Serato connects to the Sixty-Four by a MIDI handshake, not an Api framework (`MI
 - **The mixer's firmware answers it.** The key and the XXTEA constant are in the Sixty-Four's ARM application and
   in no other Sixty's [read: the firmware inside Rane's `SixtyFourApi`]. No host-side Rane binary contains
   either, and Rane's MIDI plug-in never parses sysex [read]. The same key serves the TTM57mkII, which has no Rane
-  MIDI driver at all [read]. The ARM reply routine itself hasn't been disassembled, so that last link is
-  [inferred].
+  MIDI driver at all [read]. A Sixty-Four answered every request, with no key on the Mac, and Serato DJ Pro 2.5.5
+  accepted it [measured: #8]. The ARM reply routine itself hasn't been disassembled.
+
+On a Sixty-Four [measured: #8] the answer takes 12.2 ms median, 15.3 ms at most, in one report, with or without
+`init_midi_string` first and through either port. It is 26 bytes like the request, with its 16 nibbles at the same
+offset, but its header ends `02` where the request's ends `01`. The state dump holds a sysex too, the BPM one
+(`F0 17 54 …`).
 
 So the driver has to carry sysex both ways unchanged, in one Hidi message each way (26 ≤ 58), within the 5 s.
 It holds no key and computes nothing.
@@ -257,22 +262,27 @@ Installed from the package on a Mac with no mixer [measured: the phase 6 package
 
 ## Not checked yet
 
-With no mixer the driver publishes no device, so everything left needs one.
+With no mixer the driver publishes no device, so everything left needs one. One has run it, a Sixty-Four (#8;
+`PLAN.md`, "Measured so far", has what it showed and the test configuration): what that settled for the Sixty-Four is
+said here, and stays open for the other models.
 
 **The driver's own paths:**
-- Its devices appear, go offline when the mixer goes, and keep their unique IDs across a restart of MIDIServer.
+- Its devices appear, go offline when the mixer goes, and keep their unique IDs across a restart of MIDIServer. On the
+  Sixty-Four: it appeared, and kept its unique ID across a replug [measured: #8].
 - Inside MIDIServer's sandbox: reading `'sixq'`, `'sixs'` and `'sixc'`, writing `'sixh'`, and receiving the
-  `'sixq'` notifications.
+  `'sixq'` notifications. On the Sixty-Four: it works [measured: #8].
 - Whether a restart of coreaudiod leaves the transport's device listeners in place. If not, the safety-net read
   says so in the log.
 - The cross-process part of the push latency.
 
 **The mixer's MIDI:**
-- The IORegistry name of each mixer's USB device is its product string, so Serato's lookup finds it.
-- The Sixty-Four answers the handshake: on its own, in one report, how fast, and whether it needs
-  `init_midi_string` first.
-- What `F0 17 20 01 F7`, `F0 17 55 00 F7` and `B0 2E 7F` do.
+- The IORegistry name of each mixer's USB device is its product string, so Serato's lookup finds it. The
+  Sixty-Four's is [measured: #8].
+- What `F0 17 20 01 F7`, `F0 17 55 00 F7` and `B0 2E 7F` do. The Sixty-Four sends `B0 2E 7F` back, and its tester saw
+  nothing change [measured: #8].
 - Which channels the Sixty-One and Sixty-Eight send on before the channel handling (1, and 2 for the
-  Sixty-Eight's FlexFX buttons, by Serato's mappings), and whether the mixers use running status.
-- Whether the firmware joins a sysex cut across two Hidi messages, and how it sends one longer than 58 bytes.
+  Sixty-Eight's FlexFX buttons, by Serato's mappings), and whether the mixers use running status (the
+  Sixty-Four doesn't [measured: #8]).
+- Whether the firmware joins a sysex cut across two Hidi messages, and how it sends one longer than 58 bytes
+  (the Sixty-Four's longest was 26 bytes [measured: #8]).
 - How Serato picks the Sixty-Four's audio device (its description's `mac_audio_device_name` is empty).

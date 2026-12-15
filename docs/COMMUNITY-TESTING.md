@@ -1,7 +1,8 @@
 # Community testing
 
-**Status: built, never run on a mixer.** Ben approved this design on 2026-12-03 (section 7 gives his answers).
-No Sixty-series mixer has been available, so owners will be the first to run this driver on one. This is how
+**Status: built, and run once on a mixer:** a Sixty-Four, with 0.1.1's driver and test kit (#8; `PLAN.md`,
+"Measured so far", has what it answered). No other model has been tested. Ben approved this design on 2026-12-03
+(section 7 gives his answers). The project has no Sixty-series mixer, so only owners run this driver on one. This is how
 their testing is made safe, quick, and useful to us: the diagnostic (section 1), the issue forms (section 2),
 the test script (section 3) and the test kit that runs it (section 8).
 
@@ -87,8 +88,8 @@ steps that need the tester, grouped by where the tester is.
    the USB pair, on the Sixty-Two it is the port's letter, on the Sixty-Four each channel has its own pair:
    `PLAN.md`, section 2). Play the test tone to each output pair in turn (`chtone`, or Audio MIDI Setup's
    "Configure Speakers"), and note which channel (by its place from the left, and its label as printed) or bus
-   plays it. This proves playback, the float sample format, and the output channel order, which so far is
-   [read] from Rane's manuals and not seen on a mixer (CH-01, CH-02).
+   plays it. This proves playback, the float sample format, and the output channel order, which is
+   [read] from Rane's manuals and seen on a mixer only on the Sixty-Four, from port A [measured: #8] (CH-01, CH-02).
 4. **Audio in.** Feed one channel at a time a source (a turntable or a CD player), naming the channel by its
    place from the left and its label; watch the control panel's meters, and note which input pair moves. This
    proves capture and the input channel order.
@@ -242,7 +243,7 @@ Tested on one Sixty-Four so far (#8: kit 0.1.1); the other models have never bee
   2. **At the mixer:** first the loopback's set-up (the leftmost channel's selector on the position that
      plays USB 1-2 from this Mac, its fader up, to the record bus: no cable), and straight after it the
      measurements that need it, automatic (levels, stale audio, a 30 s glitch test, latency: 75 s in #8), then setting the channel back; then reading off the mixer the labels no drawing of Rane's shows
-     (the front panel's: `docs/OPEN-QUESTIONS.md`, PANEL), the controls, the output pairs' tones, the USB aux
+     (the front panel's: `docs/OPEN-QUESTIONS.md`, PANEL; none is left on the Sixty-Four), the controls, the output pairs' tones, the USB aux
      and the FlexFX bus's USB insert, a source into each channel, the channel's settings, a channel at its
      loudest.
   3. **The physical steps:** unplug and replug, idle and while streaming (and on the Sixty-Four once more
