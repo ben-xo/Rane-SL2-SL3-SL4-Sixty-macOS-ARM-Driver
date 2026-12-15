@@ -164,3 +164,12 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    `connected`, which the plug-in sets only after the connect queries have been answered; a device not yet
    usable is looked at again every 200 ms, as before. Test: `make midipushtest` checks that the transport doesn't
    take a listed mixer that isn't open, and takes it once it is (it fails without the fix); `make miditest`. Commit `140634f`.
+8. **The MIDI driver warned of lost notifications when none were lost.** Symptom: on a Sixty-Four, "Reports were found
+   by the 250 ms safety-net read" in the log after each connect, though its MIDI came in 12.4 ms [measured: #8, driver
+   0.1.1]. Cause: `tp_backstop` (`midi/transport_hal.c`) took any report its read found for one whose `'sixq'`
+   notification was lost. A report is queued a moment before its notification, and the mixer's beat clock queues one
+   every 27 ms, so the read often finds one whose notification is still coming. Reproduced on the simulated
+   Sixty-Four with the HAL stubbed: 17 to 29 of about 80 reads found a clock report, and every one's own
+   notification followed within 8 ms; that this is what #8's log shows is [inferred]. Fix: the line is logged only if
+   no notification has come by the next read. Test: `make midipushtest` runs a beat clock, and the line must not come
+   while notifications arrive (it does without the fix) and must once they are lost. Commit `8fc6246`.

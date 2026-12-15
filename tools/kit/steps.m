@@ -2036,6 +2036,21 @@ static void step_serato_quit(KitRun *k) {
  * 8. After: a reinstall, the diagnostic, the whole run's reports, uninstall
  * ============================================================================ */
 
+/* Whether the driver's log has the MIDI driver's line about lost 'sixq' notifications (tp_backstop in
+   midi/transport_hal.c), from this driver. The log can reach back to before an install, and 0.1.3 and earlier log the
+   line for a beat-clock report that was only waiting: a line counts only while the version that last said it started
+   in MIDIServer is the installed one. Lines before the first such start count only if there is none: with the
+   notifications really lost, each later start logs the line again. */
+static BOOL safety_net_logged(KitRun *k, NSString *log) {
+    NSString *mine = [NSString stringWithFormat:@"SixtyMidiDriver %@ started", [k.be installed][@"driver_version"] ?: @(SIXTY_VERSION)];
+    BOOL counts = ![log containsString:@" started (interface version"];
+    for (NSString *line in [log componentsSeparatedByString:@"\n"]) {
+        if ([line containsString:@" started (interface version"]) counts = [line containsString:mine];
+        else if (counts && [line containsString:@"safety-net read"]) return YES;
+    }
+    return NO;
+}
+
 static void step_reinstall(KitRun *k) {
     double t0 = [k.be now];
     if (![k ask:@"sys.reinstall" en:@"Optional: run Install.command again now; it restarts the Mac's audio and MIDI. Press Return when it has finished, or type x."
@@ -2054,7 +2069,7 @@ static void step_reinstall(KitRun *k) {
     [k midiSend:state_request()];
     NSDictionary *m = wait_midi(k, ts, 1.0, is_message);
     NSString *log = [k.be driverLogSince:t0];
-    BOOL net = [log containsString:@"safety-net read"];
+    BOOL net = safety_net_logged(k, log);
     [k part:@"SYS-03" name:@"after_restart" status:ANS
       value:@{ @"coremidi_answered": @((BOOL)(m != nil)), @"safety_net_log_line": @(net) } evidence:nil
       notes:@"a safety-net line means the MIDI driver's 'sixq' listener didn't survive the coreaudiod restart"];
@@ -2206,9 +2221,10 @@ static void step_end_analysis(KitRun *k) {
     /* The driver's log: this subsystem only, scrubbed; SYS-01's safety-net line. */
     NSString *log = [k.be driverLogSince:-1800];
     NSString *ev = [k writeText:log name:@"driver-log.txt"];
-    BOOL net = [log containsString:@"safety-net read"];
-    [k part:@"SYS-01" name:@"no_safety_net" status:ANS value:@{ @"safety_net_line": @(net) } evidence:@[ ev ]
-      notes:@"no line from the 250 ms safety-net read means the 'sixq' notifications reach MIDIServer"];
+    BOOL net = safety_net_logged(k, log);
+    [k part:@"SYS-01" name:@"no_safety_net" status:net ? FLD : ANS value:@{ @"safety_net_line": @(net) } evidence:@[ ev ]
+      notes:net ? @"the 250 ms safety-net read found reports that no 'sixq' notification followed: the notifications may not reach MIDIServer"
+                : @"no line from the 250 ms safety-net read means the 'sixq' notifications reach MIDIServer"];
 }
 
 static void step_uninstall(KitRun *k) {

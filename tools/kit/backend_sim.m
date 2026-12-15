@@ -98,6 +98,15 @@
         _rclk = @[];
         [self log:[NSString stringWithFormat:@"SixtyDevice 0.0.0 (release) AudioServerPlugIn Initialized"] at:-900];
         if (_attached && !_noDriver) [self log:[NSString stringWithFormat:@"%s USB connected", _sm->product] at:-600];
+        /* The answer sim.safety_net: the MIDI driver's line about lost notifications, from this driver ("now"), or from
+           an older one before this was installed ("older"). */
+        NSString *net = @"Reports were found by the 250 ms safety-net read: 'sixq' change notifications may not be reaching MIDIServer";
+        if ([_answers[@"sim.safety_net"] isEqual:@"older"]) {
+            [self log:@"SixtyMidiDriver 0.1.1 started (interface version 3)" at:-900];
+            [self log:net at:-895];
+        }
+        [self log:[NSString stringWithFormat:@"SixtyMidiDriver %s started (interface version 3)", SIXTY_VERSION] at:-890];
+        if ([_answers[@"sim.safety_net"] isEqual:@"now"]) [self log:net at:-880];
         /* A path and a name the results must not keep (the scrubber's test). */
         [self log:[NSString stringWithFormat:@"SixtyMidiDriver: settings read from %@/Library/Preferences for %@", NSHomeDirectory(), NSUserName()] at:-590];
     }

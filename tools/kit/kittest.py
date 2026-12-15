@@ -1017,6 +1017,25 @@ def main():
             each = {e["sent"]: e["reports"] for e in rec["MIDI-05"]["each_alone"]}
             check(each.pop("f0 17 04 f7") == real and not any(each.values()),
                   f"{tag} MIDI-05 counts no report after a message the mixer answers with nothing ({each})")
+    # 3c1b. SYS-01 follows the MIDI driver's line about lost notifications (sim.safety_net): failed in that part with
+    # the line from this driver, answered with none or with an older driver's, left in the log from before an install.
+    for said, want in (("now", "failed"), ("older", "answered"), ("none", "answered")):
+        with tempfile.TemporaryDirectory() as tmp:
+            ans = pathlib.Path(tmp) / "answers.json"
+            ans.write_text(json.dumps({"sim.safety_net": said}))
+            r = subprocess.run([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+            zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+            tag = f"the safety net's line, {said}:"
+            if not check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
+                print(r.stdout[-2000:], r.stderr[-2000:])
+                continue
+            z, top = zipfile.ZipFile(zpath), zpath.stem
+            rec = json.loads(z.read(f"{top}/results.json"))["records"]["SYS-01"]
+            line = "safety-net read" in z.read(f"{top}/driver-log.txt").decode()
+            got = (rec["parts"]["no_safety_net"], rec["status"], rec["value"]["no_safety_net"]["safety_net_line"])
+            check(got == (want, "answered" if want == "answered" else "partial", want == "failed") and line == (said != "none"),
+                  f"{tag} SYS-01's part is {want} ({got}; the line {'is' if line else 'is not'} in the log)")
     # 3c2. Serato still running after the tester's Return: the kit says so and asks again, at the start and after the
     # Serato steps, until it has quit (sim.serato_stays: how many Returns each prompt takes).
     with tempfile.TemporaryDirectory() as tmp:
