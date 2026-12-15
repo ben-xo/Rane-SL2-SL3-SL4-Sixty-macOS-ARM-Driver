@@ -227,7 +227,9 @@ comes by push:
 - the driver passes the messages to `MIDIReceivedEventList` straight away, stamped with the time of the read.
 
 A read every 250 ms also takes anything a lost notification left queued. It says so in the log, once per
-connection. It is a safety net, not the path the MIDI takes.
+connection, if no notification follows by its next read. A report it finds isn't enough: one that has just come is
+queued a moment before its notification, and a beat clock's come every 27 ms. It is a safety net, not the path the
+MIDI takes.
 
 **How long the push takes** [measured: `make midipushtest`, this project's code with the HAL stubbed, Apple
 silicon, macOS 27; four runs of the arm64 slice, two of the x86_64]: from the engine's `unsol_push` to

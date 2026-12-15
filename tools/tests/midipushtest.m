@@ -14,8 +14,10 @@
  *   - the driver's input path (on_hidi: policy, parser, packets, event list) as built, with
  *     MIDIReceivedEventList replaced by a stub that notes when each message arrives.
  * First, the transport takes the device only once the engine has the mixer open (its status's connected), so
- * the status's port_a has been read by then. Then the transport's safety-net read is stopped, so every report
- * has to come by push.
+ * the status's port_a has been read by then. Then, with the Sixty-Four's beat clock running (an F8 every 27 ms) and
+ * each notification 2 ms on its way, as it is between processes, the safety-net read must log no lost notification in
+ * 10 s, though it finds reports whose notification is still coming; and with the notifications lost, it must log it,
+ * and still bring the MIDI. Then the safety-net read is stopped, so every report has to come by push.
  *
  * What it measures: from unsol_push to MIDIReceivedEventList, through the engine's notification queue,
  * the listener's queue, the 'sixq' read, the parser and the event list: everything of this project's on
@@ -76,8 +78,11 @@ static OSStatus stub_unlisten(AudioObjectID o, const AudioObjectPropertyAddress 
     return noErr;
 }
 
-/* The host's PropertiesChanged: each listener on that object and property is called on its queue. The
-   plug-in's device is object kObjDevice to the plug-in and to its clients alike here. */
+/* The host's PropertiesChanged: each listener on that object and property is called on its queue, g_notify_us later
+   (0: at once), or never while g_notify_lost. The plug-in's device is object kObjDevice to the plug-in and to its
+   clients alike here. */
+static _Atomic int g_notify_us;
+static _Atomic bool g_notify_lost;
 static OSStatus stub_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) {
     (void)h;
     os_unfair_lock_lock(&g_listeners_lock);
@@ -86,7 +91,10 @@ static OSStatus stub_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32
         for (int i = 0; i < 8; i++) {
             if (!g_listeners[i].used || g_listeners[i].obj != o || g_listeners[i].sel != addr.mSelector) continue;
             AudioObjectPropertyListenerBlock b = g_listeners[i].b;
-            dispatch_async(g_listeners[i].q, ^{ b(1, &addr); });
+            if (atomic_load(&g_notify_lost)) continue;
+            int late = atomic_load(&g_notify_us);
+            if (late) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)late * NSEC_PER_USEC), g_listeners[i].q, ^{ b(1, &addr); });
+            else dispatch_async(g_listeners[i].q, ^{ b(1, &addr); });
         }
     }
     os_unfair_lock_unlock(&g_listeners_lock);
@@ -172,6 +180,46 @@ static void run(const char *what, int first, int last, int group, int gap_us) {
            lat[n / 2], lat[n * 9 / 10], lat[n * 99 / 100], lat[n - 1]);
 }
 
+/* The safety net's log line, with the mixer's beat clock running: only when notifications are lost. */
+static bool missed_logged(void) {
+    __block bool l;
+    dispatch_sync(g_tp_q, ^{ l = g_tp_missed_logged; });
+    return l;
+}
+static void safety_net(void) {
+    /* The clock, on a strict timer: a loose one would fire together with the safety net's. */
+    dispatch_queue_t q = dispatch_queue_create("midipushtest.clock", DISPATCH_QUEUE_SERIAL);
+    dispatch_source_t t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT, q);
+    dispatch_source_set_event_handler(t, ^{
+        uint8_t r[HID_REPORT_LEN] = { SIXTY_REPORT_HIDI, 0x1C, 0xC5, 0x00, 0x11, 1, 0xF8 };
+        unsol_push(r);
+    });
+    dispatch_source_set_timer(t, dispatch_time(DISPATCH_TIME_NOW, 0), 27 * NSEC_PER_MSEC, 0);
+    atomic_store(&g_notify_us, 2000);
+    dispatch_resume(t);
+    /* Every notification arriving: no line in 10 s, about 40 reads. */
+    for (int i = 0; i < 1000 && !missed_logged(); i++) usleep(10000);
+    CHECK(!missed_logged(), "with a beat clock running and every notification arriving, the safety net logged them as lost");
+    /* None arriving: the line, within a few reads, and the mixer's MIDI still comes. */
+    dispatch_sync(g_tp_q, ^{ g_tp_missed_logged = false; });
+    atomic_store(&g_notify_lost, true);
+    for (int i = 0; i < 200 && !missed_logged(); i++) usleep(10000);
+    CHECK(missed_logged(), "with the notifications lost, the safety net logged nothing in 2 s");
+    push(0);
+    for (int i = 0; i < 100 && atomic_load(&g_ngot) < 1; i++) usleep(10000);
+    CHECK(atomic_load(&g_ngot) == 1, "with the notifications lost, the safety net didn't bring the mixer's MIDI");
+    /* As before: the clock stopped, its last reports read, notifications at once, and nothing received. */
+    dispatch_source_cancel(t);
+    dispatch_sync(q, ^{});
+    usleep(300000);
+    atomic_store(&g_notify_lost, false);
+    atomic_store(&g_notify_us, 0);
+    atomic_store(&g_ngot, 0);
+    g_next = 0;
+    g_got[0] = 0;
+    if (!g_fails) printf("the safety net, a beat clock running: quiet while notifications arrive, logged when they are lost\n");
+}
+
 /* The mixer present or not: here its source is live at once (the driver makes its device on MIDIServer's
    main thread, which this test has no use for). */
 static void present_now(int pid, bool present, uint32_t simulated) {
@@ -205,9 +253,10 @@ int main(void) {
         usleep(10000);
         dispatch_sync(g_tp_q, ^{ found = atomic_load(&g_tp_pid) == 0x0011; });
     }
-    /* The mixer must be found, and then nothing but the push may bring its MIDI: stop the safety net. */
-    dispatch_sync(g_tp_q, ^{ dispatch_source_cancel(g_tp_timer); });
     CHECK(found, "the transport didn't find the Sixty-One's device once the mixer was open");
+    if (found) safety_net();
+    /* Now nothing but the push may bring its MIDI: stop the safety net. */
+    dispatch_sync(g_tp_q, ^{ dispatch_source_cancel(g_tp_timer); });
 
     run("single reports, 5 ms apart", 0, 400, 1, 5000);
     run("one report every 1 ms", 400, 2400, 1, 1000);

@@ -21,8 +21,8 @@
  *
  * The mixer's MIDI reaches the driver by push, not by polling: the plug-in calls PropertiesChanged for
  * 'sixq' when a report arrives, and this file reads the queue in its listener at once. A read every
- * TP_BACKSTOP_MS also takes anything a lost notification left queued, and says so in the log once;
- * it isn't the path the MIDI takes.
+ * TP_BACKSTOP_MS also takes anything a lost notification left queued, and says so in the log once if no
+ * notification follows; it isn't the path the MIDI takes.
  */
 #include "transport.h"
 #include "SixtyModels.h"
@@ -60,6 +60,7 @@ static _Atomic AudioObjectID g_tp_dev = kAudioObjectUnknown;   /* the present mi
 static _Atomic int       g_tp_pid;                              /* ... and its product ID; 0 = none */
 static uint32_t          g_tp_sim;                              /* ... and its status's simulated (0: a mixer) */
 static SixtyMidiSettings g_tp_settings;     /* its settings, as last passed on */
+static bool              g_tp_found;         /* a safety-net read found reports, and no notification has come since */
 static bool              g_tp_missed_logged;
 static _Atomic uint32_t  g_tp_tag = 1;
 static AudioObjectPropertyListenerBlock g_tp_on_devices, g_tp_on_queue, g_tp_on_settings;
@@ -167,7 +168,7 @@ static void tp_attach(AudioObjectID dev, int pid, uint32_t sim) {
     atomic_store(&g_tp_dev, dev);
     atomic_store(&g_tp_pid, pid);
     g_tp_sim = sim;
-    g_tp_missed_logged = false;
+    g_tp_found = g_tp_missed_logged = false;
     os_log(tp_log(), "%{public}s: MIDI online%{public}s", sixty_model_for_pid(pid)->midi_name,
            sim == SIXTY_SIMULATED_REPLAY ? " (SIMULATED REPLAY)" : sim ? " (SIMULATED)" : "");
     g_tp_cb.present(pid, true, sim);
@@ -215,14 +216,18 @@ static void tp_rescan(void) {
     if (pid) tp_attach(dev, pid, sim);
 }
 
-/* The safety net: anything still queued after a lost notification, and a missed settings change. */
+/* The safety net: anything still queued after a lost notification, and a missed settings change. A report found here
+   isn't a lost notification by itself: one that has just come is queued a moment before its notification, and a
+   mixer's beat clock queues one every 27 ms or so. Its notification then comes within a few ms, so only reports with
+   none by the next read, TP_BACKSTOP_MS later, are logged. */
 static void tp_backstop(void) {
     if (!atomic_load(&g_tp_pid)) return;
-    if (tp_read_queue() > 0 && !g_tp_missed_logged) {
+    if (g_tp_found && !g_tp_missed_logged) {
         g_tp_missed_logged = true;
         os_log(tp_log(), "Reports were found by the %d ms safety-net read: 'sixq' change notifications may not be reaching MIDIServer",
                TP_BACKSTOP_MS);
     }
+    if (tp_read_queue() > 0) g_tp_found = true;
     tp_read_settings(false);
 }
 
@@ -235,7 +240,7 @@ void tp_start(const TpCallbacks *cb) {
         g_tp_running = true;
         /* The listeners: the device list, and the present device's queue and settings. */
         g_tp_on_devices = ^(UInt32 n, const AudioObjectPropertyAddress *a) { (void)n; (void)a; tp_rescan(); };
-        g_tp_on_queue = ^(UInt32 n, const AudioObjectPropertyAddress *a) { (void)n; (void)a; tp_read_queue(); };
+        g_tp_on_queue = ^(UInt32 n, const AudioObjectPropertyAddress *a) { (void)n; (void)a; g_tp_found = false; tp_read_queue(); };
         g_tp_on_settings = ^(UInt32 n, const AudioObjectPropertyAddress *a) { (void)n; (void)a; tp_read_settings(false); };
         AudioObjectPropertyAddress d = tp_addr(kAudioHardwarePropertyDevices);
         OSStatus e = AudioObjectAddPropertyListenerBlock(kAudioObjectSystemObject, &d, g_tp_q, g_tp_on_devices);
