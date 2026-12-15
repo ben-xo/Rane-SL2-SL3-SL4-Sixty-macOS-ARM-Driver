@@ -4,9 +4,13 @@ These tools measure what a DJ feels: the round trip from the mixer, through the 
 and whether that audio ever breaks up. They come from the Rane SL 2 and SL 4 drivers, whose engine this
 driver shares (`docs/SIXTY-AUDIO-ENGINE.md`), adapted to the Sixty-series mixers.
 
-**None of this has been run on a Sixty-series mixer yet.** No mixer has been available, so the loopback
-route below is [inferred], no latency has been measured, and the pass criteria are the SL drivers'. Please
-report what the tools give (an issue with the output of `make hwtest` helps most).
+**None of this has been run on a Sixty-series mixer yet.** One tester's Sixty-Four has run the test kit, which sends
+its own clicks and tones over the same loopback: the route below works there [measured: #8], and is [inferred] for the
+other models. The pass criteria are the SL drivers'. Please report what the tools give (an issue with the output of
+`make hwtest` helps most).
+
+`[measured: #8]` here is a Sixty-Four, firmware 1.11, on USB port A through one hub, with macOS 27.2.1 on Apple
+silicon, and the driver and test kit 0.1.1.
 
 The measurement tools work with any CoreAudio device: give them `mixer` for the attached Sixty-series mixer
 (whichever model: they find the driver's device by its UID, from `plugin/SixtyModels.h`), or a device name.
@@ -43,10 +47,11 @@ SL_DEVICE=mixer SL_LOG_SUBSYSTEM=com.rane.sixty SL_LOOP_OUT="Deck 1 Out L" SL_LO
   | 5-6 | the USB `AUX` section (`Aux Out`) | the USB `AUX` section | the third (`DECK 2`), on `2A` or `2B` | `PGM 3` or `PGM 4`, on the USB symbol with `3` |
   | 7-8 | the FlexFX insert return | the FlexFX insert return | the rightmost (`DECK 4`), on `4A` or `4B` | `PGM 3` or `PGM 4`, on the USB symbol with `4` |
 
-  [read] from the manuals; none of it seen on a mixer. A tester names a channel by its place from the left and
+  [read] from the manuals; on a Sixty-Four, each pair reached the channel given, at port A's positions [measured: #8],
+  and nothing has been seen on the other models. A tester names a channel by its place from the left and
   its labels as printed, never by a Serato deck number alone.
 
-## The loopback, through the mixer [inferred]
+## The loopback, through the mixer
 
 The tools need the audio they play to come back to them. On the SL boxes a cable from a deck's output jack
 to its input jack does that. On a Sixty-series mixer the loopback goes **through the mixer** instead, with
@@ -57,8 +62,9 @@ USB out "Deck 1 Out L" (channel 1) → the leftmost channel, its selector on the
     → the main mix → the record bus → USB in "Record In L" (channel 11)
 ```
 
-Rane's manuals give record pair 11-12 as the main mix (or a mic, as set) and the positions above [read]; that
-the route carries the tone is not seen on a mixer. To confirm on a mixer, and to report:
+Rane's manuals give record pair 11-12 as the main mix (or a mic, as set) and the positions above [read]. On a
+Sixty-Four the route carries the tone, at +1.65 dB [measured: #8]; on the Sixty-One, Sixty-Two and Sixty-Eight that it
+does is [inferred]. To set it up, and on those three to confirm it and report:
 
 1. Set the mixer's **leftmost channel** to play USB playback 1-2 (`Deck 1 Out`): its selector on the position
    marked with the USB symbol and `1` (the Sixty-One's `SOURCE`, the Sixty-Eight's `PGM 1 SOURCE`), `A` or `B`
@@ -176,7 +182,8 @@ go stale when it restarts; `restart-audio.sh` does the restart alone.
 
 ## Expected results
 
-None yet: no Sixty-series mixer has been measured. Each result, when there is one, goes here with its test
-configuration: the model, its firmware, the USB port, the Mac and the driver build. For what the same
-engine gives on the SL boxes, jack to jack, see the SL 4 driver's `tools/latency/README.md`
+None from these tools yet. Through the same loopback, the test kit measured a round trip of 7.6 ms at a 32-frame
+buffer, 9.0 ms at 64, 11.6 ms at 128 and 27.6 ms at 512, with 2.8 ms of it hidden from the HAL's timestamps
+[measured: #8]. Each result goes here with its test configuration: the model, its firmware, the USB port, the Mac and
+the driver build. For what the same engine gives on the SL boxes, jack to jack, see the SL 4 driver's `tools/latency/README.md`
 ([pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)).
