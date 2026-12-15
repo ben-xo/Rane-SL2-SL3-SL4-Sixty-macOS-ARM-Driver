@@ -11,6 +11,9 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Changed and fixed, for people working on the driver
 
+- The simulated Sixty-Four, in the debug driver and in the test kit's own simulation, sends the beat clock #8's did, an `F8` every 27 ms, so what a running clock does to the MIDI driver and the kit can be tested with no mixer.
+- `docs/RELEASING.md`'s release notes block carries the last release's known gaps over until they are fixed: Intel Macs, for now.
+- `tools/latency/README.md` says the loopback route through the mixer works on a Sixty-Four (#8), and what its round trip was; it is still inferred for the other models.
 - What #8's Sixty-Four showed is now in the docs, for that model only: `docs/OPEN-QUESTIONS.md` marks each question its run answered or partly answered, `PLAN.md` ("Measured so far") has the results together, and the simulated mixer's facts (`tools/sim/simdata.json`) say what it did.
 - The test kit no longer asks a Sixty-Four's tester to read the label by the headphone jacks: #8's tester did, and it is `PHONES`.
 - `make package` (check-package, check 5) no longer fails on a single quote inside a `$(...)` in the word of a `${NAME:-word}` expansion, which macOS's bash reads right.
