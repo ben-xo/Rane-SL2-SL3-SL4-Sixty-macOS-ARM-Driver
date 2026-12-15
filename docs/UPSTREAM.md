@@ -1,5 +1,7 @@
 # Upstream: where this driver's code comes from
 
+For the maintainers (`docs/MAINTAINING.md`, section 5): a contributor changes this repository only.
+
 Most of this driver is ported from the Rane SL 4 driver,
 [pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver), whose engine is
 shared with the SL 2 and SL 3 drivers. This file records, for each ported file, the SL 4 file and commit it
@@ -147,6 +149,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `tools/check-package.sh` (check 5) | PR #58: `60c42b7` | the rule on a single quote in a `${NAME:-word}` expansion skips a `$(...)` in the word, which bash 3.2 reads right | As it is |
 | `Installer/build-pkg.sh`, `tools/controlpanel/build-app.sh`, `tools/check-package.sh` (check 2), `docs/RELEASING.md` | PR #58: `08596a2` | a version passed to the package build reaches every part; check-package fails on a mix | `build-pkg.sh` already passed it to `make` here, so only the control panel app missed it. The SL 2's check 4 is part of check 2 here, which had the Info.plists; check 4 is the stub kexts |
 | `docs/PHRASES.md`, `tools/shared.txt` | PR #58: `7ef7b65` | "Tested on ... so far" takes the number of boxes, as a word with the model's name | As it is; the texts here still say one Sixty-Four |
+| `docs/MAINTAINING.md`, `.github/pull_request_template.md`, `docs/PHRASES.md`, `docs/LOCALISATION.md`, `tools/timings.sh`, `tools/shared.txt`, `tools/check-package.sh` (check 16), `docs/RELEASING.md`, the issue forms | PR #58: `153cec2`, `55467c1` | contributors change one repository: the maintainers' steps have their own page, a changed shared file is a NOTE for a contributor and fails in the strict mode, and validate's lines about times are for the maintainers; every code block has a type | The shared bodies of `tools/validate.sh` and `tools/hwtest.sh` stay at `45605a69` and `937dd44d`, and `tools/device.sh` isn't here yet, so `tools/shared.txt` has their old lines and none for `device.sh`; check 11's reading of validate's `no_home` waits with them. Each model's form takes the summary |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and

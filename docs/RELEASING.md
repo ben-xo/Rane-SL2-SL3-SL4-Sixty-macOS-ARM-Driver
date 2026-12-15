@@ -38,7 +38,7 @@ In `CHANGELOG.md`, turn `## [Unreleased]` into
 ## 3. Build and check the installers
 
 ```
-make package        # build/RaneSixty-macOS-Universal.pkg and build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
+make package STRICT=1   # build/RaneSixty-macOS-Universal.pkg and build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
 ```
 
 For a test package with its own numeric version, pass it without changing `VERSION` (for example,
@@ -74,6 +74,10 @@ PASS`. It checks, without installing anything:
 On macOS 27, `pkgbuild` prints "write: Permission denied" four times on every build, even for a one-file
 payload; it exits 0 and the package checks out, so the lines are harmless. Never pipe `make package` through
 `grep`, `tee` or `head`: the pipe hides its exit status (`docs/TEST-DESIGN.md`, goal 13).
+
+`STRICT=1` makes the shared-file check fail on a difference, whatever this Mac's setting (`docs/MAINTAINING.md`,
+section 1). Go on only if the last line `make package` prints is `check-package: PASS`, and its check 16 line says
+`the shared files (strict)`.
 
 Then look at what it doesn't check:
 

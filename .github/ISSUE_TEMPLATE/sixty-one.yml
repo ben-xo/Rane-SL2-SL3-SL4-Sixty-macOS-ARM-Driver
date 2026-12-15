@@ -118,15 +118,15 @@ body:
   - type: textarea
     id: results
     attributes:
-      label: The file the test kit left on your Desktop
-      description: "Drag the file the kit's last lines named into this box: its zip (rane-sixty-results-<model>-<date>.zip), or, if it couldn't test the mixer, the diagnostic it saved (rane-sixty-diagnostic-<date>-<time>.txt). It holds everything else this form needs."
+      label: The file the test kit left on your Desktop, or `make validate`'s summary
+      description: "Drag the file the kit's last lines named into this box: its zip (rane-sixty-results-<model>-<date>.zip), or, if it couldn't test the mixer, the diagnostic it saved (rane-sixty-diagnostic-<date>-<time>.txt). It holds everything else this form needs. If you ran make validate instead, paste its summary."
     validations:
       required: true
   - type: checkboxes
     id: read
     attributes:
       label: Before you submit
-      description: What you attach is summary.txt and diagnostic.txt in the results folder, or the diagnostic file.
+      description: What you attach is summary.txt and diagnostic.txt in the results folder, or the diagnostic file, or the summary you pasted (its paths can show your Mac's user name).
       options:
         - label: I have read what I attach, and it holds nothing I don't want public.
           required: true

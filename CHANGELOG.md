@@ -11,6 +11,8 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Changed and fixed, for people working on the driver
 
+- The maintainers' steps have a page of their own, `docs/MAINTAINING.md`, and there is a pull request template. A contributor changes this repository only: a changed file that the other Rane drivers use too is a `NOTE` from `make package`, which passes, and fails only in the maintainers' strict mode (`STRICT=1`).
+- Each model's issue form takes `make validate`'s summary as well as the test kit's file, and the summary's lines about times say they are for the maintainers.
 - The simulated Sixty-Four, in the debug driver and in the test kit's own simulation, sends the beat clock #8's did, an `F8` every 27 ms, so what a running clock does to the MIDI driver and the kit can be tested with no mixer.
 - `docs/RELEASING.md`'s release notes block carries the last release's known gaps over until they are fixed: Intel Macs, for now.
 - `tools/latency/README.md` says the loopback route through the mixer works on a Sixty-Four (#8), and what its round trip was; it is still inferred for the other models.
