@@ -32,7 +32,7 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 [Rane-SL3-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) and
 [Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)).
 
-**The driver has run on one mixer: a tester's Sixty-Four, with 0.1.1 (#8).** Nobody working on it has a
+**Tested on one Sixty-Four so far: a tester's, with 0.1.1 (#8).** Nobody working on it has a
 Sixty-series mixer, and the Sixty-One, Sixty-Two and Sixty-Eight have never been tried. What that run showed is
 [measured] for the Sixty-Four only: `PLAN.md`, "Measured so far". Everything else known about the mixers comes
 from Rane's drivers, Api frameworks and firmware, and Serato DJ Pro 2.5.5, and is marked [read] (from those
