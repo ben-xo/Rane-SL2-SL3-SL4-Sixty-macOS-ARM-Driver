@@ -4,6 +4,10 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+### Fixed
+
+- **The test kit no longer takes the mixer's beat clock for an answer.** A Sixty-Four sends a MIDI beat clock all the time, so the kit's MIDI checks (the state request, MIDI through CoreMIDI, after a replug, after a sleep, the Api frameworks) could pass with no real answer, and it counted the clock's reports as the answer's. They now need a message that isn't beat clock. The one tester's results were checked again: every request in them had a real answer.
+
 ### Changed and fixed, for people working on the driver
 
 - What #8's Sixty-Four showed is now in the docs, for that model only: `docs/OPEN-QUESTIONS.md` marks each question its run answered or partly answered, `PLAN.md` ("Measured so far") has the results together, and the simulated mixer's facts (`tools/sim/simdata.json`) say what it did.

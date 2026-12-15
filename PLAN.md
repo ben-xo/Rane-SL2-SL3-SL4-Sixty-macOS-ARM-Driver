@@ -51,9 +51,9 @@ every other fact here stays [read] or [inferred]:
   selectors CC 116–119 from the left, 1 on port A's USB position and 2 on `PH/CD` (MIDI-01). The state dump is 7
   reports in about 30 ms, with 82 control messages and the BPM sysex, `F0 17 54 …` (MIDI-05, HS-05); `B0 2E 7F` comes
   back as it was sent, and the tester saw nothing change (MIDI-05, MIDI-06). The mixer sends beat clock, an `F8`
-  about every 27 ms, all the time (MIDI-09, in part). No running status in 53 005 messages (MIDI-04); the longest of
-  186 sysex was 26 bytes, each in one report (MIDI-07, in part). A request through CoreMIDI is answered in 12.4 ms
-  median (LAT-03).
+  about every 27 ms, all the time (MIDI-09, in part). No running status in 12 626 messages, beat clock left
+  out (MIDI-04); the longest of 186 sysex was 26 bytes, each in one report (MIDI-07, in part). A request through
+  CoreMIDI is answered in 12.4 ms median (LAT-03).
 - **The handshake and Serato:** the firmware answers Serato's handshake on its own, with or without
   `init_midi_string` first, through either USB port, in 12.2 ms median and 15.3 ms at most against Serato's 5 s
   (HS-01, HS-03, HS-04, HS-06). The answer is one 26-byte sysex in one report, its 16 nibbles at offset 9, and its

@@ -48,6 +48,10 @@
     int _source;                    /* the channel a source plays into (1-4), 0 = none */
     double _sourceAmp;
     double _connectedAt;            /* when the mixer was last connected */
+    double _clockAt;                /* the Sixty-Four's next beat-clock report */
+    BOOL _noDump;                   /* the answer sim.dump: never: the mixer sends no state dump, and its clock goes on */
+    BOOL _clockToHost;              /* the answer sim.beat_clock_send: on: the MIDI driver's beat-clock send setting, off by
+                                       default, so the clock reaches CoreMIDI too */
     NSMutableArray<SimEvent *> *_due;
     void (^_reports)(double, NSData *);
     void (^_midi)(double, NSData *);
@@ -84,6 +88,8 @@
            kit's prompt (start.plug). */
         _attached = ![_answers[@"sim.usb"] isEqual:@"late"];
         _noDriver = [_answers[@"sim.driver_device"] isEqual:@"never"];
+        _noDump = [_answers[@"sim.dump"] isEqual:@"never"];
+        _clockToHost = [_answers[@"sim.beat_clock_send"] isEqual:@"on"];
         _lastFrames = (uint64_t)([_answers[@"sim.earlier_stream_s"] doubleValue] * KIT_RATE);
         _connectedAt = -600;
         _due = [NSMutableArray array];
@@ -117,14 +123,15 @@
 /* ---- Time, and what falls due ---- */
 
 - (void)deliverUntil:(double)t {
+    [self clockUntil:t];
     [_due sortUsingComparator:^NSComparisonResult(SimEvent *a, SimEvent *b) { return a.t < b.t ? NSOrderedAscending : a.t > b.t ? NSOrderedDescending : NSOrderedSame; }];
     while (_due.count && _due[0].t <= t) {
         SimEvent *e = _due[0];
         [_due removeObjectAtIndex:0];
         if (_reports) _reports(e.t, e.report);
-        /* The MIDI driver passes the Hidi bytes on, a millisecond later. */
+        /* The MIDI driver passes the Hidi bytes on, a millisecond later; a beat clock only with its setting on. */
         const uint8_t *b = e.report.bytes;
-        if (_midi && b[0] == 0x40 && !_midiOffline) _midi(e.t + 0.0008, [NSData dataWithBytes:b + 6 length:b[5]]);
+        if (_midi && b[0] == 0x40 && !_midiOffline && (b[6] < 0xF8 || _clockToHost)) _midi(e.t + 0.0008, [NSData dataWithBytes:b + 6 length:b[5]]);
     }
 }
 
@@ -157,10 +164,22 @@
     return _attached && (since < SIMDATA_REPORTS_OFF_AFTER_MS / 1000.0 ? since > 0.3 : since > 2.0);
 }
 
+/* The Sixty-Four's beat clock (the facts' beat_clock_ms): an F8 in a report of its own. The bytes after a report's
+   length are left over from earlier ones, as a mixer's are [measured: #8]: here a whole control message. */
+- (void)clockUntil:(double)t {
+    if (_m->bit != KM64) return;
+    for (; _clockAt <= t; _clockAt += SIMDATA_BEAT_CLOCK_MS / 1000.0) {
+        if (![self reportsOn:_clockAt]) continue;
+        NSMutableData *r = [[self report:0x40 hidi:(const uint8_t[]){ 0xF8 } length:1] mutableCopy];
+        memcpy((uint8_t *)r.mutableBytes + 7, (const uint8_t[]){ 0xB0, 0x00, 0x40 }, 3);
+        [self queue:r at:_clockAt];
+    }
+}
+
 /* The state dump: every control's value (the facts' defaults) and, on the Sixty-Eight, its active port. The
    kit's oddity: messages with the same status go in pairs, the second with running status. */
 - (void)stateDumpAt:(double)t {
-    if (![self reportsOn:t]) return;
+    if (![self reportsOn:t] || _noDump) return;
     NSMutableArray<NSData *> *msgs = [NSMutableArray array];
     SimdataCtl ctl[64];
     int n = simdata_controls(_sm, ctl, 64);

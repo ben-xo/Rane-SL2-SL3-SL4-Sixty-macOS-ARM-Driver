@@ -198,7 +198,13 @@ static NSDictionary *wait_report(KitRun *k, double t0, double s, BOOL (^test)(NS
     for (NSDictionary *r in [k reportsFrom:t0 to:INFINITY]) if (test(r[@"bytes"])) return r;
     return nil;
 }
-static BOOL (^is_hidi)(NSData *) = ^BOOL(NSData *d) { return ((const uint8_t *)d.bytes)[0] == 0x40; };
+/* An answer, to the waits above: MIDI with a message in it, never the beat clock alone (kit_has_message). */
+static BOOL (^is_message)(NSData *) = ^BOOL(NSData *d) { return kit_has_message(d.bytes, d.length); };
+static BOOL (^is_message_report)(NSData *) = ^BOOL(NSData *d) { NSData *h = hidi_of(d); return h && is_message(h); };
+/* The reports with a message in them, as the kit counts the mixer's answers. */
+static NSArray<NSDictionary *> *message_reports(NSArray<NSDictionary *> *reports) {
+    return [reports filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *r, NSDictionary *b) { return is_message_report(r[@"bytes"]); }]];
+}
 
 static double median(NSArray<NSNumber *> *v) {
     if (!v.count) return NAN;
@@ -747,9 +753,10 @@ static void step_hidi_ack(KitRun *k) {
         [ops addObject:[NSString stringWithFormat:@"0x%02x", r[0]]];
         [k.be sleep:0.6];
     }
-    NSArray *dump = [k reportsFrom:first to:first + 0.6];
+    /* The evidence keeps every report; the dump is those with a message in them. */
+    NSArray *reps = [k reportsFrom:first to:first + 0.6], *dump = message_reports(reps);
     NSArray *msgs = midi_messages(dump);
-    NSString *ev = [k writeText:report_lines(dump, first) name:@"captures/state-dump.txt"];
+    NSString *ev = [k writeText:report_lines(reps, first) name:@"captures/state-dump.txt"];
     [k part:@"HID-04" name:@"answer" status:ms.count ? ANS : FLD
       value:@{ @"reply_opcodes": ops, @"median_ms": num(median(ms)), @"max_ms": num(maxof(ms)) } evidence:nil
       notes:@"0x41 accepted, 0xfe refused, 0x00 no answer within the driver's 150 ms"];
@@ -757,7 +764,7 @@ static void step_hidi_ack(KitRun *k) {
       notes:@"the state dump came in answer to F0 17 04 F7, after the driver's 0x36 at connect"];
     [k part:@"MIDI-01" name:@"state_dump" status:dump.count ? ANS : FLD
       value:@{ @"reports": @(dump.count), @"seconds": num(dump.count ? [[dump.lastObject objectForKey:@"t"] doubleValue] - first : 0),
-               @"messages": control_summary(msgs) } evidence:@[ ev ] notes:nil];
+               @"messages": control_summary(msgs) } evidence:@[ ev ] notes:@"reports with only a beat clock aren't counted"];
     [k check:@"the mixer answers the state request (F0 17 04 F7)" result:dump.count ? @"pass" : @"fail"
       detail:[NSString stringWithFormat:@"%lu reports", (unsigned long)dump.count]];
 }
@@ -772,16 +779,16 @@ static void step_init_each(KitRun *k) {
         double t0 = [k.be now];
         [k hidi:m reply:r];
         [k.be sleep:2.0];
-        NSArray *reps = [k reportsFrom:t0 to:t0 + 2.0];
+        NSArray *all = [k reportsFrom:t0 to:t0 + 2.0], *reps = message_reports(all);
         NSArray *msgs = midi_messages(reps);
         [v addObject:@{ @"sent": hexd(m), @"reply_opcode": [NSString stringWithFormat:@"0x%02x", r[0]], @"reports": @(reps.count),
                         @"seconds": num(reps.count ? [[reps.lastObject objectForKey:@"t"] doubleValue] - t0 : 0),
                         @"messages": control_summary(msgs) }];
-        [lines appendFormat:@"== sent %@ (reply 0x%02x)\n%@\n", hexd(m), r[0], report_lines(reps, t0)];
+        [lines appendFormat:@"== sent %@ (reply 0x%02x)\n%@\n", hexd(m), r[0], report_lines(all, t0)];
         if ([m isEqual:state_request()]) dumpSysex = sysexes(msgs);
     }
     NSString *ev = [k writeText:lines name:@"captures/init-midi-each.txt"];
-    [k part:@"MIDI-05" name:@"each_alone" status:ANS value:v evidence:@[ ev ] notes:@"each message sent alone through 'sixh', in Serato's order"];
+    [k part:@"MIDI-05" name:@"each_alone" status:ANS value:v evidence:@[ ev ] notes:@"each message sent alone through 'sixh', in Serato's order; reports with only a beat clock aren't counted"];
     NSMutableArray *sx = [NSMutableArray array];
     for (NSDictionary *s in dumpSysex) {
         NSData *d = s[@"bytes"];
@@ -809,15 +816,15 @@ static void step_coremidi_latency(KitRun *k) {
     for (int i = 0; i < 10; i++) {
         double t0 = [k.be now];
         [k midiSend:state_request()];
-        NSDictionary *m = wait_midi(k, t0, 0.5, ^BOOL(NSData *d) { return YES; });
-        NSDictionary *q = wait_report(k, t0, 0.01, is_hidi);
+        NSDictionary *m = wait_midi(k, t0, 0.5, is_message);
+        NSDictionary *q = wait_report(k, t0, 0.01, is_message_report);
         if (m) [viaMidi addObject:@(([m[@"t"] doubleValue] - t0) * 1000.0)];
         if (q) [viaQ addObject:@(([q[@"t"] doubleValue] - t0) * 1000.0)];
         [k.be sleep:0.6];
         uint8_t r[KIT_REPORT_LEN];
         double t1 = [k.be now];
         [k hidi:state_request() reply:r];
-        NSDictionary *q2 = wait_report(k, t1, 0.5, is_hidi);
+        NSDictionary *q2 = wait_report(k, t1, 0.5, is_message_report);
         if (q2) [direct addObject:@(([q2[@"t"] doubleValue] - t1) * 1000.0)];
         [k.be sleep:0.6];
     }
@@ -1003,7 +1010,7 @@ static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSS
         } timeout:KIT_WAIT_PERSON];
     }
     double t1 = [k.be now];
-    NSArray *reps = [k reportsFrom:t0 to:t1];
+    NSArray *all = [k reportsFrom:t0 to:t1], *reps = message_reports(all);
     NSString *name = [key substringFromIndex:9];
     if (!untilEnter && !reps.count) { printf("    %s: %s\n", name.UTF8String, kit_l(@"skipped", @"saltado").UTF8String); return nil; }
     NSArray *midi = [k midiFrom:t0 to:t1];
@@ -1013,7 +1020,7 @@ static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSS
     /* The control's result, as it goes: what the kit sent the simulated mixer, if it did, and what came back. */
     printf("    %s: %s%s %s\n", name.UTF8String, sent ? [NSString stringWithFormat:kit_l(@"sent %@; ", @"enviado %@; "), sent].UTF8String : "",
            kit_l(@"got", @"recibido").UTF8String, control_line(raw).UTF8String);
-    return @{ @"raw": raw, @"raw_reports": @(reps.count), @"coremidi": delivered, @"log": report_lines(reps, t0) };
+    return @{ @"raw": raw, @"raw_reports": @(reps.count), @"coremidi": delivered, @"log": report_lines(all, t0) };
 }
 
 static void step_controls(KitRun *k) {
@@ -1546,14 +1553,14 @@ static void step_replug(KitRun *k) {
         double ts = [k.be now];
         uint8_t r[KIT_REPORT_LEN] = { 0 };
         [k hidi:state_request() reply:r];
-        NSDictionary *got = wait_report(k, ts, 0.18, is_hidi);
+        NSDictionary *got = wait_report(k, ts, 0.18, is_message_report);
         [tries addObject:@{ @"sent_s": num(ts - tBack), @"answered": @((BOOL)(got != nil)), @"reply_opcode": [NSString stringWithFormat:@"0x%02x", r[0]] }];
         double next = ts + 0.2;
         if ([k.be now] < next) [k.be sleep:next - [k.be now]];
     }
     NSArray *answered = [tries filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"answered == YES"]];
     NSArray *missed = [tries filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"answered == NO"]];
-    [k part:@"START-04" name:@"after_connect" status:ANS
+    [k part:@"START-04" name:@"after_connect" status:answered.count ? ANS : FLD
       value:@{ @"tries": tries, @"first_answered_s": answered.count ? answered[0][@"sent_s"] : [NSNull null],
                @"unanswered_s": [missed valueForKey:@"sent_s"], @"driver_settle_check_s": @2 } evidence:nil
       notes:@"the state request every 200 ms from the connect: a gap before 2 s that ends at 2 s means the reports were off until the driver's settle check"];
@@ -1686,11 +1693,11 @@ static void step_sleep(KitRun *k) {
     double tw = [k.be now];
     uint8_t r[KIT_REPORT_LEN];
     [k hidi:state_request() reply:r];
-    BOOL early = wait_report(k, tw, 0.5, is_hidi) != nil;
+    BOOL early = wait_report(k, tw, 0.5, is_message_report) != nil;
     [k.be sleep:fmax(0, tw + 6 - [k.be now])];
     double tl = [k.be now];
     [k hidi:state_request() reply:r];
-    BOOL late = wait_report(k, tl, 0.5, is_hidi) != nil;
+    BOOL late = wait_report(k, tl, 0.5, is_message_report) != nil;
     [k statusNow:&s1];
     NSString *log = [k scrub:[k.be driverLogSince:t0]];
     NSString *ev = [k writeText:log name:@"captures/driver-log-sleep.txt"];
@@ -1699,7 +1706,8 @@ static void step_sleep(KitRun *k) {
       value:@{ @"connected": @(s1.connected), @"rate": @(s1.sample_rate), @"same_port": @((BOOL)(s1.port_a == s0.port_a)),
                @"answered_right_after_wake": @(early), @"answered_after_driver_check": @(late) } evidence:@[ ev ] notes:nil];
     [k check:@"the mixer after the Mac sleeps" result:pass ? @"pass" : @"fail"
-      detail:[NSString stringWithFormat:@"connected %d, %u Hz, port %u (was %u)", s1.connected, s1.sample_rate, s1.port_a, s0.port_a]];
+      detail:[NSString stringWithFormat:@"connected %d, %u Hz, port %u (was %u), the state request %@", s1.connected, s1.sample_rate, s1.port_a, s0.port_a,
+              late ? @"answered" : @"not answered"]];
 }
 
 /* The jacks labelled USB A and USB B (PORT-01), and the Sixty-Four's handshake on each (HS-06). */
@@ -2044,7 +2052,7 @@ static void step_reinstall(KitRun *k) {
     while ([k.be now] < until && [[k.be midiInfo][@"offline"] boolValue]) [k.be sleep:0.5];
     double ts = [k.be now];
     [k midiSend:state_request()];
-    NSDictionary *m = wait_midi(k, ts, 1.0, ^BOOL(NSData *d) { return YES; });
+    NSDictionary *m = wait_midi(k, ts, 1.0, is_message);
     NSString *log = [k.be driverLogSince:t0];
     BOOL net = [log containsString:@"safety-net read"];
     [k part:@"SYS-03" name:@"after_restart" status:ANS
@@ -2170,10 +2178,11 @@ static void step_end_analysis(KitRun *k) {
         for (NSNumber *c in ch) cv[c.stringValue] = @([ch countForObject:c]);
         [k part:@"MIDI-02" name:@"raw_channels" status:ch.count ? ANS : FLD value:cv evidence:@[ [k capture:@"hid-reports.txt"] ] notes:@"messages per channel, before the MIDI driver's channel setting"];
     }
-    /* MIDI-04: running status. */
+    /* MIDI-04: running status, over the messages it can apply to: not the beat clock. */
+    NSArray *said = [msgs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"realtime != YES"]];
     NSUInteger run = [[msgs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"running == YES"]] count];
     NSUInteger orphan = [[msgs filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"orphan == YES"]] count];
-    [k part:@"MIDI-04" name:@"running_status" status:msgs.count ? ANS : FLD value:@{ @"messages": @(msgs.count), @"running_status": @(run), @"data_with_no_status": @(orphan) }
+    [k part:@"MIDI-04" name:@"running_status" status:said.count ? ANS : FLD value:@{ @"messages": @(said.count), @"running_status": @(run), @"data_with_no_status": @(orphan) }
    evidence:@[ [k capture:@"hid-reports.txt"] ] notes:nil];
     /* MIDI-07: sysex across reports; MIDI-09: real-time bytes. */
     NSArray *sx = sysexes(msgs);

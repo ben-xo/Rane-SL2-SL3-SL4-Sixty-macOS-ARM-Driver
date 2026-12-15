@@ -381,6 +381,10 @@ NSArray<NSString *> *kit_user_strings(void);
 BOOL kit_hid_allowed(const uint8_t req[KIT_REPORT_LEN], const SixtyModel *sm, NSString **why);
 BOOL kit_midi_allowed(const uint8_t *bytes, size_t n, const SixtyModel *sm, NSString **why);
 
+/* Whether MIDI from the mixer says anything: a byte that isn't real-time (F8 and above). The Sixty-Four sends its
+   beat clock all the time, so a report or a message with only real-time bytes answers nothing. */
+BOOL kit_has_message(const uint8_t *bytes, size_t n);
+
 /* The questions and steps (steps.m). */
 typedef struct {
     const char *id;

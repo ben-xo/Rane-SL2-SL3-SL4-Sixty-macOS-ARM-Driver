@@ -978,6 +978,45 @@ def main():
                   "the line in the record and its evidence")
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
+    # 3c1. The Sixty-Four's beat clock is no answer. With its clock running and no state dump (sim.dump), and the clock
+    # passed on to CoreMIDI too (sim.beat_clock_send), every check that waits for the dump fails; with the dump as well,
+    # each passes and only the dump's own reports are counted.
+    for name, answers in (("clock and no state dump", {"sim.dump": "never", "sim.beat_clock_send": "on"}),
+                          ("clock and the state dump", {"sim.beat_clock_send": "on"})):
+        with tempfile.TemporaryDirectory() as tmp:
+            ans = pathlib.Path(tmp) / "answers.json"
+            ans.write_text(json.dumps(answers))
+            r = subprocess.run([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+            zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+            tag = f"{name}:"
+            if not check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
+                print(r.stdout[-2000:], r.stderr[-2000:])
+                continue
+            z, top = zipfile.ZipFile(zpath), zpath.stem
+            res = json.loads(z.read(f"{top}/results.json"))
+            dumps = "sim.dump" not in answers
+            rec = {q: res["records"][q]["value"] or {} for q in ("START-03", "START-04", "MIDI-01", "MIDI-05", "MIDI-09", "LAT-03", "SYS-01", "SYS-03", "SYS-04")}
+            clock = rec["MIDI-09"]["to_host"]["f8_bytes"]
+            check(clock > 1000, f"{tag} the mixer's clock ran the whole time ({clock} F8s)")
+            v = {c["name"]: (c["result"], c["detail"]) for c in res["validation"]}
+            for c in ("the mixer answers the state request (F0 17 04 F7)", "MIDI through CoreMIDI, both ways", "the mixer after the Mac sleeps"):
+                check(v[c][0] == ("pass" if dumps else "fail"), f"{tag} '{c}' {'passes' if dumps else 'fails'} ({v[c][0]}: {v[c][1]})")
+            # How many of each wait's requests were answered.
+            got = {"START-03": rec["START-03"]["replug"]["answered"], "LAT-03 through CoreMIDI": rec["LAT-03"]["round_trip"]["answered"],
+                   "SYS-01": rec["SYS-01"]["coremidi_round_trip"]["answered_of_10"], "SYS-03": int(rec["SYS-03"]["after_restart"]["coremidi_answered"]),
+                   "SYS-04 after the wake": int(rec["SYS-04"]["sleep"]["answered_after_driver_check"])}
+            check(all(n > 0 for n in got.values()) if dumps else not any(got.values()) and rec["START-04"]["after_connect"]["first_answered_s"] is None,
+                  f"{tag} {'every wait is answered' if dumps else 'no wait takes the clock for an answer'} ({got})")
+            # The reports counted are the dump's: as many as the evidence file has with a message in them.
+            lines = [l.split("hidi: ", 1)[1].split() for l in z.read(f"{top}/captures/state-dump.txt").decode().splitlines() if "hidi: " in l]
+            real = sum(any(int(b, 16) < 0xF8 for b in l) for l in lines)
+            n = (rec["MIDI-01"]["state_dump"]["reports"], rec["START-03"]["dump_after_0x36"]["reports"])
+            check(n == (real, real) and len(lines) > real and (real > 0) == dumps,
+                  f"{tag} the state dump's reports are counted without the clock's ({n[0]} and {n[1]}, of {len(lines)} in all, {real} with a message)")
+            each = {e["sent"]: e["reports"] for e in rec["MIDI-05"]["each_alone"]}
+            check(each.pop("f0 17 04 f7") == real and not any(each.values()),
+                  f"{tag} MIDI-05 counts no report after a message the mixer answers with nothing ({each})")
     # 3c2. Serato still running after the tester's Return: the kit says so and asks again, at the start and after the
     # Serato steps, until it has quit (sim.serato_stays: how many Returns each prompt takes).
     with tempfile.TemporaryDirectory() as tmp:

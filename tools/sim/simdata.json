@@ -48,6 +48,10 @@
       "value": 1, "tag": "sim", "ids": ["MIDI-05"],
       "what": "the simulator sends the state dump (F0 17 04 F7) as one report per message, this far apart. [measured: #8, a Sixty-Four: it packs several messages in a report, up to 57 bytes, and sent its dump in 7 reports within 30 ms, some 3 ms apart]"
     },
+    "beat_clock_ms": {
+      "value": 27, "tag": "measured", "ids": ["MIDI-09"],
+      "what": "the Sixty-Four sends a beat clock, an F8 this far apart, whether or not anything streams: nearly always in a report of its own, as here, now and then beside other messages [measured: #8, a Sixty-Four]. Only the simulated Sixty-Four sends it: Rane's beat-clock setting says the Sixty-Two may too, which no mixer has shown"
+    },
     "port_sysex": {
       "value": 49, "tag": "sim", "ids": ["PORT-06"],
       "what": "the Sixty-Eight's active-port sysex in its state dump: F0 17 <this> <port> F7. Serato reads the port from byte 3 of a sysex [read]; the opcode 0x31 is a stand-in"

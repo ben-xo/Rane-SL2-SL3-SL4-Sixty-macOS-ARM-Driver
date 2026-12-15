@@ -273,6 +273,11 @@ BOOL kit_midi_allowed(const uint8_t *b, size_t n, const SixtyModel *sm, NSString
     return NO;
 }
 
+BOOL kit_has_message(const uint8_t *bytes, size_t n) {
+    for (size_t i = 0; i < n; i++) if (bytes[i] < 0xF8) return YES;
+    return NO;
+}
+
 /* A send the gate refused is a bug in the kit, never a reason to try something else: stop at once. */
 static void kit_safety_abort(NSString *why) {
     fprintf(stderr, "sixtykit: refusing to send %s. Nothing was sent; stopping.\n", why.UTF8String);

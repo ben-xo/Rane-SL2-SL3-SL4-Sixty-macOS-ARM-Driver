@@ -305,8 +305,14 @@ static void check_replay(void) {
     CHECK(z68 && z61, "the kit's simulated runs made no results zips (make kit)");
     if (!z68 || !z61) return;
 
-    /* The Sixty-Eight's results, as a tester's whose facts differ from the facts file's. */
+    /* The Sixty-Eight's results, as a tester's whose facts differ from the facts file's, with a beat clock running
+       through its state dump, as #8's Sixty-Four's has. */
+    __block NSUInteger dumped = 0;
     NSString *tester = edited_zip(z68, @"tester", ^(NSString *root) {
+        NSString *dp = [root stringByAppendingPathComponent:@"captures/state-dump.txt"];
+        NSString *dump = [NSString stringWithContentsOfFile:dp encoding:NSUTF8StringEncoding error:nil];
+        dumped = [dump componentsSeparatedByString:@"40 hidi: "].count - 1;
+        [[NSString stringWithFormat:@"   +0.500 ms  40 hidi: f8\n%@  +27.500 ms  40 hidi: f8\n", dump] writeToFile:dp atomically:YES encoding:NSUTF8StringEncoding error:nil];
         edit_json([root stringByAppendingPathComponent:@"results.json"], ^(NSMutableDictionary *j) {
             [j[@"config"] addEntriesFromDictionary:@{ @"firmware": @"1.23", @"firmware_build_stamp": @"0badcafe", @"usb_port": @"B",
                                                        @"hub_depth": @1, @"usb_link": @"full speed" }];
@@ -325,6 +331,8 @@ static void check_replay(void) {
     CHECK([from containsObject:@"firmware (0x01)"] && [from containsObject:@"USB port (0x45)"] && [from containsObject:@"state dump (F0 17 04 F7)"] &&
           [from containsObject:@"the mixer's reports"] && [from containsObject:@"capture audio"] && ![from containsObject:@"USB serial"],
           "the summary doesn't say which facts are the results' (%lu are)", (unsigned long)from.count);
+    CHECK(dumped && [r[@"facts"][@"dump"] count] == dumped, "the replay's state dump has %lu messages, not the %lu without the beat clock's",
+          (unsigned long)[r[@"facts"][@"dump"] count], (unsigned long)dumped);
     CHECK([[fm contentsOfDirectoryAtPath:cache_dir() error:nil] isEqual:@[ @"replay.plist" ]], "the cache holds more than the replay's summary");
     /* The kit's own config comes through whole: every key it writes, in its form, none scrubbed. */
     NSMutableArray *lost = [NSMutableArray array];

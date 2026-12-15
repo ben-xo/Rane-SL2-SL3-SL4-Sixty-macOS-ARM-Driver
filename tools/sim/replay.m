@@ -351,7 +351,8 @@ static NSMutableData *events_from(NSString *root, uint8_t pid_low, NSMutableDict
     return ev;
 }
 
-/* The state dump: captures/state-dump.txt's Hidi messages, with their times after the request. */
+/* The state dump: captures/state-dump.txt's Hidi messages, with their times after the request. A report with only
+   real-time bytes (the beat clock a Sixty-Four sends all the time) isn't the dump's. */
 static NSArray *dump_from(NSString *root) {
     NSString *path = capture(root, @"state-dump.txt");
     NSString *text = path ? [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] : nil;
@@ -362,6 +363,9 @@ static NSArray *dump_from(NSString *root) {
         NSTextCheckingResult *m = [re firstMatchInString:line options:0 range:NSMakeRange(0, line.length)];
         NSMutableData *b = [NSMutableData data];
         if (!m || !hex_bytes([line substringWithRange:[m rangeAtIndex:2]], b) || b.length < 1 || b.length > 58) continue;
+        bool message = false;
+        for (NSUInteger i = 0; i < b.length; i++) message |= ((const uint8_t *)b.bytes)[i] < 0xF8;
+        if (!message) continue;
         double ms = [[line substringWithRange:[m rangeAtIndex:1]] doubleValue];
         if (!(ms >= 0 && ms < 10000) || out.count == SIMREPLAY_DUMP_MAX) continue;
         [out addObject:@{ @"t_us": @((uint32_t)llround(ms * 1000)), @"bytes": b }];

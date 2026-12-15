@@ -336,7 +336,8 @@ and the endpoints' own descriptors (USB-01).
   reads (every prompt, hint and plan line) names no channel or control by a Serato endpoint name or deck
   number, and every control by the panel data: each quoted label is one the model prints, no word in
   capitals is left unquoted, a label no drawing shows comes asked, and none of this project's own names for a
-  control ("gain", "clip", "input selector", "FX on", "monitors") appears.
+  control ("gain", "clip", "input selector", "FX on", "monitors") appears. It also runs the Sixty-Four with its beat
+  clock going and no state dump, where each check that waits for an answer must fail.
 - `sixtykit --list-ids` gives each question and the steps that answer it; `--self-test` checks the safety
   gate.
 - `make kittest` also holds the kit and `sixtydiag` to review lens 40, no flasher runs: in their sources,

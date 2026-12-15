@@ -30,6 +30,7 @@ FACTS = {
     "reports_off_after_ms": "ms",
     "hidi_reply": "byte",
     "dump_spacing_ms": "ms",
+    "beat_clock_ms": "ms",
     "port_sysex": "byte",
     "handshake_reply_ms": "ms",
     "handshake_nibbles": ("nibbles", 16),

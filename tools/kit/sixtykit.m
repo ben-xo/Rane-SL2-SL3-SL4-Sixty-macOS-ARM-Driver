@@ -181,6 +181,11 @@ static int self_test(void) {
         }
         if (s->wait && s->wait < KIT_WAIT_PERSON) { printf("FAIL: %s waits %d s, under %.0f\n", s->key, s->wait, KIT_WAIT_PERSON); fails++; }
     }
+    /* A beat clock is no message; one beside a message doesn't hide it. */
+    EXPECT("a beat clock is taken for a message", !kit_has_message((const uint8_t[]){ 0xF8 }, 1) && !kit_has_message((const uint8_t[]){ 0xF8, 0xFE }, 2) &&
+           !kit_has_message(NULL, 0));
+    EXPECT("a message beside a beat clock is missed", kit_has_message((const uint8_t[]){ 0xF8, 0xB0, 0x35, 0x20 }, 4) &&
+           kit_has_message((const uint8_t[]){ 0xF0, 0x17, 0xF7 }, 3) && kit_has_message((const uint8_t[]){ 0x20, 0x40 }, 2));
     printf("sixtykit self-test: %s (%d failures)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;
 }
@@ -192,7 +197,8 @@ typedef struct { uint8_t length; uint8_t data[58]; } RHHidi;
 static _Atomic int g_port_calls, g_hidi_calls;
 static RHPort g_port_seen;
 static void port_cb(RHPort *p) { if (p) g_port_seen = *p; g_port_calls++; }
-static void hidi_cb(RHHidi *m) { g_hidi_calls++; }
+/* The reports with a message in them: the beat clock a mixer sends all the time isn't the state dump. */
+static void hidi_cb(RHHidi *m) { if (m && kit_has_message(m->data, MIN((size_t)m->length, sizeof m->data))) g_hidi_calls++; }
 
 /* Only the calls that send what the kit allows: open (0x13 and 0x45 at connect), get_usb_port_status
    (0x45) and get_all_controls (F0 17 04 F7). Never driver_timer (0x37). */

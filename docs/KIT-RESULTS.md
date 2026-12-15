@@ -26,6 +26,11 @@ the same day takes `-2`, `-3`… Everything in it is English, whatever language 
 | `captures/*.txt` | The reports around a step: the state dump, each `init_midi_string` message, the controls moved |
 | `captures/*.wav` | Short clips (a quarter of a second) of every input channel, 32-bit float, 48 kHz |
 
+**Beat clock.** A Sixty-Four sends MIDI beat clock all the time, an `F8` about every 27 ms. The captures keep every
+report; an answer or a count of reports in `results.json` takes only those with a message in them, never ones with only
+beat clock. Results from kits up to 0.1.3 count the clock's reports too, and their MIDI checks could pass on the clock
+alone: read those against `captures/hid-reports.txt`.
+
 Times in the captures are seconds since the kit started; a run stopped and started again begins a new
 `# session`, with its own clock.
 
