@@ -4,13 +4,13 @@
   "tags": {
     "read": "from Rane's or Serato's binaries, descriptors or firmware (the docs give where): not yet seen on a mixer",
     "inferred": "reasoned from what was read, or taken from the SL 4: a guess until a mixer shows it",
-    "measured": "seen on a mixer: the note names the test configuration",
+    "measured": "seen on a mixer: the note names the test configuration (\"#8\" is a Sixty-Four, firmware 1.11, macOS 27.2.1, Apple silicon, USB port A through one hub, driver and test kit 0.1.1). A fact or a control that several models share keeps its older tag, since one model was measured, and its note says what that model showed",
     "sim": "the simulator's own stand-in, not a claim about the mixer: an obviously fake value, or a choice that makes the simulation usable"
   },
   "facts": {
     "reply_ms": {
       "value": 2, "tag": "inferred", "ids": ["HID-02"],
-      "what": "how long the mixer takes to answer a command: \"a few ms\" for its main processor, from the SL 4"
+      "what": "how long the mixer takes to answer a command: \"a few ms\" for its main processor, from the SL 4 [measured: #8, a Sixty-Four: every reply came within 7.4 ms]"
     },
     "unknown_reply": {
       "value": 255, "tag": "read", "ids": ["HID-01"],
@@ -18,7 +18,7 @@
     },
     "serial": {
       "value": "RH.01.00", "tag": "read", "ids": ["USB-02"],
-      "what": "the USB serial string, the same on every mixer"
+      "what": "the USB serial string, the same on every mixer [measured: #8, a Sixty-Four: RH.01.00]"
     },
     "build_stamp": {
       "value": [0, 0, 0, 0], "tag": "sim", "ids": ["FW-01"],
@@ -26,27 +26,27 @@
     },
     "port_speed": {
       "value": 2, "tag": "inferred", "ids": ["USB-05"],
-      "what": "0x0a's answer: 2, high speed (the layout is the SL 4's)"
+      "what": "0x0a's answer: 2, high speed (the layout is the SL 4's) [measured: #8, a Sixty-Four: 2, on a high-speed link]"
     },
     "boot_device": {
       "value": 0, "tag": "inferred", "ids": ["FW-02"],
-      "what": "0x13's answer on a running mixer: 0 (the SL 4's)"
+      "what": "0x13's answer on a running mixer: 0 (the SL 4's) [measured: #8, a Sixty-Four: 0]"
     },
     "report_header": {
       "value": [28, 197, 0], "tag": "read", "ids": ["HID-03"],
-      "what": "bytes 1-3 of the mixer's own reports, 1C C5 00, then its product ID's low byte where a reply has its tag"
+      "what": "bytes 1-3 of the mixer's own reports, 1C C5 00, then its product ID's low byte where a reply has its tag [measured: #8, a Sixty-Four: 1C C5 00 17]"
     },
     "reports_off_after_ms": {
       "value": 1500, "tag": "inferred", "ids": ["START-03", "START-04"],
-      "what": "the mixer sends reports only after 0x36 with [5] = 1, and turns them off again this long after it connects, as it finishes starting up; the driver's settle check, 2 s after the connect, turns them on again (the SL 4 does so)"
+      "what": "the mixer sends reports only after 0x36 with [5] = 1, and turns them off again this long after it connects, as it finishes starting up; the driver's settle check, 2 s after the connect, turns them on again (the SL 4 does so). [measured: #8, a Sixty-Four: not seen after a replug with the mixer's power on: reports came from the connect on, with no gap. Not tried: switching the mixer on]"
     },
     "hidi_reply": {
       "value": 65, "tag": "inferred", "ids": ["HID-04"],
-      "what": "the mixer answers a Hidi message (0x41) with 0x41 at once"
+      "what": "the mixer answers a Hidi message (0x41) with 0x41 at once [measured: #8, a Sixty-Four: 0x41, in 5.6 ms median]"
     },
     "dump_spacing_ms": {
-      "value": 1, "tag": "inferred", "ids": ["MIDI-05"],
-      "what": "the state dump (F0 17 04 F7) comes as one report per message, this far apart"
+      "value": 1, "tag": "sim", "ids": ["MIDI-05"],
+      "what": "the simulator sends the state dump (F0 17 04 F7) as one report per message, this far apart. [measured: #8, a Sixty-Four: it packs several messages in a report, up to 57 bytes, and sent its dump in 7 reports within 30 ms, some 3 ms apart]"
     },
     "port_sysex": {
       "value": 49, "tag": "sim", "ids": ["PORT-06"],
@@ -54,7 +54,7 @@
     },
     "handshake_reply_ms": {
       "value": 8, "tag": "sim", "ids": ["HS-03"],
-      "what": "how long the simulated Sixty-Four takes to answer the handshake request"
+      "what": "how long the simulated Sixty-Four takes to answer the handshake request [measured: #8, a Sixty-Four: 12.2 ms median, through CoreMIDI]"
     },
     "handshake_nibbles": {
       "value": [15, 10, 12, 14, 15, 10, 12, 14, 15, 10, 12, 14, 15, 10, 12, 14], "tag": "sim", "ids": ["HS-01", "HS-02"],
@@ -78,7 +78,7 @@
     },
     "loop_route": {
       "value": "output pair n through the nth channel's fader, as if each channel's selector were on the position for its own pair, summed into Record In", "tag": "inferred", "ids": ["CH-02", "CH-03", "CH-06"],
-      "what": "where the simulator's loopback goes: what a channel on its USB position reaches through the main mix and the record bus. The pair a channel plays is set by its selector (the panel's usb positions [read]); the simulator takes each channel's own"
+      "what": "where the simulator's loopback goes: what a channel on its USB position reaches through the main mix and the record bus. The pair a channel plays is set by its selector (the panel's usb positions [read]); the simulator takes each channel's own [measured: #8, a Sixty-Four: each pair reaches its own channel, and the leftmost's comes back on Record In 1.65 dB up]"
     },
     "loop_extra_frames": {
       "value": 0, "tag": "sim", "ids": ["LAT-01"],
@@ -94,7 +94,7 @@
     },
     "midi_channel": {
       "value": 1, "tag": "inferred", "ids": ["MIDI-02"],
-      "what": "the MIDI channel the mixer's controls use (before the MIDI driver's channel setting), unless a control says otherwise: 1, by Serato's mappings through Rane's channel handling"
+      "what": "the MIDI channel the mixer's controls use (before the MIDI driver's channel setting), unless a control says otherwise: 1, by Serato's mappings through Rane's channel handling [measured: #8, a Sixty-Four: every control moved sent on channel 1]"
     },
     "button_ms": {
       "value": 100, "tag": "sim", "ids": ["MIDI-01"],
@@ -246,8 +246,8 @@
           "shift": { "label": "SHIFT", "kind": "button", "section": "FLEXFX", "tag": "read", "page": "pp. 24, 31" },
           "rear.usb_a": { "label": "USB A", "kind": "jack", "at": "rear", "tag": "read", "page": "p. 11" },
           "rear.usb_b": { "label": "USB B", "kind": "jack", "at": "rear", "tag": "read", "page": "p. 11", "what": "the outer port, by the power inlet" },
-          "front.phones_jacks": { "label": "?", "guess": "PHONES", "kind": "jacks", "at": "front", "tag": "unknown", "page": "p. 13", "ids": ["PANEL-01"],
-            "desc_en": "the headphone jacks on the front", "desc_es": "los conectores de auriculares del frente" }
+          "front.phones_jacks": { "label": "PHONES", "kind": "jacks", "at": "front", "tag": "measured", "page": "p. 13", "ids": ["PANEL-01"],
+            "what": "no drawing shows the front; read off a Sixty-Four by the tester of #8" }
         },
         "procedures": {
           "record_source": { "en": "hold {shift} and press {ch.cue}; on the display, push {fx.beat} up or down to the other record source and press {q:fx.beat} down to keep it; then press {q:shift} to leave the menu",
@@ -313,25 +313,25 @@
   },
   "controls": [
     { "name": "xfader", "panel": "xfader", "class": "xfader", "type": "cc", "number": 0, "default": 64, "tag": "read", "ids": ["MIDI-01"],
-      "what": "the crossfader" },
+      "what": "the crossfader [measured: #8, a Sixty-Four: CC 0, 0-127]" },
     { "name": "fader{n}", "panel": "channel{n}.fader", "class": "fader", "type": "cc", "number": 83, "default": 0, "tag": "read", "ids": ["MIDI-01", "CH-02"],
-      "what": "the fader of the nth channel from the left (CC 83-86)" },
+      "what": "the fader of the nth channel from the left (CC 83-86) [measured: #8, a Sixty-Four: the second from the left is CC 84, 0-127]" },
     { "name": "eq-hi{n}", "panel": "channel{n}.eq_high", "class": "knob", "type": "cc", "number": 101, "default": 64, "tag": "read", "ids": ["MIDI-01"],
-      "what": "the high EQ of the nth channel from the left (CC 101-104)" },
+      "what": "the high EQ of the nth channel from the left (CC 101-104) [measured: #8, a Sixty-Four: the leftmost is CC 101, 0-127]" },
     { "name": "eq-mid{n}", "panel": "channel{n}.eq_mid", "class": "knob", "type": "cc", "number": 77, "default": 64, "tag": "inferred", "ids": ["MIDI-01"],
       "what": "the mid EQ of the nth channel from the left: Serato maps CC 77-80 and 71-74 to the EQ [read]; which is mid and which low is a guess" },
     { "name": "eq-low{n}", "panel": "channel{n}.eq_low", "class": "knob", "type": "cc", "number": 71, "default": 64, "tag": "inferred", "ids": ["MIDI-01"],
       "what": "the low EQ of the nth channel from the left (see eq-mid)" },
     { "name": "filter{n}", "panel": "channel{n}.filter", "class": "knob", "type": "cc", "number": 65, "default": 64, "tag": "read", "ids": ["MIDI-01"],
-      "what": "the filter of the nth channel from the left (CC 65-68)" },
+      "what": "the filter of the nth channel from the left (CC 65-68) [measured: #8, a Sixty-Four: the leftmost is CC 65, 0-127]" },
     { "name": "input{n}", "panel": "channel{n}.source", "class": "switch", "type": "cc", "number": 116, "default": 1, "tag": "read", "ids": ["MIDI-01", "CH-02", "SERATO-04"],
-      "what": "the input selector of the nth channel from the left (CC 116-119); which value means phono, line or USB isn't known, and the default is a stand-in" },
+      "what": "the input selector of the nth channel from the left (CC 116-119); the default is a stand-in, and which value means phono, line or USB isn't known but for the Sixty-Four. [measured: #8, a Sixty-Four: CC 116-119 from the left, 1 on the USB position of port A and 2 on PH/CD; by the printed order 3 is AUX and 4 the USB position of port B [inferred]]" },
     { "name": "xfassign{n}", "panel": "channel{n}.xfader_assign", "class": "switch", "type": "cc", "number": 120, "default": 1, "models": ["sixty-eight"], "tag": "read", "ids": ["MIDI-01", "CH-02"],
       "what": "the crossfader assign of the nth channel from the left (CC 120-123); the default is a stand-in" },
     { "name": "cue{n}", "panel": "channel{n}.cue", "class": "button", "type": "note", "number": 48, "tag": "sim", "ids": ["MIDI-01"],
-      "what": "the cue button of the nth channel from the left: notes 48-51 are stand-ins, the numbers aren't known" },
+      "what": "the cue button of the nth channel from the left: notes 48-51 are stand-ins, the numbers aren't known [measured: #8, a Sixty-Four: the leftmost is note 69, velocity 64, with a note off at the release; the other channels' weren't pressed]" },
     { "name": "fx{n}", "panel": "channel{n}.flexfx", "class": "button", "type": "note", "number": 56, "models": ["sixty-one", "sixty-two", "sixty-four"], "tag": "sim", "ids": ["MIDI-01"],
-      "what": "the FLEXFX button of the nth channel from the left: notes 56-59 are stand-ins, the numbers aren't known" },
+      "what": "the FLEXFX button of the nth channel from the left: notes 56-59 are stand-ins, the numbers aren't known [measured: #8, a Sixty-Four: the leftmost is note 68, velocity 64, with a note off at the release; the other channels' weren't pressed]" },
     { "name": "fx{n}", "panel": "channel{n}.flexfx", "class": "button", "type": "note", "number": 80, "step": 2, "midi_channel": 2, "models": ["sixty-eight"], "tag": "read", "ids": ["MIDI-01", "MIDI-03"],
       "what": "the FLEXFX button of the nth channel from the left: notes 80, 82, 84, 86 on MIDI channel 2 [read: Serato's mapping]; that the mixer sends them so is [inferred]" },
     { "name": "insert", "panel": "fx.usb_insert", "class": "button", "type": "note", "number": 31, "tag": "read", "ids": ["MIDI-01"],

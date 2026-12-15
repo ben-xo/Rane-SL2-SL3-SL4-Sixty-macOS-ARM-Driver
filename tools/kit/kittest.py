@@ -911,7 +911,7 @@ def main():
             want = {f"panel.{lid}" for lid in panel_unconfirmed().get("sixty-two" if model == "sixty-two-z" else model, {})}
             lines = r.stdout.splitlines()
             asked = {k for i, line in enumerate(lines) if line.startswith(">>>") for k in [prompt_key(lines, i)] if k and k.startswith("panel.")}
-            check(want and want == asked, f"{model}: the tester is asked to read each label no drawing shows ({', '.join(sorted(want))})"
+            check(want == asked, f"{model}: the tester is asked to read each label no drawing shows ({', '.join(sorted(want)) or 'none left'})"
                   + (f" (asked: {sorted(asked)})" if want != asked else ""))
             plan, steps = check_phases(f"{model}:", r.stdout, plan_out)
             if model == "sixty-eight":

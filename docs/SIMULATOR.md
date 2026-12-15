@@ -123,7 +123,7 @@ names, device names, USB ports, Rane's last firmware), and one data file, **`too
   its positions as printed (which USB position plays which USB pair, from which port), `LEVEL`, the EQ,
   `FILTER`, `CUE`, `FLEXFX`, the crossfader, the main and headphone levels, the mic's on button, the FlexFX
   section's USB insert and on buttons, `SHIFT`, the USB jacks; `<USB>` stands for Rane's printed USB symbol (no
-  selector prints the word USB). A label no drawing shows (the front panels: the headphone jacks, the Sixty-Two's
+  selector prints the word USB). A label no drawing shows and no tester has read (the front panels: the headphone jacks but the Sixty-Four's, the Sixty-Two's
   fader REVERSE, the Sixty-Eight's FlexFX mix level) is `?`, with the manual's own name for it and the
   `docs/OPEN-QUESTIONS.md` PANEL question that asks a tester to read it. Beside the labels, the panel's
   procedures: what a step asks of the tester on each model, built from the labels (the record source menu, the
@@ -132,13 +132,13 @@ names, device names, USB ports, Rane's last firmware), and one data file, **`too
   prompt, so a correction is one edit here.
 
 Each fact carries its **evidence tag** and the `docs/OPEN-QUESTIONS.md` questions it stands for (a panel label
-carries `read`, `inferred` or `unknown`, and its page):
+carries `read`, `inferred`, `unknown` or `measured`, and its page):
 
 | Tag | Means |
 |---|---|
 | `read` | From Rane's or Serato's binaries, descriptors or firmware: not yet seen on a mixer |
 | `inferred` | Reasoned from what was read, or taken from the SL 4: **a guess** until a mixer shows it |
-| `measured` | Seen on a mixer: its `what` names the test configuration. None yet |
+| `measured` | Seen on a mixer: its `what` names the test configuration. A fact or a control that several models share keeps its older tag while one model has shown it, and its `what` says what that model showed (a Sixty-Four, #8); so far only the Sixty-Four's headphone jacks' label carries this tag |
 | `sim` | **The simulator's own stand-in**, not a claim about the mixer: an obviously fake value (the build stamp, the handshake's nibbles, the `0x37` answer) or a choice that makes the simulation usable (the tones, the loopback's extra delay) |
 
 `sixtysim facts` lists them by tag, and the driver's log lists the guesses and stand-ins each time the simulator

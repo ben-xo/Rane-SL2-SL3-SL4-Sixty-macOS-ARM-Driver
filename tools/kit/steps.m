@@ -1080,7 +1080,8 @@ static void step_controls(KitRun *k) {
 }
 
 /* The labels the kit names that no drawing of Rane's shows (the front panels: docs/OPEN-QUESTIONS.md, PANEL): the
-   prompts give each as the manual names it, "(labelled 'PHONES'?)", and here the tester reads each off the mixer. */
+   prompts give each as the manual names it, "(labelled 'PHONES'?)", and here the tester reads each off the mixer.
+   Not on the Sixty-Four, whose only one a tester has read [measured: #8]. */
 static void step_panel_labels(KitRun *k) {
     NSMutableDictionary<NSString *, NSMutableDictionary *> *byQ = [NSMutableDictionary dictionary];
     for (NSDictionary *u in kit_unconfirmed(k.model)) {
@@ -2240,7 +2241,7 @@ const KitQuestion kKitQuestions[] = {
     { "FMT-05", 'a', KMALL, NULL },
     { "CH-01", 'g', KMALL, NULL }, { "CH-02", 'g', KMALL, NULL }, { "CH-03", 'g', KMALL, NULL }, { "CH-04", 'g', KMALL, NULL },
     { "CH-05", 'g', KMALL, NULL }, { "CH-06", 'g', KMALL, NULL },
-    { "PANEL-01", 'g', KMALL, NULL }, { "PANEL-02", 'g', KM62S, NULL }, { "PANEL-03", 'g', KM68, NULL },
+    { "PANEL-01", 'g', KM61 | KM62S | KM68, NULL }, { "PANEL-02", 'g', KM62S, NULL }, { "PANEL-03", 'g', KM68, NULL },
     { "START-01", 'a', KMALL, NULL }, { "START-02", 'a', KMALL, NULL }, { "START-03", 'a', KMALL, NULL }, { "START-04", 'g', KMALL, NULL },
     { "START-05", 'a', KMALL, NULL }, { "START-06", 'a', KMALL, NULL },
     { "CAP-01", 'u', KMALL, "only a debug build logs the capture packet sizes; the kit never asks for one" },
@@ -2355,7 +2356,7 @@ const KitStep kKitSteps[] = {
     { "loop.latency", S5, "LAT-01", KMALL, step_loop_latency, "Latency at each buffer size", "Latencia con cada tamaño de buffer", GUIDED(KitPhaseMixer, 36, 0), .after = "loop.setup",
       PLAN("Automatic for about 35 s, on the loopback: latency at each buffer size; then turn {ch1.source} back to its usual position.",
            "Automático unos 35 s, con el bucle: la latencia con cada tamaño de buffer; después vuelve a poner {ch1.source} en su posición habitual.") },
-    { "panel.labels", S1, "PANEL-01,PANEL-02,PANEL-03", KMALL, step_panel_labels, "The labels no drawing shows", "Las etiquetas que ningún dibujo muestra",
+    { "panel.labels", S1, "PANEL-01,PANEL-02,PANEL-03", KM61 | KM62S | KM68, step_panel_labels, "The labels no drawing shows", "Las etiquetas que ningún dibujo muestra",
       GUIDED(KitPhaseMixer, 7, 0),
       PLAN("Read off the mixer what is printed for {unconfirmed}, and type each as printed.",
            "Lee en el mezclador lo que hay impreso para {unconfirmed}, y escribe cada uno tal como está impreso.") },
