@@ -30,9 +30,10 @@ for a in "$@"; do
     esac
 done
 VERSION=$(tr -d '[:space:]' < VERSION)
-PKG_ID=io.github.ben-xo.ranesixty.driver
-SIM_PKG="$ROOT/build/sim/RaneSixty-macOS-Universal.pkg"
-REL_PKG="$ROOT/build/RaneSixty-macOS-Universal.pkg"
+# The device's facts: the package's file and receipt, and the mixers' USB IDs.
+. "$ROOT/tools/device.sh"
+SIM_PKG="$ROOT/build/sim/$PKG_FILE"
+REL_PKG="$ROOT/build/$PKG_FILE"
 UNINSTALL="$ROOT/Installer/Uninstall.command"
 WAIT_S=900                                   # how long a question waits for the person at the Mac
 
@@ -40,8 +41,9 @@ WAIT_S=900                                   # how long a question waits for the
 
 # A Sixty-series mixer on USB (1CC5 with a Sixty product ID), from the USB registry.
 mixer_on_usb() {
-    ioreg -p IOUSB -l -w0 2>/dev/null | awk '/\+-o /{ v = 0; p = 0 } /"idVendor" = /{ v = $NF } /"idProduct" = /{ p = $NF }
-        v == 7365 && (p == 17 || p == 18 || p == 9 || p == 10 || p == 23 || p == 4 || p == 5) { f = 1 } END { exit !f }'
+    ioreg -p IOUSB -l -w0 2>/dev/null | awk -v ids="$USB_ID_ALL" '
+        BEGIN { k = split(ids, w, " "); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
+        /\+-o /{ v = 0; p = 0 } /"idVendor" = /{ v = $NF } /"idProduct" = /{ p = $NF } ((v " " p) in want) { f = 1 } END { exit !f }'
 }
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 RESULTS=()

@@ -1,5 +1,6 @@
 #!/bin/bash
-# build-pkg.sh [--sim] [version] — build the installer package and the download zip from this checkout:
+# build-pkg.sh [--sim] [version] — build the installer package and the download zip from this checkout, under the
+# names tools/device.sh gives them (PKG_FILE, ZIP_FILE, ZIP_TOP):
 #   build/RaneSixty-macOS-Universal.pkg             what Install.command installs
 #   build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip  one folder, Rane-Sixty-Installer: the commands, the
 #                                                   instructions, the package, Español/ and the
@@ -37,6 +38,8 @@
 # drivers for all four mixers).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# The device's facts: the driver's binary, the package's file and receipt, the zip's files and folder.
+. "$ROOT/tools/device.sh"
 SIM=0
 if [ "${1:-}" = --sim ]; then SIM=1; shift; fi
 # The version: the argument, else VERSION (the one place it is kept).
@@ -45,10 +48,10 @@ VERSION=${1:-$DEFAULT_VER}
 [ -n "$VERSION" ] || { echo "build-pkg.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
 PKGSRC="$ROOT/Installer/package"
 OUT="$ROOT/build"
-ZIPNAME=Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
+ZIPNAME=$ZIP_FILE
 # The run-through package's marking, in its title and Welcome pages (tools/check-package.sh --sim checks it).
 SIM_MARK="DEBUG / SIMULATOR BUILD: not for testers"
-if [ $SIM = 1 ]; then OUT="$ROOT/build/sim"; ZIPNAME=Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip; fi
+if [ $SIM = 1 ]; then OUT="$ROOT/build/sim"; ZIPNAME=$ZIP_FILE_SIM; fi
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 STAGE="$WORK/root"
@@ -65,12 +68,12 @@ fi
 VERSION="$VERSION" tools/controlpanel/build-app.sh "$WORK"
 
 # The driver bundle.
-DRV="$STAGE/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
+DRV="$STAGE$DRIVER_PATH"
 mkdir -p "$DRV/Contents/MacOS"
 cp -X plugin/Device-Info.plist "$DRV/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$DRV/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$VERSION" "$DRV/Contents/Info.plist"
-cp -X SixtyDevice "$DRV/Contents/MacOS/SixtyDevice"
+cp -X "$DRIVER" "$DRV/Contents/MacOS/$DRIVER"
 codesign --force --sign - "$DRV"
 
 # The MIDI driver plug-in, as make midi built and signed it (its version stamped from VERSION).
@@ -117,7 +120,7 @@ while plutil -replace "$i.BundleIsRelocatable" -bool NO "$WORK/components.plist"
 done
 mkdir -p "$WORK/pkgs"
 pkgbuild --root "$STAGE" --component-plist "$WORK/components.plist" --scripts "$PKGSRC/scripts" \
-    --identifier io.github.ben-xo.ranesixty.driver --version "$VERSION" --install-location / \
+    --identifier "$PKG_ID" --version "$VERSION" --install-location / \
     "$WORK/pkgs/RaneSixty-Core.pkg"
 
 # The product package, with the installer's pages, and its background drawn from the control panel's icon.
@@ -146,7 +149,7 @@ swiftc -O tools/controlpanel/make-icon.swift -o "$WORK/make-icon"
 "$WORK/make-icon" --installer-background "$WORK/resources/background.png"
 mkdir -p "$OUT"
 productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resources" \
-    --package-path "$WORK/pkgs" "$OUT/RaneSixty-macOS-Universal.pkg"
+    --package-path "$WORK/pkgs" "$OUT/$PKG_FILE"
 
 # The download zip (for --sim, named so: never published), one folder, Rane-Sixty-Installer
 # (tools/check-package.sh, check 14, checks its layout): at its top the English commands (install, uninstall,
@@ -154,15 +157,15 @@ productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resource
 # instructions (LEEME.txt) and the Spanish commands, each of which runs its English twin in Spanish; and the
 # diagnostic, which Diagnostic-Capture.command runs from the download, so it works before the driver is
 # installed. No firmware tool (check-package, check 6). For --sim, the simulator's scripts too (tools/sim/scripts).
-T="$WORK/zip/Rane-Sixty-Installer"
+T="$WORK/zip/$ZIP_TOP"
 mkdir -p "$T/Español" "$T/tools"
-cp Installer/*.command Installer/README.txt "$OUT/RaneSixty-macOS-Universal.pkg" "$T/"
+cp Installer/*.command Installer/README.txt "$OUT/$PKG_FILE" "$T/"
 cp Installer/Español/*.command Installer/Español/LEEME.txt "$T/Español/"
 # The run-through zip only: the simulator's scripts, as committed, for sixtysim script (docs/SIMULATOR.md, "Scripts").
 [ $SIM = 1 ] && git ls-files -z tools/sim/scripts | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$T" && tar xf -)
 sed "s/@VERSION@/$VERSION/" tools/sixtydiag.sh > "$T/tools/sixtydiag.sh"
 chmod 755 "$T/tools/sixtydiag.sh"
 rm -f "$OUT/$ZIPNAME"
-(cd "$WORK/zip" && zip -qry "$OUT/$ZIPNAME" Rane-Sixty-Installer)
+(cd "$WORK/zip" && zip -qry "$OUT/$ZIPNAME" "$ZIP_TOP")
 
-echo "built $OUT/RaneSixty-macOS-Universal.pkg ($VERSION$([ $SIM = 1 ] && echo ", $SIM_MARK")) and $OUT/$ZIPNAME"
+echo "built $OUT/$PKG_FILE ($VERSION$([ $SIM = 1 ] && echo ", $SIM_MARK")) and $OUT/$ZIPNAME"

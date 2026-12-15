@@ -67,6 +67,8 @@ PASS`. It checks, without installing anything:
   naming the other and every command in its language.
 - that the zip is the download layout exactly (one folder, `Rane-Sixty-Installer`; `docs/LOCALISATION.md`),
   and that each `Español/` command only sets the language and runs its English twin.
+- that `tools/device.sh`'s USB IDs are `plugin/SixtyModels.h`'s, and that `sixtydiag`, which is installed on its
+  own and so holds its facts itself, has the same ones as `tools/device.sh`.
 - that nothing in the package holds the simulated mixer (`docs/SIMULATOR.md`), that `sixtysim` isn't in it, and
   that no page says "DEBUG / SIMULATOR BUILD". The debug run-through package (`make package-sim`, in
   `build/sim/`) is never released or committed.
@@ -78,14 +80,6 @@ payload; it exits 0 and the package checks out, so the lines are harmless. Never
 `STRICT=1` makes the shared-file check fail on a difference, whatever this Mac's setting (`docs/MAINTAINING.md`,
 section 1). Go on only if the last line `make package` prints is `check-package: PASS`, and its check 16 line says
 `the shared files (strict)`.
-
-Then look at what it doesn't check:
-
-```bash
-D=$(mktemp -d); pkgutil --expand-full build/RaneSixty-macOS-Universal.pkg "$D/x"
-grep -h 'class="sub"' "$D"/x/Resources/*/Welcome.html                  # X.Y.Z in English and Spanish
-unzip -l build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip                # Rane-Sixty-Installer/, with Español/ and tools/
-```
 
 Then copy the results over the committed installers and commit them on their own:
 

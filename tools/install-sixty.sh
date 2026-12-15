@@ -19,7 +19,9 @@
 #   by `make api`; --midi: SixtyMidiDriver.plugin built by `make midi`
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-DRV=/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver
+# The device's facts: the driver's binary and where it is installed, and the package's file.
+. "$ROOT/tools/device.sh"
+DRV=$DRIVER_PATH
 MIDI="/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
 FRAMEWORKS="SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi"
 VERSION=$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)   # the one place it is kept
@@ -36,7 +38,7 @@ install_binary() {   # <source> <bundle> <path of the binary inside the bundle>
 
 need_bundle() {   # <bundle>
     if [ ! -d "$1" ]; then
-        echo "$1 is not installed. Install the release package first (RaneSixty-macOS-Universal.pkg);" >&2
+        echo "$1 is not installed. Install the release package first ($PKG_FILE);" >&2
         echo "this script only replaces the binaries inside the installed bundles." >&2
         exit 1
     fi
@@ -71,7 +73,7 @@ while [ $# -gt 0 ]; do
         *) break ;;
     esac
 done
-SRC=${1:-$ROOT/SixtyDevice}
+SRC=${1:-$ROOT/$DRIVER}
 
 # --api: save each framework binary the first time, then install the built one.
 if [ "$API" = 1 ]; then
@@ -108,14 +110,14 @@ cp "$ROOT/plugin/Device-Info.plist" "$DRV/Contents/Info.plist.new"
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$DRV/Contents/Info.plist.new"
 plutil -replace CFBundleVersion -string "$VERSION" "$DRV/Contents/Info.plist.new"
 mv -f "$DRV/Contents/Info.plist.new" "$DRV/Contents/Info.plist"
-install_binary "$SRC" "$DRV" Contents/MacOS/SixtyDevice
+install_binary "$SRC" "$DRV" "Contents/MacOS/$DRIVER"
 killall coreaudiod || true
 killall -9 AirPlayXPCHelper 2>/dev/null || true   # can loop re-registering with the new coreaudiod; ignores SIGTERM
 # Apps holding the old coreaudiod's device list drop the mixer and don't re-add it: refresh them.
 sleep 2
 killall ControlCenter 2>/dev/null || true
 killall -9 QuickLookUIService 2>/dev/null || true   # ignores SIGTERM
-echo "installed $(shasum -a 256 "$DRV/Contents/MacOS/SixtyDevice" | cut -c1-16) and restarted coreaudiod"
+echo "installed $(shasum -a 256 "$DRV/Contents/MacOS/$DRIVER" | cut -c1-16) and restarted coreaudiod"
 # MIDIServer, once for each logged-in user, keeps the old MIDI driver loaded until it restarts; launchd
 # starts it again when an app next uses MIDI.
 if [ "$MIDIDRV" = 1 ]; then

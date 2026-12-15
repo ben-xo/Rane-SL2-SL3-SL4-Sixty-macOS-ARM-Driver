@@ -4,6 +4,12 @@ VERSION ?= $(shell tr -d '[:space:]' < VERSION)
 ifeq ($(VERSION),)
 $(error no version: VERSION is missing or empty)
 endif
+# the package's file and the run-through package's zip: the device's facts, in tools/device.sh
+PKG_FILE := $(shell . tools/device.sh && echo "$$PKG_FILE")
+ZIP_FILE_SIM := $(shell . tools/device.sh && echo "$$ZIP_FILE_SIM")
+ifeq ($(PKG_FILE),)
+$(error no package name: tools/device.sh is missing or sets no PKG_FILE)
+endif
 CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -DSIXTY_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics, its debug commands and the simulated
 # mixer (plugin/SixtySim.m, docs/SIMULATOR.md), which a release build has none of
@@ -108,7 +114,7 @@ flash:
 # architectures, signatures, versions, Serato's kext version check, every script's syntax). Installs nothing.
 package:
 	Installer/build-pkg.sh $(VERSION)
-	tools/check-package.sh build/RaneSixty-macOS-Universal.pkg $(VERSION)
+	tools/check-package.sh build/$(PKG_FILE) $(VERSION)
 
 # the debug run-through package (docs/SIMULATOR.md): the same payload with the debug driver, which has the
 # simulated mixer, and sixtysim in /usr/local/bin; marked "DEBUG / SIMULATOR BUILD: not for testers"; into
@@ -117,7 +123,7 @@ package:
 # Installs nothing.
 package-sim:
 	Installer/build-pkg.sh --sim $(VERSION)
-	tools/check-package.sh --sim build/sim/RaneSixty-macOS-Universal.pkg $(VERSION) build/sim/Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip
+	tools/check-package.sh --sim build/sim/$(PKG_FILE) $(VERSION) build/sim/$(ZIP_FILE_SIM)
 
 # Sixty Control Panel.app (SwiftUI, universal, macOS 12+), in the repository root (tools/controlpanel/build-app.sh)
 controlpanel:

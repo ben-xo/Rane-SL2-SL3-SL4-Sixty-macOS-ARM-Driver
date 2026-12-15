@@ -1,22 +1,23 @@
 #!/bin/bash
-# check-package.sh [--sim] <package> [version] [zip] — static checks of a built installer package and its
-# download zip (default: Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip beside the package), run by `make package`.
-# --sim checks the debug run-through package instead (`make package-sim`, docs/SIMULATOR.md; its zip by default
-# Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip): the same checks, except that its payload has sixtysim too and
-# its driver is a debug build, and check 10 the other way round.
+# check-package.sh [--<option>] <package> [version] [zip] — static checks of a built installer package and its
+# download zip (default: the one beside the package, under tools/device.sh's name), run by `make package`.
 # Nothing is installed or run: the package is only listed and expanded, and the zip listed and unpacked,
-# into a temporary folder.
-#   1. Its payload, as pkgutil --payload-files lists it, is exactly Installer/package/payload.txt.
-#   2. Its receipt ID is io.github.ben-xo.ranesixty.driver, and every part has the version asked for (default:
-#      VERSION): the package and its Distribution; the Info.plists of the driver, the MIDI plug-in and the control
-#      panel app; the binaries of the driver, the MIDI plug-in, the Api frameworks, sixtypanel and the test kit, in
-#      both slices; and the Welcome pages. No page is left with @VERSION@; the installer's background (drawn from
-#      the app's icon) is a PNG in its resources.
-#   3. Every Mach-O file has an arm64 and an x86_64 slice, each built for macOS 12.0 (the Makefile's
-#      -mmacosx-version-min, and build-app.sh's -target for the control panel app), and a valid
-#      signature, both slices signed; the driver is a release build (no debug log lines).
-#   4. Each stub kext's CFBundleVersion passes Serato DJ Pro 2.5.5's check: at least 2.0.0b3, with each
-#      dotted part read as hex (PLAN.md, section 5).
+# into a temporary folder. An option is the device's own (its dev_option; only the Sixty-series has one).
+#
+# The SL 2, SL 3, SL 4 and Sixty-series drivers share this file: everything particular to one is in its device
+# block below, with its facts in tools/device.sh, and the rest is the same in all four (tools/shared.txt). The
+# numbers are the same in all four too (docs/LOCALISATION.md, section 6). 10 is the Sixty-series' own, in its
+# device block (dev_checks, which run last).
+#   1. The payload, as pkgutil --payload-files lists it, is exactly Installer/package/payload.txt.
+#   2. The receipt ID is tools/device.sh's PKG_ID, and every part has the version asked for (default: VERSION):
+#      the binaries that hold it and the Api frameworks, in both slices; the bundles' Info.plists; the package, its
+#      Distribution and its Welcome pages; and the test kit. No page is left with @VERSION@; the installer's
+#      background (drawn from the app's icon) is a PNG in its resources.
+#   3. Every Mach-O file in the payload has an arm64 and an x86_64 slice, each built for macOS 12.0, and a
+#      valid signature, both slices signed (a release once shipped tools with an unsigned x86_64 slice); the
+#      driver is a release build (no debug log lines); every bundle and Api framework has a valid signature.
+#   4. Each stub kext's CFBundleVersion (Info.plist only, where Serato DJ Pro 2.5.5 looks for Rane's kext) passes
+#      Serato's version check: at least 2.0.0b3, with each dotted part read as hex.
 #   5. /bin/bash -n passes on every script in Installer/, tools/ and the package (and sh -n on /bin/sh ones):
 #      macOS's own bash, 3.2, which a tester's Terminal runs, whatever bash is first on this Mac's PATH. (A
 #      newer bash parses a case pattern without its opening parenthesis inside $(...); 3.2 doesn't.) And no
@@ -25,44 +26,38 @@
 #      with a later one, so the script can still parse, as something else. In a double-quoted part of the word
 #      it is literal, and in a $(...) in the word 3.2 reads it right: both are allowed. A stand-in script's three
 #      such lines must be found, and nothing else in it.
-#   6. The tools: sixtypanel, sixtydump, sixtydiag and sixtykit are in /usr/local/bin, sixtydump and the test
-#      kit say how far they have been run on a mixer (one Sixty-Four, #8), and the diagnostic carries the version; the zip holds the
-#      commands, the instructions, the package and the diagnostic (check 14 checks it holds nothing else);
-#      no firmware tool is in the package or the zip (sixtyflash, the extractor, the image installer, anything
-#      from tools/firmware: Ben, 2026-12-04, they stay in the repository for later); and neither the package nor the zip holds a firmware image (a .bin file, or any
-#      file starting with Rane's image header, "Copyright 20").
+#   6. The tools are in /usr/local/bin. In the zip, the scripts an owner runs (the test kit and the diagnostic)
+#      have their version stamped in and no firmware tool or command in them, and tools/device.sh, which they
+#      read, is the repository's file byte for byte. Neither the package nor the zip holds a firmware image (a
+#      .bin file, or any file starting with Rane's image header, "Copyright 20").
 #   7. The installer's languages: Resources/en.lproj and es.lproj hold the same files, and each gives the
 #      title (DISTRIBUTION_TITLE in Localizable.strings).
 #   8. The end-user scripts' language: the ui-lang snippet, the same in every copy, takes UI_LANG from the
 #      environment, es only when it is es and en otherwise (unset, en, es_ES, fr), under set -u, and exports
 #      it; every English .command in the zip but Diagnostic-Capture.command holds it and prints every message
 #      through msg, in English and Spanish; Diagnostic-Capture.command, English only, sets UI_LANG=en and
-#      has no msg; the diagnostic (in the package and the zip) holds the snippet and gives every msg both
-#      languages (its report, which stays English, it writes with printf).
+#      has no msg; the zip's scripts (the test kit's, the diagnostic) hold the snippet and give every msg both
+#      languages (the diagnostic's report, which stays English, it writes with printf).
 #   9. The instructions: README.txt names every English command and Español/LEEME.txt, and its first lines
 #      point to Español; Español/LEEME.txt names every Spanish command, Diagnostic-Capture.command and
 #      README.txt.
-#  10. The simulated mixer (plugin/SixtySim.m, docs/SIMULATOR.md): no Mach-O file in the package holds any of it
-#      (tools/check-sim.sh absent: no sim_ symbol and no 'sixS' marker, on any slice), sixtysim isn't in it,
-#      the zip has no tools/sim, and neither the title nor a Welcome page says "DEBUG / SIMULATOR BUILD: not for
-#      testers". With --sim: the driver holds it (check-sim.sh present) and nothing else does, sixtysim is in
-#      /usr/local/bin, the zip's tools/sim/scripts is the committed scripts, and the installer's title and both
-#      Welcome pages, English and Spanish, say so.
-#  11. hwtest's prompts (tools/hwtest.sh, not in the package; checked here because make package is where the tree's
-#      scripts are checked; docs/TEST-DESIGN.md, goals 2, 5 to 7): its act() helper, run alone, prints the
-#      instruction first, `>>> <text>`, then `    (waits up to <n> s for the change; <id>)`, from one printf;
-#      nothing else in hwtest prints a `>>>` line but the one that ends the steps at the mixer, ">>> That's all the
-#      steps at the mixer." (the shared body's $UNIT); there's no gate or step list; every act call has a stable
-#      id; and every wait for a person is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own
-#      wait). Its dividers are `  == Step N. <name> (<time>)`, numbered from 1 in order, and `  == summary (...)`,
-#      indented two spaces (validate's are `--- Phase M.` and `== <group>`), and its header names the step with the
-#      steps at the mixer. (The test kit's prompts are checked by make kittest.) hwtest's record() and validate's
-#      result() return 0, with and without a progress label open, so a caller's `cond && record PASS ... || record
-#      FAIL ...` records one result, not two; and validate's summary prints a hwtest result whose detail holds a
-#      "|" (a command) whole, in "Failed:" and "Not tested:". Every name hwtest records a result under is in
-#      tools/hwtest-tests.txt, the record names the four drivers share: each literal one, and each value of a
-#      variable it records under ($t from its SKIP loops and PHYSICAL_TESTS, $name); the list has no name twice and
-#      gives each a capability its header defines; and a stand-in hwtest with an unlisted name fails.
+#  11. hwtest's prompts (tools/hwtest.sh, not in the package; checked here because make package is where the
+#      tree's scripts are checked): its act() helper, run alone, prints the instruction first, `>>> <text>`,
+#      then `    (waits up to <n> s for the change; <id>)`, from one printf; nothing else in hwtest prints a
+#      `>>>` line but the one that ends the steps at the device, ">>> That's all the steps at the box." (or
+#      mixer: tools/device.sh's UNIT); there's no gate or step list; every act call has a stable id; and every
+#      wait for a person is 300 s or more (HWTEST_WAIT, HWTEST_GATE_WAIT, and any act given its own wait). Its
+#      dividers are `  == Step N. <name> (<time>)`, numbered from 1 in order, and `  == summary (...)`, indented
+#      two spaces (validate's are `--- Phase M.` and `== <group>`), and its header names the step with the steps
+#      at the device. The test kit's act(), where the kit is a script (KIT_SH), the same in English and Spanish,
+#      and its waits 300 s by default. hwtest's record(), the kit's record() and validate's result() return 0,
+#      with and without a progress label open, so a caller's `cond && record PASS ... || record FAIL ...` records
+#      one result, not two; and validate's summary prints a hwtest result whose detail holds a "|" (a command)
+#      whole, in "Failed:" and "Not tested:".
+#      Every name hwtest records a result under is in tools/hwtest-tests.txt, the record names the four
+#      drivers share: each literal one, and each value of a variable it records under ($t from its SKIP
+#      loops and PHYSICAL_TESTS, $name); the list has no name twice and gives each a capability its header
+#      defines; and a stand-in hwtest with an unlisted name fails.
 #  12. CHANGELOG.md (not in the package; checked here so it can't regress): each entry is one line, never
 #      hard-wrapped, and so is each sub-bullet: `grep -n '^  [^ -]' CHANGELOG.md` finds nothing (AGENTS.md,
 #      "Docs"; review lens 12a).
@@ -75,13 +70,12 @@
 #      And they end with exit status 0 at the end of input: a closing "Press Return" read is `read ... || true`.
 #      Every bash a launcher runs is /bin/bash, macOS's own (3.2), never the first bash on PATH (a tester's
 #      Homebrew bash 5 would run what these checks never did); the checks here run /bin/bash too.
-#  14. The zip's layout: one folder, Rane-Sixty-Installer, holding exactly the English commands (Install,
-#      Uninstall, Control-Panel, Test-Kit, Diagnostic-Capture), README.txt, the package, Español/ (LEEME.txt
-#      and Instalar, Desinstalar, Panel-de-Control and Pruebas), tools/sixtydiag.sh, the committed
-#      and, with --sim, the committed tools/sim/scripts; names byte for byte (Español in NFC).
-#      Each Español/ command is three lines, its shebang, one comment and `UI_LANG=es exec /bin/bash` on its
-#      English twin in the folder above, resolved from its own path, and is executable; each one, run from a
-#      folder whose path has a space with a stand-in twin, runs that twin with UI_LANG=es.
+#  14. The zip's layout: one folder, tools/device.sh's ZIP_TOP, holding exactly the English commands,
+#      README.txt, the package, Español/ (LEEME.txt and the Spanish commands), and the device block's files and
+#      committed folders (ZIP_FILES, ZIP_TREES); names byte for byte (Español in NFC). Each Español/ command is
+#      three lines, its shebang, one comment and `UI_LANG=es exec /bin/bash` on its English twin in the folder
+#      above, resolved from its own path, and is executable; each one, run from a folder whose path has a space
+#      with a stand-in twin, runs that twin with UI_LANG=es.
 #  15. The shared phrases (docs/PHRASES.md): no file git tracks holds a phrase from its retired list (the
 #      `- "<text>"` lines after its "retired:" comment), case ignored, but docs/PHRASES.md, CHANGELOG.md and
 #      UPSTREAM.md (or docs/UPSTREAM.md), which quote history. A phrase wrapped onto the next line is found
@@ -94,6 +88,9 @@
 #      10). In the maintainers' strict mode it fails, until the change is in all four (docs/MAINTAINING.md):
 #      `git config rane.maintainer true` turns that on, and STRICT=1 or STRICT=0 (make package STRICT=1) decides
 #      for one run. A listed file that's missing or has lost its markers, and a key not set, fail in both.
+#      Two more rules, also in both: no shared script sets a name tools/device.sh sets, in its device block or its
+#      body, so each fact has one name and one value; and tools/device.sh holds only comments and assignments of
+#      plain values, each using only names set above it, so sourcing it on a tester's Mac runs nothing.
 #  17. No file git tracks cites a source or doc file by line number: `file.m:<n>`, `file.md:<n>-<m>`, `#L<n>`,
 #      "`file.m`, line <n>", "lines <n>-<m> of `file.md`", "(:<n>)". Line numbers go stale when the file above them
 #      changes; a reference anchors on a marker a search finds instead: a heading, a bug catalogue entry, a
@@ -103,124 +100,228 @@
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-SIM=0
-if [ "${1:-}" = --sim ]; then SIM=1; shift; fi
-PKG=${1:?usage: check-package.sh [--sim] <package> [version] [zip]}
+# The device's facts: its names, the package's file and receipt, the zip's file and folder.
+. "$ROOT/tools/device.sh"
+
+# ============================================================================================================
+# The device: everything here is particular to the Sixty-series, with its facts in tools/device.sh. The rest of this
+# file is the same in all four.
+# Paths in the payload are from its root. Check 2 reads each one's version, and check 3 each bundle's signature.
+MIDI="Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
+API_FRAMEWORKS=(SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi)
+VERSION_BINS=("${DRIVER_PATH#/}/Contents/MacOS/$DRIVER" "$MIDI/Contents/MacOS/SixtyMidiDriver" "usr/local/bin/$PANEL_NAME"
+              usr/local/bin/sixtykit)
+for f in "${API_FRAMEWORKS[@]}"; do VERSION_BINS+=("Library/Frameworks/$f.framework/Versions/A/$f"); done
+VERSION_BUNDLES=("${DRIVER_PATH#/}" "$MIDI" "Applications/Sixty Control Panel.app")
+STUB_KEXTS=(SixtyOne SixtyTwo SixtyFour SIXTY-EIGHT)
+TOOLS=(sixtypanel sixtydump sixtydiag sixtykit)
+KIT_SH=
+ZIP_SCRIPTS=(tools/sixtydiag.sh)
+# Not tools/device.sh: nothing in the download reads it. The diagnostic is also installed, on its own, in
+# /usr/local/bin, so it holds its facts itself, and check_sixty compares them with tools/device.sh's.
+ZIP_FILES=("${ZIP_SCRIPTS[@]}")
+ZIP_TREES=()
+ES_COMMANDS=(Instalar:Install Desinstalar:Uninstall Panel-de-Control:Control-Panel Pruebas:Test-Kit)
+# What writes a mixer's flash or changes how it enumerates, as a pattern no line of ZIP_SCRIPTS may have: the commands
+# 0x14, 0x16, 0x17, 0x1a, 0x1b (docs/SIXTY-COMMANDS.md). Not sixtyflash: the diagnostic looks for a copy left
+# installed, and make kittest checks that it never runs it.
+FIRMWARE_WORDS='0x1[467abAB]([^0-9a-fA-F]|$)'
+SIM_MARK="DEBUG / SIMULATOR BUILD: not for testers"
+dev_option() {
+    [ "$1" = --sim ] || return 1
+    OPTION_ZIP=$ZIP_FILE_SIM; DRIVER_BUILD=debug; EXTRA_PAYLOAD=./usr/local/bin/sixtysim
+    TOOLS+=(sixtysim); ZIP_TREES=(tools/sim/scripts)
+}
+# 10. The simulated mixer (plugin/SixtySim.m, docs/SIMULATOR.md): no Mach-O file in the package holds any of it
+# (tools/check-sim.sh absent: no sim_ symbol and no 'sixS' marker, on any slice), sixtysim isn't in it, the zip has no
+# tools/sim, and neither the title nor a Welcome page says SIM_MARK. With --sim (make package-sim): the driver holds it
+# (check-sim.sh present) and nothing else does, sixtysim is in /usr/local/bin, the zip's tools/sim/scripts is the
+# committed scripts, and the installer's title and both Welcome pages, English and Spanish, say so.
+check_sim() {
+    local mark=$FAILS f machos=() R="$WORK/x/Resources" lp t
+    while IFS= read -r -d '' f; do
+        [ $DRIVER_BUILD = debug ] && [ "$f" = "$DRV_BIN" ] && continue
+        file -b "$f" | grep -q 'Mach-O' && machos+=("$f")
+    done < <(find "$P" -type f -print0)
+    "$ROOT/tools/check-sim.sh" absent "${machos[@]}" > "$WORK/sim.txt" || fail "the simulated mixer is in the package: $(grep '^FAIL' "$WORK/sim.txt" | sed "s#$P/##" | tr '\n' ' ')"
+    t=$(installer -pkginfo -pkg "$PKG" 2>/dev/null | head -n 1 || true)
+    if [ $DRIVER_BUILD = debug ]; then
+        "$ROOT/tools/check-sim.sh" present "$DRV_BIN" > "$WORK/sim.txt" || fail "the run-through package's driver has no simulated mixer: $(grep '^FAIL' "$WORK/sim.txt" | sed "s#$P/##")"
+        [ -f "$P/usr/local/bin/sixtysim" ] || fail "sixtysim isn't in /usr/local/bin"
+        [ "$(cd "$ROOT" && git ls-files tools/sim/scripts | LC_ALL=C sort)" = "$(cd "$TOP" 2>/dev/null && find tools/sim/scripts -type f 2>/dev/null | LC_ALL=C sort)" ] \
+            || fail "the zip's tools/sim/scripts isn't the committed scripts"
+        for lp in en es; do
+            grep -qF "\"DISTRIBUTION_TITLE\" = \"$SIM_MARK" "$R/$lp.lproj/Localizable.strings" 2>/dev/null || fail "$lp.lproj's title doesn't start '$SIM_MARK'"
+            grep -qF "<strong>$SIM_MARK.</strong>" "$R/$lp.lproj/Welcome.html" 2>/dev/null || fail "$lp.lproj's Welcome page doesn't say '$SIM_MARK'"
+        done
+        case "$t" in "$SIM_MARK"*) ;; *) fail "installer -pkginfo shows the title as '$t', not starting '$SIM_MARK'" ;; esac
+        if [ "$FAILS" = "$mark" ]; then pass "the simulated mixer in the driver alone (${#machos[@]} other Mach-O files without it), sixtysim in /usr/local/bin, its scripts in the zip, and '$SIM_MARK' in the title and both Welcome pages"; fi
+    else
+        [ -e "$P/usr/local/bin/sixtysim" ] && fail "sixtysim is in the package"
+        [ -e "$TOP/tools/sim" ] && fail "the release zip holds tools/sim"
+        grep -rlF "$SIM_MARK" "$R" >/dev/null 2>&1 && fail "the release package's pages say '$SIM_MARK'"
+        if [ "$FAILS" = "$mark" ]; then pass "none of the simulated mixer in the package's ${#machos[@]} Mach-O files (no sim_ symbol, no 'sixS' marker, either slice), no sixtysim or its scripts, no run-through marking"; fi
+    fi
+}
+
+# The Sixty-series' own parts of check 6: sixtydump and the test kit say how far they have been run on a mixer (one
+# Sixty-Four, #8); the installed diagnostic has the version and is the zip's; and no firmware tool is in the package or
+# the zip (sixtyflash, the extractor, the image installer, anything from tools/firmware: Ben, 2026-12-04, they stay in
+# the repository for later).
+check_sixty() {
+    local mark=$FAILS f t DIAG="$P/usr/local/bin/sixtydiag"
+    strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep 'Tested on one Sixty-Four so far' >/dev/null || fail "sixtykit doesn't say how far it has been run on a mixer"
+    strings "$P/usr/local/bin/sixtydump" 2>/dev/null | grep 'with a mixer in its updater it has never been run' >/dev/null || fail "sixtydump doesn't say how far it has been run on a mixer"
+    grep -q "^VERSION=$VERSION\$" "$DIAG" 2>/dev/null || fail "sixtydiag isn't version $VERSION"
+    cmp -s "$DIAG" "$TOP/tools/sixtydiag.sh" || fail "the package's sixtydiag isn't the zip's"
+    t=$( (cd "$ROOT" && git ls-files tools/firmware; echo sixtyflash) | sed 's#.*/##' | grep -vxE 'README\.md|\.gitignore' | sort -u)
+    while IFS= read -r -d '' f; do
+        if printf '%s\n' "$t" | grep -qxF "${f##*/}"; then fail "a firmware tool in the package or zip: ${f#"$WORK"/}"; fi
+    done < <(find "$P" "$WORK/zip" -print0 2>/dev/null)
+    if [ "$FAILS" = "$mark" ]; then pass "sixtydump and the kit say how far they have been run; sixtydiag is version $VERSION, the same in the zip; no firmware tool"; fi
+}
+# tools/device.sh's facts against the two places that hold their own: the driver's model table (plugin/SixtyModels.h: each
+# model's product ID, then the one it takes after 0x1a) and the diagnostic, which is installed without device.sh.
+check_facts() {
+    local mark=$FAILS D="$ROOT/tools/sixtydiag.sh" h a ids="" all="" t
+    while read -r h a; do
+        ids="$ids 7365 $((h))"; all="$all 7365 $((h))"
+        [ $((a)) = 0 ] || all="$all 7365 $((a))"
+    done < <(sed -nE 's/^ *\{ \.pid = (0x[0-9A-Fa-f]+), \.alt_pid = (0x[0-9A-Fa-f]+|0),.*/\1 \2/p' "$ROOT/plugin/SixtyModels.h")
+    [ "${ids# }" = "$USB_ID" ] || fail "tools/device.sh's USB_ID is '$USB_ID', and plugin/SixtyModels.h's models are '${ids# }'"
+    [ "${all# }" = "$USB_ID_ALL" ] || fail "tools/device.sh's USB_ID_ALL is '$USB_ID_ALL', and plugin/SixtyModels.h's models are '${all# }'"
+    t=$(sed -nE 's/^SIXTY_PIDS=" (.*) "$/\1/p' "$D")
+    [ "$t" = "${USB_ID_ALL//7365 /}" ] || fail "sixtydiag's product IDs are '$t', not tools/device.sh's '${USB_ID_ALL//7365 /}'"
+    for t in "subsystem == \"$SUBSYS\"" "$DRIVER_PLIST" "Core Audio Driver ($DRIVER_BUNDLE)" "\"$SERIAL_ALL\\\"" "\$TOOLS/$PANEL_NAME"; do
+        grep -qF -- "$t" "$D" || fail "sixtydiag doesn't have tools/device.sh's $t"
+    done
+    if [ "$FAILS" = "$mark" ]; then pass "tools/device.sh's USB IDs are plugin/SixtyModels.h's, and sixtydiag's facts are tools/device.sh's"; fi
+}
+dev_checks() { DRV_BIN=$P$DRIVER_PATH/Contents/MacOS/$DRIVER; check_sim; check_sixty; check_facts; }
+# ============================================================================================================
+
+# What an option may change (dev_option): the zip checked by default, the driver's build (release or debug), and
+# what is in the payload besides Installer/package/payload.txt.
+OPTION_ZIP=""; DRIVER_BUILD=release; EXTRA_PAYLOAD=""
+USAGE="usage: check-package.sh [--<option>] <package> [version] [zip]"
+case ${1:-} in --*) dev_option "$1" || { echo "check-package.sh: no option $1; $USAGE" >&2; exit 1; }; shift ;; esac
+PKG=${1:?$USAGE}
 VERSION=${2:-$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)}
-ZIPNAME=Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
-[ $SIM = 1 ] && ZIPNAME=Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip
-ZIP=${3:-$(dirname "$PKG")/$ZIPNAME}
-SIM_MARK="DEBUG / SIMULATOR BUILD: not for testers"   # Installer/build-pkg.sh --sim
+ZIP=${3:-$(dirname "$PKG")/${OPTION_ZIP:-$ZIP_FILE}}
 [ -n "$VERSION" ] || { echo "check-package.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
-EXPECTED="$ROOT/Installer/package/payload.txt"
-PKG_ID=io.github.ben-xo.ranesixty.driver
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 FAILS=0
-TOPNAME=Rane-Sixty-Installer                          # the zip's one folder (Installer/build-pkg.sh)
-SLUG=sixty                                            # this driver in tools/shared.txt's lists and file names (check 16)
-TOP="$WORK/zip/$TOPNAME"
+TOP="$WORK/zip/$ZIP_TOP"
 ES=Español                                            # NFC, as build-pkg.sh writes it and check 14 checks
+# commas <word>...: the words, with commas.
+commas() { local w out=""; for w in "$@"; do out="$out${out:+, }$w"; done; printf '%s' "$out"; }
 pass() { echo "PASS: $*"; }
 fail() { echo "FAIL: $*"; FAILS=$((FAILS + 1)); }
 
-# Expand the package; the component package is the one inside it.
+# Expand the package, and unpack the zip.
 pkgutil --expand-full "$PKG" "$WORK/x"
 COMP=$(find "$WORK/x" -maxdepth 1 -name '*.pkg' -type d)
 [ "$(printf '%s\n' "$COMP" | wc -l | tr -d ' ')" = 1 ] && [ -n "$COMP" ] || { fail "the package holds one component package (found: ${COMP:-none})"; exit 1; }
 P="$COMP/Payload"
-
-# 1. The payload listing against the expected one (with --sim, sixtysim too).
-pkgutil --payload-files "$PKG" | LC_ALL=C sort > "$WORK/payload.txt"
-if [ $SIM = 1 ]; then
-    { cat "$EXPECTED"; echo ./usr/local/bin/sixtysim; } | LC_ALL=C sort > "$WORK/expected.txt"
-    EXPECTED="$WORK/expected.txt"
-fi
-if diff -u "$EXPECTED" "$WORK/payload.txt" > "$WORK/payload.diff"; then
-    pass "payload matches Installer/package/payload.txt$([ $SIM = 1 ] && echo ' and sixtysim') ($(wc -l < "$WORK/payload.txt" | tr -d ' ') entries)"
+if [ -f "$ZIP" ]; then
+    mkdir -p "$WORK/zip"
+    unzip -q "$ZIP" -d "$WORK/zip"
 else
-    fail "payload differs from Installer/package/payload.txt (- expected, + built):"
-    tail -n +3 "$WORK/payload.diff" | grep '^[-+]' | sed 's/^/    /'
+    fail "no zip at $ZIP"
 fi
 
-# 2. The receipt ID and the versions.
-mark=$FAILS
-info_attr() { xmllint --xpath "string(/pkg-info/@$1)" "$COMP/PackageInfo" 2>/dev/null || true; }
-[ "$(info_attr identifier)" = "$PKG_ID" ] && pass "receipt ID $PKG_ID" || fail "receipt ID is '$(info_attr identifier)', not $PKG_ID"
-[ "$(info_attr version)" = "$VERSION" ] && pass "package version $VERSION" || fail "package version is '$(info_attr version)', not $VERSION"
-for plist in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/Info.plist" \
-             "Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin/Contents/Info.plist" \
-             "Applications/Sixty Control Panel.app/Contents/Info.plist"; do
-    for key in CFBundleVersion CFBundleShortVersionString; do
-        v=$(plutil -extract "$key" raw -o - "$P/$plist" 2>/dev/null || true)
-        [ "$v" = "$VERSION" ] || fail "$plist: $key is '$v', not $VERSION"
+# 1. The payload listing against the expected one.
+check_payload() {
+    pkgutil --payload-files "$PKG" | LC_ALL=C sort > "$WORK/payload.txt"
+    { cat "$ROOT/Installer/package/payload.txt"; [ -z "$EXTRA_PAYLOAD" ] || printf '%s\n' "$EXTRA_PAYLOAD"; } | LC_ALL=C sort > "$WORK/expected.txt"
+    if diff -u "$WORK/expected.txt" "$WORK/payload.txt" > "$WORK/payload.diff"; then
+        pass "payload matches Installer/package/payload.txt${EXTRA_PAYLOAD:+ and $EXTRA_PAYLOAD} ($(wc -l < "$WORK/payload.txt" | tr -d ' ') entries)"
+    else
+        fail "payload differs from Installer/package/payload.txt (- expected, + built):"
+        tail -n +3 "$WORK/payload.diff" | grep '^[-+]' | sed 's/^/    /'
+    fi
+}
+check_payload
+
+# 2. The receipt ID, and every part has the version asked for.
+# same_version <part> <its version>: fails, naming the part, if it isn't the one asked for.
+same_version() { [ "$2" = "$VERSION" ] || fail "$1: version ${2:-unknown}, not $VERSION"; }
+check_versions() {
+    local mark=$FAILS a b f k v
+    v=$(sed -nE '/<pkg-info /s/.* identifier="([^"]*)".*/\1/p' "$COMP/PackageInfo")
+    [ "$v" = "$PKG_ID" ] || fail "the package's receipt ID is '$v', not $PKG_ID"
+    # The version a tool prints or logs, from its binary: it is a string of its own there.
+    for b in "${VERSION_BINS[@]}"; do
+        for a in arm64 x86_64; do
+            v=$(strings -arch "$a" "$P/$b" 2>/dev/null || true)
+            if grep -qxF -- "$VERSION" <<< "$v"; then v=$VERSION; else v=$(grep -xE '[0-9]+\.[0-9]+\.[0-9]+' <<< "$v" | sort -u | tr '\n' ' ' || true); fi
+            same_version "$b ($a)" "${v% }"
+        done
     done
-done
-# The version each binary prints or logs (SIXTY_VERSION is a string of its own there), and each Api framework's
-# current version.
-for b in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/MacOS/SixtyDevice" \
-         "Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver" \
-         Library/Frameworks/SixtyOneApi.framework/Versions/A/SixtyOneApi \
-         Library/Frameworks/SixtyTwoApi.framework/Versions/A/SixtyTwoApi \
-         Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/A/SIXTY-EIGHTApi \
-         usr/local/bin/sixtypanel usr/local/bin/sixtykit; do
-    for a in arm64 x86_64; do
-        v=$(strings -arch "$a" "$P/$b" 2>/dev/null || true)
-        if ! grep -qxF -- "$VERSION" <<< "$v"; then
-            v=$(grep -xE '[0-9]+\.[0-9]+\.[0-9]+' <<< "$v" | sort -u | tr '\n' ' ' || true)
-            fail "$b ($a): version ${v:-unknown }isn't $VERSION"
-        fi
-        case $b in *.framework/*)
+    for f in "${API_FRAMEWORKS[@]}"; do
+        b=Library/Frameworks/$f.framework/Versions/A/$f
+        for a in arm64 x86_64; do
             v=$(otool -arch "$a" -l "$P/$b" 2>/dev/null | awk '/LC_ID_DYLIB/ { p = 1 } p && /current version/ { print $3; p = 0 }')
-            [ "$v" = "$VERSION" ] || fail "$b ($a): current version is '$v', not $VERSION" ;;
-        esac
+            same_version "$b ($a)" "$v"
+        done
     done
-done
-grep -q "version=\"$VERSION\"" "$WORK/x/Distribution" || fail "Distribution doesn't carry version $VERSION"
-for f in "$WORK/x/Resources"/*.lproj/Welcome.html; do
-    grep -qF -- "$VERSION" "$f" || fail "${f#"$WORK/x/"} doesn't say $VERSION"
-done
-if grep -rl '@VERSION@' "$WORK/x/Distribution" "$WORK/x/Resources" >/dev/null 2>&1; then
-    fail "@VERSION@ left in: $(grep -rl '@VERSION@' "$WORK/x/Distribution" "$WORK/x/Resources" | sed "s#^$WORK/x/##" | tr '\n' ' ')"
-fi
-file -b "$WORK/x/Resources/background.png" 2>/dev/null | grep -q '^PNG image' || fail "no installer background (Resources/background.png)"
-[ "$FAILS" = "$mark" ] && pass "version $VERSION in the package, the driver, the MIDI plug-in, the Api frameworks, sixtypanel, the test kit, the app and the pages; the background is there"
+    for b in "${VERSION_BUNDLES[@]}"; do
+        for k in CFBundleShortVersionString CFBundleVersion; do
+            same_version "$b, $k" "$(plutil -extract "$k" raw "$P/$b/Contents/Info.plist" 2>/dev/null || true)"
+        done
+    done
+    same_version "the package's receipt" "$(sed -nE '/<pkg-info /s/.* version="([^"]*)".*/\1/p' "$COMP/PackageInfo")"
+    same_version "Distribution's package" "$(sed -nE '/<pkg-ref .*version=/s/.* version="([^"]*)".*/\1/p' "$WORK/x/Distribution" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+    for f in "$WORK/x/Resources"/*.lproj/Welcome.html; do
+        grep -qF -- "$VERSION" "$f" || fail "${f#"$WORK/x/"}: doesn't say $VERSION"
+    done
+    v=$(cd "$WORK/x" && grep -rl '@VERSION@' Distribution Resources | tr '\n' ' ' || true)
+    [ -z "$v" ] || fail "@VERSION@ left in: $v"
+    file -b "$WORK/x/Resources/background.png" 2>/dev/null | grep -q '^PNG image' || fail "no installer background (Resources/background.png)"
+    if [ -n "$KIT_SH" ] && [ -d "$WORK/zip" ]; then
+        same_version "the zip's $KIT_SH" "$(sed -nE 's/^KIT_VERSION=//p' "$TOP/$KIT_SH" 2>/dev/null | head -n 1)"
+    fi
+    if [ "$FAILS" = "$mark" ]; then
+        v=$(for b in "${VERSION_BINS[@]}" "${VERSION_BUNDLES[@]}" "${API_FRAMEWORKS[@]}" ${KIT_SH:+"$KIT_SH"}; do printf '%s, ' "${b##*/}"; done)
+        pass "every part is version $VERSION: ${v}the package and its pages; the receipt is $PKG_ID, and the background is there"
+    fi
+}
+check_versions
 
 # 3. Every Mach-O file: both architectures, macOS 12.0, a valid signature.
-mark=$FAILS
-n=0
-APP="Applications/Sixty Control Panel.app"
-while IFS= read -r -d '' f; do
-    file -b "$f" | grep -q 'Mach-O' || continue
-    n=$((n + 1))
-    rel=${f#"$P"/}
-    archs=$(lipo -archs "$f" 2>/dev/null || true)
-    for a in arm64 x86_64; do
-        case " $archs " in *" $a "*) ;; *) fail "$rel: no $a slice (has: ${archs:-none})" ;; esac
+check_binaries() {
+    local mark=$FAILS n=0 f rel archs a minos b
+    while IFS= read -r -d '' f; do
+        file -b "$f" | grep -q 'Mach-O' || continue
+        n=$((n + 1))
+        rel=${f#"$P"/}
+        archs=$(lipo -archs "$f" 2>/dev/null || true)
+        for a in arm64 x86_64; do
+            case " $archs " in *" $a "*) ;; *) fail "$rel: no $a slice (has: ${archs:-none})" ;; esac
+        done
+        minos=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2}' | sort -u | tr '\n' ' ')
+        [ "$minos" = "12.0 " ] || fail "$rel: built for macOS ${minos:-unknown}, not 12.0"
+        codesign --verify --strict "$f" 2>/dev/null || fail "$rel: no valid signature"
+        for a in arm64 x86_64; do
+            codesign -dv --arch "$a" "$f" >/dev/null 2>&1 || fail "$rel: its $a slice isn't signed"
+        done
+    done < <(find "$P" -type f -print0)
+    # A debug build has debug log lines in it.
+    f=$P$DRIVER_PATH/Contents/MacOS/$DRIVER
+    b=release
+    [ ! -f "$f" ] || [ "$(strings "$f" | grep -c 'DBG ' || true)" = 0 ] || b=debug
+    [ -f "$f" ] && [ "$b" = "$DRIVER_BUILD" ] || fail "the driver isn't a $DRIVER_BUILD build"
+    for b in "${VERSION_BUNDLES[@]}" "${API_FRAMEWORKS[@]/%/.framework}"; do
+        case $b in */*) ;; *) b=Library/Frameworks/$b ;; esac
+        codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
     done
-    want=12.0
-    minos=$(vtool -show-build "$f" 2>/dev/null | awk '/minos/{print $2}' | sort -u | tr '\n' ' ')
-    [ "$minos" = "$want " ] || fail "$rel: built for macOS ${minos:-unknown}, not $want"
-    codesign --verify --strict "$f" 2>/dev/null || fail "$rel: no valid signature"
-    for a in arm64 x86_64; do
-        codesign -dv --arch "$a" "$f" >/dev/null 2>&1 || fail "$rel: its $a slice isn't signed"
-    done
-done < <(find "$P" -type f -print0)
-DRV_BIN="$P/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/MacOS/SixtyDevice"
-if [ $SIM = 1 ]; then
-    [ -f "$DRV_BIN" ] && [ "$(strings "$DRV_BIN" | grep -c 'DBG ' || true)" != 0 ] || fail "the run-through package's driver isn't a debug build (no debug log lines in it)"
-else
-    [ -f "$DRV_BIN" ] && [ "$(strings "$DRV_BIN" | grep -c 'DBG ' || true)" = 0 ] || fail "the driver isn't a release build (debug log lines in it)"
-fi
-for b in "Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" "Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin" \
-         "Library/Frameworks/SixtyOneApi.framework" "Library/Frameworks/SixtyTwoApi.framework" \
-         "Library/Frameworks/SIXTY-EIGHTApi.framework" "$APP"; do
-    codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
-done
-[ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
-[ "$FAILS" = "$mark" ] && pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, both slices signed; the driver is a $([ $SIM = 1 ] && echo debug || echo release) build"
+    [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
+    if [ "$FAILS" = "$mark" ]; then pass "$n Mach-O files: arm64 and x86_64, macOS 12.0, both slices signed; the driver is a $DRIVER_BUILD build"; fi
+}
+check_binaries
 
-# 4. The stub kexts' CFBundleVersion, by Serato's rule: split on '.', each part read as hex (its leading hex
+# 4. Each stub kext's CFBundleVersion, by Serato's rule: split on '.', each part read as hex (its leading hex
 # digits; none reads as 0), up to four parts, compared in order with 2.0.0b3 = (2, 0, 0xb3, 0). Serato also
 # strips text after a space; a version with a space fails here rather than being guessed at.
 serato_parts() {
@@ -243,19 +344,18 @@ at_least_2_0_0b3() {
     done
     return 0
 }
-for k in SixtyOne SixtyTwo SixtyFour SIXTY-EIGHT; do
-    plist="$P/Library/Extensions/$k.10.9.kext/Contents/Info.plist"
-    v=$(plutil -extract CFBundleVersion raw -o - "$plist" 2>/dev/null || true)
-    if [ -z "$v" ]; then
-        fail "$k.10.9.kext: no CFBundleVersion"
-    elif [[ "$v" == *" "* ]]; then
-        fail "$k.10.9.kext: CFBundleVersion '$v' has a space"
-    elif at_least_2_0_0b3 "$v"; then
-        pass "$k.10.9.kext: CFBundleVersion $v reads as ($(serato_parts "$v" | sed 's/ $//; s/ /, /g')), at least 2.0.0b3"
-    else
-        fail "$k.10.9.kext: CFBundleVersion $v reads as ($(serato_parts "$v" | sed 's/ $//; s/ /, /g')), older than 2.0.0b3"
-    fi
-done
+check_stub_kext() {   # <kext>
+    local k=$1 v parts
+    v=$(plutil -extract CFBundleVersion raw -o - "$P/Library/Extensions/$k/Contents/Info.plist" 2>/dev/null) || v=
+    case $v in
+        '') fail "$k: no CFBundleVersion"; return ;;
+        *' '*) fail "$k: CFBundleVersion '$v' has a space"; return ;;
+    esac
+    parts="($(serato_parts "$v" | sed 's/ $//; s/ /, /g'))"
+    if at_least_2_0_0b3 "$v"; then pass "$k: CFBundleVersion $v reads as $parts, at least 2.0.0b3"
+    else fail "$k: CFBundleVersion $v reads as $parts, older than 2.0.0b3"; fi
+}
+for k in "${STUB_KEXTS[@]}"; do check_stub_kext "$k.10.9.kext"; done
 
 # 5. Every script parses, in macOS's own bash.
 # quote_in_expansion <script>: its lines, numbered, with a single quote in a ${NAME:-word} expansion's word before
@@ -265,65 +365,56 @@ quote_in_expansion() {
     sed -E -e ':a' -e 's/\$\([^()]*\)/$_/' -e 'ta' "$1" |
         grep -nE "\\\$\{[A-Za-z_][A-Za-z0-9_]*:?[-=?+][^}\"]*'" | grep -vE '^[0-9]+:[[:space:]]*#'
 }
-mark=$FAILS
-nscripts=0
-while IFS= read -r -d '' s; do
-    head -n 1 "$s" | grep -q '^#!.*sh' || continue
-    nscripts=$((nscripts + 1))
-    /bin/bash -n "$s" 2>"$WORK/err" || fail "/bin/bash -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
-    if head -n 1 "$s" | grep -q '^#! */bin/sh'; then
-        sh -n "$s" 2>"$WORK/err" || fail "sh -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
-    fi
-    quote_in_expansion "$s" > "$WORK/quote" &&
-        fail "${s#"$ROOT"/}: a single quote in an expansion's word, which macOS's bash reads as an opening quote (put the word's text in double quotes): $(cut -c1-120 "$WORK/quote" | tr '\n' ' ')"
-done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
-# The stand-in: lines 2, 3 and 9 must be found; a double-quoted word, a comment, a word with no quote, and quotes
-# inside a $(...) in the word (nested too, and line 10, a record line from the SL 3's kit) must not.
-q="'"
-printf '%s\n' '#!/bin/bash' ": \"\${X?it${q}s gone}\"" "echo \"\${y:-the box${q}s}\"" "r=\${r:-\"it isn${q}t\"}" \
-    "# \"\${X?it${q}s}\" in a comment" 'echo "${y:+fine}"' \
-    "echo \"\${a:-\$(printf ${q}%s${q} \"\$b\")}\"" "x=\${a:-\${b:-\$(echo \$(printf ${q}%s${q} deep))}}" \
-    "echo \"\${a:-\$(printf ${q}%s${q} hi) it${q}s}\"" > "$WORK/quote-standin.sh"
-cat >> "$WORK/quote-standin.sh" <<'EOF'
+check_scripts_parse() {
+    local mark=$FAILS nscripts=0 s q found
+    while IFS= read -r -d '' s; do
+        head -n 1 "$s" | grep -q '^#!.*sh' || continue
+        nscripts=$((nscripts + 1))
+        /bin/bash -n "$s" 2>"$WORK/err" || fail "/bin/bash -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
+        if head -n 1 "$s" | grep -q '^#! */bin/sh'; then
+            sh -n "$s" 2>"$WORK/err" || fail "sh -n ${s#"$ROOT"/}: $(cat "$WORK/err")"
+        fi
+        quote_in_expansion "$s" > "$WORK/quote" &&
+            fail "${s#"$ROOT"/}: a single quote in an expansion's word, which macOS's bash reads as an opening quote (put the word's text in double quotes): $(cut -c1-120 "$WORK/quote" | tr '\n' ' ')"
+    done < <(find "$ROOT/Installer" "$ROOT/tools" "$COMP/Scripts" -type f -print0)
+    # The stand-in: lines 2, 3 and 9 must be found; a double-quoted word, a comment, a word with no quote, and quotes
+    # inside a $(...) in the word (nested too, and line 10, a record line from the SL 3's kit) must not.
+    q="'"
+    printf '%s\n' '#!/bin/bash' ": \"\${X?it${q}s gone}\"" "echo \"\${y:-the box${q}s}\"" "r=\${r:-\"it isn${q}t\"}" \
+        "# \"\${X?it${q}s}\" in a comment" 'echo "${y:+fine}"' \
+        "echo \"\${a:-\$(printf ${q}%s${q} \"\$b\")}\"" "x=\${a:-\${b:-\$(echo \$(printf ${q}%s${q} deep))}}" \
+        "echo \"\${a:-\$(printf ${q}%s${q} hi) it${q}s}\"" > "$WORK/quote-standin.sh"
+    cat >> "$WORK/quote-standin.sh" <<'EOF'
 record DONE guided.serato SERATO-01 "Serato played $(( $(date +%s) - s0 )) s; gaps: $n${gaps:+ ($(printf '%s' "$gaps" | head -3 | tr '\n' ';'))}"
 EOF
-found=$(quote_in_expansion "$WORK/quote-standin.sh" | cut -d: -f1 | tr '\n' ' ')
-[ "$found" = "2 3 9 " ] || fail "check 5's quote rule finds lines '$found' of its stand-in, not '2 3 9 '"
-[ "$FAILS" = "$mark" ] && pass "$nscripts scripts parse (/bin/bash -n, macOS's bash $(/bin/bash -c 'echo ${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}'), and sh -n for /bin/sh ones), with no single quote in an expansion's word; a stand-in's three are found"
+    found=$(quote_in_expansion "$WORK/quote-standin.sh" | cut -d: -f1 | tr '\n' ' ')
+    [ "$found" = "2 3 9 " ] || fail "check 5's quote rule finds lines '$found' of its stand-in, not '2 3 9 '"
+    if [ "$FAILS" = "$mark" ]; then pass "$nscripts scripts parse (/bin/bash -n, macOS's bash $(/bin/bash -c 'echo ${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}'), and sh -n for /bin/sh ones), with no single quote in an expansion's word; a stand-in's three are found"; fi
+}
+check_scripts_parse
 
 # 6. The tools, the zip, and no firmware image anywhere.
-mark=$FAILS
-for t in sixtypanel sixtydump sixtydiag sixtykit $([ $SIM = 1 ] && echo sixtysim); do
-    [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
-done
-# grep reads all of strings' output (no -q), so strings never ends on a closed pipe under pipefail.
-strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep 'Tested on one Sixty-Four so far' >/dev/null || fail "sixtykit doesn't say how far it has been run on a mixer"
-grep -q '^VERSION=@VERSION@$' "$P/usr/local/bin/sixtydiag" 2>/dev/null && fail "sixtydiag doesn't carry the version"
-grep -q "^VERSION=$VERSION\$" "$P/usr/local/bin/sixtydiag" 2>/dev/null || fail "sixtydiag isn't version $VERSION"
-strings "$P/usr/local/bin/sixtydump" 2>/dev/null | grep 'with a mixer in its updater it has never been run' >/dev/null || fail "sixtydump doesn't say how far it has been run on a mixer"
-if [ -f "$ZIP" ]; then
-    mkdir -p "$WORK/zip"
-    unzip -q "$ZIP" -d "$WORK/zip"
-    for f in Install.command Uninstall.command Control-Panel.command Test-Kit.command Diagnostic-Capture.command \
-             README.txt RaneSixty-macOS-Universal.pkg Español/LEEME.txt tools/sixtydiag.sh; do
-        [ -f "$TOP/$f" ] || fail "the zip has no $TOPNAME/$f"
+check_tools_zip() {
+    local mark=$FAILS t f
+    for t in "${TOOLS[@]}"; do
+        [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
     done
-else
-    fail "no zip at $ZIP"
-fi
-while IFS= read -r -d '' f; do
-    case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
-    [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
-done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
-# No firmware tool: nothing named as one of tools/firmware's files (sixtyflash among them; its README and
-# .gitignore aside, as names other folders use too), in the package's payload or the zip, and no firmware
-# folder in the zip.
-FWTOOLS=$( (cd "$ROOT" && git ls-files tools/firmware; echo sixtyflash) | sed 's#.*/##' | grep -vxE 'README\.md|\.gitignore' | sort -u)
-while IFS= read -r -d '' f; do
-    printf '%s\n' "$FWTOOLS" | grep -qxF "${f##*/}" && fail "a firmware tool in the package or zip: ${f#"$WORK"/}"
-done < <(find "$P" "$WORK/zip" -print0 2>/dev/null)
-[ -n "$(find "$WORK/zip" -type d -name firmware 2>/dev/null)" ] && fail "a firmware folder in the zip"
-[ "$FAILS" = "$mark" ] && pass "the tools are in /usr/local/bin and sixtydump and the kit say they are untried; the zip holds the commands and the diagnostic; no firmware tool and no firmware image"
+    if [ -d "$WORK/zip" ]; then
+        [ ! -f "$TOP/tools/device.sh" ] || cmp -s "$TOP/tools/device.sh" "$ROOT/tools/device.sh" || fail "the zip's tools/device.sh isn't the repository's"
+        # The scripts an owner runs: their version stamped in, and nothing in them that writes firmware.
+        for f in "${ZIP_SCRIPTS[@]}"; do
+            [ -f "$TOP/$f" ] || { fail "the zip has no $ZIP_TOP/$f"; continue; }
+            if grep -q '@VERSION@' "$TOP/$f"; then fail "the zip's $f still says @VERSION@"; fi
+            if grep -nE "$FIRMWARE_WORDS" "$TOP/$f" | grep -vE '^[0-9]+: *#' | grep -q .; then fail "the zip's $f calls a firmware tool or names a firmware command"; fi
+        done
+    fi
+    while IFS= read -r -d '' f; do
+        case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
+        [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
+    done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
+    if [ "$FAILS" = "$mark" ]; then pass "$(commas "${TOOLS[@]}") are in /usr/local/bin; the zip's $(commas "${ZIP_SCRIPTS[@]##*/}") have their version and no firmware tool in them, with the repository's tools/device.sh; no firmware image"; fi
+}
+check_tools_zip
 
 # 7. The installer's languages: en.lproj and es.lproj hold the same files, and each Localizable.strings gives
 # the title Distribution names by its key. installer -pkginfo reads the title as Installer shows it, in this
@@ -397,9 +488,10 @@ EOF
         ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
-    [ $((n + dc)) -gt 0 ] || fail "no .command at the top of the zip's $TOPNAME folder"
-    # The diagnostic, in the package and the zip: the snippet, and every msg in both languages.
-    for f in "$P/usr/local/bin/sixtydiag" "$TOP/tools/sixtydiag.sh"; do
+    [ $((n + dc)) -gt 0 ] || fail "no .command at the top of the zip's $ZIP_TOP folder"
+    # The scripts an owner runs, in the zip: the snippet, and every msg in both languages.
+    for f in "${ZIP_SCRIPTS[@]}"; do
+        f=$TOP/$f
         [ -f "$f" ] || continue
         n=$((n + 1))
         name=${f#"$WORK"/}
@@ -410,7 +502,7 @@ EOF
         ok=$({ grep -oE '(^|[^[:alnum:]_])msg[[:space:]]+"([^"\\]|\\.)+"[[:space:]]+"([^"\\]|\\.)+"' "$WORK/logical" || true; } | wc -l | tr -d ' ')
         [ "$calls" = "$ok" ] || fail "$name: $((calls - ok)) of its $calls msg calls don't give an English and a Spanish string"
     done
-    if [ "$FAILS" = "$mark" ]; then pass "the ui-lang snippet speaks Spanish only with UI_LANG=es and exports it; the English commands and the diagnostic's copies, $n files, hold it (Diagnostic-Capture.command is English only) and give every message in both"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "the ui-lang snippet speaks Spanish only with UI_LANG=es and exports it; the English commands and the zip's scripts, $n files, hold it (Diagnostic-Capture.command is English only) and give every message in both"; fi
 }
 check_ui_lang
 
@@ -434,36 +526,6 @@ check_instructions() {
     if [ "$FAILS" = "$mark" ]; then pass "README.txt and $ES/LEEME.txt each name every command in their language, and each other"; fi
 }
 check_instructions
-
-# 10. The simulated mixer: none of it in anything the package ships, no sixtysim and no run-through marking;
-# with --sim, in the driver alone, with sixtysim and the marking in the title and both Welcome pages.
-check_sim() {
-    local mark=$FAILS f machos=() R="$WORK/x/Resources" lp t
-    while IFS= read -r -d '' f; do
-        [ $SIM = 1 ] && [ "$f" = "$DRV_BIN" ] && continue
-        file -b "$f" | grep -q 'Mach-O' && machos+=("$f")
-    done < <(find "$P" -type f -print0)
-    "$ROOT/tools/check-sim.sh" absent "${machos[@]}" > "$WORK/sim.txt" || fail "the simulated mixer is in the package: $(grep '^FAIL' "$WORK/sim.txt" | sed "s#$P/##" | tr '\n' ' ')"
-    t=$(installer -pkginfo -pkg "$PKG" 2>/dev/null | head -n 1 || true)
-    if [ $SIM = 1 ]; then
-        "$ROOT/tools/check-sim.sh" present "$DRV_BIN" > "$WORK/sim.txt" || fail "the run-through package's driver has no simulated mixer: $(grep '^FAIL' "$WORK/sim.txt" | sed "s#$P/##")"
-        [ -f "$P/usr/local/bin/sixtysim" ] || fail "sixtysim isn't in /usr/local/bin"
-        [ "$(cd "$ROOT" && git ls-files tools/sim/scripts | LC_ALL=C sort)" = "$(cd "$TOP" 2>/dev/null && find tools/sim/scripts -type f 2>/dev/null | LC_ALL=C sort)" ] \
-            || fail "the zip's tools/sim/scripts isn't the committed scripts"
-        for lp in en es; do
-            grep -qF "\"DISTRIBUTION_TITLE\" = \"$SIM_MARK" "$R/$lp.lproj/Localizable.strings" 2>/dev/null || fail "$lp.lproj's title doesn't start '$SIM_MARK'"
-            grep -qF "<strong>$SIM_MARK.</strong>" "$R/$lp.lproj/Welcome.html" 2>/dev/null || fail "$lp.lproj's Welcome page doesn't say '$SIM_MARK'"
-        done
-        case "$t" in "$SIM_MARK"*) ;; *) fail "installer -pkginfo shows the title as '$t', not starting '$SIM_MARK'" ;; esac
-        if [ "$FAILS" = "$mark" ]; then pass "the simulated mixer in the driver alone (${#machos[@]} other Mach-O files without it), sixtysim in /usr/local/bin, its scripts in the zip, and '$SIM_MARK' in the title and both Welcome pages"; fi
-    else
-        [ -e "$P/usr/local/bin/sixtysim" ] && fail "sixtysim is in the package"
-        [ -e "$TOP/tools/sim" ] && fail "the release zip holds tools/sim"
-        grep -rlF "$SIM_MARK" "$R" >/dev/null 2>&1 && fail "the release package's pages say '$SIM_MARK'"
-        if [ "$FAILS" = "$mark" ]; then pass "none of the simulated mixer in the package's ${#machos[@]} Mach-O files (no sim_ symbol, no 'sixS' marker, either slice), no sixtysim or its scripts, no run-through marking"; fi
-    fi
-}
-check_sim
 
 # 11. hwtest's prompts: the shared format (docs/TEST-DESIGN.md, goals 2, 5 to 7), from its one helper, and no wait
 # for a person shorter than 300 s. act() is taken out of the script and run alone; nothing else of hwtest runs.
@@ -497,11 +559,10 @@ check_hwtest_prompts() {
     done
     # Its dividers, indented two spaces so they can't be taken for validate's: `  == Step N. <name> (<time>)`,
     # numbered from 1 in order, and `  == summary (...)`. Its header names the step with the steps at the box, in
-    # one line of the source (the shared body's; its times come from the device block). "box" or "mixer" is the
-    # device block's UNIT, written $UNIT in the divider and the header.
-    local divs steps atbox unit
-    unit=$(sed -n '/^# =====/,/^# =====/p' "$H" | sed -nE 's/^UNIT=([a-z]+) .*/\1/p')
-    case "$unit" in box | mixer) ;; *) fail "hwtest's device block sets no UNIT of box or mixer: '$unit'" ;; esac
+    # one line of the source (the shared body's; its times come from the device block). "box" or "mixer" is
+    # tools/device.sh's UNIT, written $UNIT in the divider and the header.
+    local divs steps atbox
+    case "${UNIT:-}" in box | mixer) ;; *) fail "tools/device.sh sets no UNIT of box or mixer: '${UNIT:-}'" ;; esac
     divs=$(grep -nE '^ *echo " *==' "$H" || true)
     [ -n "$divs" ] || fail "hwtest prints no dividers"
     printf '%s\n' "$divs" | grep -vqE '^[0-9]+: *echo "  == (Step [0-9]+\. [^ ].* \(\$\(date \+%H:%M:%S\)\)|summary \(.*\))"$' &&
@@ -512,9 +573,28 @@ check_hwtest_prompts() {
     if [ -z "$atbox" ]; then fail "hwtest has no '  == Step N. steps at the \$UNIT' divider"
     else
         [ "$(grep -cE "The steps at the \\\$UNIT come last, in step $atbox, " "$H")" = 1 ] ||
-            fail "hwtest's header doesn't say in one line of its source that the steps at the $unit are in step $atbox"
+            fail "hwtest's header doesn't say in one line of its source that the steps at the $UNIT are in step $atbox"
     fi
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the $unit in step $atbox, named in one header line"; fi
+    # The test kit's prompts (KIT_SH, where it is a script), in each language: the same two lines from its act(), each
+    # language's from one printf; no '>>>' line printed elsewhere; and 300 s for a person unless a test says less.
+    local K="$ROOT/$KIT_SH" lang want kits=""
+    if [ -n "$KIT_SH" ]; then
+        kits=" and the kit's"
+        for lang in en es; do
+            out=$(UI_LANG=$lang; eval "$(sed -n '/^act() {/,/^}/p' "$K")"
+                  act kit.check 300 change "Do a step." "Haz un paso."; act kit.ask 300 answer "Answer." "Responde.")
+            if [ $lang = en ]; then
+                want=$'>>> Do a step.\n    (waits up to 300 s for the change; kit.check)\n>>> Answer.\n    (waits up to 300 s for your answer; kit.ask)'
+            else
+                want=$'>>> Haz un paso.\n    (espera hasta 300 s el cambio; kit.check)\n>>> Responde.\n    (espera hasta 300 s tu respuesta; kit.ask)'
+            fi
+            [ "$out" = "$want" ] || fail "the kit's act() in $lang doesn't print the instruction, then its wait and id: $(printf '%s\n' "$out" | head -2 | tr '\n' '|')"
+        done
+        [ "$(sed -n '/^act() {/,/^}/p' "$K" | grep -oE '(^|[^a-z])printf ' | wc -l | tr -d ' ')" = 2 ] || fail "the kit's act() doesn't print each language's prompt with one printf"
+        if grep -nE '>>>' "$K" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null; then fail "the kit prints a '>>>' line outside act()"; fi
+        grep -qE '^WAIT_S=\$\{[A-Z0-9]+KIT_WAIT_S:-300\}' "$K" || fail "the kit's waits for a person aren't 300 s by default"
+    fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's$kits prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the $UNIT in step $atbox, named in one header line"; fi
 }
 check_hwtest_prompts
 
@@ -565,7 +645,7 @@ check_hwtest_record_names
 # Each recorder, run with stand-ins for what it writes to: `true && <it> PASS ... || <it> FAIL ...` must record
 # one result, and `false && ...` one FAIL. hwtest's with no progress label open and with one.
 check_recorders() {
-    local mark=$FAILS out want tmp
+    local mark=$FAILS out want tmp kits=""
     tmp=$(mktemp -d)
     out=$(RESULTS=(); T_MARK=0; RUN_LABEL=; RUN_END=; tm() { :; }
           eval "$(sed -n '/^record() {/,/^}/p' "$ROOT/tools/hwtest.sh")"
@@ -575,6 +655,14 @@ check_recorders() {
           printf '%s\n' "${RESULTS[@]}")
     want=$'PASS|a|\nPASS|b|\nFAIL|c|'
     [ "$out" = "$want" ] || fail "hwtest's record() doesn't return 0, so 'cond && record PASS || record FAIL' records twice: $(printf '%s' "$out" | tr '\n' ' ')"
+    if [ -n "$KIT_SH" ]; then
+        kits=", the kit's record()"
+        out=$(RES=$tmp/results.txt; OUT=$tmp; T_MARK=$(date +%s); PROMPTED=0; AT_BOX_T0=; AT_BOX_T1=
+              eval "$(sed -n '/^record() {/,/^}/p' "$ROOT/$KIT_SH")"
+              { true && record DONE k.a - x || record FAIL k.a - x; } >/dev/null
+              cut -f1,2 "$tmp/results.txt" | tr '\t' '|')
+        [ "$out" = "DONE|k.a" ] || fail "the kit's record() doesn't return 0: $(printf '%s' "$out" | tr '\n' ' ')"
+    fi
     out=$(RESULTS=(); US=$'\x1f'
           eval "$(sed -n '/^result() {/,/^}/p; /^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           { true && result PASS v || result FAIL v; } >/dev/null
@@ -586,12 +674,12 @@ check_recorders() {
         "SKIP|a skipped test|a | b|debug build, 48000 Hz" > "$tmp/hwtest-results.txt"
     out=$(RUN=$tmp; US=$'\x1f'; fail=1; SERATO=Serato; SERATO_STEP=1
           RESULTS=("PASS${US}tools built${US}" "FAIL${US}a long step${US}$(printf 'word%02d ' $(seq 1 24))/Applications/_A Long Name.app")
-          eval "$(sed -n '/^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
+          eval "$(sed -n '/^no_home() {/,/^}/p; /^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           eval "$(sed -n '/^H="\$RUN\/hwtest-results.txt"$/,/^\[ -n "\$nt" \]/p' "$ROOT/tools/validate.sh")")
     want=$'Failed:\n  a long step: word01 word02 word03 word04 word05 word06 word07 word08 word09 word10 word11 word12 word13 word14 word15\n      word16 word17 word18 word19 word20 word21 word22 word23 word24 /Applications/_A Long Name.app\n  hwtest (debug build, 48000 Hz), check while unplugged: ./flash --check | grep \'not found\': exit 1\nNot tested:\n  a skipped test: a | b'
     [ "$out" = "$want" ] || fail "validate's summary doesn't print a hwtest detail with a '|' whole, or a long detail wrapped whole: $(printf '%s' "$out" | tr '\n' '/')"
     rm -rf "$tmp"
-    if [ "$FAILS" = "$mark" ]; then pass "hwtest's record() and validate's result() return 0: 'cond && record PASS || record FAIL' records one result, a label open or not; validate's summary prints a hwtest detail with a '|' whole, and a long detail wrapped, not cut"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "hwtest's record()$kits and validate's result() return 0: 'cond && record PASS || record FAIL' records one result, a label open or not; validate's summary prints a hwtest detail with a '|' whole, and a long detail wrapped, not cut"; fi
 }
 check_recorders
 
@@ -647,7 +735,7 @@ check_launchers_clear() {
         [ "$(TERM=dumb /bin/bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with TERM=dumb"
         [ "$(env -u TERM /bin/bash "$prefix" 2>/dev/null </dev/null | tail -n 1)" = PAST-CLEAR ] || fail "$name stops at its screen clear with no TERM"
     done
-    [ "$n" -gt 0 ] || fail "no .command in the zip's $TOPNAME folder"
+    [ "$n" -gt 0 ] || fail "no .command in the zip's $ZIP_TOP folder"
 }
 # The cut on stand-ins, never run: a bare clear ends it at the clear (what follows isn't in it), two clears and a
 # sudo before the clear are refused.
@@ -670,19 +758,19 @@ check_launchers_clear
 
 # 14. The zip's layout, exactly, and the Español/ commands: each only sets the language and runs its English twin.
 check_layout() {
-    local mark=$FAILS want got es en d out
+    local mark=$FAILS want got es en d out t
     want=$( {
-        printf '%s\n' Install.command Uninstall.command Control-Panel.command Test-Kit.command Diagnostic-Capture.command \
-            README.txt RaneSixty-macOS-Universal.pkg "$ES/LEEME.txt" "$ES/Instalar.command" "$ES/Desinstalar.command" \
-            "$ES/Panel-de-Control.command" "$ES/Pruebas.command" tools/sixtydiag.sh
-        if [ $SIM = 1 ]; then (cd "$ROOT" && git ls-files tools/sim/scripts); fi
-    } | sed "s#^#$TOPNAME/#" | LC_ALL=C sort)
+        printf '%s\n' Diagnostic-Capture.command README.txt "$PKG_FILE" "$ES/LEEME.txt"
+        for es in "${ES_COMMANDS[@]}"; do printf '%s\n' "${es#*:}.command" "$ES/${es%%:*}.command"; done
+        printf '%s\n' "${ZIP_FILES[@]}"
+        for t in ${ZIP_TREES[@]+"${ZIP_TREES[@]}"}; do (cd "$ROOT" && git ls-files "$t"); done
+    } | sed "s#^#$ZIP_TOP/#" | LC_ALL=C sort)
     got=$(zipinfo -1 "$ZIP" 2>/dev/null | grep -v '/$' | LC_ALL=C sort)
     [ "$got" = "$want" ] || fail "the zip's files aren't the layout (- expected, + in the zip): $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") | grep '^[<>]' | sed 's/^</-/; s/^>/+/' | head -n 8 | tr '\n' ' ')"
     # Each wrapper: three lines, executable; run from a folder with a space in its path, beside a stand-in twin.
-    d="$WORK/wrap test/$TOPNAME"
+    d="$WORK/wrap test/$ZIP_TOP"
     mkdir -p "$d/$ES"
-    for es in Instalar:Install Desinstalar:Uninstall Panel-de-Control:Control-Panel Pruebas:Test-Kit; do
+    for es in "${ES_COMMANDS[@]}"; do
         en=${es#*:}; es=${es%%:*}
         f="$TOP/$ES/$es.command"
         [ -f "$f" ] || continue
@@ -695,7 +783,7 @@ check_layout() {
         out=$(cd / && env -u UI_LANG /bin/bash "$d/$ES/$es.command" 2>&1 </dev/null || true)
         [ "$out" = "ran $d/$en.command UI_LANG=es" ] || fail "$ES/$es.command, run, gives '$out', not 'ran $d/$en.command UI_LANG=es'"
     done
-    if [ "$FAILS" = "$mark" ]; then pass "the zip is the layout ($(printf '%s\n' "$want" | wc -l | tr -d ' ') files in $TOPNAME, $ES in NFC), and each $ES command only runs its English twin with UI_LANG=es"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "the zip is the layout ($(printf '%s\n' "$want" | wc -l | tr -d ' ') files in $ZIP_TOP, $ES in NFC), and each $ES command only runs its English twin with UI_LANG=es"; fi
 }
 if [ -f "$ZIP" ]; then check_layout; fi
 
@@ -777,10 +865,24 @@ shared_mode() {
         *) echo "STRICT is '$STRICT', not 1 or 0"; return 1 ;;
     esac
 }
+# DEVICE_LINE: a line tools/device.sh may have: blank, a comment, or NAME=value with nothing after it but a comment.
+# A value is bare or in double quotes, of plain characters and $NAMEs: no $( or backquote, and no ; & | < > outside
+# quotes.
+DEVICE_LINE='^([[:space:]]*(#.*)?|[A-Z][A-Z0-9_]*=("([^"`$\]|\\\\|\$[A-Z][A-Z0-9_]*)*"|([A-Za-z0-9_./:,+-]|\$[A-Z][A-Z0-9_]*)*)([[:space:]]+#.*)?)$'
+# check_device_sh <file>: the assignments-only rule; every value also set with nothing but the names above it.
+check_device_sh() {
+    local bad
+    bad=$(grep -nvE "$DEVICE_LINE" "$1" | head -n 3 || true)
+    if [ -n "$bad" ]; then fail "tools/device.sh may hold only comments and NAME=value lines, and has: $bad"; return; fi
+    bad=$(env -i /bin/bash -uc '. "$1"' _ "$1" 2>&1) || fail "tools/device.sh uses a name it hasn't set yet: ${bad##*: line }"
+}
+# sets_device_name <file> <names, joined with |>: the lines, with their numbers, that assign one of the names.
+sets_device_name() { grep -nE "(^|[[:space:];{(&|])($2)\+?=" "$1" | grep -vE '^[0-9]+:[[:space:]]*#' || true; }
 check_shared() {
-    local m=$ROOT/tools/shared.txt mark=$FAILS nf=0 nk=0 path kind sum who names f got key blk mode changed=""
+    local m=$ROOT/tools/shared.txt d=$ROOT/tools/device.sh mark=$FAILS nf=0 nk=0 path kind sum who names f got key blk mode changed="" facts=""
     if ! mode=$(shared_mode); then fail "check 16: $mode"; return; fi
     [ -f "$m" ] || { fail "no tools/shared.txt"; return; }
+    if [ -f "$d" ]; then check_device_sh "$d"; facts=$(sed -nE 's/^([A-Z][A-Z0-9_]*)=.*/\1/p' "$d" | paste -sd '|' -); fi
     # Each file line: <path> <kind> <md5> <drivers>, BOX in a path standing for the driver's slug.
     while read -r path kind sum who; do
         case $path in '' | '#'* | keys) continue ;; esac
@@ -788,6 +890,13 @@ check_shared() {
         f=$ROOT/${path//BOX/$SLUG}
         if [ ! -f "$f" ]; then fail "tools/shared.txt lists ${path//BOX/$SLUG}, which isn't here"; continue; fi
         nf=$((nf + 1))
+        case $kind:$path in
+            whole:*.sh | body:*.sh | whole:*.command | body:*.command)
+                if [ -n "$facts" ] && [ "$f" != "$d" ]; then
+                    got=$(sets_device_name "$f" "$facts" | head -n 3)
+                    [ -z "$got" ] || fail "${path//BOX/$SLUG} sets a name that tools/device.sh sets: $got"
+                fi ;;
+        esac
         if ! got=$(shared_md5 "$kind" "$f"); then fail "tools/shared.txt: ${path//BOX/$SLUG}: $got"; continue; fi
         [ "$got" = "$sum" ] && continue
         if [ "$mode" = strict ]; then
@@ -817,7 +926,7 @@ check_shared() {
         echo "      If you changed them, say so in your pull request: the maintainers carry the change to the other"
         echo "      drivers. There's nothing more to do, here or in any other repository."
     fi
-    if [ "$FAILS" = "$mark" ]; then pass "the shared files ($mode): $nf checked$([ -n "$changed" ] && echo ", some changed (the NOTE above)" || echo ", all as tools/shared.txt gives them"), and $nk device-block keys set"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "the shared files ($mode): $nf checked$([ -n "$changed" ] && echo ", some changed (the NOTE above)" || echo ", all as tools/shared.txt gives them"), and $nk device-block keys set; tools/device.sh only assigns, and no shared script sets its names"; fi
 }
 check_shared
 
@@ -837,14 +946,14 @@ check_line_cites() {
     # The stand-in: each F line must be found, and no N line.
     tmp=$(mktemp -d)
     cat > "$tmp/stand-in.txt" <<'EOF'
-F see plugin/SixtyDevice.m:687 (stand-in)
-F (`docs/SIXTY-AUDIO-ENGINE.md:1055-1056`) (stand-in)
+F see plugin/Device.m:687 (stand-in)
+F (`docs/AUDIO-ENGINE.md:1055-1056`) (stand-in)
 F https://github.com/o/r/blob/main/tools/hwtest.sh#L45 (stand-in)
-F in `tools/sixtypanel.m`, line 121 (stand-in)
-F lines 4–6 of `docs/SIXTY-COMMANDS.md` (stand-in)
+F in `tools/panel.m`, line 121 (stand-in)
+F lines 4–6 of `docs/COMMANDS.md` (stand-in)
 F Makefile:2 and `usb_open_hid()` (:1951) (stand-in)
-N `plugin/SixtyDevice.m`, `usb_open_hid()`, "g_bootstrap_open" (stand-in)
-N `docs/SIXTY-AUDIO-ENGINE.md`, entry 82; frames 5–14 (stand-in)
+N `plugin/Device.m`, `usb_open_hid()`, "g_bootstrap_open" (stand-in)
+N `docs/AUDIO-ENGINE.md`, entry 82; frames 5–14 (stand-in)
 N firmware 1.10 `0x2EE`; `04b4:8613`; 10:00:05.000; port 8080:80 (stand-in)
 N lines 2, 3 and 9 must be found; a line 10 of its kit; the line count 3 of 4 (stand-in)
 EOF
@@ -869,5 +978,8 @@ EOF
     if [ "$FAILS" = "$mark" ]; then pass "no tracked file cites a file by line number; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
 }
 check_line_cites
+
+# The device's own checks.
+dev_checks
 
 if [ "$FAILS" = 0 ]; then echo "check-package: PASS"; else echo "check-package: FAIL ($FAILS)"; exit 1; fi

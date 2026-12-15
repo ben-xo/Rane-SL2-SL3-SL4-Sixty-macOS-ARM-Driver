@@ -11,6 +11,8 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Changed and fixed, for people working on the driver
 
+- The driver's names, its package's and the mixers' USB IDs are in one file, `tools/device.sh`, which the build, `make validate`, `make hwtest` and the install scripts read. `make package` checks it against the driver's own table of models, and its checks are now the same script in all four Rane drivers.
+- `make validate`'s summary gives your home folder as `~`, so what you paste no longer shows your Mac's user name.
 - `CONTRIBUTING.md` starts with how to test the driver and report a bug, asks contributors to change this repository only, and no longer asks them to sign commits. `AGENTS.md` says the driver has run on one Sixty-Four (#8).
 - `sixtyflash --check`, which only reads, may run with a mixer attached. Every other action still runs only as a step in an approved run plan, and the test kit and the diagnostic never run it at all.
 - The maintainers' steps have a page of their own, `docs/MAINTAINING.md`, and there is a pull request template. A contributor changes this repository only: a changed file that the other Rane drivers use too is a `NOTE` from `make package`, which passes, and fails only in the maintainers' strict mode (`STRICT=1`).
