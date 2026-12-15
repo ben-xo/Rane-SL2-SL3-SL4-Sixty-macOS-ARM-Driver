@@ -1,12 +1,11 @@
-// common.h — shared by the latency tools.
+// common.h — shared by the latency tools: what is particular to these mixers, and run.h.
 #pragma once
 #include <CoreAudio/CoreAudio.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdio.h>
-#include <unistd.h>
+#include "run.h"           // device_channels, which channel_arg calls
 #include "SixtyModels.h"   // the models, for the driver's device UIDs (plugin/; the Makefile passes -Iplugin)
 
 // The attached Sixty-series mixer's device, whichever model it is: the driver lists one, with the UID
@@ -42,56 +41,6 @@ static inline AudioObjectID find(const char *sub) {
         if (strstr(buf, sub)) return ids[i];
     }
     return kAudioObjectUnknown;
-}
-
-// The tools take the device, its channels and its rate once, at the start, and don't follow a change
-// (docs/TEST-DESIGN.md, goal 11). stop_if_device_changes() makes one say so and stop, exit status 3, if
-// the device goes away (the mixer unplugged, the driver reloaded) or its rate changes during the run,
-// rather than report what it measured after that. Run the tool again on the device as it is then.
-// stop_if_device_goes() is the first half alone, for a run held across a rate change (chrec's "-").
-static inline OSStatus device_change_listener(AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a, void *tool) {
-    for (UInt32 i = 0; i < n; i++) {
-        UInt32 alive = 1, sz = sizeof alive;
-        if (a[i].mSelector == kAudioDevicePropertyDeviceIsAlive &&
-            (AudioObjectGetPropertyData(o, &a[i], 0, NULL, &sz, &alive) != noErr || !alive)) {
-            fprintf(stderr, "%s: the device went away (unplugged, or the driver reloaded): this tool doesn't follow a "
-                            "replug, so it stops here; run it again\n", (const char *)tool);
-            _exit(3);
-        }
-        if (a[i].mSelector == kAudioDevicePropertyNominalSampleRate) {
-            fprintf(stderr, "%s: the device's sample rate changed: this tool reads it once, at the start, so it stops "
-                            "here; run it again\n", (const char *)tool);
-            _exit(3);
-        }
-    }
-    return noErr;
-}
-static inline void stop_if_device_goes(AudioObjectID d, const char *tool) {
-    // The HAL's own thread delivers the notifications: the tools run no run loop.
-    CFRunLoopRef none = NULL;
-    AudioObjectPropertyAddress rl = { kAudioHardwarePropertyRunLoop, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    AudioObjectSetPropertyData(kAudioObjectSystemObject, &rl, 0, NULL, sizeof none, &none);
-    AudioObjectPropertyAddress alive = { kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    AudioObjectAddPropertyListener(d, &alive, device_change_listener, (void *)tool);
-}
-static inline void stop_if_device_changes(AudioObjectID d, const char *tool) {
-    stop_if_device_goes(d, tool);
-    AudioObjectPropertyAddress rate = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    AudioObjectAddPropertyListener(d, &rate, device_change_listener, (void *)tool);
-}
-
-// The channels of the device's first stream in one direction (kAudioObjectPropertyScopeInput or
-// ...Output): the buffer the tools' IO procs read or write, and on the Sixty-series driver's device all
-// of the model's channels that way. 0 if the device can't say.
-static inline UInt32 device_channels(AudioObjectID d, AudioObjectPropertyScope scope) {
-    AudioObjectPropertyAddress a = { kAudioDevicePropertyStreamConfiguration, scope, kAudioObjectPropertyElementMain };
-    UInt32 sz = 0;
-    if (AudioObjectGetPropertyDataSize(d, &a, 0, NULL, &sz) || sz < sizeof(AudioBufferList)) return 0;
-    AudioBufferList *bl = malloc(sz);
-    UInt32 n = 0;
-    if (bl && !AudioObjectGetPropertyData(d, &a, 0, NULL, &sz, bl) && bl->mNumberBuffers) n = bl->mBuffers[0].mNumberChannels;
-    free(bl);
-    return n;
 }
 
 // A channel given on the command line, in one direction: its number, from 1, or its name as the device

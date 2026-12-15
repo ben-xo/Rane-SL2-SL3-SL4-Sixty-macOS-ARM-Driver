@@ -185,7 +185,7 @@ apisettest:
 LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sixtydbg meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
-tools/latency/bin/%: tools/latency/%.c tools/latency/common.h plugin/SixtyModels.h
+tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h plugin/SixtyModels.h
 	@mkdir -p tools/latency/bin
 	$(CC) $(ARCH) -O2 -Wall -mmacosx-version-min=12.0 -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
 
