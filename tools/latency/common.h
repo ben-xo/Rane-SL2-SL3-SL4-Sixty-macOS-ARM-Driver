@@ -48,6 +48,7 @@ static inline AudioObjectID find(const char *sub) {
 // (docs/TEST-DESIGN.md, goal 11). stop_if_device_changes() makes one say so and stop, exit status 3, if
 // the device goes away (the mixer unplugged, the driver reloaded) or its rate changes during the run,
 // rather than report what it measured after that. Run the tool again on the device as it is then.
+// stop_if_device_goes() is the first half alone, for a run held across a rate change (chrec's "-").
 static inline OSStatus device_change_listener(AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a, void *tool) {
     for (UInt32 i = 0; i < n; i++) {
         UInt32 alive = 1, sz = sizeof alive;
@@ -65,14 +66,17 @@ static inline OSStatus device_change_listener(AudioObjectID o, UInt32 n, const A
     }
     return noErr;
 }
-static inline void stop_if_device_changes(AudioObjectID d, const char *tool) {
+static inline void stop_if_device_goes(AudioObjectID d, const char *tool) {
     // The HAL's own thread delivers the notifications: the tools run no run loop.
     CFRunLoopRef none = NULL;
     AudioObjectPropertyAddress rl = { kAudioHardwarePropertyRunLoop, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     AudioObjectSetPropertyData(kAudioObjectSystemObject, &rl, 0, NULL, sizeof none, &none);
     AudioObjectPropertyAddress alive = { kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    AudioObjectPropertyAddress rate = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     AudioObjectAddPropertyListener(d, &alive, device_change_listener, (void *)tool);
+}
+static inline void stop_if_device_changes(AudioObjectID d, const char *tool) {
+    stop_if_device_goes(d, tool);
+    AudioObjectPropertyAddress rate = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     AudioObjectAddPropertyListener(d, &rate, device_change_listener, (void *)tool);
 }
 

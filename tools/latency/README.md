@@ -149,7 +149,8 @@ the debug build's counters and hooks; run it again with a debug build to cover t
 Each tool takes the device, its channels and its rate once, at the start. `rtlat`, `sinetest`, `startcheck`,
 `meters`, `chtone` and `chrec` stop, saying so (exit status 3), if the device goes away (the mixer unplugged,
 the driver reloaded) or its rate changes while they run, rather than report what they measured after it:
-run the tool again. This is built but [inferred]: it hasn't been seen on a mixer.
+run the tool again. `chrec` with `-` for the WAV measures nothing, so a rate change doesn't stop it. This is
+built but [inferred]: it hasn't been seen on a mixer.
 
 | Tool | What it does | Pass |
 |---|---|---|
@@ -163,7 +164,7 @@ run the tool again. This is built but [inferred]: it hasn't been seen on a mixer
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
 | `bin/sixtydbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF5` through the driver's `sixh` property, never sent to the mixer) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sixtypanel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
-| `bin/chrec <device> <seconds> <out.wav>` | Starts IO from cold and records every input channel, reporting when signal first appears and any dropouts (silence allowing the lowest mantissa bit) | no dropouts |
+| `bin/chrec <device> <seconds> <out.wav>` | Starts IO from cold and records every input channel, reporting when signal first appears and any dropouts (silence allowing the lowest mantissa bit); with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
 | `envelope.py <wav>` | Peak level of a `chrec` recording's first channel in 100 ms windows | — |
 | `bin/devprobe [device]` | Dumps the HAL properties that output-device pickers check, and the device's channel counts | — |
 | `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate, says whether the device is at it, and otherwise refuses (the mixers run at 48 kHz only); `try` asks the driver anyway and passes if the driver refuses | — |

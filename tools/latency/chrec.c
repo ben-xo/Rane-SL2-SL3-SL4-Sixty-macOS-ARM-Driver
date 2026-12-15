@@ -1,7 +1,10 @@
-// chrec <device> <seconds> <out.wav>   (device: "mixer" for the attached Sixty-series mixer, or a name)
+// chrec <device> <seconds> <out.wav | ->   (device: "mixer" for the attached Sixty-series mixer, or a name)
 // Start IO on a device from cold, capture every input channel, write a float WAV, and report when signal
 // first appears and any dropouts (runs of >= 32 consecutive silent frames, allowing the lowest mantissa
 // bit: is_silence in common.h) after that.
+// With "-" for the WAV it only holds a stream open: it counts the frames and keeps none, so it writes no WAV
+// and reports no channel, and its memory stays the same however long it runs (hwtest's stream across a rate
+// change at the box, which waits for someone to walk there). So a rate change doesn't stop it then.
 #include <CoreAudio/CoreAudio.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +22,8 @@ static OSStatus proc(AudioObjectID d, const AudioTimeStamp *now, const AudioBuff
     if (!in || in->mNumberBuffers == 0) return 0;
     const AudioBuffer *ab = &in->mBuffers[0];
     UInt32 nch = ab->mNumberChannels, frames = ab->mDataByteSize / (nch * sizeof(float));
+    // Only counted, with "-" for the WAV.
+    if (!g_buf) { g_frames += frames; return 0; }
     // Append each frame, every channel the buffer holds.
     for (UInt32 f = 0; f < frames && g_frames < g_cap_frames; f++, g_frames++)
         for (UInt32 c = 0; c < nch && c < g_nch; c++)
@@ -30,10 +35,12 @@ static void w32(FILE *f, uint32_t v) { fwrite(&v, 4, 1, f); }
 static void w16(FILE *f, uint16_t v) { fwrite(&v, 2, 1, f); }
 
 int main(int argc, char **argv) {
-    if (argc < 4) { fprintf(stderr, "usage: chrec <device> <seconds> <out.wav>\n"); return 2; }
+    if (argc < 4) { fprintf(stderr, "usage: chrec <device> <seconds> <out.wav | ->\n"); return 2; }
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "device not found\n"); return 1; }
-    stop_if_device_changes(d, "chrec");   // a replug or a rate change stops it (common.h)
+    // A replug stops it, and a rate change too, but not with "-" (common.h).
+    int keep = strcmp(argv[3], "-") != 0;
+    if (keep) stop_if_device_changes(d, "chrec"); else stop_if_device_goes(d, "chrec");
     // Read the sample rate and the input channels, and allocate room for the requested time.
     Float64 sr = 48000; UInt32 s = sizeof sr;
     AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
@@ -42,7 +49,7 @@ int main(int argc, char **argv) {
     g_cap_frames = (size_t)(secs * sr);
     g_nch = device_channels(d, kAudioObjectPropertyScopeInput);
     if (!g_nch) { fprintf(stderr, "the device has no inputs\n"); return 1; }
-    g_buf = calloc(g_cap_frames * g_nch, sizeof(float));
+    if (keep) g_buf = calloc(g_cap_frames * g_nch, sizeof(float));
 
     // Start IO from cold and capture, with 300 ms extra to cover start-up.
     AudioDeviceIOProcID id = NULL;
@@ -55,6 +62,7 @@ int main(int argc, char **argv) {
     // Per channel: the peak, the first frame with signal, and the dropouts after it.
     size_t n = g_frames; UInt32 nch = g_nch;
     printf("captured %zu frames, %u channels at %.0f Hz\n", n, nch, sr);
+    if (!keep) return 0;
     for (UInt32 c = 0; c < nch; c++) {
         size_t first = n; float peak = 0;
         for (size_t i = 0; i < n; i++) { float v = g_buf[i * nch + c]; if (v < 0) v = -v; if (v > peak) peak = v; if (first == n && v > 1e-4f) first = i; }
