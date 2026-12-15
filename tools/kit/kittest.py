@@ -558,7 +558,7 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
     return res
 
 
-# Review lens 40: no flasher runs while a mixer is attached, in any form, not even to read its version. The kit and
+# Review lens 40, for what testers run: no flasher, in any form, not even its read-only --check. The kit and
 # the diagnostic never run sixtyflash, and run sixtydump only on its read-only paths.
 # The only lines of theirs that may name sixtyflash: the installed-payload presence lists, which test that each
 # file exists, each with the line that shows it is one (the function it is in, or the loop body after it).

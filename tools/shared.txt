@@ -19,7 +19,7 @@ LICENSE                                            whole    1ebbd3e34237af26da5d
 docs/LOCALISATION.md                               whole    0cb22f5551d7040a767bd54256e37438 all
 docs/MAINTAINING.md                                whole    2766b6fba46659428538d9b42c97515c all
 docs/PHRASES.md                                    whole    999372f478cad71ee5262388543961ca all
-docs/TEST-DESIGN.md                                whole    b084a01a4c366308977a9b941cdaa406 all
+docs/TEST-DESIGN.md                                whole    26aad916f9648680cea2a0c6f0210a7d all
 
 # The scripts, whole.
 tools/check-txlists.sh                             whole    9eb2f686edceb887d4ec0295fe91647d all

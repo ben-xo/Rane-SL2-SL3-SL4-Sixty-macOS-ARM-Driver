@@ -2,7 +2,9 @@
 
 Guidance for anyone changing this repository, human or AI agent. It records the coding standards the code
 follows and the lessons that cost real time to learn, so that later work stays consistent with it. How to set
-up, build, install, test and send a change is in `CONTRIBUTING.md`.
+up, build, install, test and send a change is in `CONTRIBUTING.md`. `docs/MAINTAINING.md` applies only when the
+person you're working for says they're a maintainer of these drivers. Otherwise work in this repository alone, and
+don't copy changes to another one or suggest it.
 
 - `PLAN.md` is the plan: the mixers, the architecture, the phases, the decisions, and the facts that still
   need a mixer.
@@ -18,7 +20,7 @@ up, build, install, test and send a change is in `CONTRIBUTING.md`.
   the kit's results file; `docs/FIELD-FIRMWARE.md` the firmware each test report's mixer runs.
 - `docs/SIMULATOR.md` is the simulated mixer: a debug build's stand-in for a mixer, for running the driver and
   its clients with no mixer, its facts file, what it can't show, and a run-through walkthrough.
-- `docs/TESTING-STATUS.md` is the draft of the pinned "Sixty testing: status" issue testers subscribe to, and
+- `docs/TESTING-STATUS.md` is the text of the pinned "Sixty testing: status" issue testers subscribe to, and
   its per-release comment; `docs/RELEASING.md`, section 7, says when each is posted.
 - `docs/RELEASE-0.1.0.md` is what the first test build will and won't claim, what testers should expect, and
   what is left before it, each with its source.
@@ -28,13 +30,14 @@ up, build, install, test and send a change is in `CONTRIBUTING.md`.
 Read the plan and the engine doc before changing the driver. The driver shares its engine with the Rane SL 2,
 SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver),
 [Rane-SL3-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) and
-[Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)): keep the shared code the
-same as theirs where the hardware allows, so they can later share one code base.
+[Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)).
 
-**The driver has never been run on a mixer.** No Sixty-series mixer has been available. Everything known about
-the mixers comes from Rane's drivers, Api frameworks and firmware, and Serato DJ Pro 2.5.5, and is marked
-[read] (from those binaries) or [inferred]; nothing is [measured]. Treat every fact as unconfirmed until it has
-been checked on a mixer, and say in the docs when it has, with the test configuration.
+**The driver has run on one mixer: a tester's Sixty-Four, with 0.1.1 (#8).** Nobody working on it has a
+Sixty-series mixer, and the Sixty-One, Sixty-Two and Sixty-Eight have never been tried. What that run showed is
+[measured] for the Sixty-Four only: `PLAN.md`, "Measured so far". Everything else known about the mixers comes
+from Rane's drivers, Api frameworks and firmware, and Serato DJ Pro 2.5.5, and is marked [read] (from those
+binaries) or [inferred]. Treat a fact as unconfirmed for a model until it has been checked on one, and say in the
+docs when it has, with the test configuration.
 
 ## What is here
 
@@ -59,7 +62,7 @@ been checked on a mixer, and say in the docs when it has, with the test configur
 | `tools/sim/` | The simulated mixer's facts, `simdata.json`, made a C header at build time by `gen-simdata.py` and read through `simdata.h` by the debug driver's simulator, `sixtysim` (`make sixtysim`, which drives it) and the test kit's simulation; and `sixtysim`'s replay of a tester's results, `replay.m`, which reads and scrubs a results zip in user space; and `sixtysim`'s scripts, `scripts/*.sim`, which `make simtest` runs (`docs/SIMULATOR.md`) |
 | `tools/sixtydiag.sh` | The diagnostic, `sixtydiag`: one text file for a tester's issue |
 | `.github/ISSUE_TEMPLATE/` | The issue forms: one per model, and a catch-all |
-| `tools/shared.txt` | The files the four Rane drivers share, with their md5s and the names each device block sets; `make package` (check-package's check 16) fails on a mismatch. The same in all four |
+| `tools/shared.txt` | The files other Rane drivers use too. Change one like any other file and leave this list alone (`CONTRIBUTING.md`, section 10) |
 | `tools/check-txlists.sh`, `tools/check-package.sh`, `tools/check-sim.sh` | Build checks: the transaction lists' alignment, the built package, and whether a binary holds the simulated mixer |
 | `tools/mark-old-releases.sh` | After a release, the banner on every older release's notes saying where the newest test build is (`docs/RELEASING.md`, section 5) |
 | `tools/install-sixty.sh`, `tools/restart-audio.sh` | Install a local build over an installed package; restart coreaudiod and what goes stale |
@@ -80,23 +83,21 @@ target in the `Makefile` says what it builds.
   command! safety first!"): exactly one action, `--update`, `--check` (`--dry-run`), `--backup-only` or
   `--leave-updater`; with none it prints its usage and exits 2, before reading an image or looking for a
   mixer. Writing needs `--update`. `make flashargstest` checks the rules on a build that touches no device.
-- **No flasher binary runs in any form while a box is attached** (an SL box or a mixer: review lens 40),
-  outside a run plan Ben has approved. That includes `--help`, `--check` and usage errors. The kit and
-  `sixtydiag` never run `sixtyflash`; `tools/firmware/check-firmware-tools.sh` refuses to run with a Rane USB
-  device attached, or when it can't read the USB tree (`rane-attached.sh`, which fails closed; any new script
-  that runs a flasher binary sources it; `test-rane-attached.sh` checks it against a stand-in `ioreg`);
-  `test-sixtyflash-args.sh` builds its own copy that stops after parsing.
+- **A read-only flasher action (`--check`, with `--wait`) may run with a box attached or not** (an SL box or a
+  mixer): it only reads. Every other action runs only as a step in an approved run plan, and never as a test on a
+  working mixer. Scripts that exercise the flasher's other paths still source
+  `tools/firmware/rane-attached.sh` and refuse while a box is attached, or when the USB tree can't be read
+  (`test-rane-attached.sh` checks that against a stand-in `ioreg`); `test-sixtyflash-args.sh` builds its own copy
+  that stops after parsing.
+- **The test kit and `sixtydiag` never run `sixtyflash`, not even `--check`**, and run `sixtydump` only read-only:
+  testers are never asked to run a flasher. `make kittest` checks their sources, and every program each simulated
+  run of the kit started (`captures/programs.txt`).
 - **Recovery from an interrupted update is [inferred], never tried:** the updater lives in flash it refuses
   to write and checks every section at each reset, so an interrupted update should leave the mixer in the
   updater, where `sixtyflash` can write it again. `sixtyflash` keeps Rane's sequence and every check the SL
   flashers have; keep them in any change to it.
 - **There is no way to read the firmware back**: `0x15` reads only the summary table, and only in the
   updater. Don't write tools that pretend to verify more than that.
-- **No flasher runs while a mixer is attached** (review lens 40, Ben, 2026-12-03): not `sixtyflash` in any form,
-  not even `--check` or to read its version, and no dump tool's write mode, unless it is a step in an approved run
-  plan. Identify a build with `strings` or `otool`, or the build log. The test kit and `sixtydiag` never run
-  `sixtyflash` and run `sixtydump` only read-only; `make kittest` checks their sources, and every program each
-  simulated run of the kit started (`captures/programs.txt`).
 - **Don't add gates the official software doesn't have.** The passthrough forwards these commands as Rane's
   driver does; protection belongs in documentation and in the tools, not in a driver-side filter.
 - **Never commit Rane's firmware or binaries**: extracted images, disassembly, Rane's frameworks. They stay in
@@ -115,7 +116,7 @@ target in the `Makefile` says what it builds.
 ## Facts about the mixers
 
 From Rane's binaries and Serato DJ Pro 2.5.5 (`PLAN.md` and the docs give the evidence for each, with
-addresses). None is [measured].
+addresses). What #8's Sixty-Four confirmed is in `PLAN.md`, "Measured so far".
 
 - **The platform is the SL 4's** [read]: an FX2 on each USB port, an ARM, an FPGA, and a TI floating-point DSP
   making the audio. The same USB interfaces and endpoints (isochronous `0x06` OUT, `0x82` IN with implicit
@@ -133,7 +134,7 @@ addresses). None is [measured].
   2k+1 (`docs/SIXTY-AUDIO-ENGINE.md`, "Capture samples"). Compare captured samples allowing the lowest
   mantissa bit (`tools/latency/common.h`).
 - **MIDI is part of the product** [read]: Serato reads every model's controls over MIDI, and connects to the
-  Sixty-Four by a MIDI handshake that the mixer's firmware answers ([inferred] for the last link). The MIDI
+  Sixty-Four by a MIDI handshake that the mixer's firmware answers [measured: #8]. The MIDI
   channel and beat-clock settings belong to the host, not the mixer (`docs/SIXTY-MIDI.md`).
 - **Two USB ports** on the Sixty-Two, Sixty-Four and Sixty-Eight, one on the Sixty-One [read]; port status is
   HID `0x45`.
@@ -219,8 +220,7 @@ that shape the design:
 
 **Docs**
 - `docs/SIXTY-AUDIO-ENGINE.md` is the design record. A fix to the audio engine, connect/status handling or the
-  client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit). A fix to the
-  engine the SL drivers share belongs in those drivers too: `docs/UPSTREAM.md` lists what is pending each way.
+  client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit).
 - When moving content between documents, move it verbatim and check nothing was lost.
 - A reference to another file, in a doc or a comment, names the file and a marker in it that a search finds (a
   heading, a bug catalogue entry, a function or key name, a quoted string), never a line number, which goes
@@ -235,8 +235,6 @@ that shape the design:
 
 ## Rules shared with the SL 2, SL 3 and SL 4 drivers
 
-Where it says "the three drivers", read the SL drivers and this one: the same rules hold here.
-
 1. **No past values in docs either, not only in comments.** Don't write "was 8 ms" or "before X" in docs.
    State the current value and why. History belongs only where a document's purpose is history: the engine
    doc's results table and bug catalogue, commit messages, PR bodies.
@@ -248,24 +246,20 @@ Where it says "the three drivers", read the SL drivers and this one: the same ru
    4.x/5.x support or testing.
 5. **Don't cite related projects the repo doesn't link to,** such as another platform's driver, in docs,
    comments, commits or PRs. Never name private projects at all.
-6. **Port fixes between the drivers as they are.** Keep the same names, structure, comments and commit split,
-   and adapt only what the hardware needs. A fix to the shared engine goes into all three drivers.
-7. **Don't refactor except to bring the three drivers' structure into line.** Other refactors wait for the
-   merge.
-8. **Draft PRs, which the maintainer marks ready.** Stacked PRs are numbered higher than the PRs they depend
+6. **Draft PRs, which the maintainer marks ready.** Stacked PRs are numbered higher than the PRs they depend
    on.
-9. **Before editing a PR description, fetch the live body and edit that.** Maintainers add screenshots on
+7. **Before editing a PR description, fetch the live body and edit that.** Maintainers add screenshots on
    GitHub. Bodies edited on the web come back with CRLF line endings, so keep them, and diff to check that
    only your lines changed.
-10. **A branch starts from an up-to-date main.**
-11. **Prose spells the model with a space: "SL 2", "SL 3", "SL 4".** Identifiers keep `SL2`, `SL3`, `SL4`.
-12. **Static analysis comes before asking for physical tests:** code, firmware, Rane's binaries. Ask for a
+8. **A branch starts from an up-to-date main.**
+9. **Prose spells the model with a space: "SL 2", "SL 3", "SL 4".** Identifiers keep `SL2`, `SL3`, `SL4`.
+10. **Static analysis comes before asking for physical tests:** code, firmware, Rane's binaries. Ask for a
     tester's time only for what can't be settled that way.
-13. **A driver behaviour change needs the analysis first:** recoverability, which stage causes the problem,
+11. **A driver behaviour change needs the analysis first:** recoverability, which stage causes the problem,
     what the official driver does, platform guidance, what the firmware intends.
-14. **Interactive tests run in the tester's own Terminal.** Commands that need `sudo` are given to the tester
+12. **Interactive tests run in the tester's own Terminal.** Commands that need `sudo` are given to the tester
     one at a time. Work that needs no `sudo` is batched.
-15. **Know what a command does to other audio devices before running it.**
+13. **Know what a command does to other audio devices before running it.**
     - `install-slx.sh`, `make install`, `restart-audio.sh` and the package restart `coreaudiod`, which stops
       every audio device on the Mac.
     - `dptest.sh` (and so `make hwtest --loopback`) loads every CPU core for about 30 s.
@@ -275,12 +269,12 @@ Where it says "the three drivers", read the SL drivers and this one: the same ru
 
 `CONTRIBUTING.md`, sections 8 and 9. Beyond them, here:
 
-- **While releases are pre-releases, commit straight to `main`; from the first full release, every change is a
-  pull request** (draft, which the maintainer marks ready; Ben, 2026-12-07), and users get released versions
-  (`PLAN.md`, section 8). Either way, each push leaves `main` finished and coherent: a port lands with its
-  adaptation, never as a step that still names the source driver.
-- **Port first, then adapt.** A file from the SL 4 goes through `docs/UPSTREAM.md`'s rename map and is
-  committed as the port, with nothing else; each adaptation follows in a commit of its own, and
+- **Maintainers: while releases are pre-releases, commit straight to `main`; from the first full release, every
+  change is a pull request** (draft, which the maintainer marks ready; Ben, 2026-12-07), and users get released
+  versions (`PLAN.md`, section 8). Either way, each push leaves `main` finished and coherent: a port lands with
+  its adaptation, never as a step that still names the source driver. Contributors always open a pull request.
+- **Maintainers: port first, then adapt.** A file from the SL 4 goes through `docs/UPSTREAM.md`'s rename map and
+  is committed as the port, with nothing else; each adaptation follows in a commit of its own, and
   `docs/UPSTREAM.md` records the file.
 
 ## Testing
@@ -304,7 +298,7 @@ and 6. Which tests each kind of change needs:
   check an install and uninstall on a Mac with no mixer (`make runthrough` does), and it doesn't run against
   the simulated mixer (hwtest refuses it).
 - Audio changes: the loopback through the mixer (USB out to a channel, the channel to the record bus, the
-  record bus back to USB in: `tools/latency/README.md`, [inferred] until checked). Then
+  record bus back to USB in: `tools/latency/README.md`; measured on a Sixty-Four, [inferred] on the others). Then
   `tools/latency/dptest.sh` and `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have
   changed. Use the debug hooks (`sixtydbg stall`, `sixtydbg errpkts`) to reproduce stalls and errors instead
   of waiting for them.
@@ -331,7 +325,7 @@ and 6. Which tests each kind of change needs:
   on a person is two lines from one printf, each newline-terminated and flushed at once, before the tool
   blocks on input or on a condition: the instruction first, then what it waits for and its step id:
 
-  ```
+  ```text
   >>> Unplug the SIXTY-EIGHT's USB cable.
       (waits up to 300 s for the change; phys.replug.idle.unplug)
   ```

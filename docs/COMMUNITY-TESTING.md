@@ -163,9 +163,9 @@ steps that need the tester, grouped by where the tester is.
 - Serato DJ Pro 2.5.5.
 
 **Never asked, in any test page, issue reply or script:**
-- `sixtyflash` in any form, not even `--check` or to read its version, or any firmware update: no flasher runs
-  while a mixer is attached unless it is a step in an approved run plan, which only a maintainer makes (review
-  lens 40);
+- `sixtyflash` in any form, not even its read-only `--check`, or any firmware update: a tester is never asked to run
+  a flasher (`AGENTS.md`, "Safety first"), and one writes to a mixer only as a step in an approved run plan, which
+  only a maintainer makes;
 - any command marked ⚠ (`0x14`, `0x16`, `0x17`, `0x1a`, `0x1b`), sent by any tool;
 - MIDI to the mixer other than what Serato DJ Pro 2.5.5 sends it on every connect (the model's
   `init_midi_string`, and on the Sixty-Four the handshake request): no sysex, note or controller of unknown

@@ -23,9 +23,10 @@ word for word, in all four drivers.
 3. **Physical steps are minimised.** Every step must test something the change needs. Never add one for a
    condition that doesn't matter: the loopback cable stays in (a loop through it is harmless), and the wiring
    and hub depth stay as they are.
-4. **Safe with whatever is attached.** Nothing writes to a box's firmware or EEPROM in a test run. A flasher
-   runs only as an approved step, behind the attached-device guard (`rane-attached.sh`) where a script runs
-   it.
+4. **Safe with whatever is attached.** Nothing writes to a box's firmware or EEPROM in a test run. A
+   flasher's read-only check (`--check`) may run with a box attached or not; anything that can write runs only
+   as a step in an approved run plan. A script that exercises the flasher's other paths refuses while a box is
+   attached (`rane-attached.sh`).
 
 ## Prompts
 
@@ -35,7 +36,7 @@ word for word, in all four drivers.
    only for checks the box can show: the SL 2 has no THRU lamps, so its thru is checked by ear at the mixer,
    in Serato's deck display or with the panel; only the SL 4 has THRU lamps. Machine detail (the wait, the step
    id) goes on the next line, after it, never translated:
-   ```
+   ```text
    >>> Flip the LEFT (3-4) switch to PHONO.
        (waits up to 300 s for the change; phys.switch.left.flip)
    ```

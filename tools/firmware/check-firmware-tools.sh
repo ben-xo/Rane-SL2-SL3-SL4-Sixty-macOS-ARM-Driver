@@ -56,8 +56,8 @@ expect() {
     fi
 }
 
-# Never with a Rane USB device attached (review lens 40: no flasher binary runs while a box is attached,
-# outside an approved run plan): every run below returns before looking for a mixer, but the rule doesn't
+# Never with a Rane USB device attached (AGENTS.md, "Safety first": a script that exercises more of the flasher than
+# its read-only --check refuses then): every run below returns before looking for a mixer, but the guard doesn't
 # depend on that. The guard fails closed: if the USB tree can't be read, nothing runs (rane-attached.sh).
 . "$(dirname "$0")/rane-attached.sh"
 no_rane_attached check-firmware-tools || exit 1

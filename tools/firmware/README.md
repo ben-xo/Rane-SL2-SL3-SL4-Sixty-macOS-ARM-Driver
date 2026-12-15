@@ -151,8 +151,9 @@ tests it against a stand-in `ioreg`.
 - `sixtyflash.m` — the flasher. Each model's values are in one table at the top.
 - `sixty-firmware-install.sh` — install images next to the HAL driver for `sixtyflash`.
 - `check-firmware-tools.sh` — the checks above, without a mixer.
-- `rane-attached.sh` — the check that no Rane USB device is attached, failing closed, for any script that runs
-  a flasher binary; `test-rane-attached.sh` tests it.
+- `rane-attached.sh` — the check that no Rane USB device is attached, failing closed (it also stops when the USB
+  device tree can't be read), for any script that exercises more of the flasher than its read-only `--check`:
+  such a script sources it first, and refuses while a box is attached. `test-rane-attached.sh` tests it.
 - `test-sixtyflash-args.sh` — sixtyflash's argument rules, on a build that stops after parsing them.
 
 Outside this folder: `tools/sixtydump.m` reads what can be read safely (through the driver for a running

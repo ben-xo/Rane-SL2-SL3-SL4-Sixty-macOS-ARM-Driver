@@ -11,6 +11,8 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Changed and fixed, for people working on the driver
 
+- `CONTRIBUTING.md` starts with how to test the driver and report a bug, asks contributors to change this repository only, and no longer asks them to sign commits. `AGENTS.md` says the driver has run on one Sixty-Four (#8).
+- `sixtyflash --check`, which only reads, may run with a mixer attached. Every other action still runs only as a step in an approved run plan, and the test kit and the diagnostic never run it at all.
 - The maintainers' steps have a page of their own, `docs/MAINTAINING.md`, and there is a pull request template. A contributor changes this repository only: a changed file that the other Rane drivers use too is a `NOTE` from `make package`, which passes, and fails only in the maintainers' strict mode (`STRICT=1`).
 - Each model's issue form takes `make validate`'s summary as well as the test kit's file, and the summary's lines about times say they are for the maintainers.
 - The simulated Sixty-Four, in the debug driver and in the test kit's own simulation, sends the beat clock #8's did, an `F8` every 27 ms, so what a running clock does to the MIDI driver and the kit can be tested with no mixer.
