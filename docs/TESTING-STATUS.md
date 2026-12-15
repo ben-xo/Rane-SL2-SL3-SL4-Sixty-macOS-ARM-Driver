@@ -1,9 +1,9 @@
 # The testing status issue
 
-The draft of the first post of "Sixty testing: status", a pinned, locked GitHub issue that testers subscribe to
-for one short comment per test build (Ben, 2026-12-04). It is created on 0.1.0's release day, with this text
-shown to the maintainers first, then pinned and locked (`docs/RELEASING.md`, section 7). Each release after that
-adds one comment, from the template at the end. Testers read the post, so it stays plain: no file paths but
+The text of the first post of "Sixty testing: status" (#4), a pinned, locked GitHub issue that testers subscribe to
+for one short comment per test build (Ben, 2026-12-04; `docs/RELEASING.md`, section 7). A change to the post is
+shown to the maintainers first, then made here and there. Each release adds one comment, from the template at the
+end. Testers read the post, so it stays plain: no file paths but
 the download's, no question IDs.
 
 ---
@@ -16,36 +16,51 @@ we answer there, and say there when a build fixes what you found.
 
 The newest test build is always at the top of https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases
 
-**What 0.1.0 is.** The first test build of a new Mac driver for the Rane Sixty-One, Sixty-Two (and Sixty-Two Z),
-Sixty-Four and Sixty-Eight, for Apple Silicon and Intel Macs on macOS 12 (Monterey) or later. Nobody working on
-it has a Sixty-series mixer, so it has never been run on one, and it may not work at all. What it knows about
-the mixers comes from Rane's own drivers and firmware, and from Serato DJ Pro 2.5.5.
+**What this is.** Test builds of a new Mac driver for the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four
+and Sixty-Eight, for macOS 12 (Monterey) or later. Nobody working on it has a Sixty-series mixer, so we rely on
+owners to test it. What we haven't tested comes from Rane's own drivers and firmware, and from Serato DJ Pro 2.5.5.
+
+**What has been tested so far:**
+
+| Mixer | Result |
+|---|---|
+| Sixty-Four | **Works**, in one tester's run (#8): driver 0.1.1, firmware 1.11, USB port A, an Apple silicon Mac on macOS 27.2.1 |
+| Sixty-One | Never tried |
+| Sixty-Two, Sixty-Two Z | Never tried |
+| Sixty-Eight | Never tried |
+
+On that Sixty-Four, audio played and recorded through the mixer with no glitches in a 30-second test, and a round
+trip of 7.6 ms at a 32-frame buffer. MIDI worked, the mixer came back after an unplug and after the Mac slept, and
+Serato DJ Pro 2.5.5 accepted it and played through it. The driver changes made since 0.1.1 haven't been tried on a
+mixer.
 
 **What to test.**
 1. Download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip` from the release, unzip it, and read `README.txt` (in
    Spanish: the `Español` folder, `LEEME.txt`).
 2. Run `Install.command`. The first time, macOS blocks it: `README.txt`, "IF MACOS BLOCKS IT", says what to do.
-3. Plug in your mixer and run `Test-Kit.command`. Keep the mixer's master, booth and headphone levels low. It
-   is guided: about 18 min on a Sixty-Four; not yet timed on the other models (without the optional steps). It
+3. Plug in your mixer, keep its master, booth and headphone levels down, and run `Test-Kit.command`. It is
+   guided: about 18 min on a Sixty-Four; not yet timed on the other models. That's without the optional steps. It
    plays only quiet tones, asks you to do a few things at the mixer and a few questions, and never touches the
    mixer's firmware.
-4. Open a new issue with your model's test report form, and attach the zip it writes on your Desktop.
+4. Open a new issue with your model's test report form, and attach the file the kit's last lines name: the zip it
+   left on your Desktop.
 
-Run `Diagnostic-Capture.command` for when something's wrong: no questions, one text file on your Desktop to
-attach to a Bug report. Never test before a gig. `Uninstall.command` removes the driver.
+`Diagnostic-Capture.command` is for when something's wrong: no questions, one text file on your Desktop to attach
+to a Bug report. Never test before a gig. `Uninstall.command` removes the driver.
 
-**What we most want to know first:** whether your Mac sees the mixer and plays through it, and which firmware
-your mixer runs (the test kit and the diagnostic record it).
+**What we most want to know:** whether the Sixty-One, Sixty-Two, Sixty-Two Z and Sixty-Eight work at all, and which
+firmware your mixer runs (the test kit and the diagnostic record it).
 
-**You need:** a Mac on macOS 12 (Monterey) or later, Apple Silicon or Intel; the mixer and its USB cable; and
-Serato DJ Pro 2.5.5 if you want to test DVS (later versions don't support these mixers for DVS).
+**You need:** an Apple silicon Mac on macOS 12 (Monterey) or later; the mixer and its USB cable; and Serato DJ
+Pro 2.5.5 if you want to test DVS (later versions don't support these mixers for DVS).
 
-**Known problems in 0.1.0:**
-- never tried on any of the four mixers, on any Mac;
-- Serato DJ Pro 2.5.5 finding the mixer, and playing with timecode (DVS): never tried;
-- the Sixty-Four with Serato: part of how Serato checks it's talking to a Sixty-Four is our best guess;
+**Known problems:**
+- it probably won't work on an Intel Mac yet. Nobody has tried it on one with a mixer, but two people on Intel Macs
+  report that our Rane SL 2 driver can't open the SL 2, and this driver finds the mixer the same way;
+- the Sixty-One, Sixty-Two and Sixty-Eight have never been tried, so on those it may not work at all;
 - the Sixty-Two Z should look like a Sixty-Two to your Mac, but nobody has checked;
-- a second computer on the mixer's other USB port at the same time, and Intel Macs: never tried;
+- playing with timecode (DVS) in Serato DJ Pro 2.5.5: never tried, on any mixer;
+- a second computer on the mixer's other USB port at the same time: never tried;
 - not there, on purpose: no volume control on the Mac (use the mixer's faders and master level), 48 kHz only,
   and no firmware updates (keep the firmware your mixer has);
 - installing it removes Rane's own driver for these mixers. Uninstalling removes this one, and you can then put
