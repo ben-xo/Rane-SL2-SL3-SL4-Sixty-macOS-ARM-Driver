@@ -49,6 +49,8 @@
     double _sourceAmp;
     double _connectedAt;            /* when the mixer was last connected */
     double _clockAt;                /* the Sixty-Four's next beat-clock report */
+    BOOL _bpmSysex;                 /* the answer sim.bpm_sysex: on: the state dump starts with the BPM sysex, as #8's had one */
+    BOOL _sameLocation;             /* the answer sim.usb_location: same: the mixer is at one USB location on either jack */
     BOOL _noDump;                   /* the answer sim.dump: never: the mixer sends no state dump, and its clock goes on */
     BOOL _clockToHost;              /* the answer sim.beat_clock_send: on: the MIDI driver's beat-clock send setting, off by
                                        default, so the clock reaches CoreMIDI too */
@@ -89,6 +91,8 @@
         _attached = ![_answers[@"sim.usb"] isEqual:@"late"];
         _noDriver = [_answers[@"sim.driver_device"] isEqual:@"never"];
         _noDump = [_answers[@"sim.dump"] isEqual:@"never"];
+        _bpmSysex = [_answers[@"sim.bpm_sysex"] isEqual:@"on"];
+        _sameLocation = [_answers[@"sim.usb_location"] isEqual:@"same"];
         _clockToHost = [_answers[@"sim.beat_clock_send"] isEqual:@"on"];
         _lastFrames = (uint64_t)([_answers[@"sim.earlier_stream_s"] doubleValue] * KIT_RATE);
         _connectedAt = -600;
@@ -190,6 +194,7 @@
 - (void)stateDumpAt:(double)t {
     if (![self reportsOn:t] || _noDump) return;
     NSMutableArray<NSData *> *msgs = [NSMutableArray array];
+    if (_bpmSysex) [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xF0, 0x17, 0x54, 0x00, 0xF7 } length:5]];
     SimdataCtl ctl[64];
     int n = simdata_controls(_sm, ctl, 64);
     for (int i = 0; i < n; i++) {
@@ -218,11 +223,12 @@
     size_t len = d.length;
     for (size_t i = 0; i + 3 < len + 1; i++)
         if (len - i >= 4 && m[i] == 0xF0 && m[i + 1] == 0x17 && m[i + 2] == 0x04 && m[i + 3] == 0xF7) [self stateDumpAt:t];
-    /* The Sixty-Four answers the handshake request: the request's header, and the facts' fixed, fake 16
-       nibbles (no key, no cipher). */
+    /* The Sixty-Four answers the handshake request: the request's header, with the answer's last byte, its random
+       byte, and the facts' fixed, fake 16 nibbles (no key, no cipher). */
     if (_m->bit == KM64 && len == 26 && m[0] == 0xF0 && m[1] == 0x00 && [self reportsOn:t]) {
         uint8_t a[26];
         memcpy(a, m, 9);
+        a[7] = SIMDATA_HANDSHAKE_REPLY_TYPE;
         memcpy(a + 9, kSimdataHandshakeNibbles, 16);
         a[25] = 0xF7;
         [self queue:[self report:0x40 hidi:a length:26] at:t + SIMDATA_HANDSHAKE_REPLY_MS / 1000.0];
@@ -417,7 +423,7 @@
 
 - (NSArray<NSDictionary *> *)usbDevices {
     if (!_attached) return @[];
-    return @[ kit_sim_usb_entry(_sm, _port, _spec != nil, _m->bit == KM62Z ? @"SIMULATED-SERIAL-0042" : @SIMDATA_SERIAL) ];
+    return @[ kit_sim_usb_entry(_sm, _sameLocation ? 0 : _port, _spec != nil, _m->bit == KM62Z ? @"SIMULATED-SERIAL-0042" : @SIMDATA_SERIAL) ];
 }
 
 - (NSDictionary *)nameMatch:(NSString *)name {

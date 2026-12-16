@@ -918,7 +918,7 @@ static void step_handshake(KitRun *k) {
     [k midiSend:req];
     NSDictionary *first = wait_midi(k, t0, 5.0, ^BOOL(NSData *d) { return d.length && ((const uint8_t *)d.bytes)[0] == 0xF0; });
     NSData *fb = first[@"bytes"];
-    BOOL isAnswer = fb.length >= 8 && !memcmp(fb.bytes, req.bytes, 8);
+    BOOL isAnswer = fb && kit_is_handshake_answer(fb.bytes, fb.length);
     [k part:@"HS-05" name:@"after_init" status:first ? ANS : FLD
       value:@{ @"first_sysex": fb ? hexd(fb) : [NSNull null], @"is_the_answer": @(isAnswer) } evidence:nil
       notes:@"Serato takes the first sysex after its request as the answer"];
@@ -1713,6 +1713,7 @@ static void step_sleep(KitRun *k) {
 /* The jacks labelled USB A and USB B (PORT-01), and the Sixty-Four's handshake on each (HS-06). */
 static void step_ports(KitRun *k) {
     NSMutableDictionary *v = [NSMutableDictionary dictionary], *hs = [NSMutableDictionary dictionary];
+    id locA = nil;   /* where on the Mac's USB the mixer was, on the first jack */
     int done = 0;
     for (int j = 0; j < 2; j++) {
         NSString *jack = j ? @"B" : @"A", *ph = j ? @"{rear.usb_b}" : @"{rear.usb_a}";
@@ -1727,9 +1728,11 @@ static void step_ports(KitRun *k) {
         uint8_t r[KIT_REPORT_LEN] = { 0 };
         BOOL ok = [k query:0x45 reply:r];
         NSDictionary *dev = [k.be usbDevices].firstObject;
+        id loc = dev[@"props"][@"locationID"];
+        if (!j) locA = loc;
         v[jack] = @{ @"0x45_this_port_index": ok ? @(r[5]) : [NSNull null], @"product_id": dev[@"props"][@"idProduct"] ?: [NSNull null],
                      @"serial": [dev[@"props"][@"kUSBSerialNumberString"] isEqual:@"RH.01.00"] ? @"RH.01.00" : @"other",
-                     @"location_differs_from_A": j && v[@"A"] && [v[@"A"] isKindOfClass:[NSDictionary class]] ? @(YES) : [NSNull null] };
+                     @"location_differs_from_A": j && locA && loc ? @((BOOL)![loc isEqual:locA]) : [NSNull null] };
         done++;
         if (k.model->bit == KM64) {
             double until = [k.be now] + 10;

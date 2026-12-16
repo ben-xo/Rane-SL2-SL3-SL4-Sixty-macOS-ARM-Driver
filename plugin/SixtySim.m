@@ -264,11 +264,12 @@ static void sim_take_midi(const uint8_t *b, size_t n) {
         const uint8_t *s = b + i;
         if (len == 4 && s[1] == 0x17 && s[2] == 0x04)
             dispatch_async(g_sim_q, ^{ sim_state_dump(); });
-        /* Serato's request: F0 00 20 7F, 22 more bytes, F7. The answer: its 9-byte header, the facts' 16
-           nibbles (no key: never a real answer), F7. */
+        /* Serato's request: F0 00 20 7F, 21 more bytes, F7. The answer: its first 9 bytes, with the answer's own last
+           header byte, the facts' 16 nibbles (no key: never a real answer), F7. */
         if (sixty_model()->pid == SIM_PID_SIXTY_FOUR && len == 26 && s[1] == 0x00 && s[2] == 0x20 && s[3] == 0x7F) {
             uint8_t a[26], r[HID_REPORT_LEN];
             memcpy(a, s, 9);
+            a[7] = SIMDATA_HANDSHAKE_REPLY_TYPE;
             memcpy(a + 9, kSimdataHandshakeNibbles, 16);
             a[25] = 0xF7;
             sim_hidi_report(a, 26, r);

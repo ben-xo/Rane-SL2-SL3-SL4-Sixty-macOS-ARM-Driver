@@ -60,9 +60,13 @@
       "value": 8, "tag": "sim", "ids": ["HS-03"],
       "what": "how long the simulated Sixty-Four takes to answer the handshake request [measured: #8, a Sixty-Four: 12.2 ms median, through CoreMIDI]"
     },
+    "handshake_reply_type": {
+      "value": 2, "tag": "measured", "ids": ["HS-02"],
+      "what": "the last byte of the Sixty-Four's handshake answer's 8-byte header, where the request has 1 [measured: #8]; the rest of the header is the request's"
+    },
     "handshake_nibbles": {
       "value": [15, 10, 12, 14, 15, 10, 12, 14, 15, 10, 12, 14, 15, 10, 12, 14], "tag": "sim", "ids": ["HS-01", "HS-02"],
-      "what": "the 16 nibbles of the simulated Sixty-Four's handshake answer, after the request's 9-byte header: F A C E repeated, the same for every challenge. Fixed and fake: the simulator holds no key, and Serato rejects it, as it should"
+      "what": "the 16 nibbles of the simulated Sixty-Four's handshake answer, after its header and the request's random byte: F A C E repeated, the same for every challenge. Fixed and fake: the simulator holds no key, and Serato rejects it, as it should"
     },
     "challenge_reply": {
       "value": "SIM-FAKE", "tag": "sim", "ids": ["API-01"],

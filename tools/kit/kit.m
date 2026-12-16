@@ -5,6 +5,7 @@
  */
 #import "kit.h"
 #include "hidi.h"
+#include "simdata.h"
 #include <sys/stat.h>
 
 #include <SystemConfiguration/SystemConfiguration.h>
@@ -271,6 +272,14 @@ BOOL kit_midi_allowed(const uint8_t *b, size_t n, const SixtyModel *sm, NSString
     }
     if (why) *why = @"MIDI that isn't the model's init_midi_string or the Sixty-Four's handshake request";
     return NO;
+}
+
+/* The mixer's answer to that request, by its shape: the request's length and its header but for the last byte, which
+   is 02 where the request's is 01, then a byte, 16 nibbles and F7 [measured: #8]. Not whether the answer is right. */
+BOOL kit_is_handshake_answer(const uint8_t *b, size_t n) {
+    if (n != KIT_HANDSHAKE_LEN || memcmp(b, kHandshakeHead, 7) || b[7] != SIMDATA_HANDSHAKE_REPLY_TYPE || b[8] > 0x7F || b[25] != 0xF7) return NO;
+    for (int i = 9; i < 25; i++) if (b[i] > 0x0F) return NO;
+    return YES;
 }
 
 BOOL kit_has_message(const uint8_t *bytes, size_t n) {

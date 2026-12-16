@@ -21,8 +21,9 @@ guesses; `sixtysim facts` lists which. What it can never show is listed under "W
     port. The ⚠ commands (`0x14`, `0x16`, `0x17`, `0x1a`, `0x1b`) are refused (`0xFE`), each with a log line.
   - **The mixer's MIDI.** A Hidi message from the host (`0x41`) is answered `0x41`. `F0 17 04 F7` brings the
     state dump: every control's current value, one message a report, and on the Sixty-Eight its active port.
-    On the Sixty-Four, Serato's handshake request gets a dummy answer of the right shape: the request's 9-byte
-    header, 16 fixed nibbles (`F A C E` four times), `F7`. It holds no key and is never a real answer. The
+    On the Sixty-Four, Serato's handshake request gets a dummy answer of the right shape: the request's 8-byte
+    header, ending `02` where the request's ends `01` [measured: #8], its random byte, 16 fixed nibbles (`F A C E`
+    four times), `F7`. It holds no key and is never a real answer. The
     Sixty-Four also sends its beat clock all the time its reports are on, an `F8` every 27 ms [measured: #8]; it isn't
     counted in `sixtysim status`'s reports sent, and a replay of a tester's reports has their own instead. The
     model's other `init_midi_string` messages are taken and do nothing.

@@ -186,6 +186,16 @@ static int self_test(void) {
            !kit_has_message(NULL, 0));
     EXPECT("a message beside a beat clock is missed", kit_has_message((const uint8_t[]){ 0xF8, 0xB0, 0x35, 0x20 }, 4) &&
            kit_has_message((const uint8_t[]){ 0xF0, 0x17, 0xF7 }, 3) && kit_has_message((const uint8_t[]){ 0x20, 0x40 }, 2));
+    /* The handshake's answer, by its shape: its header's last byte isn't the request's. */
+    uint8_t ha[26] = { 0xF0, 0x00, 0x20, 0x7F, 0x01, 0x02, 0x01, 0x01, 0x42 };
+    ha[25] = 0xF7;
+    EXPECT("the handshake request is taken for its answer", !kit_is_handshake_answer(ha, 26));
+    ha[7] = 0x02;
+    EXPECT("the handshake's answer isn't recognised", kit_is_handshake_answer(ha, 26));
+    EXPECT("a cut-off handshake answer is taken for one", !kit_is_handshake_answer(ha, 25));
+    ha[12] = 0x10;
+    EXPECT("a handshake answer with a byte past a nibble is taken for one", !kit_is_handshake_answer(ha, 26));
+    EXPECT("the BPM sysex is taken for the handshake's answer", !kit_is_handshake_answer((const uint8_t[]){ 0xF0, 0x17, 0x54, 0x00, 0xF7 }, 5));
     printf("sixtykit self-test: %s (%d failures)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;
 }

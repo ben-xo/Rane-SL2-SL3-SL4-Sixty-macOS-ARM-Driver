@@ -33,6 +33,7 @@ FACTS = {
     "beat_clock_ms": "ms",
     "port_sysex": "byte",
     "handshake_reply_ms": "ms",
+    "handshake_reply_type": "byte",
     "handshake_nibbles": ("nibbles", 16),
     "challenge_reply": ("ascii", 8),
     "bridge_alone_reply": "byte",

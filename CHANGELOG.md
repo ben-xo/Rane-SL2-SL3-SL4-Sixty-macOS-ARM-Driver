@@ -12,6 +12,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 - **The test kit no longer takes the mixer's beat clock for an answer.** A Sixty-Four sends a MIDI beat clock all the time, so the kit's MIDI checks (the state request, MIDI through CoreMIDI, after a replug, after a sleep, the Api frameworks) could pass with no real answer, and it counted the clock's reports as the answer's. They now need a message that isn't beat clock. The one tester's results were checked again: every request in them had a real answer.
 - **The MIDI driver no longer warns in the log that its notifications may be lost when they aren't.** With a Sixty-Four's beat clock running, its safety check could find a report a few milliseconds before that report's own notification, and log it as lost. The warning was harmless. The test kit now reports that warning as a problem when it appears. Reproduced and fixed on a simulated mixer, not tried on a real one.
+- **Two answers in the test kit's results are now really tested.** Whether the mixer's two USB ports are at different places on the Mac's USB was always `true`, without being compared, and whether the first reply after Serato's handshake request was the Sixty-Four's answer to it was always `false`. Don't use either from an earlier kit's results, #8's included (`docs/KIT-RESULTS.md`).
 
 ### Changed and fixed, for people working on the driver
 

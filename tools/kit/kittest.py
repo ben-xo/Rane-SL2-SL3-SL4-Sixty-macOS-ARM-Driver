@@ -63,6 +63,9 @@
    Then a run whose simulated driver logs that line at the first stream's stop (sim.nonfinite: 3): FMT-03 is
    answered with 3 non-finite samples in one stream, the samples it captured, and the line in the record and its
    evidence.
+   Then two Sixty-Four runs that HS-05's is_the_answer and PORT-01's location_differs_from_A must tell apart: the
+   handshake's answer first and a USB location per jack, true and true; the state dump's BPM sysex first
+   (sim.bpm_sysex: on) and one location for both (sim.usb_location: same), false and false.
    Then the paths that test less, each leaving one file to attach: a run whose driver never has a device for the
    mixer (sim.driver_device: never) runs only the steps that need no driver, asks nothing else, and writes its zip
    with the diagnostic and the driver's log, the driver's device the one failed check; a mixer connected only at the
@@ -1036,6 +1039,22 @@ def main():
             got = (rec["parts"]["no_safety_net"], rec["status"], rec["value"]["no_safety_net"]["safety_net_line"])
             check(got == (want, "answered" if want == "answered" else "partial", want == "failed") and line == (said != "none"),
                   f"{tag} SYS-01's part is {want} ({got}; the line {'is' if line else 'is not'} in the log)")
+    # 3c1c. HS-05's is_the_answer and PORT-01's location_differs_from_A follow what the mixer does: the handshake's answer
+    # comes first, or the state dump's BPM sysex does (sim.bpm_sysex); the two jacks are two USB locations, or one
+    # (sim.usb_location).
+    for name, answers, want in (("the answer first, two locations", {}, (True, True)),
+                                ("the BPM sysex first, one location", {"sim.bpm_sysex": "on", "sim.usb_location": "same"}, (False, False))):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = run_sim("sixty-four", answers, tmp)
+            zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+            if not check(r.returncode == 0 and zpath.exists(), f"{name}: the run finishes, its zip written"):
+                print(r.stdout[-2000:], r.stderr[-2000:])
+                continue
+            recs = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))["records"]
+            jacks = recs["PORT-01"]["value"]["jacks"]
+            got = (recs["HS-05"]["value"]["after_init"]["is_the_answer"], jacks["B"]["location_differs_from_A"])
+            check(got == want and jacks["A"]["location_differs_from_A"] is None,
+                  f"{name}: is_the_answer and location_differs_from_A are {want} (got {got})")
     # 3c2. Serato still running after the tester's Return: the kit says so and asks again, at the start and after the
     # Serato steps, until it has quit (sim.serato_stays: how many Returns each prompt takes).
     with tempfile.TemporaryDirectory() as tmp:

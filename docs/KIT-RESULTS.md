@@ -127,6 +127,11 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
   gives the run and the time at the mixer as its `Time:` line, and `tools/timings.sh <zip>` as the texts give
   times (`docs/PHRASES.md`, section 2), with each step's seconds.
 
+**Two values not to use from a kit up to 0.1.3**, #8's results included: HS-05's `is_the_answer` is always `false`
+there, as it was compared with the request's header, which a Sixty-Four's answer doesn't repeat (judge by
+`first_sysex`); and PORT-01's `location_differs_from_A` is always `true` for the second jack, as nothing was compared.
+From 0.1.4 both are tested.
+
 ## What is never in it
 
 As `docs/COMMUNITY-TESTING.md`, section 1, says, and `make kittest` checks: no user or host name, no path

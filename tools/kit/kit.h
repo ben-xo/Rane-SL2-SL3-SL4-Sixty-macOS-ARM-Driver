@@ -384,6 +384,8 @@ BOOL kit_midi_allowed(const uint8_t *bytes, size_t n, const SixtyModel *sm, NSSt
 /* Whether MIDI from the mixer says anything: a byte that isn't real-time (F8 and above). The Sixty-Four sends its
    beat clock all the time, so a report or a message with only real-time bytes answers nothing. */
 BOOL kit_has_message(const uint8_t *bytes, size_t n);
+/* Whether a sysex has the shape of the Sixty-Four's answer to the handshake request. */
+BOOL kit_is_handshake_answer(const uint8_t *bytes, size_t n);
 
 /* The questions and steps (steps.m). */
 typedef struct {
