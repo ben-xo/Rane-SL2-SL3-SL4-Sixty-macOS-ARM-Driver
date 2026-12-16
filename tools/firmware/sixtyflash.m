@@ -963,6 +963,11 @@ static const flash_model_t *model_for_arg(const char *arg) {
     return NULL;
 }
 
+/* --check's answer for an image --update refuses without --force: it isn't Rane's known build for model m. */
+static void say_not_known(const flash_model_t *m) {
+    printf("check: --update would not write it: it isn't Rane's known build for the %s (--update --force writes it anyway)\n", m->name);
+}
+
 /* --check IMAGE: the checks sixtyflash makes of an image before it writes one, on that file alone,
    for model m (or, if m is NULL, the model its header names). No mixer is looked for: nothing here
    touches USB or the driver. 0 if --update would write it (without --force), 1 if not. */
@@ -979,10 +984,7 @@ static int check_image_only(const char *path, const flash_model_t *m) {
     }
     image_t im = {0};
     if (!load_image(path, m, &im)) return 1;
-    if (!im.known) {
-        printf("check: --update would not write it: it isn't Rane's known build for the %s (--update --force writes it anyway)\n", m->name);
-        return 1;
-    }
+    if (!im.known) { say_not_known(m); return 1; }
     printf("check: the image passes every check sixtyflash makes before writing a %s\n", m->name);
     return 0;
 }
@@ -1076,11 +1078,13 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    /* The image for its model (--leave-updater writes none, but compares with one if there is one). */
+    /* The image for its model (--leave-updater writes none, but compares with one if there is one). --check refuses
+       what --update would. */
     image_t im = {0};
     bool have_image = !backup_only && load_image(fw, model, &im);
-    if ((!have_image && !leave && !backup_only) || (have_image && !im.known && !force && update)) {
-        if (have_image) printf("not writing an image that isn't Rane's known build for the %s without --force\n", model->name);
+    if ((!have_image && !leave && !backup_only) || (have_image && !im.known && !force && (update || check))) {
+        if (have_image && check) say_not_known(model);
+        else if (have_image) printf("not writing an image that isn't Rane's known build for the %s without --force\n", model->name);
         release_boxes(b, n);
         return 1;
     }

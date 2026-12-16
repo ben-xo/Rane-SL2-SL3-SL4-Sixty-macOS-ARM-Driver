@@ -131,7 +131,8 @@ or refused; 2 bad arguments, no action included; 3 (`--check`) the mixer would b
 `--check` sends only safe commands: `0x01`, `0x13`, `0x45` and `0x0a` to a running mixer; `0x13`, `0x01`
 and `0x15` (table read) to a mixer already in its updater. `--check IMAGE` sends nothing: it checks that
 file as `sixtyflash` checks an image before writing it, for `--model`'s model or the one its header names,
-and never looks for a mixer.
+and never looks for a mixer. With either, an image that isn't Rane's known build is refused, as `--update` refuses
+it without `--force`: `--check` says so and exits 1.
 
 `check-firmware-tools.sh <folder>` checks the extractor and `sixtyflash --check IMAGE` on a folder holding
 Rane's four Api frameworks (or packages), from a checkout of this repository: the four versions and CRCs,
@@ -155,6 +156,8 @@ tests it against a stand-in `ioreg`.
   device tree can't be read), for any script that exercises more of the flasher than its read-only `--check`:
   such a script sources it first, and refuses while a box is attached. `test-rane-attached.sh` tests it.
 - `test-sixtyflash-args.sh` — sixtyflash's argument rules, on a build that stops after parsing them.
+- `test-sixtyflash-check.sh` — `--check`'s answer with a mixer connected, for an image `--update` would write and one
+  it would refuse, on a build whose mixer is a stand-in (`test-sixtyflash-check.m`) and with a made-up image.
 
 Outside this folder: `tools/sixtydump.m` reads what can be read safely (through the driver for a running
 mixer; the updater flag, the updater's version and the summary table, `0x15`, directly, for a mixer in its
