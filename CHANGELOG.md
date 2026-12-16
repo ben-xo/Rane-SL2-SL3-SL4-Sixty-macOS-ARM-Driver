@@ -4,15 +4,39 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
-### Changed
+## [0.1.4] — 2026-12-16
 
-- The Sixty Control Panel, `sixtypanel`, `sixtydump` and `Control-Panel.command` no longer say which mixers the driver has been tested on. `README.md` does.
+A test build: the test kit's checks are stricter, and the MIDI driver no longer logs a false warning. How the driver handles audio hasn't changed since 0.1.3.
+
+### Known gaps: read this first
+
+**This build's driver changes haven't been tried on a mixer.** One tester has used an earlier build, 0.1.1, with a Sixty-Four, where audio, MIDI and Serato DJ Pro 2.5.5 worked. Nobody has used any build with the other models yet, so on those it may not work at all.
+
+**Never tried yet:**
+- the Sixty-One, Sixty-Two and Sixty-Eight, on any Mac;
+- playing with timecode (DVS) in Serato DJ Pro 2.5.5, on any mixer;
+- the Sixty-Two Z: it should look like a Sixty-Two to your Mac, but nobody has checked;
+- a second computer on the mixer's other USB port at the same time;
+- Intel Macs, where it probably won't work yet: two people on Intel Macs report that our Rane SL 2 driver can't open the SL 2, and this driver finds the mixer the same way.
+
+**Not there, on purpose:**
+- no volume control on the Mac: use the mixer's faders and master level;
+- 48 kHz only;
+- no firmware updates: keep the firmware your mixer has (the test kit records its version).
+
+**Installing it removes Rane's own driver** for these mixers. Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
+
+**If you try it:** plug in your mixer and run the test kit, `Test-Kit.command` (in Spanish, `Español/Pruebas.command`). It plays only quiet tones and never touches the mixer's firmware. Whatever happens, it leaves one file on your Desktop and its last lines name it, usually a zip with the diagnostic in it: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose>. `Uninstall.command` removes the driver.
 
 ### Fixed
 
 - **The test kit no longer takes the mixer's beat clock for an answer.** A Sixty-Four sends a MIDI beat clock all the time, so the kit's MIDI checks (the state request, MIDI through CoreMIDI, after a replug, after a sleep, the Api frameworks) could pass with no real answer, and it counted the clock's reports as the answer's. They now need a message that isn't beat clock. The one tester's results were checked again: every request in them had a real answer.
 - **The MIDI driver no longer warns in the log that its notifications may be lost when they aren't.** With a Sixty-Four's beat clock running, its safety check could find a report a few milliseconds before that report's own notification, and log it as lost. The warning was harmless. The test kit now reports that warning as a problem when it appears. Reproduced and fixed on a simulated mixer, not tried on a real one.
 - **Two answers in the test kit's results are now really tested.** Whether the mixer's two USB ports are at different places on the Mac's USB was always `true`, without being compared, and whether the first reply after Serato's handshake request was the Sixty-Four's answer to it was always `false`. Don't use either from an earlier kit's results, #8's included (`docs/KIT-RESULTS.md`).
+
+### Changed
+
+- The Sixty Control Panel, `sixtypanel`, `sixtydump` and `Control-Panel.command` no longer say which mixers the driver has been tested on. `README.md` does.
 
 ### Changed and fixed, for people working on the driver
 

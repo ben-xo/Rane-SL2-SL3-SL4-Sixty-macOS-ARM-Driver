@@ -164,7 +164,7 @@ export GAPS='**It probably won'"'"'t work on an Intel Mac yet.** Nobody has trie
   echo
   echo '**Stay up to date:** Watch → Custom → Releases on this page, or the feed, https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom. Your own issue is your thread: we answer there, and say there when a build fixes what you found. For one short note per test build, subscribe to the pinned issue "Sixty testing: status".'
   echo
-  git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f && /^### Known gaps/{g=1;print;next} g && /^### /{gaps()} f && /^### Added/{exit} f END{gaps()} function gaps(){if(!p)print ENVIRON["GAPS"] "\n"; p=1; g=0}'
+  git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f && /^### Known gaps/{g=1;print;next} g && /^### /{gaps()} f && /^### (Added|.*for people working on the driver)/{exit} f END{gaps()} function gaps(){if(!p)print ENVIRON["GAPS"] "\n"; p=1; g=0}'
   echo 'Everything in this build: [CHANGELOG.md](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/vX.Y.Z/CHANGELOG.md).'
   echo; echo '**SHA-256**'; echo '```'
   (cd $D && shasum -a 256 RaneSixty-macOS-Universal.pkg Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip)
