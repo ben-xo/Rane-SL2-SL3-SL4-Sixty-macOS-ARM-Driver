@@ -94,11 +94,12 @@ Test the release as for any change. Without a mixer:
 - the builds and host-side tests `AGENTS.md`'s "Testing" lists: `make plugin`, `make plugin DEBUG=1` (each
   with `check-kernel-buffers`), and `make captest sixctest apisettest miditest midipushtest kittest sixstest
   simtest mixtest flashargstest usbmatchtest`;
-- the run-through, with no mixer attached, in one window with one sudo prompt:
+- the run-through, with no mixer attached, in one window with one sudo prompt, on the committed package, so that what
+  it tests is the file the release ships:
 
-      make runthrough
+      make runthrough ARGS="--package Installer/RaneSixty-macOS-Universal.pkg"
 
-  It builds the debug run-through package and the release package from this checkout, installs the first and
+  It builds the debug run-through package from this checkout (and, without `--package`, the release package), installs it and
   walks the simulated mixer through every model, the control panel and the test kit, uninstalls it, then
   installs the release package, checks it took (step 6), uninstalls it and checks nothing is left
   (`docs/SIMULATOR.md`, "Run-through walkthrough"). Its summary must say "0 failed";

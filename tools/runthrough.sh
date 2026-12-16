@@ -1,7 +1,8 @@
 #!/bin/bash
-# runthrough.sh [--no-kit] — the 0.1.0 run-through on a Mac with no Sixty-series mixer, in one terminal window
+# runthrough.sh [--no-kit] [--package FILE] — the 0.1.0 run-through on a Mac with no Sixty-series mixer, in one terminal window
 # with one sudo prompt (docs/TEST-DESIGN.md, goal 1a; docs/RELEASE-0.1.0.md, items 1 and 2). It:
-#   1. builds the debug run-through package and the release package (make package-sim, make package), and
+#   1. builds the debug run-through package and the release package (make package-sim, make package; with
+#      --package, FILE is the release package, such as the committed one a release ships, and isn't built), and
 #      takes a read-only snapshot of what the packages touch;
 #   2. installs the debug run-through package, and walks through the simulated mixer (docs/SIMULATOR.md,
 #      "Run-through walkthrough"): sixtysim's scripts against the installed driver, the control panel as each
@@ -23,17 +24,22 @@ set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT" || exit 2
 KIT=1
-for a in "$@"; do
-    case "$a" in
+GIVEN=""                                     # --package's file, as a full path
+while [ $# -gt 0 ]; do
+    case "$1" in
         --no-kit) KIT=0 ;;
-        *) echo "usage: tools/runthrough.sh [--no-kit]"; exit 2 ;;
+        --package)
+            [ -f "${2:-}" ] || { echo "not run: --package needs a package file (${2:-none given})"; exit 2; }
+            GIVEN=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); shift ;;
+        *) echo "usage: tools/runthrough.sh [--no-kit] [--package FILE]"; exit 2 ;;
     esac
+    shift
 done
 VERSION=$(tr -d '[:space:]' < VERSION)
 # The device's facts: the package's file and receipt, and the mixers' USB IDs.
 . "$ROOT/tools/device.sh"
 SIM_PKG="$ROOT/build/sim/$PKG_FILE"
-REL_PKG="$ROOT/build/$PKG_FILE"
+REL_PKG=${GIVEN:-$ROOT/build/$PKG_FILE}
 UNINSTALL="$ROOT/Installer/Uninstall.command"
 WAIT_S=900                                   # how long a question waits for the person at the Mac
 
@@ -222,7 +228,7 @@ echo "Sixty-series run-through: $(git rev-parse --short HEAD 2>/dev/null)$(git d
 # The time is the last full run-through's [measured: Ben's, 2026-12-04, 08dfa78: 4 min 7 s from start to end,
 # 34 s of it building the two packages, already built once; the simulated kit 2 min 36 s of it].
 echo "What to expect: about 4 minutes in all (the last run: 4 min 7 s, both packages already built once): it builds"
-echo "  both packages, asks for administrator approval once, then runs. The Mac's audio stops for a moment at"
+echo "  $([ -n "$GIVEN" ] && echo "the debug run-through package" || echo "both packages"), asks for administrator approval once, then runs. The Mac's audio stops for a moment at"
 echo "  each of its two installs and two uninstalls."
 echo "What to do: answer two questions about the control panel, and press Return once when the test kit starts."
 echo "Run folder: $RUN"
@@ -234,7 +240,9 @@ if make package-sim > "$RUN/make-package-sim.txt" 2>&1 && grep -qx 'check-packag
 else
     result FAIL "run-through package built" "make package-sim: see $RUN/make-package-sim.txt"
 fi
-if make package > "$RUN/make-package.txt" 2>&1 && grep -qx 'check-package: PASS' "$RUN/make-package.txt"; then
+if [ -n "$GIVEN" ]; then
+    result PASS "release package given" "$GIVEN, SHA-256 $(shasum -a 256 "$GIVEN" | cut -d' ' -f1)"
+elif make package > "$RUN/make-package.txt" 2>&1 && grep -qx 'check-package: PASS' "$RUN/make-package.txt"; then
     result PASS "release package built" "make package: check-package PASS"
 else
     result FAIL "release package built" "make package: see $RUN/make-package.txt"
