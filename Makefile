@@ -158,6 +158,11 @@ package-sim:
 controlpanel:
 	tools/controlpanel/build-app.sh
 
+# controlpaneltest: what the control panel decides by itself, on the app's own source with no mixer and no driver
+# (tools/controlpanel/test-control-panel.sh)
+controlpaneltest:
+	tools/controlpanel/test-control-panel.sh
+
 # sixtysim: drives the debug driver's simulated mixer (tools/sim/sixtysim.m, docs/SIMULATOR.md), both slices,
 # with its replay of a tester's results (tools/sim/replay.m). Only the debug run-through package (make
 # package-sim) carries it; make package never builds it.
@@ -284,4 +289,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/reporttest tools/tests/usbfaulttest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest

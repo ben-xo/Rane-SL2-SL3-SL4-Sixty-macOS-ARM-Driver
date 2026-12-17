@@ -3515,6 +3515,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.debug_build = SIXTY_DEBUG ? 1 : 0;
                 g_st.in_safety_us = (uint32_t)atomic_load(&g_in_safety_us);
                 g_st.early_read = atomic_load(&g_early_state);
+                g_st.in_safety_auto_us = (uint32_t)in_safety_auto();
                 g_st.hub_depth = atomic_load(&g_hub_depth);
                 g_st.in_dropouts = atomic_load(&g_in_dropouts);
 #if SIXTY_DEBUG

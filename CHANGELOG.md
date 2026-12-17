@@ -43,6 +43,7 @@ A test build: the driver should now play and record on macOS 12 to 15 and open t
 - On macOS 12 the sound no longer has a gap about every 46 ms: the driver could give the audio system two times for the same moment (bug catalogue entry 14). Seen on an SL 2; nobody has used a mixer on macOS 12 yet.
 - Playback no longer stays silent after the Mac's USB has been held up for more than about an eighth of a second, which could happen on any macOS as an app starts playing (bug catalogue entry 15). Seen on an SL 2, not on a mixer.
 - On a Mac with a USB 2 controller, the driver's count of input dropouts no longer grows by one with every stream's start, which isn't late input (bug catalogue entry 18).
+- The Sixty Control Panel marks the input safety offset the driver chose for this Mac as the default, 6 ms on an older Mac's USB 2 controller, from the moment the mixer connects. It marked 1.5 ms until a stream had run, and choosing that kept 1.5 ms.
 - The audio should no longer slip by one sample in a stream's first seconds when another Rane device streams on the same USB bus: two samples more in reserve, which adds 0.04 ms of output latency (bug catalogue entry 17). Seen on an SL 2; never tried on a mixer.
 - `sixtyapitest`, which `make hwtest` runs, no longer sends an empty packet to a computer on the mixer's other USB port: Serato DJ Pro there would have taken it for another Serato starting a DJ changeover.
 - **The diagnostic takes seconds, not minutes, on a Mac whose audio has restarted often.** It searched every program's log messages for the driver's sandbox refusals; it now asks only the two that write them. It also no longer includes a line from another program that macOS gave the same process number later, which it promises never to do.
@@ -60,6 +61,7 @@ A test build: the driver should now play and record on macOS 12 to 15 and open t
 - `make faulttest`: the driver against a stand-in mixer whose USB calls fail in the worst way, and its USB clock on macOS 12 to 15.
 - The builds stop at a system call that Apple's headers mark as newer than macOS 12, or that hasn't been found on it (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`).
 - `sixtyapitest` and the latency tools are built for Intel and Apple silicon from macOS 12, as the driver is, and checked for calls macOS 12 lacks, so `make hwtest`'s tools run on an Intel Mac or an older macOS.
+- `make controlpaneltest`: what the Sixty Control Panel decides by itself, on its own source with no mixer.
 - The debug driver counts the playback packets that USB reports as failed, in its "DBG dp result" line. The release driver is unchanged.
 
 ## [0.1.4] — 2026-12-16

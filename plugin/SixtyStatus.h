@@ -44,6 +44,8 @@ typedef struct {
                                        docs/SIMULATOR.md), and everything here is canned: SIXTY_SIMULATED, or
                                        SIXTY_SIMULATED_REPLAY while it replays a tester's results (sixtysim
                                        replay); 0 = a mixer */
+    uint32_t in_safety_auto_us;     /* the input safety offset the driver chooses with no setting, for this Mac's USB
+                                       controller, in us; 0 from a driver too old to say */
 } SixtyStatusPacket;
 
 /* The layout is fixed: clients read the packet by offset, including ones built apart from this repository, so a
@@ -71,6 +73,7 @@ _Static_assert(offsetof(SixtyStatusPacket, model_pid)    == 116, "status layout:
 _Static_assert(offsetof(SixtyStatusPacket, nch_out)      == 120, "status layout: nch_out");
 _Static_assert(offsetof(SixtyStatusPacket, nch_in)       == 124, "status layout: nch_in");
 _Static_assert(offsetof(SixtyStatusPacket, simulated)    == 128, "status layout: simulated");
+_Static_assert(offsetof(SixtyStatusPacket, in_safety_auto_us) == 132, "status layout: in_safety_auto_us");
 _Static_assert(sizeof(SixtyStatusPacket)                 == 136, "status layout: size");
 
 /* The status's simulated. */
