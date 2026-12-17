@@ -250,3 +250,13 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    `sixtypanel`, the control panel and the test kit's CAP-02 say it isn't possible on that Mac, not that it failed. Test:
    `make faulttest`: the choice on each kind of controller, somebody's own setting, and no judgement. From the SL 2's
    `06ec4b4`, with its `bd2c57b` (the control panel) and the test from `65e2d9a`. Not run on a mixer.
+17. **On the SL 2, the audio slipped by one sample, once, when a second box streamed on the same USB bus.** Not seen on a mixer,
+   nor tried. On the SL 2 at 48 kHz, beside an SL 4: 13 streams of 15, 1 to 3 s in [measured there]. Cause there: its playback
+   ran dry by one sample: the balancing let its reserve sink by about one sample in a stream's first seconds, and the other
+   box's packets, first on the bus, made its own arrive later. The mixers balance playback with the same code [read]. Fix:
+   two samples more in reserve (`DP_RESERVE`), carried as silence by a stream's first two packets (7 frames each, the most a
+   packet holds); `dp_packet_frames` steers sent − captured to it. Each sample plays two samples (0.04 ms) later, and the
+   output latency reported says so. The FX2 holds two packets of playback (EP6CFG `0x9A`, every model [read]); what the FPGA
+   and the DSP hold after it isn't read. Test: `make faulttest` checks a stream's first packets and the latency reported;
+   `sixtydbg reserve <n>` (debug build) sets n more or fewer. From the SL 2's `74652a9`, with its `6fe9c24` (the hook). Not run
+   on a mixer.

@@ -116,6 +116,7 @@ enum {
     SIXTY_CMD_DBG_STALL      = 0xF3,   /* [5..6] ms, big-endian: hold the USB queue this long, once */
     SIXTY_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as errored */
     SIXTY_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
+    SIXTY_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep n samples more (or fewer) in the mixer's playback reserve than DP_RESERVE */
     SIXTY_CMD_DBG_OLDCLOCK   = 0xF6,   /* [5] 1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this macOS has it */
 };
 #define SIXTY_RATE_48K   48000
@@ -136,7 +137,7 @@ static os_log_t g_log;
 #endif
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
-   "DBG" log lines), the 'sixh' debug commands 0xF3-0xF6 (test hooks,
+   "DBG" log lines), the 'sixh' debug commands 0xF3-0xF8 (test hooks,
    handled by the driver and never sent to the box; see dbg_command), and the simulated mixer
    (SixtySim.m, switched on by sixtysim). A release build compiles none of it, and refuses every 'sixh'
    command from 0xF0 up. */
@@ -176,6 +177,7 @@ static double   dbg_dp_err_max;
 static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) this many ms, once */
 static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture packets as errored */
 static _Atomic bool     dbg_no_early;      /* 0xF5: the early reader places nothing, as where it can't work */
+static _Atomic int      dbg_reserve;       /* 0xF8: samples more (or fewer) than DP_RESERVE in the mixer's playback reserve; from the next stream */
 static _Atomic bool     dbg_old_clock;     /* 0xF6: the USB clock from frame numbers, whatever this macOS has */
 static uint32_t dbg_fn_edges, dbg_fn_wide, dbg_fn_missed;   /* frame starts used; thrown away (interrupted); not found when looked for */
 static double   dbg_fn_width_max, dbg_fn_diff_max;          /* ms: the widest used; the furthest from currentMicroframeWithTime:, where there is one */
@@ -412,8 +414,16 @@ static UInt32 in_safety_frames(void) {
 static UInt32 out_safety_frames(void) {
     return (UInt32)(DP_OUT_SAFETY_MS * g_sr / 1000.0 + 0.5);
 }
+/* The mixer's playback reserve, in samples: what is sent is kept this far ahead of what the mixer captured
+   (dp_packet_frames). On the SL 2, with none, its playback ran dry by one sample in a stream's first seconds, and played a
+   sample of silence, when another box streamed on the same USB bus: its packets go first, so the SL 2's arrive later. Beside
+   an SL 4 at 48 kHz that was 13 streams of 15 with none, and 0 of 30 with two [measured on the SL 2]. The mixers balance
+   playback the same way, from the same code, at 48 kHz [read]. Their FX2 holds two packets of playback (EP6CFG 0x9A: iso
+   OUT, double-buffered, every model's [read]), as the SL 2's is thought to [inferred there], and two samples is a third of
+   one. Each sample plays this much later, so it is in the latency reported. */
+#define DP_RESERVE 2
 static UInt32 out_latency_frames(void) {
-    return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5);
+    return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5) + DP_RESERVE;
 }
 /* The rest of the round trip, in the mixer (codecs, DSP, FX2), reported so that a client's total
    (device and stream latency, both ways) matches the round trip measured through a loopback cable
@@ -1009,6 +1019,7 @@ static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (T
 static bool     g_dp_started;
 static uint64_t g_dp_next_frame, g_dp_next_pos, g_dp_sent_cum, g_dp_in_cum;
 static double   g_dp_acc, g_dp_err;
+static int      g_dp_reserve, g_dp_reserve_left;   /* this stream's reserve (DP_RESERVE), and how much of it its first packets still carry */
 
 /* The USB frame clock: microframe g_dp_ref_uframe is associated with host time g_dp_ref_time.
    Written by dp_ref_refresh (g_q, or usb_open_all before streaming), read on any thread through
@@ -1179,8 +1190,8 @@ static int dp_packet_frames(void) {
     uint64_t h; double s, tpf;
     clk_get(&h, &s, &tpf);
     double rate = (ticks_per_ms() / 8.0) / tpf;   /* frames per 125 us microframe */
-    /* Steer: remove the sent-vs-captured difference over DP_CORR_S (8000 microframes a second). */
-    rate -= g_dp_err / (8000.0 * DP_CORR_S);
+    /* Steer: bring the sent-vs-captured difference to the reserve over DP_CORR_S (8000 microframes a second). */
+    rate -= (g_dp_err - g_dp_reserve) / (8000.0 * DP_CORR_S);
     /* Whole frames this packet, carrying the fraction to the next; within what a packet can hold. */
     g_dp_acc += rate;
     int n = (int)g_dp_acc;
@@ -1188,6 +1199,9 @@ static int dp_packet_frames(void) {
     const SixtyModel *m = sixty_model();
     if (n < 4) n = 4;
     if (n > m->pkt_out / m->frame_out) n = m->pkt_out / m->frame_out;
+    /* The reserve goes into the stream's first packets, a sample each. */
+    if (g_dp_reserve_left > 0 && n < m->pkt_out / m->frame_out) { n++; g_dp_reserve_left--; }
+    if (g_dp_reserve_left < 0 && n > 4) { n--; g_dp_reserve_left++; }
     return n;
 }
 
@@ -1197,7 +1211,10 @@ static void dp_anchor(uint64_t F) {
     double x0 = clk_sample_at(usb_frame_time((double)F)) - DP_OUT_LATENCY_MS * g_sr / 1000.0;
     g_dp_next_frame = F;
     g_dp_next_pos = x0 > 0 ? (uint64_t)x0 : 0;
-    g_dp_sent_cum = 0; g_dp_in_cum = 0; g_dp_err = 0; g_dp_acc = 0;
+    g_dp_sent_cum = 0; g_dp_in_cum = 0; g_dp_acc = 0;
+    g_dp_reserve = DP_RESERVE;
+    DBG_DO(g_dp_reserve += atomic_load(&dbg_reserve));
+    g_dp_err = g_dp_reserve_left = g_dp_reserve;
     atomic_store(&g_dp_x0, g_dp_next_pos);
     atomic_store(&g_dp_F0, F);
 }
@@ -3639,7 +3656,8 @@ static OSStatus SIXTY_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
      0xF3 <ms hi> <lo> hold the USB queue this long, once, as a completion stall would
      0xF4 <n>          treat the next n capture packets as errored
      0xF5 <0|1>        1: the early reader places nothing, as on a Mac where it can't work
-     0xF6 <0|1>        1: the USB clock from frame numbers, as on macOS 12 to 15 */
+     0xF6 <0|1>        1: the USB clock from frame numbers, as on macOS 12 to 15
+     0xF8 <n>          n samples more (or fewer, signed) in the mixer's playback reserve, from the next stream */
 static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
     /* Every command needs at least its first argument byte, [5]. */
     if (len < 6) return kAudioHardwareBadPropertySizeError;
@@ -3656,6 +3674,10 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
         case SIXTY_CMD_DBG_NOEARLY:
             atomic_store(&dbg_no_early, c[5] != 0);
             DBG_LOG("DBG early capture read %{public}s", c[5] ? "off" : "on");
+            return 0;
+        case SIXTY_CMD_DBG_RESERVE:
+            atomic_store(&dbg_reserve, (int8_t)c[5]);
+            DBG_LOG("DBG playback reserve %+d samples beside the driver's own %d, from the next stream", (int8_t)c[5], DP_RESERVE);
             return 0;
         case SIXTY_CMD_DBG_OLDCLOCK:
             /* For the mixer that is open, unless it is streaming, and for each one opened after it. */

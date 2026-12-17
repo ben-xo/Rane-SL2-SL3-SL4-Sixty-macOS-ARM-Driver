@@ -193,6 +193,17 @@ int main(void) { @autoreleasepool {
     g_dp_started = false;
     dp_release();
 
+    // The mixer's playback reserve: at 48 kHz, 6 samples a packet. A stream's first two packets carry one more each, the
+    // steering then holds sent - captured at the reserve, and the latency reported has it.
+    clk_reset();
+    dp_anchor(1000);
+    int first[6], sum = 0;
+    for (int i = 0; i < 6; i++) sum += first[i] = dp_packet_frames();
+    printf("      the first packets: %d %d %d %d %d %d samples\n", first[0], first[1], first[2], first[3], first[4], first[5]);
+    check(DP_RESERVE == 2 && first[0] == 7 && first[1] == 7 && sum == 6 * 6 + DP_RESERVE && g_dp_reserve_left == 0,
+          "a stream's first packets carry the reserve, two samples, one each", "");
+    check(out_latency_frames() == 72 + DP_RESERVE, "and the output latency reported has it", "");
+
     // The input safety offset on a USB 2 (EHCI) controller: the driver's own choice is longer there, somebody's own setting
     // comes first, and nothing is read early. Set as an app sets it.
     throw_at = "";
