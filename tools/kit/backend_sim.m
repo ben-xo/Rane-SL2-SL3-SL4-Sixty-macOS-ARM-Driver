@@ -265,6 +265,8 @@
     if ([a isKindOfClass:[NSString class]]) return a;
     /* What a tester with one mixer and no USB 1.1 hub can't do. */
     if ([key isEqual:@"phys.swap"] || [key isEqual:@"phys.usb11.unplug"]) return nil;
+    /* The changeover needs a second Mac: only where the answers say there is one (sim.second_mac). */
+    if ([key isEqual:@"phys.change.ready"]) return _answers[@"sim.second_mac"] ? @"y" : nil;
     if (kind == KitAskDo) return @"";
     if (kind == KitAskYesNo) return [key isEqual:@"serato.offer"] ? @"n" : @"y";
     /* Text: what a tester would type, given the layout the docs expect. */
@@ -300,8 +302,19 @@
     else if ([key isEqual:@"out.insert"]) _insert = YES;
     else if ([key isEqual:@"out.insert.off"]) _insert = NO;
     else if ([key isEqual:@"end.uninstall"]) _uninstalled = YES;
-    else if ([key isEqual:@"serato.open"]) _seratoUp = YES;
-    else if ([key isEqual:@"start.quit"] || [key isEqual:@"serato.open.quit"] || [key isEqual:@"serato.quit"]) {
+    else if ([key isEqual:@"serato.open"] || [key isEqual:@"phys.change.setup"]) _seratoUp = YES;
+    else if ([key isEqual:@"phys.change.both_heard"] || ([key isEqual:@"phys.change.controls_follow"] && _answers[@"sim.controls_here"])) {
+        /* The second of the two channels' source knob turns to the other computer, which the mixer still tells this Mac;
+           its controls then go to that computer alone, unless the answers say they don't (sim.controls_here). */
+        int ch = _sm->nch_out == 8 ? 2 : 3;
+        SimdataCtl ctl;
+        BOOL knob = [key hasSuffix:@"both_heard"];
+        if (simdata_find(_sm, [NSString stringWithFormat:knob ? @"input%d" : @"eq-hi%d", ch].UTF8String, &ctl)) {
+            uint8_t msg[3] = { ctl.status, ctl.number, knob ? 4 : 127 };   /* 4: USB B, by the Sixty-Four's order (simdata.json, input) */
+            [self queue:[self report:0x40 hidi:msg length:3] at:t + 0.1];
+        }
+    }
+    else if ([key isEqual:@"start.quit"] || [key isEqual:@"serato.open.quit"] || [key isEqual:@"serato.quit"] || [key isEqual:@"phys.change.quit"]) {
         int n = [_seratoStays[key] intValue];
         if (n > 0) _seratoStays[key] = @(n - 1);
         else _seratoUp = NO;
@@ -386,11 +399,11 @@
         [_power addObject:@{ @"t": @(_t + 16), @"e": @"Wake" }];
         _connectedAt = _t + 17;
         _t += 15;
-    } else if ([key isEqual:@"phys.other.connect"]) {
+    } else if ([key isEqual:@"phys.other.connect"] || [key isEqual:@"phys.change.connect"]) {
         _otherComputer = YES;
         uint8_t idx = (uint8_t)!_port;
         [self queue:[self report:0x49 hidi:&idx length:1] at:_t + 0.5];
-    } else if ([key isEqual:@"phys.other.disconnect"]) {
+    } else if ([key isEqual:@"phys.other.disconnect"] || [key isEqual:@"phys.change.clear"] || [key isEqual:@"phys.change.end"]) {
         _otherComputer = NO;
         uint8_t idx = (uint8_t)!_port;
         [self queue:[self report:0x46 hidi:&idx length:1] at:_t + 0.5];

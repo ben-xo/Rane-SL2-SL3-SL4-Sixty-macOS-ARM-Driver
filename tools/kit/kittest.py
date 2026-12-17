@@ -66,6 +66,11 @@
    Then two Sixty-Four runs that HS-05's is_the_answer and PORT-01's location_differs_from_A must tell apart: the
    handshake's answer first and a USB location per jack, true and true; the state dump's BPM sysex first
    (sim.bpm_sysex: on) and one location for both (sim.usb_location: same), false and false.
+   Then the changeover between two DJs (phys.changeover, SERATO-08), which needs a second Mac (sim.second_mac): with one,
+   a Sixty-Two's and a Sixty-Four's run ask every question in order, record each answer, the knob's message and that
+   no control of the other Mac's channel came here, and keep none of the mixer's other MIDI; a "no", and a control
+   that does come, are in the record, the first failing the check; an x in the middle leaves the answers so far and still puts
+   everything back; with no second Mac, one prompt and no more.
    Then the paths that test less, each leaving one file to attach: a run whose driver never has a device for the
    mixer (sim.driver_device: never) runs only the steps that need no driver, asks nothing else, and writes its zip
    with the diagnostic and the driver's log, the driver's device the one failed check; a mixer connected only at the
@@ -981,6 +986,54 @@ def main():
                   "the line in the record and its evidence")
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
+    # 3c0. The changeover between two DJs: whole, with a "no" and a control that still comes here, cut short, and declined.
+    q = ["first_heard", "plays_on_as_it_connects", "plays_on_as_serato_opens", "both_heard", "marked_in_use", "controls_follow", "plays_on_as_first_leaves"]
+    whole = ["ready", "setup", "first_heard", "connect", "plays_on_as_it_connects", "plays_on_as_serato_opens", "both_heard", "marked_in_use",
+             "controls_follow", "leave.unplug", "plays_on_as_first_leaves", "quit", "leave.replug", "end"]
+    for name, model, answers, prompts, status, result in (
+            ("whole", "sixty-two", {"sim.second_mac": "yes"}, whole, "answered", "pass"),
+            ("whole", "sixty-four", {"sim.second_mac": "yes"}, whole, "answered", "pass"),
+            ("a no", "sixty-four", {"sim.second_mac": "yes", "phys.change.plays_on_as_it_connects": "n", "sim.controls_here": "yes"}, whole, "answered", "fail"),
+            ("nothing heard", "sixty-four", {"sim.second_mac": "yes", "phys.change.first_heard": "n"}, ["ready", "setup", "first_heard", "quit"], "skipped", None),
+            ("not unplugged", "sixty-two", {"sim.second_mac": "yes", "phys.change.leave.unplug": "x"},
+             [p for p in whole if p not in ("plays_on_as_first_leaves", "leave.replug")], "partial", "skip"),
+            ("no second Mac", "sixty-four", {}, ["ready"], "skipped", None)):
+        with tempfile.TemporaryDirectory() as tmp:
+            ans = pathlib.Path(tmp) / "answers.json"
+            ans.write_text(json.dumps(answers))
+            r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+            zpath = pathlib.Path(tmp) / f"rane-sixty-results-{model}-{date}.zip"
+            tag = f"the changeover, {name} ({model}):"
+            if not check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
+                print(r.stdout[-2000:], r.stderr[-2000:])
+                continue
+            z, top = zipfile.ZipFile(zpath), zpath.stem
+            res = json.loads(z.read(f"{top}/results.json"))
+            rec, lines = res["records"]["SERATO-08"], r.stdout.splitlines()
+            got = [k_[len("phys.change."):] for i, line in enumerate(lines) if line.startswith(">>>") for k_ in [prompt_key(lines, i)]
+                   if k_ and k_.startswith("phys.change.")]
+            check(got == prompts and rec["status"] == status, f"{tag} {len(prompts)} prompts in order, the record {status}"
+                  + (f" (got {got}, {rec['status']})" if got != prompts or rec["status"] != status else ""))
+            checks = [c["result"] for c in res["validation"] if c["name"].startswith("two DJs change over")]
+            check(checks == ([result] if result else []), f"{tag} the check says {result or 'nothing'}" + (f" (got {checks})" if checks != ([result] if result else []) else ""))
+            check_prompts(tag, r.stdout)
+            check_names(tag, r.stdout)
+            check_labels(tag, model, r.stdout)
+            if status in ("answered", "partial"):
+                v = rec["value"]["changeover"]
+                want = {n: None if n not in prompts else answers.get(f"phys.change.{n}") != "n" for n in q}
+                ch = 117 if model == "sixty-two" else 118
+                knobs = [(m["cc"], m["after_the_turn"]) for m in v["knob_messages"]]
+                here = v["control_messages_here_while_the_other_macs_turned"]
+                check({n: v[n] for n in q} == want and knobs == [(ch, True)] and here == (1 if "sim.controls_here" in answers else 0),
+                      f"{tag} each answer, the knob's message (CC {ch}) and {here} control message(s) of the other Mac's channel here"
+                      + (f" ({v})" if {n: v[n] for n in q} != want or knobs != [(ch, True)] else ""))
+                cap = z.read(f"{top}/captures/changeover.txt").decode()
+                check(" 49 " in cap and "hidi:" not in cap, f"{tag} the second Mac's arrival is captured, and none of the mixer's MIDI")
+            # A second Mac left on the mixer, or Serato left open, would spoil the steps after it.
+            after = {s_["key"]: s_["status"] for s_ in res["steps"]}
+            check(after.get("phys.sl_box") == "done" and after.get("end.diagnostic") == "done", f"{tag} the steps after it run")
     # 3c1. The Sixty-Four's beat clock is no answer. With its clock running and no state dump (sim.dump), and the clock
     # passed on to CoreMIDI too (sim.beat_clock_send), every check that waits for the dump fails; with the dump as well,
     # each passes and only the dump's own reports are counted.

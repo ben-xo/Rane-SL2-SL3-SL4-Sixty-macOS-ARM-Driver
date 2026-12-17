@@ -13,6 +13,7 @@
  *   {ch.label}             its label alone, quoted: 'DECK 3'
  *   {ch.place}             its place alone: "the leftmost channel"
  *   {ch.source.usb}        the position of its selector that plays its own USB playback pair (pair ch) to this Mac
+ *   {ch.source.usb_other}  the position that plays the same pair to the computer on the mixer's other USB port
  *   {ch.source.analogue}   the positions that pick an analogue input: 'PH / CD 1' or 'PH / CD 2'
  *   {ch.source.positions}  every position, as printed
  *   {each.source.usb}      every channel in turn, with {chN.source} on {chN.source.usb}
@@ -218,6 +219,7 @@ static NSString *expand(const KitModelName *m, int port, int ch, NSString *ph, B
         if ([rest isEqual:@"label"]) return channel_label(m, c);
         if ([rest isEqual:@"place"]) return kit_place(m, c, es);
         if ([rest isEqual:@"source.usb"]) return usb_position(m, c, c, port, es);
+        if ([rest isEqual:@"source.usb_other"]) return usb_position(m, c, c, port ? 3 - port : 0, es);
         if ([rest isEqual:@"source.analogue"] || [rest isEqual:@"source.positions"]) {
             const SimdataLabel *l = label_of(m, [NSString stringWithFormat:@"channel%d.source", c]);
             if (!l || !l->label) return nil;

@@ -105,7 +105,8 @@ steps that need the tester, grouped by where the tester is.
      numbering the tester uses.
    - The mixer's controls work (its `FLEXFX` buttons, cue, the FlexFX bus's USB insert).
    - On the Sixty-Four, Serato accepts the mixer within a minute (its MIDI handshake).
-   - With two Macs only: the USB A/B changeover.
+   - With two Macs only: on the Sixty-Two and Sixty-Four, two DJs changing over by a channel's source knob (SERATO-08).
+     The kit's step runs on the first DJ's Mac, after the other steps at the mixer, and is optional.
 
    This proves the Api frameworks, the stub kexts, the MIDI mappings, and the handshake.
 8. **Uninstall.** The diagnostic then reports that nothing of the driver is installed. This proves a

@@ -6,6 +6,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Added
 
+- **The test kit can check a DJ changeover on a Sixty-Two or Sixty-Four**, with a second Mac: an optional step near the end, with Serato DJ Pro 2.5.5 and this driver on both Macs.
 - The driver logs a report from the mixer of a type it doesn't know, once each time the mixer connects. None has been seen. The test kit's results and the diagnostic have the driver's log, so one would show there. `make reporttest` tests it on a stand-in. Not tried on a mixer.
 
 ### Fixed

@@ -1830,6 +1830,143 @@ static void step_two_macs(KitRun *k) {
        evidence:nil notes:@"bridge packets the other Mac's Serato sent, as the kit read them"];
 }
 
+/* Optional: two DJs changing over by the mixer's source knobs, with Serato DJ Pro 2.5.5 on both Macs (SERATO-08). The
+   kit plays nothing: Serato has the mixer, as in the Serato steps. Besides the answers, it keeps what the mixer sends this
+   Mac: the knobs (CC 116 to 119), the other computer coming and going, and, while a channel belongs to the other
+   computer, whether anything still comes from that channel's controls. Nothing else of the mixer's MIDI is kept, as
+   Serato's handshake with a Sixty-Four is in it. */
+static void step_changeover(KitRun *k) {
+    NSString *q = @"SERATO-08", *p = @"changeover";
+    if (k.simulatedMixer) {
+        [k part:q name:p status:SKP value:nil evidence:nil notes:@"not run: a simulated mixer has no USB device, which Serato needs to find a mixer"];
+        return;
+    }
+    if (!kit_serato_pick([k.be seratoCopies], @"2.5.5")) {
+        [k part:q name:p status:SKP value:nil evidence:nil notes:@"no copy of Serato DJ Pro 2.5.5 on this Mac"];
+        return;
+    }
+    /* The two channels, left to right: Serato's decks 1 and 2, which are the ones open with two decks. On four channels that
+       is the centre pair, unless the tester said it is the leftmost (serato.numbering). The prompts name each by its labels. */
+    int a = channels(k) == 2 || [k.config[@"serato_deck_numbering"] hasPrefix:@"a"] ? 1 : 2, port = port_of(k);
+    NSString *(^text)(NSString *, BOOL) = ^NSString *(NSString *t, BOOL es) {
+        t = [t stringByReplacingOccurrencesOfString:@"{chA" withString:[NSString stringWithFormat:@"{ch%d", a]];
+        t = [t stringByReplacingOccurrencesOfString:@"{chB" withString:[NSString stringWithFormat:@"{ch%d", a + 1]];
+        t = [t stringByReplacingOccurrencesOfString:@"{jackHere}" withString:port == 2 ? @"{rear.usb_b}" : @"{rear.usb_a}"];
+        t = [t stringByReplacingOccurrencesOfString:@"{jackOther}" withString:port == 2 ? @"{rear.usb_a}" : @"{rear.usb_b}"];
+        return kit_fill(k.model, port, a, t, es);   /* the port as it was: there is none to ask once this Mac is unplugged */
+    };
+    NSMutableDictionary *v = [@{ @"this_mac_port": port == 2 ? @"B" : @"A" } mutableCopy];
+    /* A question: y and n go in the record, and x, "can't tell", as null. */
+    NSString *(^ask)(NSString *, NSString *, NSString *) = ^NSString *(NSString *name, NSString *en, NSString *es) {
+        NSString *ans = [k ask:[@"phys.change." stringByAppendingString:name] en:text(en, NO) es:text(es, YES) kind:KitAskYesNo];
+        v[name] = ans ? @([ans isEqual:@"y"]) : [NSNull null];
+        return ans;
+    };
+    __weak KitRun *w = k;
+    BOOL (^other)(void) = ^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && s.port_b; };
+
+    /* Whether to do it at all; the second Mac's cable out of the mixer first, as its arrival is part of the test. */
+    if (![[k ask:@"phys.change.ready" en:@"Optional: two DJs changing over. You need a second Mac with this driver, Serato DJ Pro 2.5.5 and music on both Macs. "
+                 "Keep the levels low. Do you want to do it?"
+              es:@"Opcional: un cambio de DJ. Necesitas un segundo Mac con este driver, y Serato DJ Pro 2.5.5 y música en los dos Mac. "
+                 "Mantén los niveles bajos. ¿Quieres hacerlo?" kind:KitAskYesNo] isEqual:@"y"] ||
+        (other() && ![k waitFor:@"phys.change.clear" en:@"Unplug the second Mac's USB cable from the mixer, for now."
+                             es:@"Desconecta del mezclador, de momento, el cable USB del segundo Mac." until:^BOOL { return !other(); } timeout:KIT_WAIT_PERSON])) {
+        [k part:q name:p status:SKP value:nil evidence:nil notes:@"no second Mac"];
+        return;
+    }
+    double t0 = [k.be now], tTurn = -1, tTurned = -1;
+    BOOL unplugged = NO, tried = NO;
+
+    /* The first DJ plays. With nothing heard, the rest would say nothing. */
+    NSString *heard = nil;
+    if ([k ask:@"phys.change.setup" en:text(@"Open Serato DJ Pro 2.5.5 on this Mac. Turn {chA.source} to {chA.source.usb}, and {chB.source} to {chB.source.usb}.", NO)
+            es:text(@"Abre Serato DJ Pro 2.5.5 en este Mac. Gira {chA.source} a {chA.source.usb}, y {chB.source} a {chB.source.usb}.", YES) kind:KitAskDo])
+        heard = ask(@"first_heard", @"In Serato, play a track through the channel {chA.label}, its fader up a little. Do you hear it?",
+                    @"En Serato, reproduce una pista por el canal {chA.label}, con su fader un poco subido. ¿La oyes?");
+    NSString *version = [k.be seratoRunningCopy][@"version"];
+    v[@"serato_here"] = version.length ? version : @"not known";
+
+    /* The second DJ comes, on the other port. */
+    if ([heard isEqual:@"y"] &&
+        [k waitFor:@"phys.change.connect" en:text(@"Listen to the track, and connect the second Mac to {jackOther} on the back of the mixer.", NO)
+                es:text(@"Escucha la pista y conecta el segundo Mac en {jackOther} de la parte trasera del mezclador.", YES) until:other timeout:KIT_WAIT_FETCH]) {
+        tried = YES;
+        ask(@"plays_on_as_it_connects", @"Did the track keep playing, with no click or gap?", @"¿Siguió sonando la pista, sin clics ni cortes?");
+        ask(@"plays_on_as_serato_opens", @"Open Serato DJ Pro 2.5.5 on the second Mac. Does this Mac's track still play, with no click or gap?",
+            @"Abre Serato DJ Pro 2.5.5 en el segundo Mac. ¿Sigue sonando la pista de este Mac, sin clics ni cortes?");
+        /* One channel goes to the second DJ. */
+        tTurn = [k.be now];
+        ask(@"both_heard", @"Turn {chB.source} to {chB.source.usb_other}. On the second Mac, play a track through that channel, its fader up a little. Do you hear both tracks?",
+            @"Gira {chB.source} a {chB.source.usb_other}. En el segundo Mac, reproduce una pista por ese canal, con su fader un poco subido. ¿Oyes las dos pistas?");
+        ask(@"marked_in_use", @"In Serato on this Mac, is the deck of that channel black, marked as in use?",
+            @"En el Serato de este Mac, ¿está en negro el deck de ese canal, marcado como en uso?");
+        tTurned = [k.be now];
+        ask(@"controls_follow", @"Turn {chB.eq_high} from one end to the other, then back to the middle. Does it move in Serato on the second Mac, and not on this one?",
+            @"Gira {chB.eq_high} de un extremo al otro y déjalo en el centro. ¿Se mueve en el Serato del segundo Mac, y no en el de este?");
+    }
+    double tControls = [k.be now];
+
+    /* The first DJ leaves, and the second plays on. */
+    if (tried) {
+        unplugged = [k waitFor:@"phys.change.leave.unplug" en:text(@"Lower {chA.fader}. Then listen to the second Mac's track, and unplug this Mac's USB cable from the mixer.", NO)
+                            es:text(@"Baja {chA.fader}. Después escucha la pista del segundo Mac y desconecta del mezclador el cable USB de este Mac.", YES)
+                         until:^BOOL { return mixer_gone(w); } timeout:KIT_WAIT_PERSON];
+        if (unplugged) ask(@"plays_on_as_first_leaves", @"Did the second Mac's track keep playing, with no click or gap?",
+                           @"¿Siguió sonando la pista del segundo Mac, sin clics ni cortes?");
+        else v[@"plays_on_as_first_leaves"] = [NSNull null];
+    }
+
+    /* As it was before, whatever was skipped: no Serato, this Mac on its own port, alone. */
+    if (tried || [k.be seratoRunning])
+        ask_serato_quit(k, @"phys.change.quit",
+                        tried ? text(@"Quit Serato DJ Pro on both Macs, and turn {chB.source} back to {chB.source.usb}.", NO) : @"Quit Serato DJ Pro.",
+                        tried ? text(@"Cierra Serato DJ Pro en los dos Mac y vuelve a girar {chB.source} a {chB.source.usb}.", YES) : @"Cierra Serato DJ Pro.");
+    if (unplugged)
+        [k waitFor:@"phys.change.leave.replug" en:text(@"Plug this Mac's USB cable back into {jackHere} on the mixer.", NO)
+                es:text(@"Vuelve a conectar el cable USB de este Mac en {jackHere} del mezclador.", YES) until:^BOOL { return mixer_back(w); } timeout:KIT_WAIT_PERSON];
+    if (other())
+        [k waitFor:@"phys.change.end" en:@"Unplug the second Mac's USB cable from the mixer." es:@"Desconecta del mezclador el cable USB del segundo Mac."
+             until:^BOOL { return !other(); } timeout:KIT_WAIT_PERSON];
+    if (!tried) {
+        [k part:q name:p status:SKP value:v evidence:nil notes:[heard isEqual:@"y"] ? @"the second Mac wasn't connected" : @"the first Mac's track wasn't heard"];
+        return;
+    }
+
+    /* What the mixer sent this Mac meanwhile. */
+    NSArray *reps = [k reportsFrom:t0 to:[k.be now]];
+    NSMutableArray *knobs = [NSMutableArray array];
+    NSMutableOrderedSet *ports = [NSMutableOrderedSet orderedSet];
+    int here = 0;   /* controls heard here while the tester turned one of the other computer's channel */
+    for (NSDictionary *m in midi_messages(reps)) {
+        const uint8_t *b = [m[@"bytes"] bytes];
+        double t = [m[@"t"] doubleValue];
+        if ([m[@"bytes"] length] != 3 || (b[0] & 0xF0) != 0xB0) continue;
+        if (b[1] >= 116 && b[1] <= 119) {
+            if (knobs.count < 64) [knobs addObject:@{ @"t_s": num(t - t0), @"cc": @(b[1]), @"value": @(b[2]), @"after_the_turn": @((BOOL)(t >= tTurn)) }];
+        } else if (k.model->bit == KM64 && b[1] == 53) [ports addObject:@(b[2])];   /* the port this Mac is on, as Serato reads it */
+        else if (t >= tTurned && t <= tControls) here++;
+    }
+    v[@"knob_messages"] = knobs;
+    if (k.model->bit == KM64) v[@"cc53_values"] = ports.array;
+    v[@"control_messages_here_while_the_other_macs_turned"] = @(here);
+    v[@"0x49_reports"] = @(reports_op(reps, 0x49).count);
+    v[@"0x46_reports"] = @(reports_op(reps, 0x46).count);
+    NSString *ev = [k writeText:report_lines([reps filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *r, NSDictionary *b) {
+        return ((const uint8_t *)[r[@"bytes"] bytes])[0] != 0x40; }]], t0) name:@"captures/changeover.txt"];
+    NSString *log = [k writeText:[k scrub:[k.be driverLogSince:t0]] name:@"captures/driver-log-changeover.txt"];
+
+    /* The answers: whole if each was y or n. */
+    NSArray *asked = @[ @"first_heard", @"plays_on_as_it_connects", @"plays_on_as_serato_opens", @"both_heard", @"marked_in_use", @"controls_follow", @"plays_on_as_first_leaves" ];
+    NSMutableArray *no = [NSMutableArray array], *none = [NSMutableArray array];
+    for (NSString *n in asked) { if (v[n] == [NSNull null]) [none addObject:n]; else if (![v[n] boolValue]) [no addObject:n]; }
+    [k part:q name:p status:none.count ? PAR : ANS value:v evidence:@[ ev, log ]
+      notes:@"control_messages_here_while_the_other_macs_turned: 0 is expected, as a channel's controls go to the computer its knob picks"];
+    [k check:@"two DJs change over with Serato DJ Pro 2.5.5" result:no.count ? @"fail" : none.count ? @"skip" : @"pass"
+      detail:no.count ? [@"no: " stringByAppendingString:[no componentsJoinedByString:@", "]] : none.count ? [@"not answered: " stringByAppendingString:[none componentsJoinedByString:@", "]]
+                      : [NSString stringWithFormat:@"every answer yes; %lu knob messages", (unsigned long)knobs.count]];
+}
+
 /* Optional: another model in place of this one, while a tone plays (SYS-06). */
 static void step_swap_models(KitRun *k) {
     NSDictionary *host0 = [k.be driverHost];
@@ -2297,7 +2434,7 @@ const KitQuestion kKitQuestions[] = {
     { "API-01", 'a', KMALL, NULL }, { "API-02", 'a', KM61 | KM62S | KM68, NULL }, { "API-03", 'a', KM61 | KM62S | KM68, NULL },
     { "SERATO-01", 'g', KMALL, NULL }, { "SERATO-02", 'g', KM61 | KM62S | KM68, NULL }, { "SERATO-03", 'g', KM64, NULL },
     { "SERATO-04", 'g', KMALL, NULL }, { "SERATO-05", 'g', KM62S, NULL }, { "SERATO-06", 'g', KM62S | KM68, NULL },
-    { "SERATO-07", 'g', KM62S | KM64 | KM68, NULL },
+    { "SERATO-07", 'g', KM62S | KM64 | KM68, NULL }, { "SERATO-08", 'g', KM62S | KM64, NULL },
     { "SYS-01", 'a', KMALL, NULL }, { "SYS-02", 'a', KMALL, NULL }, { "SYS-03", 'g', KMALL, NULL }, { "SYS-04", 'g', KMALL, NULL },
     { "SYS-05", 'g', KMALL, NULL }, { "SYS-06", 'g', KMALL, NULL }, { "SYS-07", 'g', KMALL, NULL }, { "SYS-08", 'a', KMALL, NULL },
     { "SYS-09", 'a', KMALL, NULL },
@@ -2317,7 +2454,8 @@ const size_t kKitNQuestions = sizeof kKitQuestions / sizeof kKitQuestions[0];
 /* What runs when: a phase, guided or automatic, and for the plan its time and the longest wait. A step's time is
    what it took in the one run timed so far, #8's [measured: a Sixty-Four, kit 0.1.1, macOS 27.2.1, Apple silicon;
    its results' steps[].seconds, rounded], whose whole run took 18 min (1079 s from its first report to its last). An
-   optional step's time is what declining it took there, as #8 did; doing one hasn't been timed. KIT_UNTIMED marks a
+   optional step's time is what declining it took there, as #8 did; doing one hasn't been timed. (phys.changeover came
+   later: declining it is one answer, taken as 3 s.) KIT_UNTIMED marks a
    step no run has timed yet (the Sixty-Four doesn't run it), which the kit's times leave out and say so. */
 #define START(t)           .phase = KitPhaseStart, .kind = 'g', .est = (t)
 #define AUTO(t)            .phase = KitPhaseAuto, .kind = 'a', .est = (t)
@@ -2443,6 +2581,11 @@ const KitStep kKitSteps[] = {
     { "phys.two_macs", S6, "PORT-05,SERATO-06", TWO_PORTS, step_two_macs, "Optional: two Macs", "Opcional: dos Mac", GUIDED(KitPhasePhysical, 6, 0),
       PLAN("Optional, with a second Mac with this driver on the other port (x if not): say which Mac you hear, and if Serato runs on both.",
            "Opcional, con un segundo Mac con este driver en el otro puerto (x si no): di qué Mac oyes, y si Serato está abierto en los dos.") },
+    { "phys.changeover", S6, "SERATO-08", KM62S | KM64, step_changeover, "Optional: two DJs changing over", "Opcional: un cambio de DJ", GUIDED(KitPhasePhysical, 3, KIT_WAIT_FETCH),
+      PLAN("Optional, with a second Mac with this driver, and Serato DJ Pro 2.5.5 on both (x if not): a track from each Mac, one channel's selector turned to "
+           "the other Mac, then this Mac's cable unplugged and plugged back in.",
+           "Opcional, con un segundo Mac con este driver, y Serato DJ Pro 2.5.5 en los dos (x si no): una pista desde cada Mac, el selector de un canal girado "
+           "al otro Mac, y después el cable de este Mac desconectado y vuelto a conectar.") },
     { "phys.swap_models", S6, "SYS-06", KMALL, step_swap_models, "Optional: another model in its place", "Opcional: otro modelo en su lugar", GUIDED(KitPhasePhysical, 5, KIT_WAIT_FETCH),
       PLAN("Optional, with a Sixty-series mixer of another model (x if not): swap it in while a tone plays; then put this one back.",
            "Opcional, con un mezclador Sixty de otro modelo (x si no): cámbialo mientras suena un tono; después vuelve a poner este.") },
