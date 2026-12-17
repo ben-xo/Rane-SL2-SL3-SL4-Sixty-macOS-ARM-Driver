@@ -215,9 +215,14 @@ probe_devices() {
     if [ -x "$TOOLS/sixtykit" ]; then "$TOOLS/sixtykit" --probe 2>&1 | grep -v 'unique_id'; else printf 'sixtykit: not installed\n'; fi
 }
 
-probe_log() {
-    /usr/bin/log show --last 1d --style compact --predicate 'subsystem == "com.rane.sixty"' 2>/dev/null | tail -n 2000
+# The system log's lines for a predicate, over a time ("1d", "30m"). If it can't be read, a line that says so and why,
+# so a section doesn't look as if nothing was logged.
+syslog() {   # <time> <predicate>
+    local err
+    { err=$(/usr/bin/log show --last "$1" --style compact --predicate "$2" 2>&1 >&3); } 3>&1 ||
+        printf "(the system log couldn't be read: %s)\n" "$(printf '%s' "$err" | tr '\n' ' ')"
 }
+probe_log() { syslog 1d 'subsystem == "com.rane.sixty"' | tail -n 2000; }
 
 # The process that hosts the driver: on macOS 27 its own, "Core Audio Driver (SixtyDevice.driver)", earlier
 # coreaudiod [SYS-09]. Other drivers' hosts are only counted.
@@ -240,11 +245,12 @@ probe_host() {
 # name the driver are kept, as coreaudiod serves every device. Refusals are looked for only where they come from, the
 # kernel and sandboxd: asking every process's messages for them takes minutes. The two log reads are functions of their own, so
 # --simulate can give them canned lines in the system log's own format and the parsing below still runs.
-host_hal_lines() { /usr/bin/log show --last 1d --style compact --predicate 'subsystem == "com.rane.sixty" AND category == "HAL"' 2>/dev/null; }
-host_events() { /usr/bin/log show --last 1d --style compact --predicate "$1" 2>/dev/null; }
+host_hal_lines() { syslog 1d 'subsystem == "com.rane.sixty" AND category == "HAL"'; }
+host_events() { syslog 1d "$1"; }
 probe_host_log() {
     local lines pids own cad pred refused p
     lines=$(host_hal_lines)
+    case $lines in "(the system log couldn't be read"*) printf '%s\n' "$lines"; return 0 ;; esac
     # The host's process, as the log names it: "com.apple.audio.Core-Audio-Driver-Service.helper[pid:tid]" on
     # macOS 27.2.1 [measured: #8], so the name is matched anywhere in its token.
     own=$(printf '%s\n' "$lines" | sed -nE 's/^.*Core-Audio-Driver-Service[^[ ]*\[([0-9]+):[0-9a-fx]+\] \[com\.rane\.sixty.*/\1/p' | sort -un | tail -n 20)
@@ -261,6 +267,7 @@ probe_host_log() {
         refused="$refused${refused:+ OR }eventMessage CONTAINS \"($p)\""
     done
     host_events "$pred OR ((processID == 0 OR process == \"sandboxd\") AND eventMessage CONTAINS \"Sandbox\" AND ($refused))" | awk -v cad=" $(printf '%s ' $cad)" '
+        /^\(the system log/ { print; next }
         /Sandbox: (com\.apple\.audio|Core ?Audio|coreaudiod)/ { print; next }
         !/Core-Audio-Driver-Service[^[ ]*\[/ && !/ coreaudiod\[/ { next }
         { if (match($0, /\[[0-9]+:/)) { p = substr($0, RSTART + 1, RLENGTH - 2); if (index(cad, " " p " ") && $0 !~ /[Ss][Ii][Xx][Tt][Yy]/) next } print }' | tail -n 300
@@ -313,8 +320,7 @@ probe_sys08() {
     else
         printf 'coremidi_lists_rane_device: not known (sixtykit not installed)\n'
     fi
-    /usr/bin/log show --last 30m --style compact --predicate 'process == "MIDIServer"' 2>/dev/null \
-        | grep -E 'Sixty(One|Two|Four|Eight)MidiDriver' | tail -n 50
+    syslog 30m 'process == "MIDIServer"' | grep -E '^\(the system log|Sixty(One|Two|Four|Eight)MidiDriver' | tail -n 50
     return 0
 }
 

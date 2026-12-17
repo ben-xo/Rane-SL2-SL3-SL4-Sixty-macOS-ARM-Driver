@@ -2074,7 +2074,7 @@ static void step_reinstall(KitRun *k) {
     NSString *log = [k.be driverLogSince:t0];
     BOOL net = safety_net_logged(k, log);
     [k part:@"SYS-03" name:@"after_restart" status:ANS
-      value:@{ @"coremidi_answered": @((BOOL)(m != nil)), @"safety_net_log_line": @(net) } evidence:nil
+      value:@{ @"coremidi_answered": @((BOOL)(m != nil)), @"safety_net_log_line": net || ![log containsString:KIT_LOG_UNREAD] ? @(net) : [NSNull null] } evidence:nil
       notes:@"a safety-net line means the MIDI driver's 'sixq' listener didn't survive the coreaudiod restart"];
 }
 
@@ -2114,7 +2114,7 @@ static void step_nonfinite(KitRun *k) {
     /* Whether the log covers the run, and if not, why. */
     int ran = [k.scratch[@"streams_run"] intValue];
     NSMutableArray *gaps = [NSMutableArray array];
-    if (!log.length) [gaps addObject:@"the driver's log couldn't be read"];
+    if (!log.length || [log containsString:KIT_LOG_UNREAD]) [gaps addObject:@"the driver's log couldn't be read"];
     else if (starts < (NSUInteger)ran)
         [gaps addObject:[NSString stringWithFormat:@"the driver's log from the run's start shows %lu stream starts, fewer than the %d streams the kit started: it doesn't cover the run",
                          (unsigned long)starts, ran]];
@@ -2224,9 +2224,9 @@ static void step_end_analysis(KitRun *k) {
     /* The driver's log: this subsystem only, scrubbed; SYS-01's safety-net line. */
     NSString *log = [k.be driverLogSince:-1800];
     NSString *ev = [k writeText:log name:@"driver-log.txt"];
-    BOOL net = safety_net_logged(k, log);
-    [k part:@"SYS-01" name:@"no_safety_net" status:net ? FLD : ANS value:@{ @"safety_net_line": @(net) } evidence:@[ ev ]
-      notes:net ? @"the 250 ms safety-net read found reports that no 'sixq' notification followed: the notifications may not reach MIDIServer"
+    BOOL net = safety_net_logged(k, log), unread = [log containsString:KIT_LOG_UNREAD];
+    [k part:@"SYS-01" name:@"no_safety_net" status:net ? FLD : unread ? PAR : ANS value:@{ @"safety_net_line": net || !unread ? @(net) : [NSNull null] } evidence:@[ ev ]
+      notes:!net && unread ? @"not known: the system log couldn't be read" : net ? @"the 250 ms safety-net read found reports that no 'sixq' notification followed: the notifications may not reach MIDIServer"
                 : @"no line from the 250 ms safety-net read means the 'sixq' notifications reach MIDIServer"];
 }
 

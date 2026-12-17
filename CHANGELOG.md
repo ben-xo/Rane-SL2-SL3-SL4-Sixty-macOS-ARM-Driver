@@ -7,6 +7,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 ### Fixed
 
 - **The diagnostic takes seconds, not minutes, on a Mac whose audio has restarted often.** It searched every program's log messages for the driver's sandbox refusals; it now asks only the two that write them. It also no longer includes a line from another program that macOS gave the same process number later, which it promises never to do.
+- **A system log that can't be read no longer looks like one with nothing in it.** The test kit says that what it looks for there isn't known, and the diagnostic says why it couldn't read it. `restartcheck.sh` fails.
 
 ### Changed and fixed, for people working on the driver
 

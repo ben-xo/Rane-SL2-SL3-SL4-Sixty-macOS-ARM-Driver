@@ -1055,6 +1055,23 @@ def main():
             got = (recs["HS-05"]["value"]["after_init"]["is_the_answer"], jacks["B"]["location_differs_from_A"])
             check(got == want and jacks["A"]["location_differs_from_A"] is None,
                   f"{name}: is_the_answer and location_differs_from_A are {want} (got {got})")
+    # 3c1d. A system log that can't be read (sim.log) isn't one with nothing in it: what SYS-01 and FMT-03 read in it isn't
+    # known. And the diagnostic says so in each section that reads it, with a stand-in for `log show` that refuses.
+    with tempfile.TemporaryDirectory() as tmp:
+        r = run_sim("sixty-four", {"sim.log": "unreadable"}, tmp)
+        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+        if check(r.returncode == 0 and zpath.exists(), "a log that can't be read: the run finishes, its zip written"):
+            recs = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))["records"]
+            got = (recs["SYS-01"]["parts"]["no_safety_net"], recs["SYS-01"]["value"]["no_safety_net"]["safety_net_line"], recs["FMT-03"]["parts"]["driver_log"])
+            check(got == ("partial", None, "partial"), f"a log that can't be read: SYS-01's and FMT-03's parts from it are partial, not answered (got {got})")
+        else:
+            print(r.stdout[-2000:], r.stderr[-2000:])
+        diag = (ROOT / "tools" / "sixtydiag.sh").read_text()
+        parts = [diag[diag.index(a):diag.index("\n}\n", diag.index(a)) + 3] for a in ("syslog() {", "probe_host_log() {")]
+        lines = [l for l in diag.splitlines() if re.match(r"(probe_log|host_hal_lines|host_events)\(\) \{ syslog", l)]
+        code = "\n".join([parts[0].replace("/usr/bin/log show", "refuse")] + lines + [parts[1], "refuse() { echo 'Could not open the log' >&2; return 64; }", "probe_log; probe_host_log"])
+        out = subprocess.run(["/bin/bash", "-c", code], capture_output=True, text=True).stdout
+        check(out == "(the system log couldn't be read: Could not open the log)\n" * 2, f"sixtydiag: both log sections say the log couldn't be read ({out!r})")
     # 3c2. Serato still running after the tester's Return: the kit says so and asks again, at the start and after the
     # Serato steps, until it has quit (sim.serato_stays: how many Returns each prompt takes).
     with tempfile.TemporaryDirectory() as tmp:

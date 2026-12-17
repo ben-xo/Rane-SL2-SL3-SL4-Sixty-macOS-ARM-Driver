@@ -602,6 +602,8 @@
 - (void)startDriverLog:(NSString *)path {}
 
 - (NSString *)driverLogSince:(double)t {
+    /* The answer sim.log: unreadable: the system log can't be read. */
+    if ([_answers[@"sim.log"] isEqual:@"unreadable"]) return KIT_LOG_UNREAD @"\n";
     NSMutableString *s = [NSMutableString string];
     for (NSDictionary *e in _log) if ([e[@"t"] doubleValue] >= t) [s appendFormat:@"%@\n", e[@"line"]];
     return s;

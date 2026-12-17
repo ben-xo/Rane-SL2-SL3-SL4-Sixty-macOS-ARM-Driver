@@ -752,7 +752,7 @@ static NSString *log_time(NSDate *d) {
     if (!_logPath || [from compare:_logFrom] == NSOrderedAscending) {
         NSMutableArray *a = [@[ @"show", @"--style", @"compact", @"--start", log_time(from), @"--predicate", @"subsystem == \"com.rane.sixty\"" ] mutableCopy];
         if (_logPath) [a addObjectsFromArray:@[ @"--end", log_time(_logFrom) ]];
-        [log appendString:run(@"/usr/bin/log", a) ?: @""];
+        [log appendString:run(@"/usr/bin/log", a) ?: KIT_LOG_UNREAD @"\n"];
         if (!_logPath) return log;
     }
     /* Then the stream's lines from then on: each starts with its time, as the system log's do. */

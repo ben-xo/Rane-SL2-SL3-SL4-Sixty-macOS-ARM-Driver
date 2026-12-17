@@ -155,6 +155,9 @@ double kit_gate_wait(void);
 #define KIT_SERATO_ID  @"com.serato.seratodj"
 #define KIT_SERATO_EXE "Serato DJ Pro"
 
+/* In the driver's log where the system log couldn't be read: without it, that looks like nothing logged. */
+#define KIT_LOG_UNREAD @"(the system log couldn't be read)"
+
 @protocol KitBackend <NSObject>
 - (BOOL)isSimulation;
 /* A debug driver's simulated mixer stands in for the mixer (its status says simulated: docs/SIMULATOR.md, which
@@ -224,7 +227,7 @@ double kit_gate_wait(void);
 
 /* The driver's log (subsystem com.rane.sixty) since time t, as text: from the stream startDriverLog writes, and
    before it began, from the system log. */
-- (NSString *)driverLogSince:(double)t;
+- (NSString *)driverLogSince:(double)t;   /* with the line KIT_LOG_UNREAD in it if the system log couldn't be read */
 /* Stream the driver's log to path, appended, for the rest of the run, synced to disk every 5 s
    (docs/TEST-DESIGN.md, goal 12): a crash, even of the Mac, can't take more than the last few seconds. The file
    is the run's own, unscrubbed, so it is a hidden one, kept out of the zip; the zip gets driver-log.txt,
