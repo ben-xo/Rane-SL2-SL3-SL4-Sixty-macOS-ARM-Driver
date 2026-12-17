@@ -10,7 +10,8 @@ ZIP_FILE_SIM := $(shell . tools/device.sh && echo "$$ZIP_FILE_SIM")
 ifeq ($(PKG_FILE),)
 $(error no package name: tools/device.sh is missing or sets no PKG_FILE)
 endif
-# -Werror=unguarded-availability: a call that Apple's headers mark as newer than macOS 12 stops the build
+# -Werror=unguarded-availability: a call that Apple's headers mark as newer than macOS 12 stops the build. What they don't
+# mark, check-macos-calls looks for in the built programs
 OLDEST = -mmacosx-version-min=12.0 -Werror=unguarded-availability
 CFLAGS = -fobjc-arc -O2 $(OLDEST) -DSIXTY_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics, its debug commands and the simulated
@@ -39,6 +40,7 @@ $(SCHEMA_H): tools/kit/results.schema.json tools/sim/gen-schema.py
 plugin: $(if $(DEBUG),$(SIMDATA_H))
 	$(CC) $(ARCH) -bundle $(CFLAGS) -fobjc-arc-exceptions $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o SixtyDevice
 	tools/check-kernel-buffers.sh SixtyDevice
+	$(if $(DEBUG),,tools/check-macos-calls.sh SixtyDevice)
 
 # every buffer the driver and sixtyflash hand to the kernel is page-safe: the transaction lists aligned in
 # the built driver (check-txlists, the engine doc's bug catalogue), and no IO buffer made on the heap
@@ -49,6 +51,12 @@ check-kernel-buffers:
 # the transaction lists' alignment alone (part of check-kernel-buffers)
 check-txlists:
 	tools/check-txlists.sh SixtyDevice
+
+# macos-calls: the program that looks the calls up on a Mac with macOS 12, for tools/macos12-calls.txt; it builds for
+# that Mac, and runs there (tools/macos-calls.m). The debug driver isn't checked: its simulated mixer is for maintainers
+macos-calls:
+	@mkdir -p build
+	$(CC) $(ARCH) -fobjc-arc -O2 -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
 
 # captest: host-side checks of the capture path, no mixer needed (tools/tests/captest.m); both slices are
 # built, and the one for this Mac runs
@@ -86,6 +94,7 @@ midi:
 	plutil -replace CFBundleShortVersionString -string "$(VERSION)" SixtyMidiDriver.plugin/Contents/Info.plist
 	codesign --force --sign - SixtyMidiDriver.plugin
 	@for a in arm64 x86_64; do nm -arch $$a -gU SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver | grep -q ' _SixtyMidiDriver_Create$$' || { echo "midi: the $$a slice doesn't export SixtyMidiDriver_Create"; exit 1; }; done
+	tools/check-macos-calls.sh SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver
 	@echo "midi: SixtyMidiDriver.plugin built ($$(lipo -archs SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver | tr ' ' ','))"
 
 # midipushtest: the mixer's MIDI from the engine's push to CoreMIDI, and its latency, with the engine, the
@@ -114,16 +123,20 @@ api:
 	tools/check-api-exports.sh SixtyOneApi tools/api-exports/SixtyOneApi.txt
 	tools/check-api-exports.sh SixtyTwoApi tools/api-exports/SixtyTwoApi.txt
 	tools/check-api-exports.sh SIXTY-EIGHTApi tools/api-exports/SIXTY-EIGHTApi.txt
+	tools/check-macos-calls.sh SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi
 
 # sixtypanel: the mixer's status and settings from the command line (sixtypanel --help)
 panel:
 	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Itools -Iplugin tools/sixtypanel.m tools/SixtyPassthrough.m -o sixtypanel
+	tools/check-macos-calls.sh sixtypanel
 
 dump:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/sixtydump.m tools/SixtyPassthrough.m -o sixtydump
+	tools/check-macos-calls.sh sixtydump
 
 flash:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sixtyflash.m tools/SixtyPassthrough.m -o sixtyflash
+	tools/check-macos-calls.sh sixtyflash
 
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION); then
 # the package's static checks (tools/check-package.sh: the payload against Installer/package/payload.txt,
@@ -269,4 +282,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/reporttest tools/tests/usbfaulttest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-kernel-buffers check-txlists install validate validate-together runthrough captest reporttest faulttest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest

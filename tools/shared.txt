@@ -40,6 +40,8 @@ tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce
 tools/latency/run.h                                whole    49019da6e82b4f1df2050ad17bfcf690 all
 tools/check-kernel-buffers.sh                      whole    adbc8bd1fdb3c1d7b64abea69b93d4e4 sl2,sl3,sl4
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
+tools/macos12-calls.txt                            whole    f81a506c68d1d7527abbd79f661b22b9                                all
+tools/macos-calls.m                                whole    ff713d19b2502b0301d88fce04ebd87a                                all
 
 # The end-user commands: the Spanish wrappers, and the language snippet.
 Installer/Español/Desinstalar.command             whole    7ace6db66778c613300b205be383b6cc all

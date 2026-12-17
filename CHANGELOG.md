@@ -30,7 +30,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - `docs/SIXTY-COMMANDS.md` says how two DJs share each mixer, and what Serato DJ Pro 2.5.5 sends for a changeover on the Sixty-Eight. From reading only.
 - The simulated mixer carries packets between two computers, both ways (`sixtysim other-port packet`), and its Sixty-Eight says which computer has its controls by the real message.
 - `make faulttest`: the driver against a stand-in mixer whose USB calls fail in the worst way, and its USB clock on macOS 12 to 15.
-- The builds stop at a system call that Apple's headers mark as newer than macOS 12.
+- The builds stop at a system call that Apple's headers mark as newer than macOS 12, or that hasn't been found on it (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`).
 - The debug driver counts the playback packets that USB reports as failed, in its "DBG dp result" line. The release driver is unchanged.
 
 ## [0.1.4] — 2026-12-16

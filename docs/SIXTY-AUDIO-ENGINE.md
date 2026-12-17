@@ -194,7 +194,8 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    opened, and the first app to play or record through it got nothing: "-[IOUSBHostDevice currentMicroframeWithTime:error:]:
    unrecognized selector", which the log has under CoreFoundation. This driver made the same call, so every release up to
    0.1.4 has it [read]. Cause: the USB frame clock came from that call alone, which no macOS from 12 to 15 has; Apple's
-   headers don't say which macOS it is for, so the compiler gives no warning. Fix: the driver asks the opened device for it.
+   headers don't say which macOS it is for, so the compiler gives no warning; `tools/check-macos-calls.sh` now looks for such
+   calls in the built programs. Fix: the driver asks the opened device for it.
    Where it isn't there, `frameNumberWithTime:` gives the 1 ms frame's number and the time of the call, anywhere in the
    frame, so the driver asks until the number changes, which is the frame's start (`fn_edge`). What uses the clock is as it
    was, and so is the latency it reports. Nothing changes on macOS 26 and later. On an SL 2 on macOS 12.7.6 frame starts lay
