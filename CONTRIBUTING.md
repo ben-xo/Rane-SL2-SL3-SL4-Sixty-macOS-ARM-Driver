@@ -199,8 +199,10 @@ It leaves this checkout's release package installed. Everything goes to `build/v
 It ends with `PASS` (exit 0), `FAIL` (1), or "not run" (2) when the box or the installed driver is missing.
 If anything fails, it prints a command that puts the released driver back.
 
-`ARGS="--no-physical"` leaves out the steps at the box. `ARGS="--serato"` adds a Serato DJ Pro 2.5.5 step,
-where the device has one: open it, play, quit. `ARGS="--package <file>"` tests a given package instead of building one.
+`ARGS="--no-physical"` leaves out the steps at the box. To run a part of it, use `--only-<section>` or
+`--no-<section>`, as often as needed but not both kinds together (`docs/TEST-DESIGN.md`, "Sections"). A plain `PASS`
+means everything ran; otherwise the last line names what didn't. `ARGS="--package <file>"` tests a given package
+instead of building one.
 
 Its summary ends with a Timings block, for the maintainers: they update the times the texts give. Leave those
 times alone, even where the summary shows a different one.
