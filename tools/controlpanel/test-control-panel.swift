@@ -1,7 +1,8 @@
 // test-control-panel.swift: what the control panel decides by itself, with no mixer and no driver (make controlpaneltest).
 // test-control-panel.sh builds it with the app's own source. Prints PASS or FAIL for each check, and exits 1 if any failed.
 //   - the input safety offset menu: its default is what the driver says it chooses, the same before a stream has judged the
-//     early read as after, and 1.5 ms from a driver too old to say.
+//     early read as after, and 1.5 ms from a driver too old to say;
+//   - the Sound Settings link, for this macOS (the macOS 12 one only on macOS 12).
 
 import AppKit
 import SwiftUI
@@ -28,6 +29,10 @@ enum ControlPanelTest {
               "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (default), 2 ms, 3 ms, 4 ms, 8 ms")
         let older = MixerState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, dropouts: 0)
         check("from a driver too old to say: 1.5 ms is the default", PanelView.safetyNote(1500, older), " (default)")
+        // The Sound Settings link: System Settings' Sound pane from macOS 13, System Preferences' on macOS 12.
+        let pane: String
+        if #available(macOS 13, *) { pane = "x-apple.systempreferences:com.apple.Sound-Settings.extension" } else { pane = "x-apple.systempreferences:com.apple.preference.sound" }
+        check("the Sound Settings link on this macOS", SixtyDriver.soundSettings?.absoluteString ?? "none", pane)
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
 }

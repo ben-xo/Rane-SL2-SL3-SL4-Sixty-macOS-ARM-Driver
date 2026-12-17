@@ -172,6 +172,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `Makefile`, `tools/macos12-calls.txt`, `tools/shared.txt` | the SL 2's `fix/older-macos`: `c29376f`, `df29abe` | the test tools built universal from macOS 12, and checked | the shared list as the SL 2 has it |
 | `plugin/SixtyDevice.m`, `tools/tests/usbfaulttest.m` | the SL 2's `fix/older-macos`: `80aa1e1` | a stream's start isn't counted as an input dropout | none |
 | `plugin/SixtyStatus.h`, `plugin/SixtyDevice.m`, `tools/controlpanel/SixtyControlPanel.swift`, `tools/controlpanel/test-control-panel.{sh,swift}`, `Makefile` | the SL 2's `fix/older-macos`: `faa6ab2` | the status carries the offset the driver chooses (`in_safety_auto_us`), and the panel's menu takes its default from it | the field goes where the packet had padding, so its size stays 136; the panel test is the Sixty's own, its checks the SL 2's |
+| `tools/controlpanel/SixtyControlPanel.swift` | the SL 2's `fix/older-macos`: `5f9498e`, `4f8ad82` | the panel's sections drawn by hand on macOS 12 (`PanelSection`, `SwitchRow`), and the Sound Settings link there | `PanelSection` also takes a header with no footer, as the Sixty's first section has; the switches are the beat-clock settings |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and

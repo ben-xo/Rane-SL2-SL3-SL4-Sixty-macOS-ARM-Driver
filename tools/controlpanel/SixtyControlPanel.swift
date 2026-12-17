@@ -179,8 +179,12 @@ enum SixtyDriver {
         return peaks
     }
 
-    /// System Settings' Sound pane, where the mixer can be chosen as the input device.
-    static let soundSettings = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension")
+    /// System Settings' Sound pane, where the mixer can be chosen as the input device. On macOS 12 it is System
+    /// Preferences' Sound pane, which has another identifier.
+    static var soundSettings: URL? {
+        if #available(macOS 13, *) { return URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") }
+        return URL(string: "x-apple.systempreferences:com.apple.preference.sound")
+    }
     /// Audio MIDI Setup, which shows the mixer's audio device (its channels and format) and its MIDI device.
     static let audioMIDISetup = URL(fileURLWithPath: "/System/Applications/Utilities/Audio MIDI Setup.app")
 
@@ -538,6 +542,47 @@ struct PairMeters: View {
 
 // MARK: - The window
 
+/// A section of the window. On macOS 13 and later, a form's own section. On macOS 12, whose form has no grouped style
+/// (it puts each section's labels in a column of their own, and its headers against the rows), drawn by hand: the
+/// header, the rows in a box, and the footer.
+struct PanelSection<Content: View, Header: View, Footer: View>: View {
+    let content: Content, header: Header, footer: Footer
+    init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer) {
+        self.content = content(); self.header = header(); self.footer = footer()
+    }
+    var body: some View {
+        if #available(macOS 13, *) {
+            Section { content } header: { header } footer: { footer }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                header.font(.headline)
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 10) { content }
+                        .padding(6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                footer.font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+extension PanelSection where Header == EmptyView, Footer == EmptyView {
+    init(@ViewBuilder content: () -> Content) { self.init(content: content, header: { EmptyView() }, footer: { EmptyView() }) }
+}
+extension PanelSection where Footer == EmptyView {
+    init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header) { self.init(content: content, header: header, footer: { EmptyView() }) }
+}
+
+/// A row with a switch at the trailing edge, as a grouped form draws a toggle; macOS 12 would draw a checkbox.
+struct SwitchRow: View {
+    let title: String
+    let isOn: Binding<Bool>
+    init(_ title: String, isOn: Binding<Bool>) { self.title = title; self.isOn = isOn }
+    var body: some View {
+        LabeledRow(title) { Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch) }
+    }
+}
+
 /// A form row: a label, and its value or control at the trailing edge.
 struct LabeledRow<Content: View>: View {
     let title: String
@@ -617,14 +662,15 @@ struct PanelView: View {
     private func column<Content: View>(@ViewBuilder _ sections: () -> Content) -> some View {
         Group {
             // The grouped form style, which puts the form in a scroll view, and turning that scrolling
-            // off: macOS 13 and later. On macOS 12 a form has neither: it is laid out as it is, padded.
+            // off: macOS 13 and later. macOS 12's form has no grouped style, and lays sections out as
+            // columns of labels: there the sections (PanelSection) are a plain stack.
             if #available(macOS 13, *) {
                 Form { sections() }
                     .formStyle(.grouped)
                     .scrollDisabled(true)
                     .scrollIndicators(.never)
             } else {
-                Form { sections() }
+                VStack(alignment: .leading, spacing: 16) { sections() }
                     .padding()
             }
         }
@@ -647,7 +693,7 @@ struct PanelView: View {
     /// The left column: the mixer, its USB ports, its audio settings and its MIDI settings.
     @ViewBuilder
     private func mixerSections(_ mixer: MixerState) -> some View {
-        Section {
+        PanelSection {
             LabeledRow("Status", value: mixer.streaming ? "Connected, streaming audio" : "Connected")
             // The firmware in red if it's older than the newest Rane released, which is shown beside it.
             LabeledRow("Firmware") {
@@ -667,7 +713,7 @@ struct PanelView: View {
         } header: {
             Text("Rane \(mixer.model.name)")
         }
-        Section {
+        PanelSection {
             if mixer.model.usbPorts == 2 {
                 LabeledRow("This Mac", value: mixer.port == 0 ? "—" : "Port \(portName(mixer.port))")
                 LabeledRow("Other port", value: mixer.otherPort == 0 ? "No computer" :
@@ -683,7 +729,7 @@ struct PanelView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        Section {
+        PanelSection {
             LabeledRow("Sample rate", value: rateName(mixer.sampleRate))
             LabeledRow("Channels", value: "\(mixer.model.inNames.count) in, \(mixer.model.outNames.count) out")
             LabeledRow("Output latency", value: String(format: "%.1f ms", mixer.outputLatencyMs))
@@ -716,7 +762,7 @@ struct PanelView: View {
     private func midiSection(_ mixer: MixerState) -> some View {
         let m = mixer.model
         if (m.offersChannels || m.offersBeatClock), let midi = mixer.midi {
-            Section {
+            PanelSection {
                 if m.offersChannels {
                     Picker("Channel from the mixer", selection: Binding(get: { midi.outChannel }, set: {
                         model.setMidiSetting(SIXTY_MIDI_FIELD_OUT_CHANNEL, $0, m) })) {
@@ -728,9 +774,9 @@ struct PanelView: View {
                     }
                 }
                 if m.offersBeatClock {
-                    Toggle("Beat clock to the computer", isOn: Binding(get: { midi.clockSend }, set: {
+                    SwitchRow("Beat clock to the computer", isOn: Binding(get: { midi.clockSend }, set: {
                         model.setMidiSetting(SIXTY_MIDI_FIELD_CLOCK_SEND, $0 ? 1 : 0, m) }))
-                    Toggle("Beat clock from the computer", isOn: Binding(get: { midi.clockReceive }, set: {
+                    SwitchRow("Beat clock from the computer", isOn: Binding(get: { midi.clockReceive }, set: {
                         model.setMidiSetting(SIXTY_MIDI_FIELD_CLOCK_RECEIVE, $0 ? 1 : 0, m) }))
                 }
             } header: {
@@ -813,7 +859,7 @@ struct PanelView: View {
     private func levelSections(_ mixer: MixerState) -> some View {
         let warnings = (model.notice.map { [$0] } ?? []) + Self.warnings(mixer)
         if !warnings.isEmpty {
-            Section {
+            PanelSection {
                 ForEach(warnings, id: \.self) { text in
                     Label(text, systemImage: "exclamationmark.triangle.fill")
                         .symbolRenderingMode(.multicolor)
@@ -821,7 +867,7 @@ struct PanelView: View {
                 }
             }
         }
-        Section {
+        PanelSection {
             // The meters as one block (a VStack, or the overlay would collapse the rows into one),
             // greyed out with a note over them while nothing streams.
             VStack(spacing: 12) {
@@ -845,7 +891,7 @@ struct PanelView: View {
             Text("The level of each channel from the mixer while an app is using the \(mixer.model.name), as its input or output device. With no app using it, nothing streams. Which signal each input carries is chosen on the mixer.")
                 .foregroundStyle(.secondary)
         }
-        Section {
+        PanelSection {
             PairMeters(meters: model.meters, names: mixer.model.outNames, first: mixer.model.inNames.count)
         } header: {
             Text("Outputs")
