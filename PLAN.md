@@ -249,8 +249,8 @@ That follows Ben's SL 4 two-computer ruling: such a setup is unlikely and brings
 **Two USB ports.** On the Sixty-Two, Sixty-Four and Sixty-Eight each port is its own FX2. A computer sees the
 mixer through one port, as with the SL 4's ports A and B [read: descriptors; port status from HID `0x45` is
 `{thisPort, otherPort}` with 0 none, 1 A, 2 B, `_RH_get_usb_port_status` in each framework]. The engine reports
-the port as the SL 4's does. Port changeover between two computers, and what Serato sends in bridge packets,
-need a mixer and two Macs to check.
+the port as the SL 4's does. How two DJs change over, and Serato's bridge packets, are in
+`docs/SIXTY-COMMANDS.md`, "Two computers on one mixer" [read]; none of it has been tried on a mixer.
 
 ---
 
@@ -327,7 +327,8 @@ Serato 2.5.5 `dlopen`s each framework with `RTLD_NOW` and resolves every name wi
   - The presence check opens and closes a second handle while the first stays open. So callbacks are per
     handle, and the background thread is reference-counted.
   - The port-status callback is registered, and later unregistered with NULL, so NULL must be accepted.
-  - The bridge callback is registered only after the challenge passes.
+  - The bridge callback is registered only after the challenge passes. The packets are Serato's changeover between two
+    computers (`docs/SIXTY-COMMANDS.md`, "Two computers on one mixer").
 - **Sixty-One, Sixty-Two:** every check opens a new handle, calls `driver_timer` or `get_usb_port_status` at once,
   then closes it. So `open` must return a handle that is already connected.
 - **The challenge:**

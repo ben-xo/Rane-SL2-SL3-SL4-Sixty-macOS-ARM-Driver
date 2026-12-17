@@ -69,6 +69,40 @@ c.f. the SL 4's, which also has `4A`. No Sixty has `0x4A`, so none reports a sam
 Addresses are `SIXTY-EIGHTApi` 2.0.0b3's; the other frameworks send the same opcodes from the same
 functions [read].
 
+## Two computers on one mixer
+
+The Sixty-Two, Sixty-Four and Sixty-Eight each take two computers, one on each USB port, and both can play at once
+[read: Rane's owner's manuals]. How two DJs share one differs by model. None of it has been tried on a mixer.
+
+| | Sixty-Eight | Sixty-Two, Sixty-Four |
+|---|---|---|
+| Playback | both computers' added together, pair by pair | each deck's source knob picks the computer on port A or B |
+| Who keeps the DJs apart | Serato, with the packets below | the mixer |
+| The mixer's controls | sent to both computers; `F0 17 52 <port> F7` says which one they are for (the CONTROL POINT button) | they follow each deck's knob |
+| How Serato knows | the packets, and that message | the knob's position, CC 116 to 119; which port it is on, from the Api (Sixty-Two) or CC 53 (Sixty-Four) |
+
+[read: the manuals; Serato DJ Pro 2.5.5's device descriptions; the mixers' main firmware.] A Sixty-Four has sent CC 116 to
+119 at every position, and CC 53 = 32 on port A [measured: #8].
+
+**Bridge packets.** `0x42` carries 59 bytes, `[5..63]`, to the other port's computer, which gets them as a `0x43` report. The
+firmware delivers one only if that computer has its reports on (`0x36`), and refuses it (`0xFE`) when four are waiting. With
+nobody on the other port the Sixty-Two refuses it too; the Sixty-Eight takes it and drops it. The Sixty-Four has no `0x42`
+[read: the main firmware; what the USB chip does first isn't read].
+
+**Serato's changeover** (`CUserIOSwapOverControl`) is on for the Sixty-Eight and the SL 4 only (`provides_swap_over` in their
+descriptions). It runs on three packets, the rest of the 59 bytes zero [read: Serato DJ Pro 2.5.5, `0x1003bc0ec` and
+`0x1003bc71e`]:
+
+| Packet | Bytes | Sent | What the other Serato does |
+|---|---|---|---|
+| hello | `00` | once, as Serato opens the mixer | turns the changeover on, and answers with its decks |
+| decks | `01 01`, then a bit for each mixer channel it is using, the first in bit 7 | in answer to a hello, and as its decks change | turns the changeover on, and turns OFF each of its decks that the other uses |
+| goodbye | `01 01 00 01` | as Serato lets go of the mixer | turns the changeover off |
+
+Serato offers "OFF (Changeover)" for a deck only once it has had a packet from the other one; a computer arriving (`0x49`)
+isn't enough, and its going (`0x46`) turns it off. Nothing is sent twice. **A packet of zeros is a hello**, so no test may send
+one.
+
 ## Firmware images
 
 Each mixer's firmware is one image, embedded in its Api framework (`SixtyOneApi`, `SixtyTwoApi`,
