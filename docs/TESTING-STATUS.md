@@ -17,7 +17,7 @@ we answer there, and say there when a build fixes what you found.
 The newest test build is always at the top of https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases
 
 **What this is.** Test builds of a new Mac driver for the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four
-and Sixty-Eight, for macOS 12 (Monterey) or later. Nobody working on it has a Sixty-series mixer, so we rely on
+and Sixty-Eight, for macOS 26 (Tahoe) or later for now. Nobody working on it has a Sixty-series mixer, so we rely on
 owners to test it. What we haven't tested comes from Rane's own drivers and firmware, and from Serato DJ Pro 2.5.5.
 
 **What has been tested so far:**
@@ -51,7 +51,7 @@ to a Bug report. Never test before a gig. `Uninstall.command` removes the driver
 **What we most want to know:** whether the Sixty-One, Sixty-Two, Sixty-Two Z and Sixty-Eight work at all, and which
 firmware your mixer runs (the test kit and the diagnostic record it).
 
-**You need:** an Apple silicon Mac on macOS 12 (Monterey) or later; the mixer and its USB cable; and Serato DJ
+**You need:** an Apple silicon Mac on macOS 26 (Tahoe) or later; the mixer and its USB cable; and Serato DJ
 Pro 2.5.5 if you want to test DVS (later versions don't support these mixers for DVS).
 
 **Known problems:**
