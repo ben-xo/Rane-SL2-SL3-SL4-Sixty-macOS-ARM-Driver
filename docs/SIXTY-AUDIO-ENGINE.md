@@ -190,3 +190,13 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    report: in the release build only `hid_read`'s completion and `usb_ensure_hid` have different instructions, addresses
    aside [measured: both slices' disassembly, before and after]. Test: `make reporttest`, the driver's own source on a
    stand-in for the mixer. From the SL 3's `933042b`. Not run on a mixer.
+11. **On macOS 12 to 15 no stream starts.** Symptom: none reported on a mixer; on the SL 2 (its #59, macOS 12.7.6) the box
+   opened, and the first app to play or record through it got nothing: "-[IOUSBHostDevice currentMicroframeWithTime:error:]:
+   unrecognized selector", which the log has under CoreFoundation. This driver made the same call, so every release up to
+   0.1.4 has it [read]. Cause: the USB frame clock came from that call alone, which no macOS from 12 to 15 has; Apple's
+   headers don't say which macOS it is for, so the compiler gives no warning. Fix: the driver asks the opened device for it.
+   Where it isn't there, `frameNumberWithTime:` gives the 1 ms frame's number and the time of the call, anywhere in the
+   frame, so the driver asks until the number changes, which is the frame's start (`fn_edge`). What uses the clock is as it
+   was, and so is the latency it reports. Nothing changes on macOS 26 and later. On an SL 2 on macOS 12.7.6 frame starts lay
+   within 0.005 ms of a straight line [measured there]. Test: `sixtydbg oldclock 1` (debug build) uses it on any macOS, and
+   the log at the stream's stop says how far it was from the newer call. From the SL 2's `98e0b06`. Not run on a mixer.

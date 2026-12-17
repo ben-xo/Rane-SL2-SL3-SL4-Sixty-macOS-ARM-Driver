@@ -10,6 +10,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Fixed
 
+- **The driver plays and records on macOS 12 to 15**, where every version so far gave no sound: those don't have the USB call its timing came from. On those it finds the start of each USB frame from an older call (bug catalogue entry 11). Nothing changes on macOS 26 and later.
 - `sixtyapitest`, which `make hwtest` runs, no longer sends an empty packet to a computer on the mixer's other USB port: Serato DJ Pro there would have taken it for another Serato starting a DJ changeover.
 - **The diagnostic takes seconds, not minutes, on a Mac whose audio has restarted often.** It searched every program's log messages for the driver's sandbox refusals; it now asks only the two that write them. It also no longer includes a line from another program that macOS gave the same process number later, which it promises never to do.
 - **A system log that can't be read no longer looks like one with nothing in it.** The test kit says that what it looks for there isn't known, and the diagnostic says why it couldn't read it. `restartcheck.sh` fails.
