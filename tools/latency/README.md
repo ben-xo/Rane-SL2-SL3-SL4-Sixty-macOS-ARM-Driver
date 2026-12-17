@@ -178,7 +178,7 @@ with what it recorded so far, marked "cut short". A second Ctrl-C quits at once.
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
 | `bin/chrec <device> <seconds> <out.wav \| ->` | Starts IO from cold and records every input channel, reporting when signal first appears and any dropouts (silence allowing the lowest mantissa bit); with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
 | `envelope.py <wav>` | Peak level of a `chrec` recording's first channel in 100 ms windows | — |
-| `bin/devprobe [device]` | Dumps the HAL properties that output-device pickers check, and the device's channel counts | — |
+| `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check, and the device's channel counts | — |
 | `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate, says whether the device is at it, and otherwise refuses (the mixers run at 48 kHz only); `try` asks the driver anyway and passes if the driver refuses | — |
 | `bin/meters <device> [seconds]` | Reads the driver's level meters (`sixm`, what the control panel shows: the model's inputs, then its outputs, as many as the device has) for a while and prints each channel's highest peak in dB. They move only while an app is streaming | — |
 | `logq.sh [minutes] [lines]` | The driver's log, with coreaudiod's and Audio MIDI Setup's relevant lines | — |
