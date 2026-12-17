@@ -2818,6 +2818,22 @@ static void relist_if_hal_stale(void) {
         if (read >= 0 && read != in_safety_setting()) relist_device();
     });
 }
+/* ... once nothing has streamed for IDLE_RELIST_MS: a check put off because a stream ran (relist_device does nothing while one
+   runs; an app can start IO in the moment between the mixer's open and the queued check). Not at the stop itself: an app's
+   brief stop (Serato at launch, around a reconnect) would lose the device. g_idle_wait, under g_mutex: a later start or
+   stop ends the wait. */
+#define IDLE_RELIST_MS 1000
+static uint32_t g_idle_wait;
+static void relist_after_idle(void) {
+    if (!g_hotplug_q) return;
+    uint32_t wait = ++g_idle_wait;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)IDLE_RELIST_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+        pthread_mutex_lock(&g_mutex);
+        bool idle = wait == g_idle_wait && g_io_clients == 0;
+        pthread_mutex_unlock(&g_mutex);
+        if (idle) relist_if_hal_stale();
+    });
+}
 /* ... if the setting differs from the offset the device was set up with. */
 static void relist_if_safety_changed(void) {
     if (!g_hotplug_q) return;
@@ -3828,6 +3844,7 @@ static OSStatus SIXTY_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, U
         LOG("StartIO refused: %d clients already running", IO_CLIENTS_MAX);
         return kAudioHardwareUnspecifiedError;
     }
+    g_idle_wait++;   /* a wait for silence (relist_after_idle) ends */
     /* The HAL's IO buffers have the model's channels from now on (g_io_nch_out). */
     if (g_io_clients == 0) {
         atomic_store(&g_io_nch_out, sixty_model()->nch_out);
@@ -3853,7 +3870,10 @@ static OSStatus SIXTY_StopIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UI
     for (UInt32 i = 0; i < g_io_clients; i++) if (g_io_cids[i] == cid) { at = (int)i; break; }
     if (at >= 0) {
         g_io_cids[at] = g_io_cids[--g_io_clients];
-        if (g_io_clients == 0) usb_stop_streaming(true);
+        if (g_io_clients == 0) {
+            usb_stop_streaming(true);
+            relist_after_idle();   /* the device set up again for the HAL, if a stream put that off at the open */
+        }
     } else {
         LOG("StopIO from a client not running (its session ended when the box was unplugged)");
     }

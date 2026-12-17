@@ -277,6 +277,9 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    that can be before the mixer is open, so before the driver knows it is on a USB 2 controller (`g_late_input`, entry 16), and
    it reads 1.5 ms. The driver set the device up again only for an open on a later attempt, and compared its own two values, not
    what the HAL had read. Fix: the driver notes the input offset the HAL last read (`g_hal_safety_us`), and after every open of
-   the mixer sets the device up again if that isn't its choice (`relist_if_hal_stale`). Test: `make faulttest`: the HAL reads
-   1.5 ms, the mixer opens on USB 2, and the HAL then reads 6 ms; it fails on the code before. From the SL 2's `56fd750`. Not
-   run on a mixer.
+   the mixer sets the device up again if that isn't its choice (`relist_if_hal_stale`). A stream running then puts that off, so
+   it is tried again once nothing has streamed for a second (`relist_after_idle`): not at the stop itself, where an app's brief
+   stop would lose the device. Whether the HAL reads the offset again at a configuration change, in place of a relist, isn't
+   measured. Test: `make faulttest`: the HAL reads 1.5 ms, the mixer opens on USB 2, and the HAL then reads 6 ms; and with a
+   stream running at the open, 6 ms a second after it stops. Each fails on the code before. From the SL 2's `56fd750` and
+   `b11f04b`. Not run on a mixer.

@@ -239,6 +239,22 @@ int main(void) { @autoreleasepool {
     SIXTY_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
     check(early && atomic_load(&g_in_safety_us) == 6000 && atomic_load(&g_hal_safety_us) == 6000,
           "the HAL read 1.5 ms before the mixer opened on USB 2: set up again, it reads 6 ms", "");
+    // The same with a stream running when the mixer opens: the device can't be set up again then. A second after the stream stops
+    // it is.
+    atomic_store(&g_late_input, false);
+    in_safety_apply();
+    SIXTY_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
+    throw_at = "";
+    plug_in();
+    bool through = SIXTY_StartIO(NULL, kObjDevice, 7) == 0;
+    atomic_store(&g_late_input, true);
+    relist_if_hal_stale();   // as connect_box calls it after the open
+    usleep(900 * 1000);
+    bool held = atomic_load(&g_hal_safety_us) == 1500;
+    SIXTY_StopIO(NULL, kObjDevice, 7);
+    usleep((IDLE_RELIST_MS + 900) * 1000);
+    SIXTY_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
+    check(through && held && atomic_load(&g_hal_safety_us) == 6000, "  and with a stream running then: set up again a second after it stops", "");
     atomic_store(&g_late_input, false);
     in_safety_apply();
     g_host = NULL;
