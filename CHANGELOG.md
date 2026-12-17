@@ -4,6 +4,30 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-17
+
+A test build: the driver should now play and record on macOS 12 to 15 and open the mixer on Intel Macs, as the SL drivers' 1.5.0 does, and the test kit can check a DJ changeover between two Macs.
+
+### Known gaps: read this first
+
+**This build's driver changes haven't been tried on a mixer.** They are the Rane SL 2 driver's, which its testers have used on macOS 12.7.6 and on Intel Macs; the mixers share its audio engine. One tester has used an earlier build, 0.1.1, with a Sixty-Four, where audio, MIDI and Serato DJ Pro 2.5.5 worked. Nobody has used any build with the other models yet, so on those it may not work at all.
+
+**Never tried yet:**
+- the Sixty-One, Sixty-Two and Sixty-Eight, on any Mac;
+- any mixer on macOS 12 to 15, or on an Intel Mac;
+- playing with timecode (DVS) in Serato DJ Pro 2.5.5, on any mixer;
+- the Sixty-Two Z: it should look like a Sixty-Two to your Mac, but nobody has checked;
+- a second computer on the mixer's other USB port at the same time.
+
+**Not there, on purpose:**
+- no volume control on the Mac: use the mixer's faders and master level;
+- 48 kHz only;
+- no firmware updates: keep the firmware your mixer has (the test kit records its version).
+
+**Installing it removes Rane's own driver** for these mixers. Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
+
+**If you try it:** plug in your mixer and run the test kit, `Test-Kit.command` (in Spanish, `Español/Pruebas.command`). It plays only quiet tones and never touches the mixer's firmware. Whatever happens, it leaves one file on your Desktop and its last lines name it, usually a zip with the diagnostic in it: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose>. `Uninstall.command` removes the driver.
+
 ### Added
 
 - The test kit opens Serato DJ Pro 2.5.5 itself for its Serato steps, and asks you to open it only if macOS doesn't within a minute.
