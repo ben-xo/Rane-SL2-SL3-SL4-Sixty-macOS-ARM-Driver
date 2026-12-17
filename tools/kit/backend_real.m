@@ -843,6 +843,7 @@ static NSDictionary *serato_copy(NSString *app) {
     return copies;
 }
 
+- (BOOL)openSerato:(NSString *)path { return kit_run_program(@"/usr/bin/open", @[ path ], nil) != nil; }
 - (NSDictionary *)seratoRunningCopy {
     for (NSNumber *pid in pids_named(KIT_SERATO_EXE)) {
         char path[PROC_PIDPATHINFO_MAXSIZE] = "";

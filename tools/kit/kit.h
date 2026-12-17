@@ -251,6 +251,9 @@ double kit_gate_wait(void);
    (kMDItemCFBundleIdentifier), and a scan of /Applications and ~/Applications (an app there, or in a folder
    there) the ones it hasn't. Each {version, path}, sorted by path; the version "" if its Info.plist gives none. */
 - (NSArray<NSDictionary *> *)seratoCopies;
+/* Open a copy of Serato DJ Pro (`open`, through kit_run_program): NO if macOS refused at once. Whether it then runs is
+   seratoRunningCopy's to say. */
+- (BOOL)openSerato:(NSString *)path;
 /* The copy of Serato DJ Pro that is running, from its process (its executable's path, then its Info.plist):
    {version, path}, or nil if none runs. */
 - (NSDictionary *)seratoRunningCopy;

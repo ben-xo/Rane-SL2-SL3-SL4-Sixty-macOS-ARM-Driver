@@ -238,7 +238,8 @@ Tested on one Sixty-Four so far (#8: kit 0.1.1); the other models have never bee
   `SIXTYKIT_GATE_WAIT` (default 900 s) for the tester to get there; a typed answer waits until it is given.
   If nothing comes, every guided step from there on is skipped, not failed, with "nobody at the mixer" in
   their records; the run still finishes and writes its zip.
-  1. **At the Mac:** Serato DJ Pro 2.5.5, with typed answers: does it offer a driver, its deck numbering,
+  1. **At the Mac:** Serato DJ Pro 2.5.5, which the kit opens (the tester, only if macOS doesn't within a minute), with
+     typed answers: does it offer a driver, its deck numbering,
      timecode on each deck, the controls (on the Sixty-Two, then moving the USB cable to jack B), the BPM;
      then quit Serato.
   2. **At the mixer:** first the loopback's set-up (the leftmost channel's selector on the position that

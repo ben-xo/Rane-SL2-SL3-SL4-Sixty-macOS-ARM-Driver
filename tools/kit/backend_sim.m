@@ -302,7 +302,7 @@
     else if ([key isEqual:@"out.insert"]) _insert = YES;
     else if ([key isEqual:@"out.insert.off"]) _insert = NO;
     else if ([key isEqual:@"end.uninstall"]) _uninstalled = YES;
-    else if ([key isEqual:@"serato.open"] || [key isEqual:@"phys.change.setup"]) _seratoUp = YES;
+    else if ([key isEqual:@"serato.open"] || [key isEqual:@"phys.change.setup"]) _seratoUp = YES;   /* opened by the kit, or else by the tester */
     else if ([key isEqual:@"phys.change.both_heard"] || ([key isEqual:@"phys.change.controls_follow"] && _answers[@"sim.controls_here"])) {
         /* The second of the two channels' source knob turns to the other computer, which the mixer still tells this Mac;
            its controls then go to that computer alone, unless the answers say they don't (sim.controls_here). */
@@ -630,6 +630,12 @@
 
 - (int)coreaudiodPid { return 123; }
 - (BOOL)seratoRunning { return _seratoUp; }
+/* macOS opens it, unless the answers say it doesn't (sim.serato_open: no), and then the tester must. */
+- (BOOL)openSerato:(NSString *)path {
+    if ([_answers[@"sim.serato_open"] isEqual:@"no"]) return YES;
+    _seratoUp = YES;
+    return YES;
+}
 - (NSArray<NSDictionary *> *)seratoCopies { return _seratoCopies; }
 /* The copy of the version the tester opened, one in an Applications folder first; a version with no copy on the
    Mac (an app that isn't Serato DJ Pro's, as its process name alone would match) answers nil. */

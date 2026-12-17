@@ -507,6 +507,16 @@ static void no_loopback(KitRun *k, NSArray *ids) {
 /* Ask the tester to quit Serato DJ Pro, then check it has: Serato talks to the mixer, which nothing may do while the
    kit does. After the tester's Return, wait up to 10 s for Serato to finish quitting; while it still runs, say so
    and ask again, until it has quit or the tester types x. */
+/* Open the copy c of Serato DJ Pro, and wait up to a minute for it to run (Ben, 2026-12-17: better to open it by itself).
+   YES if it runs; if not, the step asks the person to open it. */
+static BOOL open_serato(KitRun *k, NSDictionary *c) {
+    NSString *name = [c[@"path"] lastPathComponent].stringByDeletingPathExtension;
+    [k sayEn:[NSString stringWithFormat:@"Opening %@ %@.", name, kit_serato_from(c[@"path"], NO)]
+          es:[NSString stringWithFormat:@"Abriendo %@ %@.", name, kit_serato_from(c[@"path"], YES)]];
+    if (![k.be openSerato:c[@"path"]]) return NO;
+    for (double t0 = [k.be now]; ![k.be seratoRunning] && [k.be now] - t0 < 60; ) [k.be sleep:0.5];
+    return [k.be seratoRunning];
+}
 static void ask_serato_quit(KitRun *k, NSString *key, NSString *en, NSString *es) {
     for (NSString *a = [k ask:key en:en es:es kind:KitAskDo]; a; ) {
         /* Serato takes a moment to quit after Cmd-Q. */
@@ -1841,7 +1851,8 @@ static void step_changeover(KitRun *k) {
         [k part:q name:p status:SKP value:nil evidence:nil notes:@"not run: a simulated mixer has no USB device, which Serato needs to find a mixer"];
         return;
     }
-    if (!kit_serato_pick([k.be seratoCopies], @"2.5.5")) {
+    NSDictionary *copy = kit_serato_pick([k.be seratoCopies], @"2.5.5");
+    if (!copy) {
         [k part:q name:p status:SKP value:nil evidence:nil notes:@"no copy of Serato DJ Pro 2.5.5 on this Mac"];
         return;
     }
@@ -1880,8 +1891,11 @@ static void step_changeover(KitRun *k) {
 
     /* The first DJ plays. With nothing heard, the rest would say nothing. */
     NSString *heard = nil;
-    if ([k ask:@"phys.change.setup" en:text(@"Open Serato DJ Pro 2.5.5 on this Mac. Turn {chA.source} to {chA.source.usb}, and {chB.source} to {chB.source.usb}.", NO)
-            es:text(@"Abre Serato DJ Pro 2.5.5 en este Mac. Gira {chA.source} a {chA.source.usb}, y {chB.source} a {chB.source.usb}.", YES) kind:KitAskDo])
+    BOOL opened = [k.be seratoRunning] || open_serato(k, copy);
+    if ([k ask:@"phys.change.setup" en:text([(opened ? @"Serato DJ Pro 2.5.5 is opening on this Mac. " : @"Open Serato DJ Pro 2.5.5 on this Mac. ")
+                                             stringByAppendingString:@"Turn {chA.source} to {chA.source.usb}, and {chB.source} to {chB.source.usb}."], NO)
+            es:text([(opened ? @"Serato DJ Pro 2.5.5 se está abriendo en este Mac. " : @"Abre Serato DJ Pro 2.5.5 en este Mac. ")
+                     stringByAppendingString:@"Gira {chA.source} a {chA.source.usb}, y {chB.source} a {chB.source.usb}."], YES) kind:KitAskDo])
         heard = ask(@"first_heard", @"In Serato, play a track through the channel {chA.label}, its fader up a little. Do you hear it?",
                     @"En Serato, reproduce una pista por el canal {chA.label}, con su fader un poco subido. ¿La oyes?");
     NSString *version = [k.be seratoRunningCopy][@"version"];
@@ -2038,11 +2052,17 @@ static void step_serato_open(KitRun *k) {
     if ([k.be seratoRunning])
         ask_serato_quit(k, @"serato.open.quit", @"Quit Serato DJ Pro, so the kit sees which copy you open. Press Return.",
                         @"Cierra Serato DJ Pro, para que el kit vea qué copia abres. Pulsa Retorno.");
-    /* Open the 2.5.5 copy, by its name and where it is. */
-    if (![k ask:@"serato.open" en:[NSString stringWithFormat:@"Open %@ %@ now, with the mixer connected. Press Return as soon as its window shows "
-                                   "(or type x if you don't use Serato).", name, kit_serato_from(c[@"path"], NO)]
-              es:[NSString stringWithFormat:@"Abre ahora %@ %@, con el mezclador conectado. Pulsa Retorno en cuanto aparezca su ventana "
-                                   "(o escribe x si no usas Serato).", name, kit_serato_from(c[@"path"], YES)] kind:KitAskDo]) {
+    /* The 2.5.5 copy, opened by the kit; by the person, by its name and where it is, only if macOS doesn't. */
+    BOOL byKit = open_serato(k, c);
+    NSString *en = byKit ? [NSString stringWithFormat:@"%@ is opening, with the mixer connected. Press Return as soon as its window shows "
+                                     "(or type x if you don't use Serato).", name]
+                          : [NSString stringWithFormat:@"Open %@ %@ now, with the mixer connected. Press Return as soon as its window shows "
+                                     "(or type x if you don't use Serato).", name, kit_serato_from(c[@"path"], NO)];
+    NSString *es = byKit ? [NSString stringWithFormat:@"%@ se está abriendo, con el mezclador conectado. Pulsa Retorno en cuanto aparezca su ventana "
+                                     "(o escribe x si no usas Serato).", name]
+                          : [NSString stringWithFormat:@"Abre ahora %@ %@, con el mezclador conectado. Pulsa Retorno en cuanto aparezca su ventana "
+                                     "(o escribe x si no usas Serato).", name, kit_serato_from(c[@"path"], YES)];
+    if (![k ask:@"serato.open" en:en es:es kind:KitAskDo]) {
         for (NSString *q in @[ @"SERATO-01", @"HS-07", @"SERATO-03" ]) [k part:q name:@"serato" status:SKP value:nil evidence:nil notes:@"Serato not tried"];
         k.scratch[@"serato_tried"] = @NO;
         return;

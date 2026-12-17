@@ -1145,14 +1145,16 @@ def main():
             check("what it sends the mixer may show" not in r.stdout, f"{tag} once it has quit, no warning that it still runs")
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
-    # 3c3. Serato DJ Pro found by its bundle ID, not by its name (sim.serato_copies, sim.serato_opened): the prompt names
-    # the 2.5.5 copy and where it is, in English and Spanish, and SERATO-01 the copy that ran; another version opened
+    # 3c3. Serato DJ Pro found by its bundle ID, not by its name (sim.serato_copies, sim.serato_opened): the kit opens the
+    # 2.5.5 copy and says which and where, in English and Spanish, the prompt asks the person to open it only if macOS
+    # didn't (sim.serato_open), and SERATO-01 names the copy that ran; another version opened
     # skips the Serato questions with no question asked, and still asks to quit it; no 2.5.5 skips before any prompt,
     # with the versions found.
     renamed = [{"version": "5.1.0", "path": "/Applications/Serato DJ Pro.app"},
                {"version": "2.5.5", "path": "/Applications/_Serato DJ Pro 2.5.5.app"}]
     for name, answers, lang in (
             ("renamed 2.5.5", {"sim.serato_copies": renamed}, "en"),
+            ("renamed 2.5.5, macOS doesn't open it", {"sim.serato_copies": renamed, "sim.serato_open": "no"}, "en"),
             ("renamed 2.5.5, in Spanish", {"sim.serato_copies": renamed}, "es"),
             ("2.5.5 in a folder in ~", {"sim.serato_copies": [{"version": "2.5.5", "path": "~/Old Serato/Serato DJ Pro.app"}]}, "en"),
             ("another version opened", {"sim.serato_copies": renamed, "sim.serato_opened": "5.1.0"}, "en"),
@@ -1189,17 +1191,22 @@ def main():
             notes = {q: (recs[q]["status"], recs[q]["notes"].split(": ", 1)[-1]) for q in qs}
             versions = res["config"].get("serato_version")
             if name.startswith("renamed"):
-                want = (">>> Abre ahora _Serato DJ Pro 2.5.5 desde Aplicaciones, con el mezclador conectado." if lang == "es"
-                        else ">>> Open _Serato DJ Pro 2.5.5 from Applications now, with the mixer connected.")
-                check(want in r.stdout and asked >= {"serato.open", "serato.offer", "serato.quit"}
+                # The kit opens the copy, and says which; the person opens it only if macOS doesn't (Ben, 2026-12-17).
+                said = "Abriendo _Serato DJ Pro 2.5.5 desde Aplicaciones." if lang == "es" else "Opening _Serato DJ Pro 2.5.5 from Applications."
+                want = (">>> Open _Serato DJ Pro 2.5.5 from Applications now, with the mixer connected." if "doesn't open" in name
+                        else ">>> _Serato DJ Pro 2.5.5 se está abriendo, con el mezclador conectado." if lang == "es"
+                        else ">>> _Serato DJ Pro 2.5.5 is opening, with the mixer connected.")
+                want = said + "\n" in r.stdout and want
+                check(want and want in r.stdout and asked >= {"serato.open", "serato.offer", "serato.quit"}
                       and notes["SERATO-01"] == ("answered", "Serato DJ Pro 2.5.5 at /Applications/_Serato DJ Pro 2.5.5.app")
                       and versions == "5.1.0, 2.5.5",
-                      f"{tag} the prompt names the copy ('{want[4:40]}...'), SERATO-01 the copy that ran, the config both versions "
+                      f"{tag} the kit says which copy it opens, the prompt names it ('{(want or '')[4:40]}...'), SERATO-01 the copy that ran, the config both versions "
                       f"({notes['SERATO-01']}, {versions!r})")
             elif name.startswith("2.5.5 in a folder"):
-                want = ">>> Open Serato DJ Pro from ~/Old Serato now, with the mixer connected."
-                check(want in r.stdout and notes["SERATO-01"] == ("answered", "Serato DJ Pro 2.5.5 at ~/Old Serato/Serato DJ Pro.app"),
-                      f"{tag} the prompt says where it is, the home folder as ~, and SERATO-01 names it ({notes['SERATO-01']})")
+                want = ">>> Serato DJ Pro is opening, with the mixer connected."
+                check("Opening Serato DJ Pro from ~/Old Serato.\n" in r.stdout and want in r.stdout
+                      and notes["SERATO-01"] == ("answered", "Serato DJ Pro 2.5.5 at ~/Old Serato/Serato DJ Pro.app"),
+                      f"{tag} the kit says where it opens it from, the home folder as ~, and SERATO-01 names it ({notes['SERATO-01']})")
             elif name.startswith("another version opened"):
                 why = "Serato DJ Pro 5.1.0 was opened, not 2.5.5"
                 check(all(n == ("skipped", why) for n in notes.values()) and asked == {"serato.open", "serato.quit"},
