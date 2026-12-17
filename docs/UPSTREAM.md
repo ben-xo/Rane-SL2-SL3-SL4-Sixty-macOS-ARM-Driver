@@ -162,6 +162,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `plugin/SixtyDevice.m`, `tools/latency/sixtydbg.c`, `tools/latency/README.md` | the SL 2's `fix/older-macos`: `98e0b06` | the USB clock from frame numbers on macOS 12 to 15 | none but the names |
 | `plugin/SixtyDevice.m`, `tools/tests/usbfaulttest.m`, `Makefile` | the SL 2's `fix/older-macos`: `6fc3271` | an exception from a USB call no longer leaves the driver locked; `make faulttest` (the SL 2's `tools/test-usb-faults.m`) | `usb_ensure_hid` is the SL 2's `usb_open_hid`; no thru to restore and no rate change to test |
 | `plugin/SixtyDevice.m`, `tools/SixtyApi.m`, `tools/sixtypanel.m`, `tools/firmware/sixtyflash.m`, `tools/sixtydiag.sh`, `tools/tests/usbmatchtest.m` | the SL 2's `fix/older-macos`: `74301ef` | the mixer is looked for as an `IOUSBHostDevice`, which IOUSBHost can open on an Intel Mac too | one place, `usb_matching`, for the driver's four searches; `usbmatchtest` checks the name |
+| `plugin/SixtyDevice.m`, `tools/tests/usbfaulttest.m` | the SL 2's `fix/older-macos`: `d13a864` | a period boundary keeps the host time it was first given | the seed stays 1, as the rate never changes |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and

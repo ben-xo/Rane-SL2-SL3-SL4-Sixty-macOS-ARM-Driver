@@ -217,3 +217,14 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    control panel already did. The diagnostic lists what each name gives. Test: `make usbmatchtest` checks the name the
    driver asks for, as no Apple silicon Mac shows the difference. The SL 2's testers open theirs with the same change on
    macOS 12.7.6. From the SL 2's `74301ef`. Not run with a mixer on an Intel Mac.
+14. **The same period boundary came back with different host times.** Symptom: none reported on a mixer; on an SL 2 with
+   macOS 12.7.6, once a stream could start, an IO cycle was skipped about every 46 ms. Cause: `GetZeroTimeStamp` worked the
+   latest boundary's host time out again at each call, from the line as it was by then. `clk_track` corrects the line's rate
+   every 2048 captured frames, so the same boundary moved by some microseconds, and macOS 12's HAL then skipped a cycle
+   [measured: the SL 2, at each correction]. macOS 27's doesn't show it. Fix: a boundary once given keeps its host time
+   (`clk_zero`, `g_zts_*`); the next is on the corrected line. The line and its corrections are unchanged. A correction
+   reaches the HAL at the next boundary, up to 0.34 s later; until then its timeline is at most 5.8 samples from the
+   driver's for a mixer 300 ppm off, against margins of 1.5 ms (input) and 1.0 ms (the write guard) [simulated by the SL 2,
+   at 44.1 kHz]. Test: `make faulttest` asks while the rate is being corrected: each boundary has one host time. It fails
+   on the code before. On the SL 2, macOS 12.7.6 skipped 101 cycles in 5 s before and none after, and macOS 27 gave the same
+   round trips. From the SL 2's `d13a864`. Not run on a mixer.
