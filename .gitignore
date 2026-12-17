@@ -13,6 +13,7 @@
 /tools/kit/__pycache__/
 /Sixty Control Panel.app/
 /tools/tests/captest
+/tools/tests/reporttest
 /tools/tests/miditest
 /tools/tests/midipushtest
 /tools/tests/sixctest

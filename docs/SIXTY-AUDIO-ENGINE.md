@@ -181,3 +181,12 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    a stream are logged with their status and time. 0 means the Mac sent every packet; it can't show one damaged on the
    way, as isochronous packets aren't acknowledged. Test: the release driver built before and after has the same code.
    What a clean stream counts on a mixer isn't measured. Ported from the SL 2's `506b4f3`.
+10. **A report from the mixer that the driver doesn't know left no trace.** Symptom: none seen, which is the fault. Cause:
+   `hid_report` dropped a report that isn't `0x40`, `0x43`, `0x46` or `0x49` as if it were a late reply. Whether a mixer's
+   firmware can send another isn't known; a Sixty-Four sent 46 234 reports, all `0x40` [measured: #8]. Fix: one of an
+   unknown type is logged once a connection, in every build. It has `1C C5 00` in bytes 1 to 3, where a reply has its tag.
+   It still goes to no client. Unknown MIDI isn't logged, c.f. the SL 2's notes: every control is a message, that
+   Sixty-Four sent 95 different ones, and no model's list is known to be whole. The code runs only when the mixer sends a
+   report: in the release build only `hid_read`'s completion and `usb_ensure_hid` have different instructions, addresses
+   aside [measured: both slices' disassembly, before and after]. Test: `make reporttest`, the driver's own source on a
+   stand-in for the mixer. From the SL 3's `933042b`. Not run on a mixer.

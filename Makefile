@@ -52,6 +52,12 @@ captest:
 	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/captest.m -o tools/tests/captest
 	tools/tests/captest
 
+# reporttest: what the driver does with the reports the mixer sends, on a stand-in for its HID interface: one of a type it
+# doesn't know is logged once a connection, and a late reply isn't taken for one (tools/tests/reporttest.m)
+reporttest:
+	$(CC) $(ARCH) $(CFLAGS) -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/reporttest.m -o tools/tests/reporttest
+	tools/tests/reporttest
+
 # miditest: host-side checks of the MIDI driver's byte handling, no mixer needed (tools/tests/miditest.c);
 # both slices are built, and the one for this Mac runs
 MIDI_CFLAGS = -O2 -Wall -Wextra -mmacosx-version-min=12.0 -Iplugin -Imidi
@@ -250,7 +256,7 @@ flashargstest:
 	tools/firmware/test-rane-attached.sh
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/reporttest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-kernel-buffers check-txlists install validate validate-together runthrough captest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: all plugin check-kernel-buffers check-txlists install validate validate-together runthrough captest reporttest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest

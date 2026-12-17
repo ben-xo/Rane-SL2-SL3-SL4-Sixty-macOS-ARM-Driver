@@ -586,6 +586,17 @@ static bool reply_refused(uint8_t op) { return op >= 0xFD; }
  * USB & HID Engine
  * ============================================================================ */
 
+/* The types of the mixer's own reports that the driver doesn't know, seen since the HID pipe opened. Each is logged once
+   a connection, so a mixer that reports something new is found in its owner's diagnostic or test kit results. Its MIDI
+   isn't checked: every control is a message, and no list of a model's is known to be whole. Set in hid_read's
+   completions; cleared by usb_ensure_hid before it queues the new pipe's first read. */
+static uint32_t g_unknown_reports[8];
+static bool first_seen(uint32_t seen[8], uint8_t v) {
+    uint32_t bit = 1u << (v & 31), was = seen[v >> 5];
+    seen[v >> 5] = was | bit;
+    return !(was & bit);
+}
+
 /* An unsolicited report from the box: note what it says about the box, and queue it for clients. */
 static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
     if (b[0] == SIXTY_REPORT_HIDI) {
@@ -599,6 +610,12 @@ static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
     } else if (b[0] == SIXTY_REPORT_BRIDGE) {
         /* A packet from the computer on the other port, for this computer's clients. */
         unsol_push(b);
+    } else if (b[1] == 0x1C && b[2] == 0xC5 && b[3] == 0x00) {
+        /* A report of the mixer's own (1C C5 00 where a reply has its tag) of a type not known here: not for clients. */
+        if (first_seen(g_unknown_reports, b[0]))
+            LOG("The mixer sent a report of a type the driver doesn't know: 0x%02x (%02x %02x %02x %02x %02x %02x "
+                "%02x %02x, not passed on; logged once a connection)",
+                b[0], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12]);
     }
     /* Anything else is a reply that came after hid_cmd gave up: not for clients. */
 }
@@ -2183,6 +2200,7 @@ static bool usb_ensure_hid(void) {
     pthread_mutex_lock(&g_hout_mtx);
     g_hbuf_out = out;
     pthread_mutex_unlock(&g_hout_mtx);
+    memset(g_unknown_reports, 0, sizeof g_unknown_reports);   /* no read is queued on the new pipe yet */
     hid_read();
     refresh_hw_status();
     /* Connected. (Only a box with bcdDevice 0x0100 is opened, find_sixty_service.) */
