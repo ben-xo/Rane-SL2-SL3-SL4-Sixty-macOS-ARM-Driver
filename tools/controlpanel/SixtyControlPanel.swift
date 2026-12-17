@@ -316,8 +316,11 @@ func rateName(_ hz: Int) -> String {
 
 @MainActor
 final class PanelModel: ObservableObject {
-    @Published var state: PanelState = .noMixer
-    @Published var driverVersion: String?
+    /// What the window shows. refresh() sets them every half second; only a different value tells the window, which otherwise
+    /// renders itself again each time [measured on the SL 2's panel: on a 2010 MacBook Air with macOS 12.7.6, the window's
+    /// updates and layout took most of the panel's 39% of a core, 2026-12-17].
+    var state: PanelState = .noMixer { willSet { if newValue != state { objectWillChange.send() } } }
+    var driverVersion: String? { willSet { if newValue != driverVersion { objectWillChange.send() } } }
     /// A short-lived message about something the user just tried or the mixer just reported (shown with
     /// the warnings).
     @Published var notice: String?
@@ -433,7 +436,7 @@ final class PanelModel: ObservableObject {
     }
 }
 
-/// The level meters: each of the model's input and output channels, read from the driver 60 times a
+/// The level meters: each of the model's input and output channels, read from the driver 20 times a
 /// second. Kept apart from PanelModel so the meters redraw on their own, not the whole window. They
 /// respond fast (a new peak at once, falling the full range in a third of a second), so they show how
 /// promptly audio, a DVS record's timecode for one, starts and stops.
