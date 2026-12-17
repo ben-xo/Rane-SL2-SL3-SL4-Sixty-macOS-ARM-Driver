@@ -2103,9 +2103,11 @@ static const SixtyModel *svc_model(io_service_t svc) {
 /* A matching dictionary for every USB device; svc_model picks out the mixers. It holds no USB keys:
    IOUSBHostDevice matches a dictionary's USB keys only in the combinations the USB matching rules allow
    (the vendor ID needs the product ID with it), so a vendor ID alone matches no device at all [measured:
-   macOS 27.0.1, every USB device attached], and one dictionary can't hold the four models' product IDs. */
+   macOS 27.0.1, every USB device attached], and one dictionary can't hold the four models' product IDs.
+   The class is the modern entry's, which IOUSBHost opens. On an Intel Mac a device has an older one too
+   (IOUSBDevice), a separate object that IOUSBHost refuses; on Apple silicon one entry answers to both names. */
 static CFMutableDictionaryRef usb_matching(void) {
-    return IOServiceMatching(kIOUSBDeviceClassName);
+    return IOServiceMatching(kIOUSBHostDeviceClassName);
 }
 
 /* What the driver can see on USB as it starts, logged once, one line per device with Rane's vendor ID: its
@@ -2158,7 +2160,7 @@ static uint32_t usb_hub_depth(io_service_t svc) {
     for (int i = 0; i < 32 && IORegistryEntryGetParentEntry(e, kIOServicePlane, &parent) == KERN_SUCCESS; i++) {
         IOObjectRelease(e);
         e = parent;
-        if (IOObjectConformsTo(e, "IOUSBHostDevice")) hubs++;
+        if (IOObjectConformsTo(e, kIOUSBHostDeviceClassName)) hubs++;
     }
     IOObjectRelease(e);
     return hubs;
@@ -2205,6 +2207,8 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
     IORegistryEntryGetChildIterator(g_dev.ioService, kIOServicePlane, &it);
     io_service_t ch;
     while ((ch = IOIteratorNext(it))) {
+        /* Only the modern interface entries, as for the device (usb_matching). */
+        if (!IOObjectConformsTo(ch, kIOUSBHostInterfaceClassName)) { IOObjectRelease(ch); continue; }
         CFNumberRef n = IORegistryEntryCreateCFProperty(ch, CFSTR("bInterfaceNumber"), kCFAllocatorDefault, 0);
         if (n) {
             int idx = -1;

@@ -209,3 +209,11 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    is released too. Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a
    connect and a command; the locks are free afterwards and the next stream starts. It also measures entry 11's clock
    against a stand-in's own frames. From the SL 2's `6fc3271`. Not run on a mixer.
+13. **On an Intel Mac the driver can't open the mixer.** Symptom: none reported on a mixer; on the SL 2 (its #59 and #60),
+   "Failed to open IOUSBHostDevice", 0xE00002C7, at every connect. Cause: the mixer was looked for as an `IOUSBDevice`. On
+   Apple silicon one registry entry answers to that name and to `IOUSBHostDevice`; on Intel they are two objects, and
+   IOUSBHost opens only the second [read: the SL 2 tester's report]. Fix: the driver, `sixtyflash`, `sixtypanel` and the Api
+   frameworks look for `IOUSBHostDevice`, and the driver opens only `IOUSBHostInterface` children. The test kit and the
+   control panel already did. The diagnostic lists what each name gives. Test: `make usbmatchtest` checks the name the
+   driver asks for, as no Apple silicon Mac shows the difference. The SL 2's testers open theirs with the same change on
+   macOS 12.7.6. From the SL 2's `74301ef`. Not run with a mixer on an Intel Mac.
