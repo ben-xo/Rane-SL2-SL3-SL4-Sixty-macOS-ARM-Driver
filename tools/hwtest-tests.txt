@@ -42,6 +42,7 @@ thru switching thru-panel
 thru held across a stream restart thru
 thru held across a rate change thru-rate
 loopback gain loopback
+loopback channels loopback
 input peaks loopback-stream
 restarts loopback
 no stale audio at stream start loopback
@@ -65,5 +66,5 @@ settings survive a replug at-box
 check while unplugged at-box-flasher
 unplug and replug, mid-stream at-box
 status reads after a replug at-box
-report types the driver doesn't know (BOX-02) phys-hook
-Deck 2 PHONO/CD flip phys-hook
+no unknown reports from the box phys-hook
+Deck 2's PHONO / CD switch phys-hook

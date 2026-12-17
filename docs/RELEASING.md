@@ -113,7 +113,9 @@ stops and says so if `coreaudiod` doesn't settle.
 With a mixer, where one is available: `make validate ARGS="--package Installer/RaneSixty-macOS-Universal.pkg"`
 (the loopback through the mixer, `tools/latency/README.md`; the package installed once before). It starts by
 listing the setup (the loopback through the mixer), says when the steps at the box come and how long the run
-takes, and waits for Return; it then asks for administrator approval once and checks the setup. Then the mixer
+takes, and waits for Return; it then asks for administrator approval once and checks the setup. A plain `PASS` means
+everything ran. Otherwise the last line names each section that was left out or wasn't done, such as "PASS, but sleep
+wasn't done (not a full validation)": whether a missing one matters for this release is for you to judge. Then the mixer
 in Audio MIDI Setup (audio and MIDI), the Sixty Control Panel and `sixtypanel`, playback and capture, and
 Serato DJ Pro 2.5.5. While releases are pre-releases, push the two commits to `main` once the tests pass, and
 the release notes say what was tested on hardware, on what, and what was not. From the first full release,

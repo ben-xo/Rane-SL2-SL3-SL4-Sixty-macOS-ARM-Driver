@@ -90,7 +90,8 @@
 #      for one run. A listed file that's missing or has lost its markers, and a key not set, fail in both.
 #      Two more rules, also in both: no shared script sets a name tools/device.sh sets, in its device block or its
 #      body, so each fact has one name and one value; and tools/device.sh holds only comments and assignments of
-#      plain values, each using only names set above it, so sourcing it on a tester's Mac runs nothing.
+#      plain values, each using only names set above it, so sourcing it on a tester's Mac runs nothing. And
+#      docs/TEST-DESIGN.md's table of a run's sections is the one tools/sections.sh prints.
 #  17. No file git tracks cites a source or doc file by line number: `file.m:<n>`, `file.md:<n>-<m>`, `#L<n>`,
 #      "`file.m`, line <n>", "lines <n>-<m> of `file.md`", "(:<n>)". Line numbers go stale when the file above them
 #      changes; a reference anchors on a marker a search finds instead: a heading, a bug catalogue entry, a
@@ -265,7 +266,7 @@ check_versions() {
     for f in "${API_FRAMEWORKS[@]}"; do
         b=Library/Frameworks/$f.framework/Versions/A/$f
         for a in arm64 x86_64; do
-            v=$(otool -arch "$a" -l "$P/$b" 2>/dev/null | awk '/LC_ID_DYLIB/ { p = 1 } p && /current version/ { print $3; p = 0 }')
+            v=$(otool -arch "$a" -l "$P/$b" 2>/dev/null | awk '/LC_ID_DYLIB/ { p = 1 } p && /current version/ { print $3; p = 0 }' || true)
             same_version "$b ($a)" "$v"
         done
     done
@@ -604,11 +605,12 @@ check_hwtest_prompts
 # 11, continued. The record names: every name hwtest records under is in tools/hwtest-tests.txt, the list the four
 # drivers share. hwtest_record_names <hwtest> prints each name it records under, one a line: the literal ones, and
 # the values of the variables it records under ($t, from its SKIP loops' lists and PHYSICAL_TESTS; $name, from its
-# assignments). A record under any other variable prints "?<variable>", which no list holds.
+# assignments). A record under any other variable prints "?<variable>", which no list holds. left_undone records under
+# the name it is given, so its calls count as records, and its own line ($1) doesn't.
 hwtest_record_names() {
     local h=$1
     # The literal names, and the variables.
-    grep -oE '(^|[^[:alnum:]_])record (PASS|FAIL|SKIP) "[^"]*"' "$h" | sed -E 's/.*record (PASS|FAIL|SKIP) "//; s/"$//' |
+    grep -v '^left_undone() {' "$h" | grep -oE '(^|[^[:alnum:]_])(record (PASS|FAIL|SKIP)|left_undone) "[^"]*"' | sed -E 's/.*(record (PASS|FAIL|SKIP)|left_undone) "//; s/"$//' |
         while IFS= read -r n; do
             case "$n" in
                 '$t'|'$name') ;;
@@ -638,9 +640,9 @@ check_hwtest_record_names() {
     n=$(hwtest_record_names "$H" | sort -u | wc -l | tr -d ' ')
     # A stand-in: a literal, a looped and an assigned name that aren't listed must each be found.
     printf '%s\n' 'record PASS "status"' 'record FAIL "a stand-in name"' 'for t in "status" "a looped stand-in"; do' \
-        '    record SKIP "$t" "x"' 'done' '    name="an assigned stand-in"' 'record PASS "$name"' 'record PASS "$other"' > "$WORK/hwtest-standin.sh"
+        '    record SKIP "$t" "x"' 'done' '    name="an assigned stand-in"' 'record PASS "$name"' 'record PASS "$other"' 'left_undone "an undone stand-in" "x"' > "$WORK/hwtest-standin.sh"
     bad=$(hwtest_record_names "$WORK/hwtest-standin.sh" | sort -u | grep -vxF -f <(printf '%s\n' "$names") | tr '\n' '|')
-    [ "$bad" = '?$other|a looped stand-in|a stand-in name|an assigned stand-in|' ] ||
+    [ "$bad" = '?$other|a looped stand-in|a stand-in name|an assigned stand-in|an undone stand-in|' ] ||
         fail "check 11's record-name rule misses an unlisted name in a stand-in hwtest: found '$bad'"
     if [ "$FAILS" = "$mark" ]; then pass "hwtest's $n record names are all in tools/hwtest-tests.txt ($(printf '%s\n' "$names" | wc -l | tr -d ' ') shared names, each with a defined capability); a stand-in's unlisted names are found"; fi
 }
@@ -675,7 +677,7 @@ check_recorders() {
     # detail longer than a line, wrapped onto an indented line, not cut.
     printf '%s\n' "FAIL|check while unplugged|./flash --check | grep 'not found': exit 1|debug build, 48000 Hz" \
         "SKIP|a skipped test|a | b|debug build, 48000 Hz" > "$tmp/hwtest-results.txt"
-    out=$(RUN=$tmp; US=$'\x1f'; fail=1; SERATO=Serato; SERATO_STEP=1
+    out=$(RUN=$tmp; US=$'\x1f'; fail=1; SERATO=Serato
           RESULTS=("PASS${US}tools built${US}" "FAIL${US}a long step${US}$(printf 'word%02d ' $(seq 1 24))/Applications/_A Long Name.app")
           eval "$(sed -n '/^no_home() {/,/^}/p; /^wrap() {/,/^}/p' "$ROOT/tools/validate.sh")"
           eval "$(sed -n '/^H="\$RUN\/hwtest-results.txt"$/,/^\[ -n "\$nt" \]/p' "$ROOT/tools/validate.sh")")
@@ -908,8 +910,8 @@ check_shared() {
             changed="$changed${changed:+, }${path//BOX/$SLUG}"
         fi
     done < "$m"
-    # Each keys line: keys <path> <drivers> <name>...: the names its device block sets, as NAME= (at a line's
-    # start or after a `;`) or as a function, name() {.
+    # Each keys line: keys <path> <drivers> <name>...: the names its device block sets, as NAME= (first on its line,
+    # indented or not, or after a `;`) or as a function, name() {.
     while read -r key path who names; do
         [ "$key" = keys ] || continue
         for_us "$who" || continue
@@ -920,10 +922,13 @@ check_shared() {
             nk=$((nk + 1))
             case $key in
                 *'()') grep -qE "^${key%()}\(\) *\{" <<< "$blk" ;;
-                *) grep -qE "(^|;[[:space:]]*)$key=" <<< "$blk" ;;
+                *) grep -qE "(^|;)[[:space:]]*$key=" <<< "$blk" ;;
             esac || fail "${path//BOX/$SLUG}'s device block doesn't set $key (tools/shared.txt's keys)"
         done
     done < "$m"
+    # The sections a hardware run can be narrowed to: docs/TEST-DESIGN.md has the list as tools/sections.sh prints it.
+    cmp -s <(bash "$ROOT/tools/sections.sh") <(sed -n '/^<!-- sections -->$/,/^<!-- \/sections -->$/p' "$ROOT/docs/TEST-DESIGN.md" | sed '1d;$d') ||
+        fail "docs/TEST-DESIGN.md's table of sections isn't what tools/sections.sh prints"
     if [ -n "$changed" ]; then
         echo "NOTE: other Rane drivers use these files too, and they aren't as tools/shared.txt lists them: $changed."
         echo "      If you changed them, say so in your pull request: the maintainers carry the change to the other"

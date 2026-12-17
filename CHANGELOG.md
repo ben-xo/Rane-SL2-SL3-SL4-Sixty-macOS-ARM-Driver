@@ -10,6 +10,11 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Changed and fixed, for people working on the driver
 
+- `make hwtest` and `make validate` take `--only-<section>` and `--no-<section>`, to run any part by itself (`docs/TEST-DESIGN.md`, "Sections"); `--serato` is gone. A plain PASS means everything ran: otherwise the last line names what didn't.
+- A test that fails in `make hwtest` keeps its whole output in a file and names it. A glitch has the Mac's time, and the samples around it (`sinetest`, `dptest.sh`).
+- `make hwtest`'s "sample rate" test fails when the rate can't be read: it passed. "stops under stress" now also fails if a stream doesn't record.
+- `make validate` fails if a step that had to run didn't, or if the driver it checks can't be read (`tools/check-txlists.sh`); it could say "not run" and pass.
+- `make validate-together`, for the maintainers, tests several drivers' boxes on one Mac in one sitting (`docs/MAINTAINING.md`).
 - The debug driver counts the playback packets that USB reports as failed, in its "DBG dp result" line. The release driver is unchanged.
 
 ## [0.1.4] — 2026-12-16

@@ -1,6 +1,9 @@
 #!/bin/bash
-# hwtest.sh [--loopback] [--no-physical] | --check-setup | --help — the device's hardware tests in one run, with a
-# PASS / FAIL / SKIP summary. Run by `make hwtest` (ARGS="--loopback ..."), which builds what it needs first.
+# hwtest.sh [--loopback] [--only-<section>... | --no-<section>... | --no-physical] | --check-setup | --help — the
+# device's hardware tests in one run, with a PASS / FAIL / SKIP summary. Run by `make hwtest` (ARGS="--loopback ..."),
+# which builds what it needs first. The sections (tools/sections.sh) are basics (step 1), audio (step 2), and
+# switches, sleep and replug (step 3). Without --loopback, which says the loopback is in, audio is left out;
+# --only-audio says it too. A section left out is named at the end, and its tests aren't listed.
 # --check-setup checks only the loopback's setup and exits (validate runs it before it installs anything):
 # what the box reports of it (setup_reported: its input switches), then the loop's gain while a tone plays;
 # anything wrong is said as an instruction and measured again until it's right. Exit 0 right, 1 still wrong
@@ -13,7 +16,7 @@
 #      is fixed, the rate the driver reports), the decks held on USB audio across a stream stopped and
 #      restarted within the driver's wait, the input safety offset setting, and the early capture read
 #      working;
-#   2. with --loopback (LOOP_OUT to LOOP_IN, from the device's setting, described by loop_describe in the
+#   2. with the audio section (LOOP_OUT to LOOP_IN, from the device's setting, described by loop_describe in the
 #      device block; the tests play clicks and a loud tone into that output, so pass it only when the cable
 #      is in): the loopback's gain (the
 #      cable in, and no preamp in the loop); then the tests whose result depends on the rate: restarts, no
@@ -24,7 +27,7 @@
 #      output volume and mute, the level meters, and in a debug build the early read reported not working.
 #      So one run covers every rate. Then, in a debug build, with or without the cable: streams stopped
 #      under stress (tools/latency/stopstress.sh);
-#   3. unless --no-physical: steps for a person at the box (where the box sets the rate, set it to its other
+#   3. the sections switches, sleep and replug: steps for a person at the box (where the box sets the rate, set it to its other
 #      rate; flip each input switch the box reports and back; sleep and wake the Mac; unplug and replug while
 #      idle and while a stream runs), all of them last. The loopback cable can stay in. There is no separate
 #      gate: the first step that runs (the rate where the box sets it, else the first input switch, else the
@@ -47,7 +50,8 @@
 # Instructions name each switch and socket by the text printed on the device (the device block's names).
 #
 # The summary at the end gives the counts, each failure with its reason, what wasn't tested and why (each
-# SKIP), and the test configuration, ready to paste.
+# SKIP), and the test configuration, ready to paste. A test that fails keeps its whole output beside the timings,
+# and its reason names the file; a glitch's has its time and the samples around it.
 #
 # Exit status 0 = nothing failed. The full output goes to a log file, named at the end.
 set -u
@@ -56,6 +60,8 @@ B="$ROOT/tools/latency/bin"
 # The device's facts: its name, log subsystem, driver, panel, flasher and USB identity.
 [ -r "$ROOT/tools/device.sh" ] || { echo "not run: no tools/device.sh (the device's facts); run it from a checkout"; exit 2; }
 . "$ROOT/tools/device.sh"
+. "$ROOT/tools/together.sh"          # where this run waits for other boxes' runs, if it isn't by itself
+. "$ROOT/tools/sections.sh"          # the sections, and the options that choose them
 PANEL="$ROOT/$PANEL_NAME"           # the status tool: "  <name> : <value>" lines (status, safety)
 
 # ============================================================================================================
@@ -126,11 +132,15 @@ LOOP_IN=$(chnum in "${SL_LOOP_IN:-11}")
 # range; "" = nothing, accept it: the route has no switch to set), LOOP_PAIR (the pair the panel's stream and
 # thru commands take: none, the panel has neither) and LOOP_SWITCH (the number of the input switch in the loop;
 # "" where the loop goes through no switch, as here). The leftmost channel, set to play USB 1-2, goes to the record
-# bus (tools/latency/README.md).
+# bus (tools/latency/README.md). LOOP_NAME is the looped channel, for results. LOOP_OUTS and LOOP_INS, the looped deck's
+# two channels each way, are "": the "loopback channels" test plays both through chancheck, which this driver hasn't got.
+LOOP_OUTS=""
+LOOP_INS=""
 loop_describe() {
     LOOPBACK="the leftmost channel to the record bus: its selector on USB 1-2, its fader up, every other channel down (each model's positions: tools/latency/README.md)"
     LOUD_FIX=""
     LOOP_PAIR=""
+    LOOP_NAME="the leftmost channel"
     LOOP_SWITCH=""
 }
 # The loop's gain (the "loopback gain" test, and --check-setup): sinetest's tone (-8 dB) on LOOP_OUT, read back
@@ -176,21 +186,21 @@ switch_back() { :; }
 # mixer (sixtysim, docs/SIMULATOR.md) on instead of a mixer, where nothing would measure anything.
 NOT_TESTABLE_RE='NOT RUNNING|in its firmware updater|SIMULATED MIXER'
 FW_RESTORE_HINT="write its firmware again (tools/firmware/README.md); for SIMULATED MIXER, turn the simulator off (sixtysim off)"
-# The socket the replug steps name, read before each unplug, as printed on the mixer: the Sixty-One's one USB
-# socket, or on the others the one this Mac is on, USB A or USB B (the panel's USB Port, from the mixer's 0x45).
+# The USB socket the cable is in, as printed on the mixer, where it has more than one: the one this Mac is on, USB A or
+# USB B (the panel's USB Port, from the mixer's 0x45). The replug steps read it before each unplug, and name it when the
+# cable goes back. Nothing for the Sixty-One, which has one, or where the port isn't known.
 usb_socket() {
     local p
     p=$(field 'USB Port')
-    if [ -z "$(field 'Other Port')" ]; then echo "the $MODEL's USB socket"
-    elif [ "$p" = A ] || [ "$p" = B ]; then echo "the $MODEL's USB $p socket"
-    else echo "the $MODEL's USB socket this Mac is on (USB A or USB B)"; fi
+    [ -n "$(field 'Other Port')" ] || return 0
+    case $p in A | B) echo "the $MODEL's USB $p socket" ;; esac
 }
 # The MIDI settings, as the panel prints them: midi_get 'MIDI Out Ch' gives "1" or "off".
 midi_get() { "$PANEL" midi 2>/dev/null | sed -nE "s/^  $1 *: *//p" | head -1; }
 other_ch() { [ "$1" = 2 ] && echo 3 || echo 2; }
 other_onoff() { [ "$1" = on ] && echo off || echo on; }
-# The device's own tests: on the mixer alone (step 1), with the loopback (step 2), and at the mixer (step 3).
-# Step 1: each MIDI setting the model has (plugin/SixtyModels.h) set to another value, read back, and put back as
+# The device's own tests: on the mixer alone (the basics section), with the loopback (audio), and at the mixer (switches).
+# On the mixer alone: each MIDI setting the model has (plugin/SixtyModels.h) set to another value, read back, and put back as
 # it was, both ways: the MIDI channels (to the mixer and from it) and the beat clock (to the computer and from it).
 dev_box_tests() {
     local r
@@ -253,6 +263,14 @@ LOOP_OUT=${LOOP_OUT:-${SL_LOOP_CH:-$LOOP_CH}}
 LOOP_IN=${LOOP_IN:-$LOOP_OUT}
 case $LOOP_OUT in '' | *[!0-9]*) OTHER="" ;; *) OTHER=$(( LOOP_OUT % 2 ? LOOP_OUT + 1 : LOOP_OUT - 1 )) ;; esac
 LOOP_GAIN_NONE=-40
+# The looped deck's two channels, left then right, for "loopback channels": its outputs, and the inputs they come back on.
+# The pair LOOP_OUT and LOOP_IN are in, unless the block set them; "" where only one channel is looped.
+pair_of() { case $1 in '' | *[!0-9]*) ;; *) echo "$(( ($1 - 1) / 2 * 2 + 1 )) $(( ($1 - 1) / 2 * 2 + 2 ))" ;; esac; }
+LOOP_OUTS=${LOOP_OUTS-$(pair_of "$LOOP_OUT")}
+LOOP_INS=${LOOP_INS-$(pair_of "$LOOP_IN")}
+# A tone on an input it doesn't belong on is a misplaced channel from this gain up (dB). One that is misplaced comes
+# back at about the loop's own gain; what only leaks into an input is far lower, even where that input is on PHONO.
+LOOP_STRAY=-20
 # The installed driver's binary; the status line the panel prints only when the box answers
 # a live HID command (the block may name another).
 DRIVER_BIN=$DRIVER_PATH/Contents/MacOS/$DRIVER
@@ -270,18 +288,22 @@ FIRMWARE_DIR=${DRIVER_PATH%.driver}.firmware   # the images the flasher writes
 FLASH_NOTHING='nothing to do'
 FLASH_NEWER="newer than the image's"
 
-WITH_LOOPBACK=0; PHYSICAL=1; SETUP_ONLY=0
-usage() { echo "usage: hwtest.sh [--loopback] [--no-physical] | --check-setup | --help"; }
+LOOP_SAID=0; SETUP_ONLY=0
+sections_for hwtest
+usage() { echo "usage: hwtest.sh [--loopback] [--only-<section>... | --no-<section>... | --no-physical] | --check-setup | --help"; }
 for a in "$@"; do
     case "$a" in
-        --loopback) WITH_LOOPBACK=1 ;;
-        --no-physical) PHYSICAL=0 ;;
+        --loopback) LOOP_SAID=1 ;;
         --check-setup) SETUP_ONLY=1 ;;
-        # --help: the header comment above, without its comment marks.
-        --help|-h) sed -n '2,/^set -u$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) usage; exit 2 ;;
+        # --help: the header comment above, without its comment marks, then the sections.
+        --help|-h) sed -n '2,/^set -u$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; echo; sections_help; exit 0 ;;
+        *) section_option "$a" || { usage; exit 2; } ;;
     esac
 done
+[ $LOOP_SAID = 1 ] || [ -n "$SEC_ONLY" ] || section_option --no-audio
+sections_set || exit 2
+# Whether anything needs somebody at the box, and whether there are automatic tests before it.
+if asked switches sleep replug; then PHYSICAL=1; else PHYSICAL=0; fi
 
 LOG="${TMPDIR:-/tmp}"; LOG="${LOG%/}/$SLUG-hwtest-$(date +%Y%m%d-%H%M%S).log"
 exec > >(tee "$LOG") 2>&1
@@ -290,13 +312,18 @@ exec > >(tee "$LOG") 2>&1
 TIMINGS=${HWTEST_TIMINGS:-${LOG%.log}-timings.txt}
 # Raw tool output kept to diagnose a failure (the test's FAIL detail names its file): in the same folder as the
 # timings, each file named after this run's log, so validate's several hwtest runs keep theirs apart.
+# keep_in <test>: OUT, the file that test's whole output goes to. kept <passed: 0 or 1>: after it, the file
+# removed if the test passed; else KEPT names it, for the end of the detail.
 KEEP=$(dirname "$TIMINGS")/$(basename "${LOG%.log}")
+keep_in() { OUT="$KEEP-$(printf '%s' "$1" | tr -cs 'A-Za-z0-9' '-').txt"; : > "$OUT"; }
+kept() { if [ "$1" = 0 ]; then rm -f "$OUT"; KEPT=""; else KEPT="; its output: ${OUT#"$ROOT"/}"; fi; return 0; }
 T_START=$(date +%s)
 printf 'hwtest_start %s %s %s\n' "$(date -r "$T_START" +%H:%M:%S)" "$T_START" "${HWTEST_LABEL:-hwtest $*}" >> "$TIMINGS"
 
 # ---------------------------------------------------------------------------- helpers
 
 RESULTS=()
+SECTION=""               # the section under way
 record() {   # <PASS|FAIL|SKIP> <test> [detail]
     RESULTS+=("$1|$2|${3:-}")
     printf '%-4s  %s%s\n' "$1" "$2" "${3:+  ($3)}"
@@ -305,9 +332,14 @@ record() {   # <PASS|FAIL|SKIP> <test> [detail]
     tm "test $((t - T_MARK)) $1 $2"
     T_MARK=$t
     [ -z "$RUN_LABEL" ] || RUN_END=$t
+    # Its section, where something of it was tested.
+    [ "$1" = SKIP ] || [ -z "${SECTION:-}" ] || ran "$SECTION"
     # Always 0: callers write `cond && record PASS ... || record FAIL ...`, which would record both on a 1.
     return 0
 }
+
+# left_undone <test> <reason>: a test that nobody did at the box: a SKIP, and its section isn't done in full.
+left_undone() { [ -z "$SECTION" ] || undone "$SECTION"; record SKIP "$1" "$2"; }
 
 # The timings (TIMINGS, above): one line each.
 tm() { echo "$*" >> "$TIMINGS"; }
@@ -339,7 +371,7 @@ step_end() {
 # at_box_mark <prompt|start|end>: the first prompt at the box; the first change made there (what that prompt
 # waits for), where the steps at the box start, so the wait for someone to reach the box isn't counted in them;
 # and the end of the last step at the box.
-at_box_mark() { local t; t=$(date +%s); tm "at_box_$1 $(clock "$t") $t"; }
+at_box_mark() { local t; t=$(date +%s); tm "at_box_$1 $(clock "$t") $t"; tell at_box "$1"; }
 
 status() { "$PANEL" status 2>&1; }
 connected() { status | grep -q 'USB Connected : YES'; }
@@ -358,8 +390,10 @@ wait_until() {   # <description> <command...>: check every half second, up to WA
 }
 not() { ! "$@"; }
 # running <label>: before a test that takes a while, so the script never looks stuck; its time is recorded.
+# No test is under way here, so this is where a run pauses for another box's.
 running() {
     label_end
+    pause_point
     RUN_LABEL=$1; RUN_T0=$(date +%s); RUN_END=
     echo "      ... $1"
 }
@@ -479,8 +513,7 @@ not_testable() {
     if [ -n "$why" ]; then why="its status says $why"
     elif on_usb 0; then why="it is in its bootloader"
     else return 1; fi
-    echo "The $DEV can't be tested: $why, so it has no audio."
-    echo "To put it right: $FW_RESTORE_HINT. Not running the tests."
+    echo "not run: the $DEV can't be tested: $why, so it has no audio. To put it right: $FW_RESTORE_HINT."
     return 0
 }
 # setup_reported: what the box reports of the loopback's setup, if it can: "<what is wrong>|<what to do>", or
@@ -590,11 +623,44 @@ gain_now() {
     else echo "OK|gain $g dB through the loopback (expected $lo to $hi dB)"
     fi
 }
-# The setup as it is now: what the box reports first, then the loop's gain.
+# The looped deck's two channels, one line as gain_now's: a different tone on each output at the same time (chancheck),
+# and each has to come back on its own input, at the loop's gain, and on no other input. It needs the output at 0 dB.
+channels_now() {
+    local out lo hi
+    out=$("$B/chancheck" "$DEV" $LOOP_OUTS "$NCH_IN" 2>&1) || { echo "SKIP|chancheck: $(printf '%s\n' "$out" | tail -1)"; return; }
+    read -r lo hi <<< "$LOOP_GAIN_RANGE"
+    printf '%s\n' "$out" | awk -v ins="$LOOP_INS" -v lo="$lo" -v hi="$hi" -v none="$LOOP_GAIN_NONE" -v stray="$LOOP_STRAY" \
+        -v name="$LOOP_NAME" -v loop="$LOOPBACK" -v loud="$LOUD_FIX" '
+        function say(what, fix) { print what "|" fix; exit }
+        function db(v,   s) { s = sprintf("%.1f", v); return s == "-0.0" ? "0.0" : s }
+        # path: "from <output> to <input>", for a prompt about one lead.
+        BEGIN { path = loop; sub(/^a stereo cable /, "", path); sub(/, with .*/, "", path); split(ins, own, " "); side[1] = "L"; side[2] = "R"; colour[1] = "white"; colour[2] = "red" }
+        /^out [0-9]+:/ { t++; for (i = 3; i <= NF; i++) { g[t, i - 2] = $i + 0; if (i - 2 != own[t] && (far == "" || $i + 0 > far)) far = $i + 0 }; n = NF - 2 }
+        END {
+            if (t != 2) say("SKIP", "chancheck gave no levels")
+            for (t = 1; t <= 2; t++) { o = 3 - t; mine[t] = g[t, own[t]]; silent[t] = (mine[t] <= none); cross[t] = (g[t, own[o]] >= stray)
+                wrong[t] = 0; for (c = 1; c <= n; c++) if (c != own[t] && g[t, c] >= stray) { wrong[t] = c; if (c != own[o]) break } }
+            if (silent[1] && silent[2] && cross[1] && cross[2])
+                say("L and R are swapped: each tone came back on the other channel of " name, "Swap the two leads at one end of the cable, so that L (white) goes to L and R (red) to R.")
+            for (t = 1; t <= 2; t++) if (wrong[t])
+                say("the " side[t] " tone came back on input channel " wrong[t] (silent[t] ? ", not on " own[t] : " as well as on " own[t]), "Check both leads, " path ".")
+            if (silent[1] && silent[2]) say("no signal through the loopback, on L or R", "Connect " loop ".")
+            for (t = 1; t <= 2; t++) if (silent[t])
+                say(side[t] " is silent: its tone did not come back (gain " db(mine[t]) " dB)", "Check the " side[t] " lead (" colour[t] "), " path ".")
+            for (t = 1; t <= 2; t++) if (mine[t] < lo) say("a weak signal on " side[t] " (gain " db(mine[t]) " dB, not " lo " to " hi " dB)", "Check the " side[t] " lead (" colour[t] "), " path ".")
+            for (t = 1; t <= 2; t++) if (mine[t] > hi && loud != "") say(side[t] " is louder than it should be (gain " db(mine[t]) " dB, not " lo " to " hi " dB)", loud)
+            printf "OK|%s L and R (channels %d and %d): each tone came back on its own input, at %s and %s dB, and on no other input (%.0f dB at most); no other deck is tested\n", name, own[1], own[2], db(mine[1]), db(mine[2]), far
+        }'
+}
+# The setup as it is now: what the box reports first, then the loop: its gain, then both its channels, where both are
+# looped. The gain comes first, as it tells a box that gives no sound at all from a loop with nothing in it; but a
+# problem with both channels looped is told by the channels, which name the lead.
 setup_now() {
-    local r
+    local r g
     r=$(setup_reported 2>/dev/null)
-    if [ -n "$r" ]; then echo "$r"; else gain_now; fi
+    if [ -n "$r" ]; then echo "$r"; return; fi
+    g=$(gain_now)
+    case ${g%%|*} in SKIP) echo "$g" ;; *) if [ -n "$LOOP_OUTS" ]; then channels_now; else echo "$g"; fi ;; esac
 }
 # --check-setup: each problem said once as an instruction, in the shared prompt format, and measured again
 # every few seconds until it's right, for up to WAIT_S.
@@ -622,29 +688,29 @@ echo "$DEV hardware tests, $(date)"
 # has an output volume (VOLUME=yes).
 tools=("$PANEL" "$B/rtlat" "$B/sinetest" "$B/setrate" "$DBG" "$B/chrec" "$B/meters" "$B/startcheck" "$B/memload" "$B/devprobe")
 [ -n "$API_NAMES" ] && tools+=("$APITEST")
+[ -n "$LOOP_OUTS" ] && tools+=("$B/chancheck")
 [ "$VOLUME" = yes ] && tools+=("$B/volctl")
 for tool in "${tools[@]}"; do
     [ -x "$tool" ] || { echo "missing $tool: run make hwtest (it builds the tools)"; exit 2; }
 done
 # The installed driver's transaction lists must not cross a memory page: one that does can panic the
 # Mac (the SL 2's docs/SL2-AUDIO-ENGINE.md, bug catalogue entry 82). Checked before any stream starts, and
-# recorded first in step 1; TXLISTS is the slices it checked ("x86_64,arm64").
-if txout=$("$ROOT/tools/check-txlists.sh" "$DRIVER_BIN" 2>&1); then
-    TXLISTS=$(printf '%s\n' "$txout" | sed -nE 's/^check-txlists: .*\(([^)]*)\)$/\1/p' | tail -1)
-else
+# recorded first in step 1. A FAIL (exit 1), not "not run": validate must not pass such a driver.
+if ! txout=$("$ROOT/tools/check-txlists.sh" "$DRIVER_BIN" 2>&1); then
     printf '%s\n' "$txout"
-    echo "The installed driver's transaction lists can cross a memory page, which can panic the Mac:"
-    echo "install a driver built from this tree (make install). Not running the tests."
-    exit 2
+    echo "No test was run: the installed driver failed the check above, which guards against a Mac panic. Install a driver built from this tree (make install)."
+    exit 1
 fi
 # A box that can't be tested (in its bootloader, say): nothing here can run until that is put right.
-if not_testable; then
+# The reason comes last, as validate gives a step's last line.
+if why=$(not_testable); then
     "$PANEL" status
+    echo "$why"
     exit 2
 fi
 if ! connected; then
-    echo "No $DEV connected (or the driver isn't loaded): connect the $UNIT and run again."
     "$PANEL" status
+    echo "not run: no $DEV connected, or the driver isn't loaded. Connect the $UNIT and run again."
     exit 2
 fi
 # A debug build accepts the driver's debug commands; errpkts 0 changes nothing.
@@ -664,8 +730,11 @@ else
 fi
 # --check-setup: only that, then out.
 if [ $SETUP_ONLY = 1 ]; then
-    check_setup
-    exit $?
+    # The tones at full level, whatever the output volume is: it is put back after.
+    have_volume=0; if save_volume; then have_volume=1; neutral_volume; fi
+    check_setup; rc=$?
+    [ $have_volume = 0 ] || restore_volume
+    exit $rc
 fi
 # The driver's log, streamed to a file for the whole run with a sync every second (docs/TEST-DESIGN.md, goal 12),
 # beside the run's log; under validate, validate's stream (HWTEST_DRIVER_LOG). A watcher stops the stream once
@@ -685,8 +754,9 @@ fi
 # When the person is needed (AT_BOX_*, in the device block): one line, from the times the block has.
 if [ $PHYSICAL = 1 ]; then
     after=$([ $BUILD = release ] && echo "$AT_BOX_AFTER_MIN_RELEASE" || echo "$AT_BOX_AFTER_MIN_DEBUG")
-    if [ -z "$AT_BOX_TAKES" ]; then when="after the automatic tests: not yet timed on this model."
-    elif [ $WITH_LOOPBACK = 1 ] && [ -n "$after" ]; then when="after about $after min of automatic tests. They take about $AT_BOX_TAKES."
+    if [ -n "$(not_asked_for)" ] && [ "$(not_asked_for)" != audio ]; then when="after any automatic tests."
+    elif [ -z "$AT_BOX_TAKES" ]; then when="after the automatic tests: not yet timed on this model."
+    elif asked audio && [ -n "$after" ]; then when="after about $after min of automatic tests. They take about $AT_BOX_TAKES."
     else when="after the automatic tests. They take about $AT_BOX_TAKES."; fi
     echo "The steps at the $UNIT come last, in step 3, $when"
 fi
@@ -694,227 +764,234 @@ echo
 
 # ---------------------------------------------------------------------------- 1. the box only
 
-echo "  == Step 1. $UNIT attached, nothing else ($(date +%H:%M:%S))"
-step_mark 1 "$UNIT attached, nothing else"
+# The rate the device is at, which hwtest ends at, and how it is set ("unread" if it can't be read: the tests then take
+# the first of RATES).
+orig=$("$B/setrate" "$DEV" | grep -oE '[0-9]{5,6}' | head -1); how=$RATE_CONTROL
+[ -n "$orig" ] || { orig=${RATES%% *}; how=unread; }
 
-# The transaction lists, checked before anything ran (above).
-case $TXLISTS in
-    *,*) record PASS "transaction lists, the installed driver" "both slices: ${TXLISTS//,/, }" ;;
-    *) record PASS "transaction lists, the installed driver" "the ${TXLISTS:-only} slice" ;;
-esac
+if asked basics; then
+    SECTION=basics
+    echo "  == Step 1. $UNIT attached, nothing else ($(date +%H:%M:%S))"
+    step_mark 1 "$UNIT attached, nothing else"
 
-# The status: connected, the running firmware's version (not Rane's firmware loader's 1.02) and serial
-# number, not in bootloader mode, on a high-speed link.
-fw=$(field 'Firmware Ver'); serial=$(field 'Serial Number'); link=$(field 'USB Link')
-if [ -n "$fw" ] && ! printf '%s\n' $FW_NOT_RUNNING | grep -qxF "$fw" && [ -n "$serial" ] && [ "$serial" != "N/A" ] &&
-   [ "$link" = "high speed" ]; then
-    record PASS "status" "firmware $fw, serial $serial, $link"
-else
-    record FAIL "status" "firmware '$fw', serial '$serial', link '$link'"
-fi
+    # The transaction lists, checked before anything ran (above).
+    record PASS "transaction lists, the installed driver" "both slices: x86_64, arm64"
 
-# The firmware the box runs is the one the flasher would write: its --check, which reads the box and changes
-# nothing, has nothing to do. SKIP with no flasher (FLASHER "") or nothing it needs (no images installed), and
-# where the box runs newer firmware than the image (FLASH_NEWER). Where the flasher compares only versions
-# (FLASH_COMPARES=version), the detail says so.
-if [ -z "$FLASHER" ]; then
-    record SKIP "firmware is the one the flasher would write" "not checked: no flasher check for the $DEV"
-elif ! fc=$(flasher_ready); then
-    record SKIP "firmware is the one the flasher would write" "$fc"
-else
-    running "the flasher's firmware check $(about "$T_FWCHECK")"
-    fc=$(flasher_check "$FLASH_NOTHING" --wait 5); fc_rc=$?
-    [ "$FLASH_COMPARES" = version ] && only="; it compares versions only" || only=""
-    case $fc_rc in
-        0) record PASS "firmware is the one the flasher would write" "$fc$only" ;;
-        2) record SKIP "firmware is the one the flasher would write" "$fc" ;;
-        3) record SKIP "firmware is the one the flasher would write" "the $UNIT runs newer firmware than the image ($fc)" ;;
-        *) record FAIL "firmware is the one the flasher would write" "./$FLASHER --check --wait 5: ${fc:-it printed nothing}$only" ;;
-    esac
-    # Its label times the check alone, not the records after it.
-    label_end
-fi
-
-# The Api framework the way Serato calls it: natively, and the x86_64 slice Serato loads. The record is the
-# same in every driver; the detail names this one (API_NAMES), and API_ARGS are its arguments. A device with no
-# Api framework (API_NAMES "") skips both.
-api="${APITEST##*/}${API_ARGS:+ $API_ARGS}"
-if [ -z "$API_NAMES" ]; then
-    for t in "Api framework, arm64" "Api framework, x86_64 (Rosetta)"; do record SKIP "$t" "the $DEV has no Api framework"; done
-else
-    if "$APITEST" $API_ARGS > /dev/null 2>&1; then record PASS "Api framework, arm64" "$API_NAMES"; else record FAIL "Api framework, arm64" "$API_NAMES: run ./$api"; fi
-    if arch -x86_64 /usr/bin/true 2>/dev/null; then
-        if arch -x86_64 "$APITEST" $API_ARGS > /dev/null 2>&1; then record PASS "Api framework, x86_64 (Rosetta)" "$API_NAMES"
-        else record FAIL "Api framework, x86_64 (Rosetta)" "$API_NAMES: run arch -x86_64 ./$api"; fi
+    # The status: connected, the running firmware's version (not Rane's firmware loader's 1.02) and serial
+    # number, not in bootloader mode, on a high-speed link.
+    fw=$(field 'Firmware Ver'); serial=$(field 'Serial Number'); link=$(field 'USB Link')
+    if [ -n "$fw" ] && ! printf '%s\n' $FW_NOT_RUNNING | grep -qxF "$fw" && [ -n "$serial" ] && [ "$serial" != "N/A" ] &&
+       [ "$link" = "high speed" ]; then
+        record PASS "status" "firmware $fw, serial $serial, $link"
     else
-        record SKIP "Api framework, x86_64 (Rosetta)" "$API_NAMES: Rosetta not installed"
+        record FAIL "status" "firmware '$fw', serial '$serial', link '$link'"
     fi
-fi
 
-# The device's channels as CoreAudio publishes them (devprobe: each scope's streams, summed) against the device
-# block's NCH_IN and NCH_OUT, and the channels a capture stream delivers (chrec, 1 s: "captured <n> frames, <c>
-# channels at <rate> Hz") against NCH_IN.
-probe=$("$B/devprobe" "$DEV" 2>/dev/null)
-chans() { echo "$probe" | grep -E "^  StreamConfiguration \\($1\\) *:" | grep -oE '[0-9]+ch' | awk '{ n += $0 } END { if (NR) print n }'; }
-din=$(chans in); dout=$(chans out)
-cap=$("$B/chrec" "$DEV" 1 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" 2>/dev/null | sed -nE 's/^captured [0-9]+ frames, ([0-9]+) channels at .*/\1/p')
-if [ "$din" = "$NCH_IN" ] && [ "$dout" = "$NCH_OUT" ] && [ "$cap" = "$NCH_IN" ]; then
-    record PASS "channels" "$NCH_IN in, $NCH_OUT out; a capture stream delivers $cap"
-else
-    record FAIL "channels" "the device has ${din:-?} in, ${dout:-?} out, a capture stream delivers ${cap:-?}; the $DEV has $NCH_IN in, $NCH_OUT out"
-fi
+    # The firmware the box runs is the one the flasher would write: its --check, which reads the box and changes
+    # nothing, has nothing to do. SKIP with no flasher (FLASHER "") or nothing it needs (no images installed), and
+    # where the box runs newer firmware than the image (FLASH_NEWER). Where the flasher compares only versions
+    # (FLASH_COMPARES=version), the detail says so.
+    if [ -z "$FLASHER" ]; then
+        record SKIP "firmware is the one the flasher would write" "not checked: no flasher check for the $DEV"
+    elif ! fc=$(flasher_ready); then
+        record SKIP "firmware is the one the flasher would write" "$fc"
+    else
+        running "the flasher's firmware check $(about "$T_FWCHECK")"
+        fc=$(flasher_check "$FLASH_NOTHING" --wait 5); fc_rc=$?
+        case $fc_rc in
+            0) record PASS "firmware is the one the flasher would write" "$fw, the same as the image ($([ "$FLASH_COMPARES" = version ] && echo version || echo "whole firmware") compared)" ;;
+            2) record SKIP "firmware is the one the flasher would write" "$fc" ;;
+            3) record SKIP "firmware is the one the flasher would write" "the $UNIT runs newer firmware than the image ($fc)" ;;
+            *) record FAIL "firmware is the one the flasher would write" "./$FLASHER --check --wait 5: ${fc:-it printed nothing}" ;;
+        esac
+        # Its label times the check alone, not the records after it.
+        label_end
+    fi
 
-# The rate the device is at. Where the host sets the rate, sample-rate switching: to each other rate and back,
-# the driver's status following each time; hwtest ends at the rate found. Where the box sets it: one of RATES,
-# the driver's and the box's the same, and a change asked of the driver from the Mac refused, the rate staying
-# as it was (setrate's try, in that device's tools). Where the rate is fixed: the driver reports it.
-orig=$("$B/setrate" "$DEV" | grep -oE '[0-9]{5,6}' | head -1); orig=${orig:-${RATES%% *}}
-case $RATE_CONTROL in
-    host)
-        ok=1; path=$orig
-        for r in $(rate_order | tail -n +2) $orig; do
-            "$B/setrate" "$DEV" "$r" >/dev/null
-            wait_until "the driver to report $r Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $r Hz'" || ok=0
-            path="$path -> $r"
-        done
-        [ $ok = 1 ] && record PASS "sample rate" "$path Hz" || record FAIL "sample rate" "$path Hz: the driver's status didn't follow" ;;
-    box)
-        other=$(rate_order | sed -n 2p)
-        box=$(box_rate)
-        try=$("$B/setrate" "$DEV" try "$other" 2>&1); refused=$?
-        after=$(rate_now)
-        case " $RATES " in *" $orig "*) [ "$box" = "$orig" ] && [ $refused = 0 ] && [ "$after" = "$orig" ] ;; *) false ;; esac &&
-            record PASS "sample rate" "$orig Hz; a host change is refused" \
-            || record FAIL "sample rate" "driver ${orig:-?} Hz, $UNIT ${box:-?} Hz, then ${after:-?} Hz (the rates: $RATES Hz); $try" ;;
-    fixed)
-        [ "$orig" = "$RATES" ] && record PASS "sample rate" "$orig Hz, the device's one rate" \
-            || record FAIL "sample rate" "the driver reports ${orig:-no rate}, not $RATES Hz" ;;
-esac
+    # The Api framework the way Serato calls it: natively, and the x86_64 slice Serato loads. The record is the
+    # same in every driver; the detail names this one (API_NAMES), and API_ARGS are its arguments. A device with no
+    # Api framework (API_NAMES "") skips both.
+    api="${APITEST##*/}${API_ARGS:+ $API_ARGS}"
+    if [ -z "$API_NAMES" ]; then
+        for t in "Api framework, arm64" "Api framework, x86_64 (Rosetta)"; do record SKIP "$t" "the $DEV has no Api framework"; done
+    else
+        keep_in "api arm64"
+        "$APITEST" $API_ARGS > "$OUT" 2>&1; rc=$?; kept $rc
+        if [ $rc = 0 ]; then record PASS "Api framework, arm64" "$API_NAMES"; else record FAIL "Api framework, arm64" "$API_NAMES, exit $rc from ./$api$KEPT"; fi
+        if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            keep_in "api x86_64"
+            arch -x86_64 "$APITEST" $API_ARGS > "$OUT" 2>&1; rc=$?; kept $rc
+            if [ $rc = 0 ]; then record PASS "Api framework, x86_64 (Rosetta)" "$API_NAMES"
+            else record FAIL "Api framework, x86_64 (Rosetta)" "$API_NAMES, exit $rc from arch -x86_64 ./$api$KEPT"; fi
+        else
+            record SKIP "Api framework, x86_64 (Rosetta)" "$API_NAMES: Rosetta not installed"
+        fi
+    fi
 
-# The thru tests read the driver's thru lines as they are ("Analogue thru restored", "Decks routed as before
-# the unplug", "No stream restarted within"), not through LOG_* keys: every driver with thru logs them. A device
-# without thru (NDECKS_THRU=0) skips the tests and the parts of the steps at the box that read them.
-#
-# Every deck with thru between USB audio and analogue thru, by the panel's usb and thru commands (each deck's
-# thru note, Note Off = USB audio, Note On = thru), the status following the box's confirmations each way. It
-# ends on thru, as the box is left with nothing streaming.
-# A stream leaves the decks on USB audio until the driver restores thru, STOP_WAIT_MS (1 s) after it stops. So the
-# test first waits for the restore after the previous test's stream, then for every deck on thru: from there, only
-# the panel's usb command can put them on USB audio.
-if [ "$NDECKS_THRU" = 0 ]; then
-    record SKIP "thru switching" "the $DEV has no analogue thru"
-else
+    # The device's channels as CoreAudio publishes them (devprobe: each scope's streams, summed) against the device
+    # block's NCH_IN and NCH_OUT, and the channels a capture stream delivers (chrec, 1 s: "captured <n> frames, <c>
+    # channels at <rate> Hz") against NCH_IN.
+    probe=$("$B/devprobe" "$DEV" 2>/dev/null)
+    chans() { echo "$probe" | grep -E "^  StreamConfiguration \\($1\\) *:" | grep -oE '[0-9]+ch' | awk '{ n += $0 } END { if (NR) print n }'; }
+    din=$(chans in); dout=$(chans out)
+    cap=$("$B/chrec" "$DEV" 1 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" 2>/dev/null | sed -nE 's/^captured [0-9]+ frames, ([0-9]+) channels at .*/\1/p')
+    if [ "$din" = "$NCH_IN" ] && [ "$dout" = "$NCH_OUT" ] && [ "$cap" = "$NCH_IN" ]; then
+        record PASS "channels" "$NCH_IN in, $NCH_OUT out; a capture stream delivers $cap"
+    else
+        record FAIL "channels" "the device has ${din:-?} in, ${dout:-?} out, a capture stream delivers ${cap:-?}; the $DEV has $NCH_IN in, $NCH_OUT out"
+    fi
+
+    # The rate the device is at. Where the host sets the rate, sample-rate switching: to each other rate and back,
+    # the driver's status following each time; hwtest ends at the rate found. Where the box sets it: one of RATES,
+    # the driver's and the box's the same, and a change asked of the driver from the Mac refused, the rate staying
+    # as it was (setrate's try, in that device's tools). Where the rate is fixed: the driver reports it. A rate that
+    # can't be read is a FAIL.
+    case $how in
+        unread) record FAIL "sample rate" "the driver's rate can't be read (setrate)" ;;
+        host)
+            ok=1; path=$orig
+            for r in $(rate_order | tail -n +2) $orig; do
+                "$B/setrate" "$DEV" "$r" >/dev/null
+                wait_until "the driver to report $r Hz" sh -c "'$PANEL' status | grep -qE '^  Sample Rate +: $r Hz'" || ok=0
+                path="$path -> $r"
+            done
+            [ $ok = 1 ] && record PASS "sample rate" "$path Hz, set on the Mac" || record FAIL "sample rate" "$path Hz: the driver's status didn't follow" ;;
+        box)
+            other=$(rate_order | sed -n 2p)
+            box=$(box_rate)
+            try=$("$B/setrate" "$DEV" try "$other" 2>&1); refused=$?
+            after=$(rate_now)
+            case " $RATES " in *" $orig "*) [ "$box" = "$orig" ] && [ $refused = 0 ] && [ "$after" = "$orig" ] ;; *) false ;; esac &&
+                record PASS "sample rate" "$orig Hz; the Mac can't change it, only the $UNIT's switch" \
+                || record FAIL "sample rate" "driver $orig Hz, $UNIT ${box:-?} Hz, then ${after:-?} Hz (the rates: $RATES Hz); $try" ;;
+        fixed)
+            [ "$orig" = "$RATES" ] && record PASS "sample rate" "$orig Hz, the device's one rate" \
+                || record FAIL "sample rate" "the driver reports $orig, not $RATES Hz" ;;
+    esac
+
+    # The thru tests read the driver's thru lines as they are ("Analogue thru restored", "Decks routed as before
+    # the unplug", "No stream restarted within"), not through LOG_* keys: every driver with thru logs them. A device
+    # without thru (NDECKS_THRU=0) skips the tests and the parts of the steps at the box that read them.
+    #
+    # Every deck with thru between USB audio and analogue thru, by the panel's usb and thru commands (each deck's
+    # thru note, Note Off = USB audio, Note On = thru), the status following the box's confirmations each way. It
+    # ends on thru, as the box is left with nothing streaming.
+    # A stream leaves the decks on USB audio until the driver restores thru, STOP_WAIT_MS (1 s) after it stops. So the
+    # test first waits for the restore after the previous test's stream, then for every deck on thru: from there, only
+    # the panel's usb command can put them on USB audio.
+    if [ "$NDECKS_THRU" = 0 ]; then
+        record SKIP "thru switching" "the $DEV has no analogue thru"
+    else
+        WAIT_S=3 wait_until "the thru restore after the previous test's stream" restore_done
+        if ! WAIT_S=5 wait_until "every deck with thru on thru before the test" both_thru; then
+            record FAIL "thru switching" "not tested: thru on $nthru/$NDECKS_THRU before it, so the decks didn't go back on thru after the previous test's stream"
+            "$PANEL" thru >/dev/null
+        else
+            ok=1
+            "$PANEL" usb >/dev/null || ok=0
+            WAIT_S=5 wait_until "every deck with thru on USB audio" all_usb || ok=0
+            "$PANEL" thru >/dev/null || ok=0
+            WAIT_S=5 wait_until "every deck with thru back on thru" both_thru || ok=0
+            [ $ok = 1 ] && record PASS "thru switching" "USB audio on $nusb, then thru on $nthru" \
+                || record FAIL "thru switching" "USB audio on $nusb/$NDECKS_THRU, then thru on $nthru/$NDECKS_THRU"
+        fi
+    fi
+
+    # A stream stopped and another started within the driver's wait (STOP_WAIT_MS, 1 s), as Serato DJ Pro
+    # 2.5.5 does at launch and around a reconnect: the decks must stay on USB audio across the gap, with no
+    # thru between the two streams, and go back on thru once the wait has passed with nothing streaming.
+    # The routing is read back throughout the two streams (the driver's status, as fast as the panel
+    # answers), and the driver's log must show the one thru restore only after the second stream.
+    # The restore from the stream before this test (the previous test's, stopped under STOP_WAIT_MS ago) would
+    # count as a second one. So the test first waits for that restore, up to 3 s, and then counts the driver's
+    # lines from its own first stream start: the log's times are read to the second, so a restore in the second
+    # the window opens is still in it.
+    if [ "$NDECKS_THRU" = 0 ]; then
+        record SKIP "thru held across a stream restart" "the $DEV has no analogue thru"
+    else
     WAIT_S=3 wait_until "the thru restore after the previous test's stream" restore_done
-    if ! WAIT_S=5 wait_until "every deck with thru on thru before the test" both_thru; then
-        record FAIL "thru switching" "not tested: thru on $nthru/$NDECKS_THRU before it, so the decks didn't go back on thru after the previous test's stream"
-        "$PANEL" thru >/dev/null
+    start=$(now)
+    samples="${TMPDIR:-/tmp}/$SLUG-hwtest-routing.txt"; : > "$samples"
+    "$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1 &
+    first=$!
+    sleep 1.5   # the first stream running, its decks on USB audio
+    ( while :; do thru_count >> "$samples"; sleep 0.02; done ) &
+    poll=$!
+    wait $first
+    "$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1
+    kill $poll 2>/dev/null; wait $poll 2>/dev/null
+    n=$(grep -c . "$samples"); on_thru=$(grep -vc '^0$' "$samples")
+    WAIT_S=5 wait_until "both decks on thru after the wait" both_thru; back=$?
+    restores=$(driver_log_since "$start" 'Streaming started|Streaming stopped|Analogue thru restored' | awk '/Streaming started/ { s = 1 } s')
+    nrest=$(echo "$restores" | grep -c 'Analogue thru restored')
+    lastline=$(echo "$restores" | tail -1)
+    if [ "$n" -gt 0 ] && [ "$on_thru" = 0 ] && [ $back = 0 ] && [ "$nrest" = 1 ] && echo "$lastline" | grep -q 'Analogue thru restored'; then
+        record PASS "thru held across a stream restart" "$n routing reads during the two streams, none on thru; thru restored once, after the second"
+    else
+        record FAIL "thru held across a stream restart" "$on_thru of $n routing reads on thru; thru restored $nrest time(s), last driver line: ${lastline:-none}; thru after the wait: $([ $back = 0 ] && echo yes || echo no)"
+    fi
+    fi
+
+    # The same across a rate change mid-stream: the HAL stops and restarts the stream around it, and the decks must
+    # stay on USB audio, then go back on thru with nothing streaming. Where the host sets the rate, here
+    # (tools/latency/ratechange-thru.sh, which puts the rate back); where the box sets it, in the rate step at the
+    # box (step 3), which holds a stream across the change it asks for; a fixed rate has no change.
+    if [ "$NDECKS_THRU" = 0 ]; then
+        record SKIP "thru held across a rate change" "the $DEV has no analogue thru"
+    elif [ "$RATE_CONTROL" = fixed ]; then
+        record SKIP "thru held across a rate change" "the $DEV's rate is fixed"
+    elif [ "$RATE_CONTROL" = host ]; then
+        running "thru held across a rate change $(about "$T_RATETHRU")"
+        keep_in "thru held across a rate change"
+        "$ROOT/tools/latency/ratechange-thru.sh" > "$OUT" 2>&1; rc=$?
+        detail=$(grep -vxE 'PASS|FAIL' "$OUT" | tail -1); kept $((rc % 2))
+        case $rc in
+            0) record PASS "thru held across a rate change" "$detail" ;;
+            2) record SKIP "thru held across a rate change" "$detail" ;;
+            *) record FAIL "thru held across a rate change" "$detail$KEPT" ;;
+        esac
+    fi
+
+    # The input safety offset setting: set 2 ms with nothing streaming, and the driver must set the device
+    # up again with it (the status reports what CoreAudio is using); then put the setting back.
+    # The panel prints the setting exactly (to the microsecond), so it is put back exactly.
+    orig_ms=$("$PANEL" safety | grep -oE '[0-9]+(\.[0-9]+)? ms' | head -1 | cut -d' ' -f1)
+    if [ -z "$orig_ms" ]; then
+        record FAIL "input safety offset setting" "${PANEL##*/} safety: no setting"
     else
         ok=1
-        "$PANEL" usb >/dev/null || ok=0
-        WAIT_S=5 wait_until "every deck with thru on USB audio" all_usb || ok=0
-        "$PANEL" thru >/dev/null || ok=0
-        WAIT_S=5 wait_until "every deck with thru back on thru" both_thru || ok=0
-        [ $ok = 1 ] && record PASS "thru switching" "USB audio on $nusb, then thru on $nthru" \
-            || record FAIL "thru switching" "USB audio on $nusb/$NDECKS_THRU, then thru on $nthru/$NDECKS_THRU"
+        "$PANEL" safety 2 >/dev/null || ok=0
+        WAIT_S=5 wait_until "the driver to use 2 ms" sh -c "'$PANEL' status | grep -q 'Input Safety  : 2 ms'" || ok=0
+        "$PANEL" safety "$orig_ms" >/dev/null || ok=0
+        WAIT_S=5 wait_until "the driver to use $orig_ms ms again" sh -c "'$PANEL' status | grep -q 'Input Safety  : $orig_ms ms'" || ok=0
+        [ $ok = 1 ] && record PASS "input safety offset setting" "2 ms, then back to $orig_ms ms" \
+                    || record FAIL "input safety offset setting" "status: $(field 'Input Safety')"
     fi
-fi
 
-# A stream stopped and another started within the driver's wait (STOP_WAIT_MS, 1 s), as Serato DJ Pro
-# 2.5.5 does at launch and around a reconnect: the decks must stay on USB audio across the gap, with no
-# thru between the two streams, and go back on thru once the wait has passed with nothing streaming.
-# The routing is read back throughout the two streams (the driver's status, as fast as the panel
-# answers), and the driver's log must show the one thru restore only after the second stream.
-# The restore from the stream before this test (the previous test's, stopped under STOP_WAIT_MS ago) would
-# count as a second one. So the test first waits for that restore, up to 3 s, and then counts the driver's
-# lines from its own first stream start: the log's times are read to the second, so a restore in the second
-# the window opens is still in it.
-if [ "$NDECKS_THRU" = 0 ]; then
-    record SKIP "thru held across a stream restart" "the $DEV has no analogue thru"
-else
-WAIT_S=3 wait_until "the thru restore after the previous test's stream" restore_done
-start=$(now)
-samples="${TMPDIR:-/tmp}/$SLUG-hwtest-routing.txt"; : > "$samples"
-"$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1 &
-first=$!
-sleep 1.5   # the first stream running, its decks on USB audio
-( while :; do thru_count >> "$samples"; sleep 0.02; done ) &
-poll=$!
-wait $first
-"$B/chrec" "$DEV" 2 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1
-kill $poll 2>/dev/null; wait $poll 2>/dev/null
-n=$(grep -c . "$samples"); on_thru=$(grep -vc '^0$' "$samples")
-WAIT_S=5 wait_until "both decks on thru after the wait" both_thru; back=$?
-restores=$(driver_log_since "$start" 'Streaming started|Streaming stopped|Analogue thru restored' | awk '/Streaming started/ { s = 1 } s')
-nrest=$(echo "$restores" | grep -c 'Analogue thru restored')
-lastline=$(echo "$restores" | tail -1)
-if [ "$n" -gt 0 ] && [ "$on_thru" = 0 ] && [ $back = 0 ] && [ "$nrest" = 1 ] && echo "$lastline" | grep -q 'Analogue thru restored'; then
-    record PASS "thru held across a stream restart" "$n routing reads during the two streams, none on thru; thru restored once, after the second"
-else
-    record FAIL "thru held across a stream restart" "$on_thru of $n routing reads on thru; thru restored $nrest time(s), last driver line: ${lastline:-none}; thru after the wait: $([ $back = 0 ] && echo yes || echo no)"
+    # The early capture read: after 3 s of capture (any input, no cable needed), the driver
+    # must judge it working, and no input must have dropped out during it (the dropout count runs from
+    # when the box connected, so compare before and after).
+    drops0=$(field 'Input Dropouts')
+    "$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1
+    er=$(field 'Early Read'); drops1=$(field 'Input Dropouts')
+    drops=$(( ${drops1:-0} - ${drops0:-0} ))
+    if [ "$er" = "working" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
+        record PASS "early capture read working" "USB hubs: $(field 'USB Hubs')"
+    else
+        record FAIL "early capture read working" "early read '$er', input dropouts '$drops'"
+    fi
+    tell busy yes   # the device's own tests can change a setting the box keeps: not stopped in the middle
+    dev_box_tests
+    tell busy ""
+    echo
 fi
-fi
-
-# The same across a rate change mid-stream: the HAL stops and restarts the stream around it, and the decks must
-# stay on USB audio, then go back on thru with nothing streaming. Where the host sets the rate, here
-# (tools/latency/ratechange-thru.sh, which puts the rate back); where the box sets it, in the rate step at the
-# box (step 3), which holds a stream across the change it asks for; a fixed rate has no change.
-if [ "$NDECKS_THRU" = 0 ]; then
-    record SKIP "thru held across a rate change" "the $DEV has no analogue thru"
-elif [ "$RATE_CONTROL" = fixed ]; then
-    record SKIP "thru held across a rate change" "the $DEV's rate is fixed"
-elif [ "$RATE_CONTROL" = host ]; then
-    running "thru held across a rate change $(about "$T_RATETHRU")"
-    out=$(SL_PANEL="$PANEL" SL_THRU_PATTERN="$THRU_RE" SL_NDECKS="$NDECKS_THRU" SL_RATES="$RATES" \
-          "$ROOT/tools/latency/ratechange-thru.sh" 2>&1); rc=$?
-    detail=$(printf '%s\n' "$out" | grep -vxE 'PASS|FAIL' | tail -1)
-    case $rc in
-        0) record PASS "thru held across a rate change" "$detail" ;;
-        2) record SKIP "thru held across a rate change" "$detail" ;;
-        *) record FAIL "thru held across a rate change" "$detail" ;;
-    esac
-fi
-
-# The input safety offset setting: set 2 ms with nothing streaming, and the driver must set the device
-# up again with it (the status reports what CoreAudio is using); then put the setting back.
-# The panel prints the setting exactly (to the microsecond), so it is put back exactly.
-orig_ms=$("$PANEL" safety | grep -oE '[0-9]+(\.[0-9]+)? ms' | head -1 | cut -d' ' -f1)
-if [ -z "$orig_ms" ]; then
-    record FAIL "input safety offset setting" "${PANEL##*/} safety: no setting"
-else
-    ok=1
-    "$PANEL" safety 2 >/dev/null || ok=0
-    WAIT_S=5 wait_until "the driver to use 2 ms" sh -c "'$PANEL' status | grep -q 'Input Safety  : 2 ms'" || ok=0
-    "$PANEL" safety "$orig_ms" >/dev/null || ok=0
-    WAIT_S=5 wait_until "the driver to use $orig_ms ms again" sh -c "'$PANEL' status | grep -q 'Input Safety  : $orig_ms ms'" || ok=0
-    [ $ok = 1 ] && record PASS "input safety offset setting" "2 ms, then back to $orig_ms ms" \
-                || record FAIL "input safety offset setting" "status: $(field 'Input Safety')"
-fi
-
-# The early capture read: after 3 s of capture (any input, no cable needed), the driver
-# must judge it working, and no input must have dropped out during it (the dropout count runs from
-# when the box connected, so compare before and after).
-drops0=$(field 'Input Dropouts')
-"$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1
-er=$(field 'Early Read'); drops1=$(field 'Input Dropouts')
-drops=$(( ${drops1:-0} - ${drops0:-0} ))
-if [ "$er" = "working" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
-    record PASS "early capture read working" "USB hubs: $(field 'USB Hubs')"
-else
-    record FAIL "early capture read working" "early read '$er', input dropouts '$drops'"
-fi
-dev_box_tests
-echo
 
 # ---------------------------------------------------------------------------- 2. loopback
 
-echo "  == Step 2. loopback ($(date +%H:%M:%S))"
-step_mark 2 "loopback"
-if [ $WITH_LOOPBACK = 0 ]; then
-    for t in "loopback gain" "input peaks" "restarts" "no stale audio at stream start" "glitch test, 30 s, no heartbeat" "glitch test idle + loaded (dptest)" "IO buffer sizes" "capture packet sizes" "capture pad byte is 0" "early capture read" "fault hook: USB stall" "fault hook: errored capture packets" "output volume and mute" "level meters" "early read reported not working"; do
-        record SKIP "$t" "no --loopback"
-    done
-    dev_loop_tests "no --loopback"
-else
+if asked audio; then
+    SECTION=audio
+    echo "  == Step 2. loopback ($(date +%H:%M:%S))"
+    step_mark 2 "loopback"
     # The setup the loopback tests need (setup_hold), held while they run.
     setup_hold
 
@@ -933,6 +1010,19 @@ else
         *) record FAIL "loopback gain" "${lg%%|*}: ${lg#*|}" ;;
     esac
 
+    # Both channels of the looped deck: each output on its own input, and on no other. The tests after this use one
+    # channel, as every channel travels in the same packets, so nothing else would show one that is silent, swapped or
+    # in another's place. Both leads were asked for, so a silent one is a FAIL.
+    if [ -z "$LOOP_OUTS" ]; then record SKIP "loopback channels" "only one channel is looped"
+    else
+        lc=$(channels_now)
+        case ${lc%%|*} in
+            OK) record PASS "loopback channels" "${lc#*|}" ;;
+            SKIP) record FAIL "loopback channels" "not measured: ${lc#*|}" ;;
+            *) record FAIL "loopback channels" "${lc%%|*}. ${lc#*|} If the leads are right, it's the driver or the $UNIT." ;;
+        esac
+    fi
+
     # A stream as the community test kit runs it (docs/COMMUNITY-TESTING.md): the panel's stream plays a quiet
     # tone (-30 dBFS) on the looped-back pair (LOOP_PAIR) for 5 s and prints each input pair's peak every second
     # ("   2 s  inputs (dBFS):  LEFT DECK -31.2  RIGHT DECK silent"). The pair whose name's first word is
@@ -948,14 +1038,14 @@ else
                     v = f[i]; sub(/.* /, "", v); name = f[i]; sub(/ [^ ]*$/, "", name)
                     if (v == "NaN") nan++
                     split(name, w, " "); if (toupper(w[1]) != toupper(want) || n == 1) continue
-                    k++; got = name; if (v == "silent" || v == "NaN" || v + 0 <= -45) low++
+                    k++; if (v == "silent" || v == "NaN" || v + 0 <= -45) low++
                     if (v != "silent" && v != "NaN") { if (!seen || v + 0 < lo) lo = v + 0; if (!seen || v + 0 > hi) hi = v + 0; seen = 1 } } }
-            END { printf "%d %d %d %d %.1f %.1f %s", n, k, low + 0, nan + 0, lo, hi, got }')
-        read -r n k low nan lo hi got <<< "$peaks"
+            END { printf "%d %d %d %d %.1f %.1f", n, k, low + 0, nan + 0, lo, hi }')
+        read -r n k low nan lo hi <<< "$peaks"
         if [ $rc = 0 ] && [ "$k" -ge 3 ] && [ "$low" = 0 ] && [ "$nan" = 0 ]; then
-            record PASS "input peaks" "$got at $lo to $hi dBFS over $k s, the tone played at -30; no NaN"
+            record PASS "input peaks" "$LOOP_NAME at $lo to $hi dBFS over $k s, the tone played at -30; no NaN"
         else
-            record FAIL "input peaks" "exit $rc; ${got:-$LOOP_PAIR} low in $low of $k s, $nan NaN; last: $(echo "$out" | tail -1)"
+            record FAIL "input peaks" "exit $rc; $LOOP_NAME low in $low of $k s, $nan NaN; last: $(echo "$out" | tail -1)"
         fi
     else
         record SKIP "input peaks" "the $DEV's panel has no stream command"
@@ -964,31 +1054,54 @@ else
     # rate_tests <rate>: the loopback tests whose result depends on the rate, at that rate (already set). Each
     # result's detail starts with the rate.
     rate_tests() {
-        local r=$1 out ok detail raw lat rt buf line h odd start sine er gap diff short margin hook starts seen sc balanced name
+        local r=$1 out ok detail raw lat rt buf line h odd start sine er gap diff short margin hook starts seen sc balanced name rc
+        # What sinetest found, from its output in OUT: "1 glitch, at 12.345 s (09:31:19.6)", or its last line if it
+        # gave no result; and, after a failure on a debug build, the playback packets that USB reports as failed
+        # since <start>.
+        found() { local f; f=$(sed -n 's/^FOUND: //p' "$OUT"); echo "${f:-$(tail -1 "$OUT")}"; }
+        lost() { driver_log_since "$1" 'playback packets failed on USB' | tail -1 | sed -nE 's/.*playback packets failed on USB ([0-9]+) of .*/, \1 playback packets failed on USB/p'; }
         # Three streams in a row, each starting cleanly and finding all its clicks.
         running "restarts, $r Hz $(about "$T_RESTARTS")"
-        if "$ROOT/tools/latency/restartcheck.sh" > /dev/null 2>&1; then record PASS "restarts" "$r Hz"
-        else record FAIL "restarts" "$r Hz: run tools/latency/restartcheck.sh"; fi
+        keep_in "restarts $r"
+        "$ROOT/tools/latency/restartcheck.sh" > "$OUT" 2>&1; rc=$?; kept $rc
+        if [ $rc = 0 ]; then record PASS "restarts" "$r Hz"
+        else
+            # Its reasons: a stream without all its clicks, its own FAIL lines, or why it didn't run.
+            detail=$(grep -E '^(FAIL: |not run: )|^stream [0-9]+: ' "$OUT" | grep -v '(4/4 clicks)' | sed 's/^FAIL: //' | paste -sd ';' - | sed 's/;/; /g')
+            record FAIL "restarts" "$r Hz: ${detail:-exit $rc}$KEPT"
+        fi
 
         # A stream that plays a tone, then a silent one: the silent one's input must be silent. When capture
         # restarts, the box sends the end of the previous stream's audio again first; the driver discards it.
         running "stale audio at stream start, $r Hz $(about "$T_STALE")"
-        out=$("$B/startcheck" "$DEV" $LOOP_OUT $LOOP_IN 10 | grep RESULT)
-        echo "$out" | grep -q 'RESULT: 0 of' && record PASS "no stale audio at stream start" "$r Hz: ${out#RESULT: }" \
-            || record FAIL "no stale audio at stream start" "$r Hz: ${out#RESULT: }"
+        keep_in "stale audio $r"
+        "$B/startcheck" "$DEV" $LOOP_OUT $LOOP_IN 10 > "$OUT" 2>&1
+        out=$(grep RESULT "$OUT" || tail -1 "$OUT"); ok=1
+        echo "$out" | grep -q 'RESULT: 0 of' && ok=0
+        kept $ok
+        [ $ok = 0 ] && record PASS "no stale audio at stream start" "$r Hz: ${out#RESULT: }" \
+            || record FAIL "no stale audio at stream start" "$r Hz: ${out#RESULT: }$KEPT"
 
         # A 30 s glitch test with the Mac idle.
         running "glitch test, $r Hz (30 s)"
-        out=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 30 128 | grep RESULT)
-        echo "$out" | grep -q 'RESULT: 0 glitches, 0 level drops' && record PASS "glitch test, 30 s, no heartbeat" "$r Hz" \
-            || record FAIL "glitch test, 30 s, no heartbeat" "$r Hz: $out"
+        keep_in "glitch test $r"; start=$(now)
+        "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 30 128 "${OUT%.txt}-samples.txt" > "$OUT" 2>&1
+        if grep -q 'RESULT: 0 glitches, 0 level drops' "$OUT"; then
+            kept 0; record PASS "glitch test, 30 s, no heartbeat" "$r Hz"
+        else
+            kept 1; record FAIL "glitch test, 30 s, no heartbeat" "$r Hz: $(found)$(lost "$start")$KEPT"
+        fi
 
         # Idle and under memload (the memory system loaded, not only the cores), with the driver's counters:
         # a debug build only.
         if [ $BUILD = debug ]; then
             running "glitch test idle and under memory load, $r Hz $(about "$T_DPTEST")"
-            if "$ROOT/tools/latency/dptest.sh" 30 > /dev/null 2>&1; then record PASS "glitch test idle + loaded (dptest)" "$r Hz"
-            else record FAIL "glitch test idle + loaded (dptest)" "$r Hz: run tools/latency/dptest.sh 30"; fi
+            keep_in "dptest $r"
+            "$ROOT/tools/latency/dptest.sh" 30 "${OUT%.txt}" > "$OUT" 2>&1; rc=$?
+            # Its last line before PASS or FAIL: what each half found, and when.
+            detail=$(grep -vxE 'PASS|FAIL' "$OUT" | tail -1); kept $rc
+            if [ $rc = 0 ]; then record PASS "glitch test idle + loaded (dptest)" "$r Hz"
+            else record FAIL "glitch test idle + loaded (dptest)" "$r Hz: $detail$KEPT"; fi
         fi
 
         # IO buffer sizes: every click found at each, and the round trip measured (45 is 1 ms at 44.1 kHz).
@@ -1061,16 +1174,18 @@ else
         running "early capture read under a 20 ms stall, $r Hz $(about "$T_EARLY")"
         start=$(now)
         ( sleep 3; "$DBG" stall 20 >/dev/null ) &
-        sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 64 | grep RESULT); wait
+        keep_in "early capture read $r"
+        "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 64 "${OUT%.txt}-samples.txt" > "$OUT" 2>&1; wait
+        sine=$(grep RESULT "$OUT")
         er=$(driver_log_since "$start" 'DBG early read result' | head -1)
         gap=$(driver_log_since "$start" 'Capture: [0-9]+ ms not captured' | head -1)
         diff=$(echo "$er" | grep -oE 'completion found [0-9]+ different' | grep -oE '[0-9]+')
         short=$(echo "$er" | grep -oE 'SILENCE \(not captured yet\) [0-9]+' | grep -oE '[0-9]+$')
         margin=$(echo "$er" | grep -oE 'least margin -?[0-9.]+ ms')
         if echo "$sine" | grep -q ' 0 glitches' && [ -z "$gap" ] && [ "${diff:-x}" = 0 ] && [ "${short:-x}" = 0 ]; then
-            record PASS "early capture read" "$r Hz: 20 ms stall, no gap; $margin"
+            kept 0; record PASS "early capture read" "$r Hz: 20 ms stall, no gap; $margin"
         else
-            record FAIL "early capture read" "$r Hz: result '$sine', different ${diff:-?}, missing ${short:-?}, ${gap:-no gap logged}"
+            kept 1; record FAIL "early capture read" "$r Hz: $(found), different ${diff:-?}, missing ${short:-?}, ${gap:-no gap logged}$KEPT"
         fi
 
         # The fault hooks (debug build), each injected 3 s into a 10 s glitch test: a 100 ms stall in USB
@@ -1081,7 +1196,9 @@ else
         for hook in "stall 100" "errpkts 20"; do
             start=$(now)
             ( sleep 3; "$DBG" $hook >/dev/null ) &
-            sine=$("$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 128 | grep RESULT); wait
+            keep_in "fault hook $hook $r"
+            "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 128 > "$OUT" 2>&1; wait
+            sine=$(grep RESULT "$OUT")
             starts=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
             if [ "$hook" = "stall 100" ]; then
                 name="fault hook: USB stall"
@@ -1095,9 +1212,9 @@ else
                 seen="$seen; sent-captured ${sc:-?}"
             fi
             if [ -n "$sine" ] && [ -n "${seen%%;*}" ] && [ "$balanced" = 1 ] && [ "$starts" -le 1 ]; then
-                record PASS "$name" "$r Hz: $seen"
+                kept 0; record PASS "$name" "$r Hz: $seen"
             else
-                record FAIL "$name" "$r Hz: result '$sine', log '$seen', $starts stream starts"
+                kept 1; record FAIL "$name" "$r Hz: ${sine:-$(tail -1 "$OUT")}, log '$seen', $starts stream starts$KEPT"
             fi
         done
     }
@@ -1205,29 +1322,47 @@ else
     [ $have_volume = 1 ] && restore_volume
 fi
 
-# Streams stopped while the early capture read runs (debug build; no cable needed): stopstress.sh's 50 short
-# capture streams, each stopped after a 20 ms USB stall, the driver's host process surviving every one.
-if [ $BUILD = debug ]; then
-    running "streams stopped under stress, 50 $(about "$T_STOPS")"
-    out=$(SL_DBG_TOOL="$DBG" "$ROOT/tools/latency/stopstress.sh" 2>&1); rc=$?
-    case $rc in
-        0) record PASS "stops under stress" "$(echo "$out" | head -1)" ;;
-        2) record SKIP "stops under stress" "$(echo "$out" | head -1)" ;;
-        *) record FAIL "stops under stress" "$(echo "$out" | head -1)" ;;
-    esac
-else
-    record SKIP "stops under stress" "release build (make install DEBUG=1)"
+if asked basics; then
+    SECTION=basics
+    # Streams stopped while the early capture read runs (debug build; no cable needed): stopstress.sh's 50 short
+    # capture streams, each stopped after a 20 ms USB stall, every one recording and the driver's host process
+    # surviving them all.
+    if [ $BUILD = debug ]; then
+        running "streams stopped under stress, 50 $(about "$T_STOPS")"
+        keep_in "stops under stress"
+        "$ROOT/tools/latency/stopstress.sh" > "$OUT" 2>&1; rc=$?
+        detail=$(head -1 "$OUT"); kept $((rc % 2))
+        case $rc in
+            0) record PASS "stops under stress" "$detail" ;;
+            2) record SKIP "stops under stress" "$detail" ;;
+            *) record FAIL "stops under stress" "$detail$KEPT" ;;
+        esac
+    else
+        record SKIP "stops under stress" "release build (make install DEBUG=1)"
+    fi
 fi
-echo
+if asked basics audio; then echo; fi
 
 # ---------------------------------------------------------------------------- 3. physical steps
 
-echo "  == Step 3. steps at the $UNIT ($(date +%H:%M:%S))"
-step_mark 3 "steps at the $UNIT"
-PHYSICAL_TESTS=("after the Mac sleeps" "unplug and replug, idle" "settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
-[ "$SWITCHES_REPORTED" -gt 0 ] && PHYSICAL_TESTS=("input switches reported" "${PHYSICAL_TESTS[@]}")
-[ $RATE_CONTROL = box ] && [ "$NDECKS_THRU" != 0 ] && PHYSICAL_TESTS=("thru held across a rate change" "${PHYSICAL_TESTS[@]}")
-[ $RATE_CONTROL = box ] && PHYSICAL_TESTS=("the rate set at the box followed" "${PHYSICAL_TESTS[@]}")
+if [ $PHYSICAL = 1 ]; then
+    echo "  == Step 3. steps at the $UNIT ($(date +%H:%M:%S))"
+    step_mark 3 "steps at the $UNIT"
+fi
+# The tests that need somebody, in the sections chosen.
+PHYSICAL_TESTS=()
+if asked switches; then
+    [ $RATE_CONTROL = box ] && PHYSICAL_TESTS+=("the rate set at the box followed")
+    [ $RATE_CONTROL = box ] && [ "$NDECKS_THRU" != 0 ] && PHYSICAL_TESTS+=("thru held across a rate change")
+    [ "$SWITCHES_REPORTED" -gt 0 ] && PHYSICAL_TESTS+=("input switches reported")
+fi
+# A device with no switch its driver can see, whose rate isn't set on it, and with no steps of its own.
+if asked switches && [ ${#PHYSICAL_TESTS[@]} = 0 ] && [ "$(declare -f dev_phys_tests | tr -d ' \n')" = 'dev_phys_tests(){:;}' ]; then absent switches; fi
+asked sleep && PHYSICAL_TESTS+=("after the Mac sleeps")
+if asked replug; then
+    PHYSICAL_TESTS+=("unplug and replug, idle" "settings survive a replug" "unplug and replug, mid-stream" "status reads after a replug")
+    [ -n "$FLASHER" ] && PHYSICAL_TESTS+=("check while unplugged")
+fi
 # There is no separate gate: the first step at the box that runs waits GATE_S for someone to walk there
 # (step_wait), every later one WAIT_S. gate_missed <what wasn't seen>: nobody came, so every step at the box not
 # yet recorded is skipped, and the rest don't run (nobody=1).
@@ -1235,14 +1370,15 @@ nobody=0
 step_wait() { [ $at_box = 1 ] && echo "$WAIT_S" || echo "$GATE_S"; }
 gate_missed() {
     local t r
-    tm "at_box_skipped nobody at the box"
+    tm "at_box_skipped nobody at the box"; tell nobody yes
     nobody=1; nobody_why="nobody at the $UNIT: $1 seen within ${GATE_S} s"
-    for t in "${PHYSICAL_TESTS[@]}"; do
+    for t in ${PHYSICAL_TESTS[@]+"${PHYSICAL_TESTS[@]}"}; do
         for r in ${RESULTS[@]+"${RESULTS[@]}"}; do case "$r" in *"|$t|"*) continue 2 ;; esac; done
-        record SKIP "$t" "$nobody_why"
+        left_undone "$t" "$nobody_why"
     done
+    # Every section that needs somebody, not only the one its first step was in.
+    for t in switches sleep replug; do asked $t && undone $t; done
 }
-[ -n "$FLASHER" ] && PHYSICAL_TESTS+=("check while unplugged")
 read -r SW_A SW_B <<< "$SWITCH_POSITIONS"
 # The stream held across the rate change at the box ("thru held across a rate change", where the box sets the
 # rate and has thru): rate_thru_start starts it (chrec, keeping nothing, for as long as the gate and the driver's
@@ -1280,15 +1416,18 @@ rate_thru_end() {
     elif [ -n "$rt_ended" ]; then
         record FAIL "thru held across a rate change" "$rt_ended; $on of $n routing reads on thru"
     elif [ "$n" -gt 0 ] && [ "$on" = 0 ] && [ $back = 0 ] && [ "$nrest" = 1 ]; then
-        record PASS "thru held across a rate change" "$orig -> $new Hz at the $UNIT while a stream ran: $n routing reads, none on thru; thru restored once, after it"
+        record PASS "thru held across a rate change" "$orig -> $new Hz, set on the $UNIT, while a stream ran: $n routing reads, none on thru; thru restored once, after it"
     else
-        record FAIL "thru held across a rate change" "$orig -> $new Hz at the $UNIT: $on of $n routing reads on thru; thru restored $nrest time(s) after the stream; thru within 5 s: $([ $back = 0 ] && echo yes || echo no)"
+        record FAIL "thru held across a rate change" "$orig -> $new Hz, set on the $UNIT: $on of $n routing reads on thru; thru restored $nrest time(s) after the stream; thru within 5 s: $([ $back = 0 ] && echo yes || echo no)"
     fi
 }
 at_box=0
-if [ $PHYSICAL = 0 ]; then
-    for t in "${PHYSICAL_TESTS[@]}"; do record SKIP "$t" "--no-physical"; done
-else
+if [ $PHYSICAL = 1 ]; then
+    SECTION=switches
+    # With other boxes: the steps at each in turn, the first wait as long as validate-together says (the gate for
+    # the first box, WAIT_S once someone has acted), or none where nobody came to the first.
+    meet at-the-box; turn at-the-box
+    case $SAID in '') ;; nobody) gate_missed "no change at the first box" ;; *) GATE_S=$SAID ;; esac
     at_box_mark prompt
     # Where the box sets the rate: its rate switch (RATE_SWITCH; the prompt also says where it is,
     # RATE_SWITCH_WHERE), set to the other rate. The box reports the change and switches its clock, and the
@@ -1297,7 +1436,7 @@ else
     # nobody set from a driver not following. The run stays at the new rate: the rate-dependent tests run
     # there after the last step at the box. With thru, a stream runs across the change, and the decks must stay
     # on USB audio through it ("thru held across a rate change": rate_thru_start); the prompt is the same.
-    if [ $RATE_CONTROL = box ]; then
+    if asked switches && [ $RATE_CONTROL = box ] && [ $nobody = 0 ]; then
         new=$(rate_order | sed -n 2p)
         [ "$NDECKS_THRU" != 0 ] && rate_thru_start
         start=$(now)
@@ -1308,7 +1447,7 @@ else
             if WAIT_S=30 wait_until "the driver at $new Hz" rate_is "$new"; then
                 followed=1
                 changes=$(driver_log_since "$start" 'Sample rate changed to' | wc -l | tr -d ' ')
-                record PASS "the rate set at the box followed" "$orig -> $new Hz; $changes rate changes logged"
+                record PASS "the rate set at the box followed" "$orig -> $new Hz; the driver logged it $([ "$changes" = 1 ] && echo once || echo "$changes times")"
             else
                 followed=0
                 record FAIL "the rate set at the box followed" "the $UNIT went to $new Hz, but the driver didn't follow within 30 s (driver at $(rate_now || :) Hz)"
@@ -1324,22 +1463,35 @@ else
     # its neighbour read PHONO for about 0.2 s). Each ends where it started. A flip not seen is a SKIP; another
     # switch moving is a FAIL. Where the rate step came first, the first flip waits as a step; otherwise it is the
     # gate.
-    if [ "$SWITCHES_REPORTED" -gt 0 ] && [ $nobody = 0 ]; then
+    if asked switches && [ "$SWITCHES_REPORTED" -gt 0 ] && [ $nobody = 0 ]; then
         switch_at() { [ "$(switch_pos "$1")" = "$2" ]; }
-        others_pos() { local i; for i in $(seq "$SWITCHES_REPORTED"); do [ "$i" = "$1" ] || printf '%s ' "$(switch_pos "$i")"; done; }
+        all_pos() { local i; for i in $(seq "$SWITCHES_REPORTED"); do printf '%s ' "$(switch_pos "$i")"; done; }
+        # A switch's name without what it is, where the sockets it is for say which: "AUX (1-2)".
+        switch_short() { switch_name "$1" | sed -E 's/ [A-Z]+ ?\/ ?[A-Z]+ switch$//'; }
+        # others_moved <n> <positions before>: the switches other than <n> that moved, each with where it is now.
+        others_moved() {
+            local i=0 p now=() out=""
+            read -r -a now <<< "$(all_pos)"
+            for p in $2; do
+                i=$((i + 1))
+                [ "$i" = "$1" ] || [ "${now[$((i - 1))]:-}" = "$p" ] || out="$out, $(switch_short "$i") to $(switch_label "${now[$((i - 1))]:-?}")"
+            done
+            echo "${out#, }"
+        }
         moved=""; missed=""; names=""
         for n in $(seq "$SWITCHES_REPORTED"); do
             name=$(switch_name "$n"); names="$names, the $name"
             gate=$(step_wait)
             first=$(switch_at "$n" $SW_B && echo $SW_A || echo $SW_B)
             second=$([ $first = $SW_B ] && echo $SW_A || echo $SW_B)
-            before=$(others_pos "$n")
+            before=$(all_pos)
             switch_flip "$n" $first "$gate"
             if WAIT_S=$gate wait_until "the $name on $first" switch_at "$n" $first; then
                 [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
                 # Settled: a neighbour can read wrong for a moment while a switch moves.
                 [ "$SWITCHES_REPORTED" = 1 ] || sleep 1
-                [ "$(others_pos "$n")" = "$before" ] || moved="$moved; the $name moved another switch"
+                other=$(others_moved "$n" "$before")
+                [ -z "$other" ] || moved="$moved; another switch moved during the $(switch_short "$n") step: $other"
                 switch_back "$n" $second
                 wait_until "the $name on $second" switch_at "$n" $second ||
                     missed="$missed; the $name: not seen back on $(switch_label $second) within ${WAIT_S} s"
@@ -1352,13 +1504,14 @@ else
         if [ $at_box = 0 ]; then
             gate_missed "no $(switch_name 1) change"
         elif [ -n "$moved" ]; then
-            record FAIL "input switches reported" "${moved#; }${missed:+ (also: ${missed#; })}"
+            record FAIL "input switches reported" "${moved#; }. It may be the wrong switch flipped, or the $UNIT${missed:+ (also: ${missed#; })}"
         elif [ -n "$missed" ]; then
-            record SKIP "input switches reported" "${missed#; }: not flipped, or not reported"
+            left_undone "input switches reported" "${missed#; }: not flipped, or not reported"
         else
             record PASS "input switches reported" "${names#, }"
         fi
     fi
+    turn_done
 fi
 
 if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
@@ -1369,7 +1522,9 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # management log (pmset -g log): a short sleep can't be told from the wall clock, as the Mac runs processes
     # again in a DarkWake soon after it sleeps, before the user wakes it. With no rate or switch at the box
     # before it, it is the gate.
-    if pmset -g assertions 2>/dev/null | grep -qE '^ *PreventSystemSleep +1'; then
+    SECTION=sleep
+    if ! asked sleep; then :
+    elif pmset -g assertions 2>/dev/null | grep -qE '^ *PreventSystemSleep +1'; then
         record SKIP "after the Mac sleeps" "something holds a PreventSystemSleep assertion (pmset -g assertions; Internet Sharing does)"
     else
         pm_events() { pmset -g log | grep -E '^[0-9-]+ [0-9:]+ [+-][0-9]{4} (Sleep|Wake) {2,}' | cut -c27-31; }
@@ -1390,7 +1545,7 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         if [ $slept = 0 ] && [ $at_box = 0 ]; then
             gate_missed "no sleep and wake"
         elif [ $slept = 0 ]; then
-            record SKIP "after the Mac sleeps" "no sleep and wake seen within ${w} s"
+            left_undone "after the Mac sleeps" "no sleep and wake seen within ${w} s"
         else
             [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
             sleep 8   # the driver's settle check runs 4 s after the wake
@@ -1404,9 +1559,9 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             # What the box kept, where the driver doesn't log its check after the wake.
             case "$NDECKS_THRU,${nobox:+n}" in
                 0,n) kept="nothing to put back" ;;
-                0,) kept="the $UNIT kept its rate" ;;
-                *,n) kept="the $UNIT kept its thru" ;;
-                *) kept="the $UNIT kept both" ;;
+                0,) kept="the rate was kept through the sleep" ;;
+                *,n) kept="the routing was kept through the sleep" ;;
+                *) kept="the routing and the rate were kept through the sleep" ;;
             esac
             if [ -n "$LOG_WOKE" ]; then fixed=$(driver_log_since "$start" "$LOG_WOKE" | head -2 | tr '\n' ';')
             else fixed="the driver's check after the wake not checked: the $DEV driver doesn't log it"; fi
@@ -1417,10 +1572,12 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             fi
         fi
     fi
-
+    # With other boxes: nothing is unplugged until each has made its checks after the wake.
+    [ $nobody = 1 ] || meet slept
 fi
 
-if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
+if asked replug && [ $nobody = 0 ]; then
+    SECTION=replug
     # Unplug and replug with nothing playing: the device goes, comes back, and puts every deck with thru
     # on it. Its settings, set first (settings_set; by default the output volume at -20 dB, channels at
     # 0 dB, muted), come back the same (settings_check). (That shows the settings survive a replug; it
@@ -1432,17 +1589,19 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # The status reads run after the last step at the box; a step here that doesn't happen says why they can't.
     reads_skip=""; h0=""
     # With no step before it that ran (no rate or switch at the box, and the Mac couldn't sleep), it is the gate.
-    w=$(step_wait); sock=$(usb_socket)
-    act phys.replug.idle.unplug "Unplug the USB cable from $sock." "$w"
+    w=$(step_wait); sock=$(usb_socket); tell socket "$sock"
+    act phys.replug.idle.unplug "Unplug the $DEV's USB cable." "$w"
     if ! WAIT_S=$w wait_until "the $UNIT to leave USB" not on_usb && [ $at_box = 0 ]; then
         gate_missed "no unplug"
     elif on_usb; then
-        record SKIP "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
+        left_undone "unplug and replug, idle" "not unplugged within ${WAIT_S} s"
         record SKIP "settings survive a replug" "not unplugged within ${WAIT_S} s"
         reads_skip="not unplugged within ${WAIT_S} s"
         [ -n "$FLASHER" ] && record SKIP "check while unplugged" "not unplugged within ${WAIT_S} s"
     else
         [ $at_box = 1 ] || { at_box_mark start; at_box=1; }
+        # With other boxes: every one unplugged first, as the guard below wants no Rane device on USB.
+        meet unplugged
         # The flasher, while the box is surely gone (before the replug prompt), must find no box: so
         # only with no Rane device on USB, by the attached-device guard, which also stops when the USB tree can't
         # be read. This box has left, so a trip isn't the driver's failure.
@@ -1469,9 +1628,9 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
             record SKIP "settings survive a replug" "the driver didn't see the unplug"
             reads_skip="the driver didn't see the unplug"
         else
-            act phys.replug.idle.plug "Plug it back into $sock."
+            act phys.replug.idle.plug "Plug the $DEV's USB cable back in${sock:+, to $sock}."
             if ! wait_until "the $UNIT back on USB" on_usb; then
-                record SKIP "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
+                left_undone "unplug and replug, idle" "not plugged back in within ${WAIT_S} s"
                 record SKIP "settings survive a replug" "not plugged back in within ${WAIT_S} s"
                 reads_skip="not plugged back in within ${WAIT_S} s"
             elif WAIT_S=30 wait_until "the $UNIT to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru; then
@@ -1498,8 +1657,12 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # also routes the decks as they were during the stream (USB audio) while it waits for the client to come
     # back, and puts them back on thru when none does within 5 s. As above, the unplug and the replug are
     # seen on USB.
-    if ! on_usb; then
-        record SKIP "unplug and replug, mid-stream" "the $UNIT isn't attached (not plugged back in after the last step)"
+    # With other boxes: one at a time from here to the last step, the turn before this box's stream starts.
+    tell socket_now "$(usb_socket)"; meet replugged; turn replugged
+    SECTION=replug
+    if ! asked replug; then :
+    elif ! on_usb; then
+        left_undone "unplug and replug, mid-stream" "the $UNIT isn't attached (not plugged back in after the last step)"
         reads_skip=${reads_skip:-"the $UNIT isn't attached"}
     else
         caud=$(pgrep -x coreaudiod)
@@ -1509,16 +1672,16 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         "$B/chrec" "$DEV" $((WAIT_S + 10)) "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1 &
         rec=$!
         sleep 2
-        act phys.replug.stream.unplug "A stream is running: unplug the USB cable from $sock."
+        act phys.replug.stream.unplug "Unplug the $DEV's USB cable now, while a stream runs."
         if ! wait_until "the $UNIT to leave USB" not on_usb; then
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
-            record SKIP "unplug and replug, mid-stream" "not unplugged within ${WAIT_S} s"
+            left_undone "unplug and replug, mid-stream" "not unplugged within ${WAIT_S} s"
             reads_skip=${reads_skip:-"the mid-stream unplug wasn't done within ${WAIT_S} s"}
         else
             kill $rec 2>/dev/null; wait $rec 2>/dev/null
-            act phys.replug.stream.plug "Plug it back into $sock."
+            act phys.replug.stream.plug "Plug the $DEV's USB cable back in${sock:+, to $sock}."
             if ! wait_until "the $UNIT back on USB" on_usb; then
-                record SKIP "unplug and replug, mid-stream" "not plugged back in within ${WAIT_S} s"
+                left_undone "unplug and replug, mid-stream" "not plugged back in within ${WAIT_S} s"
                 reads_skip=${reads_skip:-"not plugged back in after the mid-stream unplug within ${WAIT_S} s"}
             else
                 WAIT_S=30 wait_until "the $UNIT to return" connected && WAIT_S=30 wait_until "every deck with thru on it" both_thru
@@ -1544,7 +1707,9 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
         fi
     fi
 
-    dev_phys_tests
+    SECTION=switches
+    if asked switches; then dev_phys_tests; fi
+    turn_done; meet box-steps-done
 
     # The steps at the box are over (nothing waits on this line). Then the HID side after both replugs, which
     # needs nobody: 1000 live reads (LIVE_READ, the device block's command), each a HID command through the
@@ -1552,7 +1717,9 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     # the idle replug (h0).
     echo ">>> That's all the steps at the $UNIT."
     at_box_mark end
-    if [ -n "$reads_skip" ]; then
+    SECTION=replug
+    if ! asked replug; then :
+    elif [ -n "$reads_skip" ]; then
         record SKIP "status reads after a replug" "$reads_skip"
     elif ! WAIT_S=30 wait_until "the $UNIT to return" connected; then
         record SKIP "status reads after a replug" "the $UNIT isn't back after the mid-stream replug"
@@ -1570,7 +1737,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
 
     # Where the box set the rate: the rate-dependent tests again, at the rate set there, with nobody needed
     # (the setup held, and the output at 0 dB, unmuted, as in step 2). The run ends at this rate.
-    if [ $RATE_CONTROL = box ] && [ $WITH_LOOPBACK = 1 ]; then
+    SECTION=audio
+    if [ $RATE_CONTROL = box ] && asked switches && asked audio; then
         if rate_is "$new"; then
             echo "      the rate-dependent tests again, at $new Hz (nobody needed)"
             setup_hold
@@ -1588,8 +1756,8 @@ if [ $PHYSICAL = 1 ] && [ $nobody = 0 ]; then
     fi
 fi
 # The device's own tests at the box, when the steps at the box didn't run: SKIP with the reason, the rest run.
-if [ $PHYSICAL = 0 ]; then dev_phys_tests "--no-physical"
-elif [ $nobody = 1 ]; then dev_phys_tests "$nobody_why"; fi
+SECTION=switches
+if asked switches && [ $nobody = 1 ]; then dev_phys_tests "$nobody_why"; fi
 echo
 
 # ---------------------------------------------------------------------------- summary
@@ -1621,6 +1789,7 @@ if [ $skip -gt 0 ]; then
         [ "$s" = SKIP ] && printf '  %s: %s\n' "$name" "${detail:-no reason recorded}"
     done
 fi
+[ -z "$(not_asked_for)" ] || echo "Not asked for: $(not_asked_for)"
 # Tests whose progress label is not yet timed: what this run measured, for the device block's T_* key
 # (docs/PHRASES.md, section 2).
 if [ ${#UNTIMED[@]} -gt 0 ]; then
@@ -1631,5 +1800,6 @@ echo "Configuration: $CONFIG"
 echo "Log: $LOG"
 echo "Driver log: $DRVLOG"
 echo "Timings: $TIMINGS"
-[ $fail = 0 ] && echo "PASS" || echo "FAIL"
+if nothing_ran; then echo "not run: nothing of $(sec_list $SEC_ON) was tested"; exit 2; fi
+[ $fail = 0 ] && echo "PASS$(narrowed PASS)" || echo "FAIL$(narrowed FAIL)"
 exit $([ $fail = 0 ] && echo 0 || echo 1)

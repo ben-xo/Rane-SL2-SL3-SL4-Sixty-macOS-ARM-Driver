@@ -195,7 +195,7 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.
 # stops (exit 2). It builds sixtydump for its live reads and sixtyflash for its read-only firmware checks
 # (--check, which changes nothing). Never run on a mixer yet:
 #   make hwtest ARGS="--loopback"   with the loopback set up through the mixer (tools/latency/README.md);
-#                                   add --no-physical to skip the steps that need someone at the mixer
+#                                   add --no-physical to leave out the steps that need someone at the mixer
 #                                   (sleep, unplug and replug)
 hwtest: panel dump apitest latency flash
 	tools/hwtest.sh $(ARGS)
@@ -204,10 +204,17 @@ hwtest: panel dump apitest latency flash
 # goal 1a): it installs the debug build and then the release package itself (administrator approval once),
 # captures the driver's log, runs every automatic check, the steps at the mixer last, and prints one summary. It
 # opens with the setup and when you're needed (measured times: not yet timed on this model), and checks the setup
-# before the long automatic part; the package installed once before. ARGS="--package <pkg>" tests a given package,
-# "--no-physical" leaves out the steps at the mixer. Never run on a mixer: none has been available.
+# before the long automatic part; the package installed once before. ARGS="--package <pkg>" tests a given package.
+# "--only-<section>" or "--no-<section>" runs a part of it, which then isn't a full validation; "--help" lists the
+# sections. Never run on a mixer.
 validate: panel dump apitest latency
 	tools/validate.sh $(ARGS)
+
+# several boxes' validation passes at the same time, for the maintainers (docs/MAINTAINING.md, "Box runs"): this
+# checkout's mixer, then each of WITH's, all attached to this Mac:
+#   make validate-together WITH="<SL 2 checkout> <SL 4 checkout>"
+validate-together:
+	tools/validate-together.sh "$(CURDIR)" $(WITH) $(ARGS)
 
 # the 0.1.0 run-through on a Mac with no mixer, in one window with one sudo prompt (tools/runthrough.sh;
 # docs/RELEASE-0.1.0.md, items 1 and 2): it builds both packages, installs the debug run-through package and
@@ -246,4 +253,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-kernel-buffers check-txlists install validate runthrough captest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: all plugin check-kernel-buffers check-txlists install validate validate-together runthrough captest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest

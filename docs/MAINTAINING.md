@@ -87,7 +87,27 @@ Don't restructure one driver on its own. A refactor that isn't needed for a fix 
 
 - **One validation run per batch**, not one per change. `CONTRIBUTING.md`, section 6, says how to run it.
 - **One run at a time on a Mac.** Every run installs a driver and restarts `coreaudiod`, so it disturbs a run on
-  any other box connected to that Mac.
+  any other box connected to that Mac. To test several boxes in one sitting, run them together, with the one command
+  that keeps them apart where they must be (`docs/TEST-DESIGN.md`, "Several boxes at once"):
+
+  ```
+  make validate-together WITH="<another driver's checkout> <another>"
+  ```
+  It tests this checkout's box and each of those, in that order; without `WITH`, this one alone, with the parts
+  `make validate` doesn't have (the test kit, the power supply, the flashers' stand-in tests). First copy the shared
+  files to each (section 3): it stops if their `tools/together.sh` or `tools/sections.sh` differs.
+
+  It opens with when you're needed and for how long, and asks once for the cables and, if anything has to be
+  installed, once for administrator approval. When you're needed at the boxes, the Mac says so out loud. At the end it
+  opens each driver's test kit, which leaves out what needs the box on a mixer, reads what each box reports for a 7.5 V
+  power supply (type n at the start if you don't have one), and runs the flashers' stand-in tests with every box
+  unplugged.
+
+  To run some sections only, give them in `ARGS`, such as `ARGS="--only-serato --only-power"`, or leave some out, such as
+  `ARGS="--no-physical"` (`docs/TEST-DESIGN.md`, "Sections"). A plain PASS means everything ran; otherwise the verdict
+  names what didn't, and whether that matters for a merge or a release is yours to judge.
+
+  The results are in `build/together-<date>-<time>/`, and each run's own folder in its checkout.
 - **The person at the box runs it**, in their own Terminal, from one message with every command in order. Nobody
   follows the output while it runs: read the results once, when they say it's finished.
 - **Keep the run folder.** `build/` goes with the worktree and with `make clean`, so copy

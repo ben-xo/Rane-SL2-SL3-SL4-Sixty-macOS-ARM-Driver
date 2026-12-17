@@ -123,7 +123,7 @@ runs them in the order that needs the fewest physical steps:
    safety offset setting, and the early capture read working;
 3. with `ARGS="--loopback"`, which says the loopback is set up (the tests play clicks and a loud tone into
    it): the loopback's gain (a tone through the mixer, read on the driver's meters: no signal, or a weak one,
-   fails it), `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch test (with no 0x37
+   fails it; "loopback channels" is SKIP, as this driver has no `chancheck`), `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch test (with no 0x37
    heartbeat sent), IO buffer sizes, the level meters, and with a debug build `dptest.sh`, the capture
    packet sizes and the `sixtydbg` fault hooks (a USB stall, errored capture packets). Then, with a debug
    build, with or without the loopback: streams stopped under stress (`stopstress.sh`);
@@ -138,13 +138,15 @@ runs them in the order that needs the fewest physical steps:
    (`tools/firmware/rane-attached.sh`), so with another Rane device on USB, or no images installed, it is
    SKIP. After the last step hwtest says ">>> That's all the steps at the mixer.", and then, with nobody
    needed, 1000 live reads through the driver (`sixtydump`'s read-only queries) must each be answered, with
-   the driver's host the same as after the idle replug. `ARGS="--no-physical"` skips the steps at the mixer.
+   the driver's host the same as after the idle replug. `ARGS="--no-physical"` leaves out the steps at the mixer,
+   and `--only-<section>` or `--no-<section>` chooses any part (`docs/TEST-DESIGN.md`, "Sections").
+   A test that fails keeps its whole output beside the timings, and names the file; a glitch's has its time.
    Each instruction is two lines: the instruction first, `>>> <text>`, then
    `    (waits up to <n> s for the change; <id>)`. It's the format the SL and Sixty test scripts and the test
    kit share (`docs/TEST-DESIGN.md`, goal 5), so a watcher can grep for `>>>`. The summary at the end gives
    the counts, each failure with its reason, what wasn't tested and why, and the test configuration (model,
    firmware, rate, link, USB port, hubs, build, macOS). The driver's log streams to a file beside hwtest's
-   own for the whole run, synced to disk every few seconds; both are named at the end.
+   own for the whole run, synced to disk every second; both are named at the end.
 
 Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that need
 the debug build's counters and hooks; run it again with a debug build to cover those. `dptest.sh` (and so
@@ -165,11 +167,11 @@ with what it recorded so far, marked "cut short". A second Ctrl-C quits at once.
 | Tool | What it does | Pass |
 |---|---|---|
 | `bin/rtlat <device> <out-ch> <in-ch> [clicks] [buffer]` | Round-trip latency. Plays clicks, finds them in the input, and reports the latency the HAL's timestamps don't account for ("hidden") and the estimated DVS round trip | every click found; hidden latency close to the driver's reported total |
-| `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second | "0 glitches, 0 level drops" |
-| `dptest.sh <seconds>` | `sinetest` idle, then under `memload`, plus the driver's counters from its log (debug build) and the load `memload` applied | prints PASS |
+| `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer] [samples-file]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second. Each glitch is given with the Mac's time, a "FOUND:" line sums them up, and `[samples-file]` gets the samples around each of the first 10 | "0 glitches, 0 level drops" |
+| `dptest.sh <seconds> [keep]` | `sinetest` idle, then under `memload`, plus the driver's counters from its log (debug build) and the load `memload` applied. Its last line says what each half found, and when; with `[keep]`, the samples around each glitch go to `<keep>-idle-samples.txt` and `<keep>-loaded-samples.txt` | prints PASS |
 | `bin/memload [-t threads] [-m MB-per-thread] [-s seconds]` | A memory-bandwidth load: one thread per core, each copying over buffers far larger than the cache, so the memory system is loaded, not only the cores. At most a quarter of the Mac's memory, and 8 GB, so it never swaps. Runs until stopped (or for the seconds given) and prints the load it applied: "memload: N threads x M MB: X GB/s for S s" | — |
 | `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them. What each stop left behind must pass `tools/stoplog.sh`, the rule `make validate` uses. It reads the device and its rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS |
-| `stopstress.sh [streams]` | Streams stopped while the early capture read runs: each of 50 one-second capture streams gets a 20 ms USB stall from the debug build's hook just before it ends, so its stop releases the capture buffers while the early reader may be in them; the driver's host process must keep its pid through them all. Debug build only; with a release build, no device or no driver host it says "not run" (exit 2) | prints PASS |
+| `stopstress.sh [streams]` | Streams stopped while the early capture read runs: 50 (or the number given) 1 s capture streams, each with a 20 ms USB stall from the debug build's hook just before it ends. Every stream must record, and the driver's host process must survive them all. Debug build only; "not run" (exit 2) on a release build or with no device. hwtest runs it as "stops under stress" | prints PASS |
 | `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SixtyDevice.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid |
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
 | `bin/sixtydbg stall <ms> \| errpkts <n> \| noearly 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF5` through the driver's `sixh` property, never sent to the mixer) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sixtypanel safety <ms>`.) | — |
