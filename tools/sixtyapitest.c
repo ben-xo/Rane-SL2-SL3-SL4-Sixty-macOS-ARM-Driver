@@ -14,7 +14,7 @@
 // accepted, and driver_timer and get_usb_port_status report no device (12) and leave their results
 // alone. With the mixer attached and the driver installed, it checks the connected path instead: the
 // port status, the port-status callback at open and the 0x37 challenge (the Sixty-Two and Sixty-Eight
-// also send one empty bridge packet). Either way it checks get_api_version and
+// also send one bridge packet, which a Serato on the other computer ignores). Either way it checks get_api_version and
 // get_firmware_embedded_version against Rane's constants.
 #include <dlfcn.h>
 #include <pthread.h>
@@ -162,14 +162,17 @@ static void check_mixer(const Framework *fw, void *h, RH_usb_port_status_t ps) {
     snprintf(what, sizeof what, "a fresh handle answers the challenge at once (%d), with the same answer", e3);
     check(e3 == RH_OK && memcmp(a3, a1, 8) == 0, what);
 
-    // A bridge packet: the mixer refuses it (11) unless a computer is connected to each port.
+    // A bridge packet, which reaches the computer on the other port. It starts with FF, as none of Serato DJ Pro 2.5.5's
+    // own does, so a Serato there ignores it: an empty one is its hello, and would start a changeover
+    // (docs/SIXTY-COMMANDS.md, "Two computers on one mixer"). With nobody there the Sixty-Two refuses it (11); the
+    // Sixty-Eight's main firmware takes it and drops it [read], so either answer passes.
     if (fw->has_bridge) {
-        RH_bridgepacket_data_t bp = { { 0 } };
+        RH_bridgepacket_data_t bp = { { 0xFF } };
         int eb = API_send_bridge_packet(h, &bp);
-        int eb_expected = ps.other_port ? RH_OK : RH_ERR_WRONG_REPLY;
-        snprintf(what, sizeof what, "%ssend_bridge_packet -> %d (expect %d: %s)", fw->prefix, eb, eb_expected,
+        int drops = fw->serato_bridge && !ps.other_port;
+        snprintf(what, sizeof what, "%ssend_bridge_packet -> %d (expect %s: %s)", fw->prefix, eb, ps.other_port ? "0" : drops ? "11 or 0" : "11",
                  ps.other_port ? "a computer on the other port" : "no computer on the other port");
-        check(eb == eb_expected, what);
+        check(eb == (ps.other_port ? RH_OK : RH_ERR_WRONG_REPLY) || (drops && eb == RH_OK), what);
     }
 }
 

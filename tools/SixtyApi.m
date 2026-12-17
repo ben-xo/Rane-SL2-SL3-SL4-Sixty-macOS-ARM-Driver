@@ -945,8 +945,9 @@ EXPORT int RH_send_sys_ex(void *h, const void *d, uint8_t len) {
 EXPORT int RH_set_hidimsg_callback(void *h, hidi_cb_t cb) { return RET(SET_CALLBACK(h, hidi, cb)); }
 
 /* Bridge packets: a 59-byte mailbox between the computers on the box's two USB ports. 0x42 queues
-   the packet for the other port, which receives it as 0x43; the box refuses it (0xFE: 11) unless a
-   computer is connected to each port. */
+   the packet for the other port, which receives it as 0x43; the Sixty-Two refuses it (0xFE: 11) unless a
+   computer is connected to each port, and the Sixty-Eight's main firmware drops it then [read]. Serato's changeover on the
+   Sixty-Eight runs on these (docs/SIXTY-COMMANDS.md, "Two computers on one mixer"). */
 EXPORT int RH_send_bridge_packet(void *h, const RH_bridgepacket_data_t *p) {
     if (!p || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
     uint8_t r[HID_REPORT_LEN];
