@@ -442,8 +442,11 @@ final class MeterModel: ObservableObject {
     /// Peak level in dB (meterFloorDb...0) of each channel: the inputs, then the outputs.
     @Published var levels: [Float] = []
     static let meterFloorDb: Float = -60
-    private static let ticksPerSecond = 60.0
-    private static let fallDbPerTick: Float = 3     // 180 dB a second
+    /// Each tick reads the driver (a round trip into its host process) and redraws the meters: on an old Mac at 60 a
+    /// second that cost the SL 2's panel about 30% of a core, enough to delay the input, and this one draws more meters.
+    /// 20 still follows the music.
+    static let ticksPerSecond = 20.0
+    static let fallDbPerTick: Float = 9             // 180 dB a second
     private var timer: Timer?
     /// The device to read and the model's input and output channel counts, from PanelModel; nil with
     /// no mixer connected.
@@ -474,8 +477,10 @@ final class MeterModel: ObservableObject {
     }
 }
 
-/// A horizontal level meter, from meterFloorDb to 0 dB: green, then yellow from -12 dB, red from -3 dB.
+/// A horizontal level meter, from meterFloorDb to 0 dB, one colour for its level: green, yellow from -12 dB, red from -3 dB.
+/// One plain fill: cheap to draw, many times a second.
 struct LevelMeter: View {
+    static func color(_ db: Float) -> Color { db >= -3 ? .red : db >= -12 ? .yellow : .green }
     let db: Float
     var label = "Level"
     var body: some View {
@@ -485,14 +490,8 @@ struct LevelMeter: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(.quaternary)
                 Capsule()
-                    .fill(LinearGradient(stops: [.init(color: .green, location: 0),
-                                                 .init(color: .green, location: 0.78),
-                                                 .init(color: .yellow, location: 0.8),
-                                                 .init(color: .yellow, location: 0.93),
-                                                 .init(color: .red, location: 0.95)],
-                                         startPoint: .leading, endPoint: .trailing))
-                    .frame(width: geo.size.width)
-                    .mask(alignment: .leading) { Capsule().frame(width: geo.size.width * max(0, min(1, fraction))) }
+                    .fill(Self.color(db))
+                    .frame(width: geo.size.width * max(0, min(1, fraction)))
             }
         }
         .frame(height: 6)

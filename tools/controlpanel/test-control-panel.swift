@@ -2,6 +2,7 @@
 // test-control-panel.sh builds it with the app's own source. Prints PASS or FAIL for each check, and exits 1 if any failed.
 //   - the input safety offset menu: its default is what the driver says it chooses, the same before a stream has judged the
 //     early read as after, and 1.5 ms from a driver too old to say;
+//   - the meters: 20 updates a second, falling 180 dB a second, one colour for the level;
 //   - the Sound Settings link, for this macOS (the macOS 12 one only on macOS 12).
 
 import AppKit
@@ -29,6 +30,9 @@ enum ControlPanelTest {
               "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (default), 2 ms, 3 ms, 4 ms, 8 ms")
         let older = MixerState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, dropouts: 0)
         check("from a driver too old to say: 1.5 ms is the default", PanelView.safetyNote(1500, older), " (default)")
+        // The meters: 20 times a second, falling 180 dB a second, one colour for the level.
+        check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
+        check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(LevelMeter.color($0))" }.joined(separator: " "), "green yellow red red")
         // The Sound Settings link: System Settings' Sound pane from macOS 13, System Preferences' on macOS 12.
         let pane: String
         if #available(macOS 13, *) { pane = "x-apple.systempreferences:com.apple.Sound-Settings.extension" } else { pane = "x-apple.systempreferences:com.apple.preference.sound" }
