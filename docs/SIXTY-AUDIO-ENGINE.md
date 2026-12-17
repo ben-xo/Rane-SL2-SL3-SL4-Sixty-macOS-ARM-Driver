@@ -228,3 +228,14 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    at 44.1 kHz]. Test: `make faulttest` asks while the rate is being corrected: each boundary has one host time. It fails
    on the code before. On the SL 2, macOS 12.7.6 skipped 101 cycles in 5 s before and none after, and macOS 27 gave the same
    round trips. From the SL 2's `d13a864`. Not run on a mixer.
+15. **After a long USB stall, playback could stay silent.** Symptom: none reported on a mixer; on an SL 2, every sample from
+   the apps was counted late while the stream went on, until another restart of the schedule or a new stream. Cause: a stall
+   that runs the 128 ms schedule dry restarts it (`dp_anchor`), and capture restarts too (`cap_submit`), each 8 ms ahead. If
+   capture's first frame is the schedule's first or later, its completion brings the silence filled in for the whole gap,
+   and `dp_track_capture` counted all of it as captured since the restart. So `dp_packet_frames` sent up to 7 samples a
+   packet to catch up on audio the mixer had never been short of; the schedule's positions ran ahead by as much, and every
+   write came too late. Fix: of the filled frames, only those from the restart on count. The code is the same in every
+   release up to 0.1.4, on every macOS [read]. On the SL 2 with macOS 27, a stall aimed at a stream's start silenced 5 of 51
+   streams before the fix and none of 51 after [measured there]. Test: `make faulttest`, on the driver's own code: after a
+   124 ms gap, sent and captured stay within 10 samples; without the fix they end thousands apart. From the SL 2's
+   `7c3ed63`. Not run on a mixer.
