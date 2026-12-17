@@ -48,8 +48,11 @@ enum {
     SIM_CMD_ALT_PID     = 0x1a,
     SIM_CMD_ALT_PID_OFF = 0x1b,
     SIM_CMD_BRIDGE      = 0x42,   /* [5..63] a packet for the computer on the other port */
+    SIM_BRIDGE_LEN      = 59,     /* a bridge packet's bytes */
     SIM_HIDI_MAX        = 58,     /* MIDI bytes a Hidi report holds */
+    SIM_PID_SIXTY_TWO   = 0x0009,
     SIM_PID_SIXTY_FOUR  = 0x0017,
+    SIM_PID_SIXTY_EIGHT = 0x0004,
 };
 /* What 'sixS' marks in a binary: check-package looks for it. */
 static const char g_sim_marker[] __attribute__((used)) = "SIXTY-SIMULATOR 'sixS'";
@@ -64,6 +67,12 @@ static _Atomic bool     g_sim_reports;      /* the mixer's reports are on (0x36)
 static _Atomic uint8_t  g_sim_cc[16][128];  /* every CC's value, by MIDI channel: the state dump's values, and
                                                the faders the loopback goes through */
 static _Atomic uint32_t g_sim_injected, g_sim_dropped, g_sim_refused;
+/* The bridge packets this Mac's clients sent to the computer on the other port: how many it got, and the last. */
+static pthread_mutex_t  g_sim_bridge_mtx = PTHREAD_MUTEX_INITIALIZER;
+static uint32_t         g_sim_bridge_n;
+static uint8_t          g_sim_bridge[SIM_BRIDGE_LEN];
+/* The models whose firmware carries them (docs/SIXTY-COMMANDS.md, "Two computers on one mixer"). */
+static bool sim_bridges(const SixtyModel *m) { return m->pid == SIM_PID_SIXTY_TWO || m->pid == SIM_PID_SIXTY_EIGHT; }
 static dispatch_queue_t g_sim_q;            /* the mixer's own sends, in order, and what sixtysim injects */
 
 static bool sim_on(void) { return atomic_load_explicit(&g_sim_on, memory_order_acquire); }
@@ -315,8 +324,17 @@ static bool sim_answer(const uint8_t q[HID_REPORT_LEN], uint8_t r[HID_REPORT_LEN
             return true;
         }
         case SIM_CMD_BRIDGE:
-            /* Refused with nobody on the other port; with someone, taken (the other computer isn't simulated). */
-            if (!atomic_load(&g_sim_other)) r[0] = SIMDATA_BRIDGE_ALONE_REPLY;
+            /* A model without it answers as to any command it hasn't. With nobody on the other port, the Sixty-Two refuses
+               it and the Sixty-Eight takes it and drops it; with someone, it is kept, for sixtysim to show. */
+            if (!sim_bridges(m)) { r[0] = SIMDATA_UNKNOWN_REPLY; return true; }
+            if (!atomic_load(&g_sim_other)) {
+                if (m->pid == SIM_PID_SIXTY_TWO) r[0] = SIMDATA_BRIDGE_ALONE_REPLY;
+                return true;
+            }
+            pthread_mutex_lock(&g_sim_bridge_mtx);
+            g_sim_bridge_n++;
+            memcpy(g_sim_bridge, q + 5, SIM_BRIDGE_LEN);
+            pthread_mutex_unlock(&g_sim_bridge_mtx);
             return true;
         case SIXTY_CMD_PORT_STATUS:
             r[5] = m->usb_ports == 1 ? SIMDATA_ONE_PORT_INDEX : (uint8_t)atomic_load(&g_sim_port);
@@ -532,6 +550,10 @@ static void sim_turn_on(const SixtyModel *m, bool z, int port, SimRpLoad *rp) {
     atomic_store(&g_sim_injected, 0);
     atomic_store(&g_sim_dropped, 0);
     atomic_store(&g_sim_refused, 0);
+    pthread_mutex_lock(&g_sim_bridge_mtx);
+    g_sim_bridge_n = 0;
+    memset(g_sim_bridge, 0, sizeof g_sim_bridge);
+    pthread_mutex_unlock(&g_sim_bridge_mtx);
     for (int c = 0; c < 16; c++)
         for (int k = 0; k < 128; k++) atomic_store_explicit(&g_sim_cc[c][k], 0, memory_order_relaxed);
     SimdataCtl ctl[64];
@@ -840,7 +862,13 @@ static OSStatus sim_do_io(UInt32 op, AudioObjectID sid, UInt32 frames, const Aud
 static CFDictionaryRef sim_status_copy(void) {
     const SixtyModel *m = sixty_model();
     bool on = sim_on();
+    NSMutableString *packet = [NSMutableString string];
+    pthread_mutex_lock(&g_sim_bridge_mtx);
+    uint32_t packets = g_sim_bridge_n;
+    for (int i = 0; packets && i < SIM_BRIDGE_LEN; i++) [packet appendFormat:@"%02x", g_sim_bridge[i]];
+    pthread_mutex_unlock(&g_sim_bridge_mtx);
     NSDictionary *d = @{
+        @"packets": @(packets), @"packet": packet,
         @"available": @YES, @"on": @(on), @"facts": @SIMDATA_SHA,
         @"pid": @(on ? m->pid : 0), @"model": on ? @(m->name) : @"", @"z": @(on && atomic_load(&g_sim_z)),
         @"port": @(atomic_load(&g_sim_port)), @"other": @(on && atomic_load(&g_sim_other)),

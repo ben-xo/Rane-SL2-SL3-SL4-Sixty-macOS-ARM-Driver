@@ -53,8 +53,8 @@
       "what": "the Sixty-Four sends a beat clock, an F8 this far apart, whether or not anything streams: nearly always in a report of its own, as here, now and then beside other messages [measured: #8, a Sixty-Four]. Only the simulated Sixty-Four sends it: Rane's beat-clock setting says the Sixty-Two may too, which no mixer has shown"
     },
     "port_sysex": {
-      "value": 49, "tag": "sim", "ids": ["PORT-06"],
-      "what": "the Sixty-Eight's active-port sysex in its state dump: F0 17 <this> <port> F7. Serato reads the port from byte 3 of a sysex [read]; the opcode 0x31 is a stand-in"
+      "value": 82, "tag": "read", "ids": ["PORT-06"],
+      "what": "the Sixty-Eight's active-port sysex in its state dump: F0 17 <this> <port> F7, 0x52 [read: the mixer's main firmware; Serato's description, key 1752, which takes the port from byte 3]"
     },
     "handshake_reply_ms": {
       "value": 8, "tag": "sim", "ids": ["HS-03"],
@@ -74,7 +74,7 @@
     },
     "bridge_alone_reply": {
       "value": 254, "tag": "read", "ids": ["PORT-04"],
-      "what": "a bridge packet (0x42) with no computer on the other port is refused with 0xFE (the SL 4's)"
+      "what": "the Sixty-Two refuses a bridge packet (0x42) with no computer on the other port with 0xFE [read: its main firmware; the SL 4's does too]. The Sixty-Eight takes it and drops it"
     },
     "one_port_index": {
       "value": 0, "tag": "inferred", "ids": ["PORT-02"],

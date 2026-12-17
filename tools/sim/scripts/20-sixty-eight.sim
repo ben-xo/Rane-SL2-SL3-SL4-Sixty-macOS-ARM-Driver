@@ -28,9 +28,14 @@ expect other false
 other-port on
 expect other true
 expect-sixq 1 49
+# Its Serato's hello, and the decks it uses: each a bridge packet (0x43).
+other-port packet 00
+other-port packet 01 01 c0
+expect-sixq 2 43
 other-port off
 expect other false
 expect-sixq 1 46
+! other-port packet 00
 # The cable moved to port B: the device goes and comes back there, and its reports come on again.
 port B
 expect port 1

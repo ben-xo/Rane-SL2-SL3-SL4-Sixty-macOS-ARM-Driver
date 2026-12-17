@@ -10,6 +10,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Fixed
 
+- `sixtyapitest`, which `make hwtest` runs, no longer sends an empty packet to a computer on the mixer's other USB port: Serato DJ Pro there would have taken it for another Serato starting a DJ changeover.
 - **The diagnostic takes seconds, not minutes, on a Mac whose audio has restarted often.** It searched every program's log messages for the driver's sandbox refusals; it now asks only the two that write them. It also no longer includes a line from another program that macOS gave the same process number later, which it promises never to do.
 - **A system log that can't be read no longer looks like one with nothing in it.** The test kit says that what it looks for there isn't known, and the diagnostic says why it couldn't read it. `restartcheck.sh` fails.
 
@@ -20,6 +21,8 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - `make hwtest`'s "sample rate" test fails when the rate can't be read: it passed. "stops under stress" now also fails if a stream doesn't record.
 - `make validate` fails if a step that had to run didn't, or if the driver it checks can't be read (`tools/check-txlists.sh`); it could say "not run" and pass.
 - `make validate-together`, for the maintainers, tests several drivers' boxes on one Mac in one sitting (`docs/MAINTAINING.md`).
+- `docs/SIXTY-COMMANDS.md` says how two DJs share each mixer, and what Serato DJ Pro 2.5.5 sends for a changeover on the Sixty-Eight. From reading only.
+- The simulated mixer carries packets between two computers, both ways (`sixtysim other-port packet`), and its Sixty-Eight says which computer has its controls by the real message.
 - The debug driver counts the playback packets that USB reports as failed, in its "DBG dp result" line. The release driver is unchanged.
 
 ## [0.1.4] — 2026-12-16

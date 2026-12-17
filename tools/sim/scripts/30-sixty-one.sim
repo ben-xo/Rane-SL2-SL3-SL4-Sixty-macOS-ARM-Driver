@@ -10,6 +10,7 @@ expect-change injected 2 button cue2
 expect-sixq 5 40
 ! fader 3 10
 ! other-port on
+! other-port packet 00
 ! port B
 expect port 0
 off

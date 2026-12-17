@@ -13,6 +13,8 @@
  *   - every open handle gets its callbacks, and a NULL callback is skipped;
  *   - the poll as the device connects only notes the counts;
  *   - a burst beyond MIDI_CALLBACKS_MAX is passed on as that many.
+ * And what it makes of the mixer's reports about the computer on its other USB port: a bridge packet (0x43) reaches every
+ * handle's callback whole, and its coming (0x49) and going (0x46) the port-status callback, as Rane's numbers give them.
  * Prints PASS or FAIL and exits 0 or 1.
  */
 #define SIXTY_API_MODEL 62
@@ -27,6 +29,12 @@ static RH_midi_ch_data_t g_ch_last;
 static void ch_cb0(RH_midi_ch_data_t *d) { g_ch_calls[0]++; g_ch_last = *d; }
 static void ch_cb1(RH_midi_ch_data_t *d) { g_ch_calls[1]++; }
 static void clock_cb0(MP26_midi_beat_clock_data_t *d) { g_clock_calls[0]++; }
+static int g_bridge_calls[2], g_port_calls;
+static RH_bridgepacket_data_t g_bridge_last[2];
+static RH_usb_port_status_t g_port_last;
+static void bridge_cb0(RH_bridgepacket_data_t *b) { g_bridge_calls[0]++; g_bridge_last[0] = *b; }
+static void bridge_cb1(RH_bridgepacket_data_t *b) { g_bridge_calls[1]++; g_bridge_last[1] = *b; }
+static void port_cb(RH_usb_port_status_t *p) { g_port_calls++; g_port_last = *p; }
 static void reset(void) { memset(g_ch_calls, 0, sizeof g_ch_calls); memset(g_clock_calls, 0, sizeof g_clock_calls); }
 
 int main(void) {
@@ -75,6 +83,29 @@ int main(void) {
     reset(); b.channel_sets += 2;   /* wraps to 1 */
     midi_settings_seen(&b, false);
     CHECK(g_ch_calls[0] == 2, "wrap: %d calls, not 2", g_ch_calls[0]);
+
+    /* A bridge packet: both handles' callbacks, its 59 bytes whole; none once they are NULL. */
+    RH62_set_bridgepacket_callback(h0, bridge_cb0);
+    RH62_set_bridgepacket_callback(h1, bridge_cb1);
+    uint8_t pkt[HID_REPORT_LEN] = { SIXTY_REPORT_BRIDGE, 0x1C, 0xC5, 0x00, 0x09 };
+    for (int i = 5; i < HID_REPORT_LEN; i++) pkt[i] = (uint8_t)(i * 3);
+    dispatch_report(pkt);
+    for (int i = 0; i < 2; i++)
+        CHECK(g_bridge_calls[i] == 1 && !memcmp(g_bridge_last[i].data, pkt + 5, sizeof g_bridge_last[i].data), "handle %d: %d calls, or not the packet", i, g_bridge_calls[i]);
+    RH62_set_bridgepacket_callback(h0, NULL);
+    RH62_set_bridgepacket_callback(h1, NULL);
+    dispatch_report(pkt);
+    CHECK(g_bridge_calls[0] == 1 && g_bridge_calls[1] == 1, "a packet reached a callback taken away");
+
+    /* The other computer, seen from each port: {this, other} as it comes, {this, 0} as it goes. */
+    RH62_set_usb_port_status_callback(h0, port_cb);
+    for (int me = 1; me <= 2; me++) {
+        g_this_port = me; g_port_calls = 0;
+        dispatch_report((const uint8_t[HID_REPORT_LEN]){ SIXTY_REPORT_OTHER_CAME, 0x1C, 0xC5, 0x00, 0x09, (uint8_t)(2 - me) });
+        CHECK(g_port_calls == 1 && g_port_last.this_port == me && g_port_last.other_port == 3 - me, "0x49 on port %d: {%d, %d}", me, g_port_last.this_port, g_port_last.other_port);
+        dispatch_report((const uint8_t[HID_REPORT_LEN]){ SIXTY_REPORT_OTHER_GONE, 0x1C, 0xC5, 0x00, 0x09, (uint8_t)(2 - me) });
+        CHECK(g_port_calls == 2 && g_port_last.this_port == me && g_port_last.other_port == 0, "0x46 on port %d: {%d, %d}", me, g_port_last.this_port, g_port_last.other_port);
+    }
 
     RH62_close(h0); RH62_close(h1);
     printf(g_fails ? "apisettest: FAIL (%d)\n" : "apisettest: PASS (%d failures)\n", g_fails);

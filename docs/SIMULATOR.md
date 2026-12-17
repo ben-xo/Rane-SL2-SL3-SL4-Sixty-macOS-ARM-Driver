@@ -17,8 +17,8 @@ guesses; `sixtysim facts` lists which. What it can never show is listed under "W
     the version (`0x01`, Rane's last firmware for the model and an obviously fake build stamp), the port speed
     (`0x0a`), the boot device (`0x13`), the port status (`0x45`), the reports' enable (`0x36`), a dummy `0x37`
     answer (the fixed bytes `SIM-FAKE`: the Api frameworks' paths run, and Serato rejects it, as it should),
-    `0xFF` for an opcode the mixer lacks, and `0xFE` for a bridge packet (`0x42`) with nobody on the other
-    port. The ⚠ commands (`0x14`, `0x16`, `0x17`, `0x1a`, `0x1b`) are refused (`0xFE`), each with a log line.
+    `0xFF` for an opcode the mixer lacks. A bridge packet (`0x42`) is kept while a computer is on the other port; with
+    nobody there the Sixty-Two refuses it (`0xFE`) and the Sixty-Eight drops it. The ⚠ commands (`0x14`, `0x16`, `0x17`, `0x1a`, `0x1b`) are refused (`0xFE`), each with a log line.
   - **The mixer's MIDI.** A Hidi message from the host (`0x41`) is answered `0x41`. `F0 17 04 F7` brings the
     state dump: every control's current value, one message a report, and on the Sixty-Eight its active port.
     On the Sixty-Four, Serato's handshake request gets a dummy answer of the right shape: the request's 8-byte
@@ -71,6 +71,7 @@ guesses; `sixtysim facts` lists which. What it can never show is listed under "W
 | `sixtysim midi <hex bytes>` | Any MIDI from the mixer, 1-58 bytes, as one Hidi report: `sixtysim midi b0 53 7f` |
 | `sixtysim port A\|B` | Move the simulated cable to the other USB port: the device goes and comes back on it |
 | `sixtysim other-port on\|off` | A computer connects to the mixer's other USB port, or leaves it (the `0x49` and `0x46` reports) |
+| `sixtysim other-port packet <hex bytes>` | That computer sends this one a bridge packet (the `0x43` report; the Sixty-Two and Sixty-Eight only): up to 59 bytes, the rest 0. `sixtysim status` shows how many packets this Mac has sent it, and the last. Serato's own are in `docs/SIXTY-COMMANDS.md`, "Two computers on one mixer" |
 | `sixtysim replay <zip> [--speed x] [--loop] [--audio <clip>\|all\|none]` | Play a tester's results back as their mixer (below, "Replay"): the device becomes "*model* (SIMULATED REPLAY)" |
 | `sixtysim replay status` | The replay's source (their config, scrubbed), which facts are theirs and which the facts file's, what was scrubbed or not kept, and how far it has played |
 | `sixtysim replay off` | Back to the plain simulator, as the same model on port A; the replay's cache is removed |
@@ -248,6 +249,8 @@ The simulator stands in at the USB pipe, so it shows the driver's own code and i
   status or not, and what the state dump really holds;
 - **its real firmware and port behaviour**: the versions are Rane's last, the build stamp is fake, the port
   answers are the facts', and nothing of a firmware update is simulated (its commands are refused);
+- **Serato's changeover between two computers**: Serato opens a Sixty-Eight only once it has answered its `0x37` check, which
+  the simulator's fake answer fails, as it should. Its packets test the driver and the Api framework only;
 - **the handshake's real answer**, which only the Sixty-Four's firmware can give, and Serato DJ Pro's acceptance
   of anything;
 - **sleep and replug**: `sixtysim off` and `on` stand in for an unplug and replug, but not the mixer's own

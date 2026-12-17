@@ -11,12 +11,14 @@
  *     told the device list changed;
  *   - 'sixh' queries are answered from the facts (tools/sim/simdata.json): the version and build stamp, the
  *     port speed, the boot device, the port status, the fake 0x37 answer, 0xFF for an opcode the mixer
- *     lacks, 0xFE for a bridge packet with nobody on the other port; each with the client's tag;
+ *     lacks; each with the client's tag;
  *   - the ⚠ commands (0x14, 0x16, 0x17, 0x1a, 0x1b) are refused (0xFE) and counted;
  *   - once the reports are on, an injected fader move reaches 'sixq' as a 0x40 report (1C C5 00 and the
  *     product ID, the length, the MIDI), with 'sixq's listeners told; with the reports off it is dropped;
  *   - F0 17 04 F7 through 'sixh' brings the state dump, with the fader's new value; the other port's
  *     computer comes and goes as 0x49 and 0x46, in the status and 0x45;
+ *   - bridge packets, both ways, whole and in order, while a computer is on the other port; with nobody there the
+ *     Sixty-Eight takes one and drops it, the Sixty-Two refuses it (0xFE), and the Sixty-Four has no such command (0xFF);
  *   - the audio clock: the stream starts and stops through StartIO and StopIO, GetZeroTimeStamp gives a
  *     period boundary on the line, each input pair carries its tone (its level and frequency), the DSP's
  *     copy of bit 0 is there, and playback on the leftmost channel's pair comes back on Record In, through
@@ -536,7 +538,7 @@ int main(void) {
         CHECK(query(0x45, r) && r[0] == 0x45 && r[5] == 0 && r[6] == 0, "0x45: %02x %u %u", r[0], r[5], r[6]);
         CHECK(query(0x37, r) && r[0] == 0x37 && !memcmp(r + 5, kSimdataChallengeReply, 8), "0x37 isn't the fake answer");
         CHECK(query(0x4A, r) && r[0] == SIMDATA_UNKNOWN_REPLY && !memcmp(r + 1, tag, 4), "0x4A: %02x, not 0xFF", r[0]);
-        CHECK(query(0x42, r) && r[0] == SIMDATA_BRIDGE_ALONE_REPLY, "0x42 alone: %02x, not 0xFE", r[0]);
+        CHECK(query(0x42, r) && r[0] == 0x42 && ![sim_get()[@"packets"] intValue], "0x42 alone on the Sixty-Eight: %02x, not taken and dropped", r[0]);
         /* The ⚠ commands: refused, every one. */
         static const uint8_t unsafe[] = { 0x14, 0x16, 0x17, 0x1a, 0x1b };
         uint32_t refused0 = [sim_get()[@"refused"] unsignedIntValue];
@@ -575,6 +577,22 @@ int main(void) {
         CHECK(sim_set(@{ @"cmd": @"other", @"on": @YES }) == 0, "other port: refused");
         CHECK(find_report(sixq(), SIXTY_REPORT_OTHER_CAME, (const uint8_t[]){ 1 }, 1) && status().port_b == 2 && query(0x45, r) && r[6] == 1,
               "the other port's computer: no 0x49, or the status or 0x45 don't say so");
+        /* Serato's three packets to it, each kept whole; and three from it, each a 0x43 report, in order. */
+        static const uint8_t packets[3][4] = { { 0x00 }, { 0x01, 0x01, 0xC0 }, { 0x01, 0x01, 0x00, 0x01 } };
+        NSMutableData *in = [NSMutableData data];
+        for (int i = 0; i < 3; i++) {
+            uint8_t out[64] = { 0x42, 0xA1, 0xB2, 0xC3, 0xD4 }, from[64] = { 0x43, 0x1C, 0xC5, 0x00, 0x04 };
+            memcpy(out + 5, packets[i], 4); memcpy(from + 5, packets[i], 4);
+            out[63] = from[63] = (uint8_t)(0xE0 + i);
+            NSMutableString *hex = [NSMutableString string];
+            for (int k = 5; k < 64; k++) [hex appendFormat:@"%02x", out[k]];
+            CHECK(sixh(out, sizeof out, r) && r[0] == 0x42 && [sim_get()[@"packets"] intValue] == i + 1 && [sim_get()[@"packet"] isEqual:hex],
+                  "packet %d to the other computer: answered %02x, %d kept, the last %s", i, r[0], [sim_get()[@"packets"] intValue], [sim_get()[@"packet"] UTF8String]);
+            CHECK(sim_set(@{ @"cmd": @"report", @"bytes": [NSData dataWithBytes:from length:64] }) == 0, "packet %d from it refused", i);
+            [in appendBytes:from length:64];
+        }
+        NSData *got = sixq();
+        CHECK([got isEqual:in], "its three packets didn't come whole and in order (%lu reports)", (unsigned long)got.length / 64);
         CHECK(sim_set(@{ @"cmd": @"other", @"on": @NO }) == 0 && find_report(sixq(), SIXTY_REPORT_OTHER_GONE, (const uint8_t[]){ 1 }, 1) &&
               status().port_b == 0, "the other port's computer leaving: no 0x46");
 
@@ -612,6 +630,13 @@ int main(void) {
         }
         const double want = 1000.0 / SIMDATA_BEAT_CLOCK_MS;
         CHECK(beats[0] == 0 && beats[1] > want * 0.8 && beats[1] < want * 1.2, "the beat clock in 1 s: %d from the Sixty-One, %d from the Sixty-Four (want 0, %.0f)", beats[0], beats[1], want);
+
+        /* A bridge packet with nobody on the other port, on the Sixty-Four and the Sixty-Two. */
+        uint8_t alone[2] = { 0 };
+        query(0x42, r); alone[0] = r[0];
+        CHECK(sim_set(@{ @"cmd": @"on", @"pid": @0x0009 }) == 0 && wait_for(^bool { return [sim_get()[@"pid"] intValue] == 0x0009 && listed(); }), "'sixS' on (Sixty-Two) refused");
+        query(0x42, r); alone[1] = r[0];
+        CHECK(alone[0] == SIMDATA_UNKNOWN_REPLY && alone[1] == SIMDATA_BRIDGE_ALONE_REPLY, "0x42 alone: %02x from the Sixty-Four, %02x from the Sixty-Two, not FF and FE", alone[0], alone[1]);
 
         /* A replay of a tester's results. */
         check_replay();

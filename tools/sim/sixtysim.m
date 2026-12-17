@@ -56,6 +56,8 @@ static void help(FILE *f) {
         "       sixtysim port A|B                   move the simulated cable to the other USB port (the device goes\n"
         "                                           and comes back, as with a real cable)\n"
         "       sixtysim other-port on|off          a computer connects to the mixer's other USB port, or leaves\n"
+        "       sixtysim other-port packet HEX...   that computer sends this one a bridge packet (the Sixty-Two and Sixty-Eight):\n"
+        "                                           up to 59 bytes, the rest 0\n"
         "A tester's results, played back as their mixer (docs/SIMULATOR.md, \"Replay\"):\n"
         "       sixtysim replay <results zip> [--speed x] [--loop] [--audio <clip>|all|none]\n"
         "                                           the device becomes \"<model> (SIMULATED REPLAY)\", with their\n"
@@ -218,6 +220,7 @@ static void print_status(NSDictionary *s) {
            [s[@"replay"] boolValue] ? "\n  A REPLAY of a tester's results: sixtysim replay status says what is theirs" : "");
     printf("  The mixer's reports : %s\n", [s[@"reports"] boolValue] ? "on" : "off (the driver turns them on at connect, and again 2 s later)");
     if (m && m->usb_ports == 2) printf("  Other USB port      : %s\n", [s[@"other"] boolValue] ? "a computer is connected" : "no computer");
+    if ([s[@"packets"] unsignedIntValue]) printf("  Packets to it       : %u, the last %s\n", [s[@"packets"] unsignedIntValue], [s[@"packet"] UTF8String]);
     printf("  Streaming           : %s\n", [s[@"streaming"] boolValue] ? "yes (the simulator's clock)" : "no");
     printf("  Reports sent        : %u (%u dropped while the reports were off)\n", [s[@"injected"] unsignedIntValue], [s[@"dropped"] unsignedIntValue]);
     printf("  Unsafe commands     : %u refused (0x14, 0x16, 0x17, 0x1a, 0x1b are never simulated)\n", [s[@"refused"] unsignedIntValue]);
@@ -459,6 +462,28 @@ int sixtysim_command(int argc, const char *argv[]) {
         if ([simulator_state()[@"dropped"] unsignedIntValue] > [before[@"dropped"] unsignedIntValue])
             printf("The other port changed, but its report was dropped: the mixer's reports are off.\n");
         else printf("A computer %s the other USB port.\n", argv[1][1] == 'n' ? "connected to" : "left");
+        return 0;
+    }
+    /* A bridge packet from the computer on the other port: the mixer's 0x43 report, with its header. */
+    if (!strcmp(cmd, "other-port") && argc >= 3 && !strcmp(argv[1], "packet")) {
+        uint8_t b[64] = { 0x43 };
+        memcpy(b + 1, kSimdataReportHeader, 3);
+        b[4] = (uint8_t)(on->pid & 0xFF);
+        for (int i = 2; i < argc; i++) {
+            char *end = NULL;
+            long v = strtol(argv[i], &end, 16);
+            if (end == argv[i] || *end || v < 0 || v > 255 || i + 3 >= 64) { help(stderr); return 2; }
+            b[i + 3] = (uint8_t)v;
+        }
+        if (on->pid != 0x0009 && on->pid != 0x0004) { printf("The %s carries no bridge packets.\n", on->name); return 1; }
+        NSDictionary *before = simulator_state();
+        if (![before[@"other"] boolValue]) { printf("No computer is on the other USB port: sixtysim other-port on first.\n"); return 1; }
+        if (simulator_write(@{ @"cmd": @"report", @"bytes": [NSData dataWithBytes:b length:sizeof b] })) { printf("Refused.\n"); return 1; }
+        if ([simulator_state()[@"dropped"] unsignedIntValue] > [before[@"dropped"] unsignedIntValue]) {
+            printf("The packet was dropped: the mixer's reports are off.\n");
+            return 1;
+        }
+        printf("The other computer's packet was delivered.\n");
         return 0;
     }
     help(stderr);
