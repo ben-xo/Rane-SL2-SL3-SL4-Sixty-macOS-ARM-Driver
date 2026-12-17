@@ -26,11 +26,17 @@
  * Prints PASS or FAIL and exits 0 or 1.
  */
 /* The driver's error lines, read here: the count and the last one (cap_log_assumptions). */
+#include <stdarg.h>
+#include <stdio.h>
 static int g_err_lines;
 static char g_err_last[256];
-#define LOG_ERR(fmt, ...) do { g_err_lines++; snprintf(g_err_last, sizeof g_err_last, fmt, ##__VA_ARGS__); } while (0)
+static void err_line(const char *fmt, ...) {
+    va_list a;
+    va_start(a, fmt); vsnprintf(g_err_last, sizeof g_err_last, fmt, a); va_end(a);
+    g_err_lines++;
+}
+#define LOG_ERR(fmt, ...) err_line(fmt, ##__VA_ARGS__)
 #include "../../plugin/SixtyDevice.m"
-#include <stdio.h>
 #include <stdlib.h>
 
 static int g_fails;

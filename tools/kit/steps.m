@@ -1391,8 +1391,9 @@ static void step_loop_start(KitRun *k) {
     [k check:@"a stream starts (the frame counts rise within a second)" result:rose >= 0 ? @"pass" : @"fail" detail:rose >= 0 ? [NSString stringWithFormat:@"%.2f s", rose] : @""];
     /* The driver judges the early read from the USB timing, so against the simulated mixer, which has no USB, it is
        never judged: not a failure there, and nothing to measure (docs/SIMULATOR.md). */
-    BOOL early = s.early_read == 1, unjudgeable = k.simulatedMixer && !s.early_read;
-    NSString *state = s.early_read == 1 ? @"working" : s.early_read == 2 ? @"not working" : @"not judged";
+    /* On a USB 2 (EHCI) controller it isn't possible: the driver says so, and gives the input a longer offset instead. */
+    BOOL early = s.early_read == 1 || s.early_read == 3, unjudgeable = k.simulatedMixer && !s.early_read;
+    NSString *state = s.early_read == 1 ? @"working" : s.early_read == 2 ? @"not working" : s.early_read == 3 ? @"not possible on this Mac's USB" : @"not judged";
     [k part:@"CAP-02" name:@"early_read" status:s.early_read ? ANS : unjudgeable ? SKP : FLD
       value:@{ @"early_read": state, @"input_dropouts_during": @(s.in_dropouts - s0.in_dropouts) } evidence:nil
       notes:unjudgeable ? @"a simulated mixer has no USB timing for the driver to judge it by" : nil];

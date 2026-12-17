@@ -9,9 +9,16 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - The test kit opens Serato DJ Pro 2.5.5 itself for its Serato steps, and asks you to open it only if macOS doesn't within a minute.
 - **The test kit can check a DJ changeover on a Sixty-Two or Sixty-Four**, with a second Mac: an optional step near the end, with Serato DJ Pro 2.5.5 and this driver on both Macs.
 - The driver logs a report from the mixer of a type it doesn't know, once each time the mixer connects. None has been seen. The test kit's results and the diagnostic have the driver's log, so one would show there. `make reporttest` tests it on a stand-in. Not tried on a mixer.
+- On an older Mac whose USB controller is USB 2 only, the driver chooses a 6 ms input safety offset by itself, as it can't read the input early there. Every other Mac keeps 1.5 ms (bug catalogue entry 16).
 
 ### Fixed
 
+- **The driver plays and records on macOS 12 to 15**, where every version so far gave no sound: those don't have the USB call its timing came from. On those it finds the start of each USB frame from an older call (bug catalogue entry 11). Nothing changes on macOS 26 and later.
+- An unexpected failure in a USB call no longer leaves the driver stuck until the audio system restarts: it is logged, the mixer is closed, and the next use opens it again (bug catalogue entry 12).
+- **The driver opens the mixer on Intel Macs**, where it looked for the mixer's older USB entry, which macOS doesn't let it open. `sixtypanel`, the Api frameworks and `sixtyflash` look for the same entry as the driver (bug catalogue entry 13).
+- On macOS 12 the sound no longer has a gap about every 46 ms: the driver could give the audio system two times for the same moment (bug catalogue entry 14). Seen on an SL 2; nobody has used a mixer on macOS 12 yet.
+- Playback no longer stays silent after the Mac's USB has been held up for more than about an eighth of a second, which could happen on any macOS as an app starts playing (bug catalogue entry 15). Seen on an SL 2, not on a mixer.
+- The audio should no longer slip by one sample in a stream's first seconds when another Rane device streams on the same USB bus: two samples more in reserve, which adds 0.04 ms of output latency (bug catalogue entry 17). Seen on an SL 2; never tried on a mixer.
 - `sixtyapitest`, which `make hwtest` runs, no longer sends an empty packet to a computer on the mixer's other USB port: Serato DJ Pro there would have taken it for another Serato starting a DJ changeover.
 - **The diagnostic takes seconds, not minutes, on a Mac whose audio has restarted often.** It searched every program's log messages for the driver's sandbox refusals; it now asks only the two that write them. It also no longer includes a line from another program that macOS gave the same process number later, which it promises never to do.
 - **A system log that can't be read no longer looks like one with nothing in it.** The test kit says that what it looks for there isn't known, and the diagnostic says why it couldn't read it. `restartcheck.sh` fails.
@@ -25,6 +32,8 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - `make validate-together`, for the maintainers, tests several drivers' boxes on one Mac in one sitting (`docs/MAINTAINING.md`).
 - `docs/SIXTY-COMMANDS.md` says how two DJs share each mixer, and what Serato DJ Pro 2.5.5 sends for a changeover on the Sixty-Eight. From reading only.
 - The simulated mixer carries packets between two computers, both ways (`sixtysim other-port packet`), and its Sixty-Eight says which computer has its controls by the real message.
+- `make faulttest`: the driver against a stand-in mixer whose USB calls fail in the worst way, and its USB clock on macOS 12 to 15.
+- The builds stop at a system call that Apple's headers mark as newer than macOS 12, or that hasn't been found on it (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`).
 - The debug driver counts the playback packets that USB reports as failed, in its "DBG dp result" line. The release driver is unchanged.
 
 ## [0.1.4] — 2026-12-16

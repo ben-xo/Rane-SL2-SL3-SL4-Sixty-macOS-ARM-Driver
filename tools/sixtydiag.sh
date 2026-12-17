@@ -105,16 +105,17 @@ probe_installed() {
 }
 
 # The Sixty-series USB devices and their interfaces, from the registry (read only), the listed keys only.
-# The serial becomes RH.01.00 or other.
+# The serial becomes RH.01.00 or other. Each is asked for by its modern name and by its older one, with the class of what
+# came back: on an Intel Mac the older name gives a separate entry, which the driver can't open.
 probe_usb() {
     local cls
-    for cls in IOUSBHostDevice IOUSBHostInterface; do
+    for cls in IOUSBHostDevice IOUSBHostInterface IOUSBDevice IOUSBInterface; do
         ioreg -r -c "$cls" -l -w0 -d1 2>/dev/null | awk -v pids="$SIXTY_PIDS" -v cls="$cls" '
             function flush() {
-                if (vendor == 7365 && index(pids, " " product " ")) { print "  " cls ":"; printf "%s", keep }
+                if (vendor == 7365 && index(pids, " " product " ")) { print "  " cls (is == cls ? "" : " (its class: " is ")") ":"; printf "%s", keep }
                 vendor = 0; product = -1; keep = ""
             }
-            /^\+-o / { flush(); next }
+            /^\+-o / { flush(); is = $0; sub(/.*<class /, "", is); sub(/,.*/, "", is); next }
             {
                 line = $0; sub(/^[ |]*/, "", line)
                 if (line ~ /^"idVendor" = /) { vendor = line; sub(/.* = /, "", vendor) }

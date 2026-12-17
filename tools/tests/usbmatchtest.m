@@ -7,6 +7,8 @@
  *   - the driver's USB search (usb_matching) returns every USB device the registry lists, so a mixer can't be
  *     left out by the search itself. A search keyed on the vendor ID alone matches no device, as USB matching
  *     takes the vendor ID only with the product ID (bug catalogue entry 4, docs/SIXTY-AUDIO-ENGINE.md);
+ *   - the search asks for IOUSBHostDevice, not the older IOUSBDevice, which on an Intel Mac is another entry, one
+ *     the driver can't open (entry 13);
  *   - svc_model names a model only for a device with Rane's vendor ID and a Sixty-series product ID, and for
  *     every other device gives none, whatever its product ID;
  *   - the platform rule itself: a dictionary with an attached device's vendor ID alone finds none of its
@@ -38,7 +40,7 @@ static int count_matching(CFMutableDictionaryRef m) {
 
 /* A USB device dictionary with the vendor ID, and the product ID unless it is negative. */
 static CFMutableDictionaryRef usb_ids(int vid, int pid) {
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &vid);
     CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
     CFRelease(vn);
@@ -53,6 +55,10 @@ static CFMutableDictionaryRef usb_ids(int vid, int pid) {
 int main(void) {
     @autoreleasepool {
         g_log = os_log_create("com.rane.sixty.usbmatchtest", "HAL");
+        /* The class it asks for is the one IOUSBHost opens. Only an Intel Mac has the older class as a separate entry,
+           so the name is checked, not what comes back. */
+        NSDictionary *md = (__bridge_transfer NSDictionary *)usb_matching();
+        check([md[@(kIOProviderClassKey)] isEqual:@"IOUSBHostDevice"], "the driver's USB search asks for IOUSBHostDevice, the entry it can open on an Intel Mac too");
         /* What the registry lists, by the device class alone. */
         int all = count_matching(IOServiceMatching("IOUSBHostDevice"));
         if (all <= 0) {
