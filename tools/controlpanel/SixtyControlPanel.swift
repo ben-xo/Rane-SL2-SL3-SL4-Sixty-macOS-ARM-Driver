@@ -286,6 +286,10 @@ struct MixerState: Equatable {
         let hubs: Int            // USB hubs between the mixer and the Mac
         let dropouts: UInt64     // IO cycles in which input wasn't captured in time, since the mixer
                                  // connected or the input safety offset changed
+        /// These, with the counts of another.
+        func withCounts(of o: InputHealth) -> InputHealth {
+            InputHealth(safetyUs: safetyUs, safetyAutoUs: safetyAutoUs, earlyRead: earlyRead, hubs: hubs, dropouts: o.dropouts)
+        }
     }
 }
 
@@ -393,7 +397,7 @@ final class PanelModel: ObservableObject {
             String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
         }
         let known = s.version_maj != 0 || s.version_min != 0
-        state = .connected(MixerState(
+        state = holdingCounts(.connected(MixerState(
             model: model,
             streaming: s.streaming != 0,
             sampleRate: Int(s.sample_rate),
@@ -410,7 +414,27 @@ final class PanelModel: ObservableObject {
                 hubs: Int(s.hub_depth), dropouts: s.in_dropouts),
             midi: SixtyDriver.midiSettings(dev, pid: model.pid),
             simulated: s.simulated != 0,
-            replay: s.simulated == UInt32(SIXTY_SIMULATED_REPLAY)))
+            replay: s.simulated == UInt32(SIXTY_SIMULATED_REPLAY))))
+    }
+
+    /// The dropout count climbs with every IO cycle input is late, many times a second under load. Each change would redraw
+    /// the whole window [the SL 2's panel: a slider's redraw alone was about 25 ms of CPU on a 2010 MacBook Air with macOS
+    /// 12.7.6, inferred from a sample, 2026-12-17]. So a state whose count alone changed keeps the count shown before, unless
+    /// a warning's text would change, and then only countsEvery after the last time it was shown. A warning that wasn't there
+    /// before shows at once.
+    static let countsEvery: TimeInterval = 5
+    static var countsEveryForTest: TimeInterval?   // the test's own wait, in place of countsEvery
+    private var countsShown = Date.distantPast
+    func holdingCounts(_ next: PanelState) -> PanelState {
+        guard case .connected(var mixer) = next, case .connected(let shown) = state,
+              let fresh = mixer.input, let before = shown.input else { return next }
+        let held = fresh.withCounts(of: before)
+        if held != before { return next }   // more than the count changed
+        let was = PanelView.warnings(shown), now = PanelView.warnings(mixer)
+        if was == now { mixer.input = held; return .connected(mixer) }   // nothing on screen changes
+        if !was.isEmpty && Date().timeIntervalSince(countsShown) < (Self.countsEveryForTest ?? Self.countsEvery) { mixer.input = held; return .connected(mixer) }
+        countsShown = Date()
+        return next
     }
 
     /// Change one MIDI setting (a SIXTY_MIDI_FIELD_*), then show the settings as the driver has them.

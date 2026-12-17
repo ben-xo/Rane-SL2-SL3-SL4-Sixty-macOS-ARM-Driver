@@ -2,7 +2,8 @@
 // test-control-panel.sh builds it with the app's own source. Prints PASS or FAIL for each check, and exits 1 if any failed.
 //   - the input safety offset menu: its default is what the driver says it chooses, the same before a stream has judged the
 //     early read as after, and 1.5 ms from a driver too old to say;
-//   - the window is told only of a change: refreshing a state that hasn't changed tells it nothing;
+//   - the window is told only of a change: refreshing a state that hasn't changed tells it nothing; a climbing dropout count,
+//     only as its warning first shows, then at most every 5 s;
 //   - the meters: 20 updates a second, falling 180 dB a second, one colour for the level; drawn outside SwiftUI, a meter's bar
 //     covers its level's share of its width, and 100 ticks of 22 meters cost under 40 ms of CPU;
 //   - the Sound Settings link, for this macOS (the macOS 12 one only on macOS 12).
@@ -45,6 +46,25 @@ enum ControlPanelTest {
         m.state = m.state == .noMixer ? .driverMissing(nil) : .noMixer
         check("  and of one that has", told > 0 ? "told" : "not told", "told")
         watcher.cancel()
+        // A climbing dropout count: the window is told when its warning first shows, then not again for 5 s, however often the
+        // count changes; with no wait, at the next change. On a Sixty-Four, streaming, as the driver's status would give it.
+        let four = SixtyDriver.model(pid: 0x0017)!
+        func connected(_ dropouts: UInt64) -> PanelState {
+            .connected(MixerState(model: four, streaming: true, sampleRate: 48000, firmware: "1.11", firmwareOutdated: false, serial: "RH.01.00",
+                                  port: 1, otherPort: 0, fullSpeed: false, outputLatencyMs: 2, inputLatencyMs: 2,
+                                  input: MixerState.InputHealth(safetyUs: 1500, safetyAutoUs: 1500, earlyRead: 1, hubs: 0, dropouts: dropouts),
+                                  midi: nil, simulated: false, replay: false))
+        }
+        let c = PanelModel()
+        c.state = connected(0)
+        told = 0
+        let counted = c.objectWillChange.sink { _ in told += 1 }
+        for i in 1...10 { c.state = c.holdingCounts(connected(UInt64(7 * i))) }
+        check("ten refreshes with dropouts climbing: the window told", "\(told)", "1")
+        PanelModel.countsEveryForTest = 0
+        c.state = c.holdingCounts(connected(77))
+        check("  and with no wait, at the next change", "\(told)", "2")
+        counted.cancel(); PanelModel.countsEveryForTest = nil
         // The meters: 20 times a second, falling 180 dB a second, one colour for the level.
         check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
         check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(MeterBar.color($0))" }.joined(separator: " "), "green yellow red red")
