@@ -8,6 +8,10 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 - **The diagnostic takes seconds, not minutes, on a Mac whose audio has restarted often.** It searched every program's log messages for the driver's sandbox refusals; it now asks only the two that write them. It also no longer includes a line from another program that macOS gave the same process number later, which it promises never to do.
 
+### Changed and fixed, for people working on the driver
+
+- The debug driver counts the playback packets that USB reports as failed, in its "DBG dp result" line. The release driver is unchanged.
+
 ## [0.1.4] — 2026-12-16
 
 A test build: the test kit's checks are stricter, and the MIDI driver no longer logs a false warning. How the driver handles audio hasn't changed since 0.1.3.

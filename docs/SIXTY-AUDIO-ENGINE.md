@@ -173,3 +173,11 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    notification followed within 8 ms; that this is what #8's log shows is [inferred]. Fix: the line is logged only if
    no notification has come by the next read. Test: `make midipushtest` runs a beat clock, and the line must not come
    while notifications arrive (it does without the fix) and must once they are lost. Commit `8fc6246`.
+9. **One glitch in a loopback test, with every driver counter clean.** Not seen on a Sixty; open on the SL 2 (its catalogue
+   entry 87). Symptom there: one glitch in a 30 s test while other boxes were tested on the same Mac, with late 0, refused
+   0 and resyncs 0. The driver had no way to say whether the Mac failed to send a playback packet. Diagnostics, debug
+   builds only, no change to behaviour: the playback completion counts the packets whose status isn't success
+   (`dbg_dp_count`). The result line at a stream's stop ends "playback packets failed on USB N of M", and the first 8 in
+   a stream are logged with their status and time. 0 means the Mac sent every packet; it can't show one damaged on the
+   way, as isochronous packets aren't acknowledged. Test: the release driver built before and after has the same code.
+   What a clean stream counts on a mixer isn't measured. Ported from the SL 2's `506b4f3`.
