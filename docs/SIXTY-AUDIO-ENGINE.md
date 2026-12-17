@@ -199,4 +199,13 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    frame, so the driver asks until the number changes, which is the frame's start (`fn_edge`). What uses the clock is as it
    was, and so is the latency it reports. Nothing changes on macOS 26 and later. On an SL 2 on macOS 12.7.6 frame starts lay
    within 0.005 ms of a straight line [measured there]. Test: `sixtydbg oldclock 1` (debug build) uses it on any macOS, and
-   the log at the stream's stop says how far it was from the newer call. From the SL 2's `98e0b06`. Not run on a mixer.
+   the log at the stream's stop says how far it was from the newer call; `make faulttest` measures it on a stand-in. From the SL 2's `98e0b06`. Not run on a mixer.
+12. **An exception from a USB call leaves the driver locked.** Symptom: none reported on a mixer; on the SL 2, after entry
+   11's exception the driver answered nothing: an unplug went unnoticed and its panel hung, until the audio system was
+   restarted. Cause: the exception left `StartIO` with `g_mutex` locked, and every other way into the driver waits for it.
+   Fix: every USB call made under `g_mutex` is in `usb_ensure_hid`, `usb_open_all`, `usb_stop_streaming`, `usb_close_all` or
+   `hid_cmd`, and an exception ends there (`usb_guard`): it is logged, the mixer is closed, the caller gets an error, and the
+   next use opens the mixer again. The driver is built with `-fobjc-arc-exceptions`, so what the interrupted function held
+   is released too. Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a
+   connect and a command; the locks are free afterwards and the next stream starts. It also measures entry 11's clock
+   against a stand-in's own frames. From the SL 2's `6fc3271`. Not run on a mixer.

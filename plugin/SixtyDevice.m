@@ -719,7 +719,11 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
     pthread_mutex_lock(&g_hout_mtx);
     if (g_hpipe_out && g_hbuf_out) {
         memcpy(g_hbuf_out.mutableBytes, buf, HID_REPORT_LEN);
-        ok = [g_hpipe_out sendIORequestWithData:g_hbuf_out bytesTransferred:&sent completionTimeout:0 error:&e];
+        @try {   /* the locks held here, and the caller's g_mutex, must be let go whatever happens */
+            ok = [g_hpipe_out sendIORequestWithData:g_hbuf_out bytesTransferred:&sent completionTimeout:0 error:&e];
+        } @catch (NSException *x) {
+            LOG_ERR("USB: sending command 0x%02x threw %{public}@: %{public}@", cmd, x.name, x.reason);
+        }
     }
     pthread_mutex_unlock(&g_hout_mtx);
     if (!ok) {
@@ -2226,7 +2230,7 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
 /* Open the box's HID side (device, HID interface, its two pipes), if not already open. The device
    is opened once and kept: if its HID interface isn't registered yet (interfaces appear
    asynchronously after the device is configured), a later call only looks for it again. */
-static bool usb_ensure_hid(void) {
+static bool usb_ensure_hid_do(void) {
 #if SIXTY_DEBUG
     /* The simulator has no USB device to open: its commands go to sim_hid_cmd. */
     if (sim_on()) return true;
@@ -2303,6 +2307,29 @@ static bool usb_ensure_hid(void) {
     /* Connected. (Only a box with bcdDevice 0x0100 is opened, find_sixty_service.) */
     atomic_store(&g_hw_connected, true);
     return true;
+}
+
+/* Exceptions. Everything the driver does with USB while it holds g_mutex goes through usb_ensure_hid, usb_open_all,
+   usb_stop_streaming, usb_close_all or hid_cmd, and an Objective-C exception (a call this macOS doesn't have, a
+   closed object) ends in each of them: one that went further would leave g_mutex locked, and every later call into
+   the driver would wait for it for ever. The mixer is closed (usb_fault), the caller sees an ordinary failure, and
+   the next use opens it from scratch. usb_guard: true if work finished. */
+static bool usb_guard(const char *what, dispatch_block_t work) {
+    @try {
+        work();
+        return true;
+    } @catch (NSException *x) {
+        LOG_ERR("USB: %{public}s threw %{public}@: %{public}@", what, x.name, x.reason);
+        return false;
+    }
+}
+static void usb_fault(void);
+
+static bool usb_ensure_hid(void) {
+    __block bool ok = false;
+    if (usb_guard("opening the mixer", ^{ ok = usb_ensure_hid_do(); })) return ok;
+    usb_fault();
+    return false;
 }
 
 /* Switch the deep schedule off and wait for any WriteMix still writing into it, after which its
@@ -2406,7 +2433,7 @@ static void usb_release_audio(void) {
 /* Start streaming: claim the audio interfaces, open their isochronous pipes and queue the capture
    transfers (playback starts from the capture handler). On any failure, everything opened so far is
    released again. */
-static bool usb_open_all(void) {
+static bool usb_open_all_do(void) {
 #if SIXTY_DEBUG
     /* The simulator streams on a timer of its own, with no USB. */
     if (sim_on()) return sim_io_start();
@@ -2497,8 +2524,15 @@ static bool usb_open_all(void) {
     return true;
 }
 
+static bool usb_open_all(void) {
+    __block bool ok = false;
+    if (usb_guard("starting the stream", ^{ ok = usb_open_all_do(); })) return ok;
+    usb_fault();
+    return false;
+}
+
 /* Stop streaming. box_attached false means the box is gone (for the log). */
-static void usb_stop_streaming(bool box_attached) {
+static void usb_stop_streaming_do(bool box_attached) {
 #if SIXTY_DEBUG
     /* The simulator's stream. */
     if (atomic_load(&g_sim_io)) { sim_io_stop(box_attached); return; }
@@ -2542,10 +2576,12 @@ static void usb_stop_streaming(bool box_attached) {
     cap_log_assumptions();
     LOG("Streaming stopped%{public}s", box_attached ? "" : " (box disconnected)");
 }
+static void usb_stop_streaming(bool box_attached) {
+    if (!usb_guard("stopping the stream", ^{ usb_stop_streaming_do(box_attached); })) usb_fault();
+}
 
-/* The box is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
-static void usb_close_all(void) {
-    usb_stop_streaming(false);
+/* Release the HID side: its pipes, its interface and the device. */
+static void usb_release_hid(void) {
     /* Abort the HID pipes, so the pending read completes and is not queued again. */
     if (g_hpipe_in)  [g_hpipe_in abortWithError:nil];
     if (g_hpipe_out) [g_hpipe_out abortWithError:nil];
@@ -2561,6 +2597,34 @@ static void usb_close_all(void) {
     if (g_hid)  { [g_hid destroy]; g_hid = nil; }
     if (g_dev)  { [g_dev destroy]; g_dev = nil; }
     atomic_store(&g_hw_connected, false);
+}
+
+/* After an exception (usb_guard): end the stream, if any, and close the mixer, each step whatever the one before it
+   did; then let go of every USB object still held, so the next use opens it from scratch. */
+static void usb_fault(void) {
+    dp_stop();
+    atomic_store(&g_io_running, false);
+    atomic_fetch_add(&g_stream_gen, 1);
+    usb_guard("closing the audio interfaces", ^{ usb_release_audio(); });
+    usb_guard("closing the HID interface", ^{ usb_release_hid(); });
+    /* What a step that threw left: on g_q, as in the two functions above. */
+    if (g_q) dispatch_sync(g_q, ^{
+        dp_release();
+        cap_release();
+        g_cpipe = nil; g_ppipe = nil;
+        pthread_mutex_lock(&g_hout_mtx);
+        g_hpipe_in = nil; g_hpipe_out = nil;
+        g_hbuf_in = nil; g_hbuf_out = nil;
+        pthread_mutex_unlock(&g_hout_mtx);
+    });
+    g_cap = nil; g_play = nil; g_hid = nil; g_dev = nil;
+    atomic_store(&g_hw_connected, false);
+}
+
+/* The mixer is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
+static void usb_close_all(void) {
+    usb_stop_streaming(false);
+    if (!usb_guard("closing the mixer", ^{ usb_release_hid(); })) usb_fault();
 }
 
 /* The device is published (in the plug-in's device list, so it shows in the system's device

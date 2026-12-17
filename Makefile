@@ -32,8 +32,10 @@ $(SCHEMA_H): tools/kit/results.schema.json tools/sim/gen-schema.py
 	@mkdir -p build/gen
 	python3 -I tools/sim/gen-schema.py tools/kit/results.schema.json $@
 
+# -fobjc-arc-exceptions: the driver catches exceptions from USB calls and carries on (usb_guard), so what the
+# interrupted function held has to be released too, or a leaked interface would keep the mixer busy
 plugin: $(if $(DEBUG),$(SIMDATA_H))
-	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o SixtyDevice
+	$(CC) $(ARCH) -bundle $(CFLAGS) -fobjc-arc-exceptions $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o SixtyDevice
 	tools/check-kernel-buffers.sh SixtyDevice
 
 # every buffer the driver and sixtyflash hand to the kernel is page-safe: the transaction lists aligned in
@@ -57,6 +59,12 @@ captest:
 reporttest:
 	$(CC) $(ARCH) $(CFLAGS) -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/reporttest.m -o tools/tests/reporttest
 	tools/tests/reporttest
+
+# faulttest: the driver against a stand-in mixer whose USB calls throw: no lock stays held, and the next stream starts; and
+# its USB clock on macOS 12 to 15, from frame numbers (tools/tests/usbfaulttest.m)
+faulttest:
+	$(CC) $(ARCH) $(CFLAGS) -fobjc-arc-exceptions -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/usbfaulttest.m -o tools/tests/usbfaulttest
+	tools/tests/usbfaulttest
 
 # miditest: host-side checks of the MIDI driver's byte handling, no mixer needed (tools/tests/miditest.c);
 # both slices are built, and the one for this Mac runs
@@ -256,7 +264,7 @@ flashargstest:
 	tools/firmware/test-rane-attached.sh
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/reporttest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/reporttest tools/tests/usbfaulttest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-kernel-buffers check-txlists install validate validate-together runthrough captest reporttest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: all plugin check-kernel-buffers check-txlists install validate validate-together runthrough captest reporttest faulttest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
