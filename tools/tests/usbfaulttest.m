@@ -122,6 +122,21 @@ int main(void) { @autoreleasepool {
         check(stream_runs(), "  and the next stream starts", "");
     }
 
+    // The mixer going with nothing streaming: only its HID side is open.
+    const char *idle[] = { "abortWithError:", "destroy" };
+    for (size_t i = 0; i < sizeof idle / sizeof *idle; i++) {
+        throw_at = "";
+        plug_in();
+        g_play = nil; g_cap = nil;
+        pthread_mutex_lock(&g_mutex);
+        bool open = usb_ensure_hid();
+        throw_at = idle[i]; thrown = 0;
+        usb_close_all();
+        pthread_mutex_unlock(&g_mutex);
+        check(open && thrown && all_unlocked() && nothing_held(), "an unplug with nothing streaming lets go of everything", idle[i]);
+        check(stream_runs(), "  and the next stream starts", "");
+    }
+
     // A command to the mixer: that call alone fails.
     plug_in();
     throw_at = "sendIORequestWithData:bytesTransferred:completionTimeout:error:"; thrown = 0;
