@@ -3,7 +3,8 @@
 //   - the input safety offset menu: its default is what the driver says it chooses, the same before a stream has judged the
 //     early read as after, and 1.5 ms from a driver too old to say;
 //   - the window is told only of a change: refreshing a state that hasn't changed tells it nothing;
-//   - the meters: 20 updates a second, falling 180 dB a second, one colour for the level;
+//   - the meters: 20 updates a second, falling 180 dB a second, one colour for the level; drawn outside SwiftUI, a meter's bar
+//     covers its level's share of its width, and 100 ticks of 22 meters cost under 40 ms of CPU;
 //   - the Sound Settings link, for this macOS (the macOS 12 one only on macOS 12).
 
 import AppKit
@@ -46,7 +47,31 @@ enum ControlPanelTest {
         watcher.cancel()
         // The meters: 20 times a second, falling 180 dB a second, one colour for the level.
         check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
-        check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(LevelMeter.color($0))" }.joined(separator: " "), "green yellow red red")
+        check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(MeterBar.color($0))" }.joined(separator: " "), "green yellow red red")
+        // What a meter tick costs: a Sixty-Four's 22 meters in a window on screen, transparent and out of sight, as the app
+        // hosts them; 100 new levels, each drawn; the CPU time they took, printed. Through SwiftUI, the SL 2's 8 took 77 to 99 ms of
+        // CPU on an Apple silicon Mac, and 14 to 18 drawn this way; the check is under 40.
+        let meters = MeterModel()
+        meters.levels = Array(repeating: MeterModel.meterFloorDb, count: 22)
+        let host = NSHostingView(rootView: VStack(spacing: 3) { ForEach(0..<22, id: \.self) { LevelMeter(meters: meters, channel: $0).frame(width: 200, height: 6) } }.padding())
+        let shown = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: host.fittingSize.width, height: host.fittingSize.height),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+        shown.alphaValue = 0; shown.contentView = host; shown.orderFrontRegardless()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        func cpu() -> Double { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6 }
+        let t0 = cpu()
+        for i in 0..<100 {
+            meters.levels = (0..<22).map { Float(-50 + (i * 7 + $0 * 5) % 50) }
+            RunLoop.main.run(until: Date()); shown.displayIfNeeded()
+        }
+        let spent = (cpu() - t0) * 1000
+        print(String(format: "      100 meter ticks drawn: %.0f ms of CPU", spent))
+        let bar = MeterBar(frame: NSRect(x: 0, y: 0, width: 200, height: 6))
+        meters.attach(bar, channel: 3)
+        meters.levels[3] = -30
+        check("a meter at -30 dB covers half its width", String(format: "%.2f", bar.fraction), "0.50")
+        check("100 meter ticks cost under 40 ms of CPU here", spent < 40 ? "yes" : String(format: "no, %.0f ms", spent), "yes")
+        shown.orderOut(nil)
         // The Sound Settings link: System Settings' Sound pane from macOS 13, System Preferences' on macOS 12.
         let pane: String
         if #available(macOS 13, *) { pane = "x-apple.systempreferences:com.apple.Sound-Settings.extension" } else { pane = "x-apple.systempreferences:com.apple.preference.sound" }

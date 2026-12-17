@@ -325,7 +325,7 @@ final class PanelModel: ObservableObject {
     /// the warnings).
     @Published var notice: String?
     private var noticeGeneration = 0
-    /// The level meters, which read the device this model finds (not published: they redraw alone).
+    /// The level meters, which read the device this model finds (outside SwiftUI: they draw alone).
     let meters = MeterModel()
     private var timer: Timer?
     private(set) var device: AudioObjectID?
@@ -436,27 +436,42 @@ final class PanelModel: ObservableObject {
     }
 }
 
-/// The level meters: each of the model's input and output channels, read from the driver 20 times a
-/// second. Kept apart from PanelModel so the meters redraw on their own, not the whole window. They
-/// respond fast (a new peak at once, falling the full range in a third of a second), so they show how
-/// promptly audio, a DVS record's timecode for one, starts and stops.
+/// The level meters: each of the model's input and output channels, read from the driver 20 times a second. They respond
+/// fast (a new peak at once, falling the full range in a third of a second), so they show how promptly audio, a DVS record's
+/// timecode for one, starts and stops.
+///
+/// Outside SwiftUI: a new level goes straight to the meters' layers (MeterBar), and the window is told nothing. Any change
+/// SwiftUI is told of has it update and lay out the whole window, and on the SL 2's 2010 MacBook Air with macOS 12.7.6 that,
+/// 20 times a second, was most of its panel's 39% of a core and WindowServer's 37% [measured, 2026-12-17]: CPU the
+/// mixer's input needs. This panel has more meters still.
 @MainActor
-final class MeterModel: ObservableObject {
-    /// Peak level in dB (meterFloorDb...0) of each channel: the inputs, then the outputs.
-    @Published var levels: [Float] = []
+final class MeterModel {
+    /// Peak level in dB (meterFloorDb...0) of each channel: the inputs, then the outputs. Setting it shows it.
+    var levels: [Float] = [] {
+        didSet { for b in bars { b.bar.value?.show(level(b.channel)) } }
+    }
     static let meterFloorDb: Float = -60
-    /// Each tick reads the driver (a round trip into its host process) and redraws the meters: on an old Mac at 60 a
-    /// second that cost the SL 2's panel about 30% of a core, enough to delay the input, and this one draws more meters.
-    /// 20 still follows the music.
+    /// Each tick reads the driver: a round trip into its host process. 20 a second follows the music.
     static let ticksPerSecond = 20.0
     static let fallDbPerTick: Float = 9             // 180 dB a second
     private var timer: Timer?
+    /// The meters on screen, each with its channel; a closed window's are gone.
+    private var bars: [(bar: Weak<MeterBar>, channel: Int)] = []
+    /// A channel's level, the floor for one the meters don't have (yet).
+    func level(_ channel: Int) -> Float { channel < levels.count ? levels[channel] : Self.meterFloorDb }
     /// The device to read and the model's input and output channel counts, from PanelModel; nil with
     /// no mixer connected.
     var source: () -> (AudioObjectID, Int, Int)? = { nil }
 
     init() {
         timer = repeatingTimer(every: 1.0 / Self.ticksPerSecond) { [weak self] in self?.tick() }
+    }
+
+    /// A meter on screen shows channel's level from now on.
+    func attach(_ bar: MeterBar, channel: Int) {
+        bars.removeAll { $0.bar.value == nil || $0.bar.value === bar }
+        bars.append((Weak(bar), channel))
+        bar.show(level(channel))
     }
 
     private func tick() {
@@ -475,64 +490,101 @@ final class MeterModel: ObservableObject {
             let db = peak > 0 ? max(20 * log10(peak), Self.meterFloorDb) : Self.meterFloorDb
             return max(db, shown - Self.fallDbPerTick)
         }
-        // Publish only a change, so still meters don't redraw.
+        // Only a change, so still meters aren't drawn again.
         if next != levels { levels = next }
     }
 }
 
+/// A reference that doesn't keep its object alive.
+struct Weak<T: AnyObject> { weak var value: T?; init(_ v: T) { value = v } }
+
 /// A horizontal level meter, from meterFloorDb to 0 dB, one colour for its level: green, yellow from -12 dB, red from -3 dB.
-/// One plain fill: cheap to draw, many times a second.
-struct LevelMeter: View {
-    static func color(_ db: Float) -> Color { db >= -3 ? .red : db >= -12 ? .yellow : .green }
-    let db: Float
+/// Two Core Animation layers, a track and the bar, whose width is set directly (show), with no animation.
+final class MeterBar: NSView {
+    private let track = CALayer(), fill = CALayer()
+    private var db = MeterModel.meterFloorDb
     var label = "Level"
-    var body: some View {
-        GeometryReader { geo in
-            let floor = MeterModel.meterFloorDb
-            let fraction = CGFloat((db - floor) / -floor)
-            ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary)
-                Capsule()
-                    .fill(Self.color(db))
-                    .frame(width: geo.size.width * max(0, min(1, fraction)))
-            }
-        }
-        .frame(height: 6)
-        .accessibilityElement()
-        .accessibilityLabel(label)
-        .accessibilityValue(db <= MeterModel.meterFloorDb ? "silent" : String(format: "%.0f dB", db))
+
+    static func color(_ db: Float) -> Color { db >= -3 ? .red : db >= -12 ? .yellow : .green }
+    /// How much of the meter the bar covers, 0...1.
+    var fraction: CGFloat { max(0, min(1, CGFloat((db - MeterModel.meterFloorDb) / -MeterModel.meterFloorDb))) }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.addSublayer(track); layer?.addSublayer(fill)
+        setAccessibilityElement(true); setAccessibilityRole(.levelIndicator)
     }
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    func show(_ db: Float) {
+        self.db = db
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        let width = bounds.width * fraction
+        fill.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+        fill.cornerRadius = min(bounds.height, width) / 2   // no rounding wider than the bar, nor a sliver for an empty one
+        fill.isHidden = width < 1
+        fill.backgroundColor = NSColor(Self.color(db)).cgColor
+        CATransaction.commit()
+        setAccessibilityLabel(label)
+        setAccessibilityValue(db <= MeterModel.meterFloorDb ? "silent" : String(format: "%.0f dB", db))
+    }
+    override func layout() {
+        super.layout()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        track.cornerRadius = bounds.height / 2
+        track.frame = bounds
+        CATransaction.commit()
+        show(db)
+    }
+    /// The track's colour follows light and dark mode.
+    override func updateLayer() { track.backgroundColor = NSColor.quaternaryLabelColor.cgColor }
+    override var wantsUpdateLayer: Bool { true }
+    override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
+}
+
+/// A meter in the window: a MeterBar showing one channel of the meters.
+struct LevelMeter: NSViewRepresentable {
+    let meters: MeterModel
+    let channel: Int
+    var label = "Level"
+    func makeNSView(context: Context) -> MeterBar {
+        let bar = MeterBar(frame: .zero)
+        bar.label = label
+        meters.attach(bar, channel: channel)
+        return bar
+    }
+    func updateNSView(_ bar: MeterBar, context: Context) { meters.attach(bar, channel: channel) }
 }
 
 /// A stereo pair's meter: one bar for its left channel, one for its right.
 struct StereoMeter: View {
-    let left: Float, right: Float
+    let meters: MeterModel
+    let left: Int, right: Int   // indexes into meters.levels
     var body: some View {
         VStack(spacing: 3) {
-            ForEach([("L", left), ("R", right)], id: \.0) { side, db in
+            ForEach([("L", left), ("R", right)], id: \.0) { side, channel in
                 HStack(spacing: 6) {
                     Text(side).font(.caption2).foregroundStyle(.secondary).frame(width: 8)
-                    LevelMeter(db: db, label: side == "L" ? "Left" : "Right")
+                    LevelMeter(meters: meters, channel: channel, label: side == "L" ? "Left" : "Right").frame(height: 6)
                 }
             }
         }
     }
 }
 
-/// The stereo pairs' meters of one direction, one row each, named from the model's channel names,
-/// observing the meters themselves so that only they redraw as the levels move.
+/// The stereo pairs' meters of one direction, one row each, named from the model's channel names.
 struct PairMeters: View {
-    @ObservedObject var meters: MeterModel
+    let meters: MeterModel
     let names: [String]   // the direction's channel names, in order
     let first: Int        // index into meters.levels of its first channel: 0 for inputs, after them outputs
     var body: some View {
         ForEach(0..<names.count / 2, id: \.self) { pair in
             LabeledRow(Self.pairName(names, pair)) {
-                StereoMeter(left: level(first + 2 * pair), right: level(first + 2 * pair + 1))
+                StereoMeter(meters: meters, left: first + 2 * pair, right: first + 2 * pair + 1)
             }
         }
     }
-    private func level(_ i: Int) -> Float { i < meters.levels.count ? meters.levels[i] : MeterModel.meterFloorDb }
 
     /// A pair's name from its left channel's, e.g. "Deck 1 In L" -> "Deck 1 (5/6)".
     static func pairName(_ names: [String], _ pair: Int) -> String {
