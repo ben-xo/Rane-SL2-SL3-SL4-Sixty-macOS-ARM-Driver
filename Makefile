@@ -181,7 +181,8 @@ kittest: kit
 # sixtyapitest: checks an Api framework as Serato DJ Pro 2.5.5 uses it, with or without its mixer:
 #   ./sixtyapitest 61|62|68 [path], and arch -x86_64 ./sixtyapitest ... for the slice Serato loads
 apitest:
-	$(CC) $(ARCH) -O2 tools/sixtyapitest.c -o sixtyapitest
+	$(CC) $(ARCH) -O2 $(OLDEST) tools/sixtyapitest.c -o sixtyapitest
+	tools/check-macos-calls.sh sixtyapitest
 
 # sixctest: host-side checks of the driver's MIDI settings property, 'sixc' (tools/tests/sixctest.m)
 sixctest:
@@ -213,6 +214,7 @@ apisettest:
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin, both slices
 LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sixtydbg meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
+	tools/check-macos-calls.sh $^
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h plugin/SixtyModels.h
 	@mkdir -p tools/latency/bin

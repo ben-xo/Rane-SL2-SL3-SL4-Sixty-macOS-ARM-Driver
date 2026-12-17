@@ -58,6 +58,7 @@ A test build: the driver should now play and record on macOS 12 to 15 and open t
 - The simulated mixer carries packets between two computers, both ways (`sixtysim other-port packet`), and its Sixty-Eight says which computer has its controls by the real message.
 - `make faulttest`: the driver against a stand-in mixer whose USB calls fail in the worst way, and its USB clock on macOS 12 to 15.
 - The builds stop at a system call that Apple's headers mark as newer than macOS 12, or that hasn't been found on it (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`).
+- `sixtyapitest` and the latency tools are built for Intel and Apple silicon from macOS 12, as the driver is, and checked for calls macOS 12 lacks, so `make hwtest`'s tools run on an Intel Mac or an older macOS.
 - The debug driver counts the playback packets that USB reports as failed, in its "DBG dp result" line. The release driver is unchanged.
 
 ## [0.1.4] — 2026-12-16
