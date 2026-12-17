@@ -217,7 +217,8 @@ static void print_status(AudioObjectID dev, const SixtyModel *m) {
     printf("  Playback Frms : %llu\n", s.play_frames);
     if (s.in_safety_us) {
         printf("  Input Safety  : %g ms\n", s.in_safety_us / 1000.0);
-        printf("  Early Read    : %s\n", s.early_read == 1 ? "working" : s.early_read == 2 ? "NOT WORKING (use an input safety offset of 8 ms)" : "not judged yet");
+        printf("  Early Read    : %s\n", s.early_read == 1 ? "working" : s.early_read == 2 ? "NOT WORKING (use an input safety offset of 8 ms)" :
+               s.early_read == 3 ? "not possible on this Mac's USB (the input safety offset allows for it)" : "not judged yet");
         printf("  Input Dropouts: %llu\n", s.in_dropouts);
         printf("  USB Hubs      : %u%s\n", s.hub_depth, s.hub_depth ? "" : " (connected directly)");
     }

@@ -7,7 +7,8 @@
 //   2. GetZeroTimeStamp: a boundary has one host time, whenever it is asked for, while the clock's rate is being corrected.
 //   3. Playback after a long stall: the schedule restarts in the middle of a gap in capture, and what was missed before it
 //      isn't counted as sent too little.
-//   4. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
+//   4. The input safety offset on a USB 2 (EHCI) controller: the driver's choice, somebody's own, and no early read.
+//   5. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
@@ -176,6 +177,33 @@ int main(void) { @autoreleasepool {
     check(off < 60, "after a stall, what was missed before playback restarted isn't made up for", "");
     g_dp_started = false;
     dp_release();
+
+    // The input safety offset on a USB 2 (EHCI) controller: the driver's own choice is longer there, somebody's own setting
+    // comes first, and nothing is read early. Set as an app sets it.
+    throw_at = "";
+    AudioObjectPropertyAddress ia = { kSixtyPropInSafety, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    #define CHOOSE(us) ({ int v_ = (us); CFNumberRef n_ = CFNumberCreate(NULL, kCFNumberIntType, &v_); \
+                          OSStatus s_ = SIXTY_SetPropertyData(NULL, kObjDevice, 1, &ia, 0, NULL, sizeof n_, &n_); CFRelease(n_); s_; })
+    #define SETTING() ({ CFNumberRef n_ = NULL; UInt32 z_ = 0; int v_ = -1; \
+                         if (SIXTY_GetPropertyData(NULL, kObjDevice, 1, &ia, 0, NULL, sizeof n_, &z_, &n_) == 0 && n_) { \
+                             CFNumberGetValue(n_, kCFNumberIntType, &v_); CFRelease(n_); } v_; })
+    atomic_store(&g_late_input, false);
+    check(SETTING() == 1500, "on any other controller the driver chooses 1.5 ms", "");
+    atomic_store(&g_late_input, true);
+    in_safety_apply();
+    check(SETTING() == 6000 && atomic_load(&g_in_safety_us) == 6000, "on a USB 2 controller it chooses 6 ms", "");
+    check(CHOOSE(2000) == 0 && SETTING() == 2000, "a setting somebody chose comes first", "");
+    atomic_store(&g_late_input, false);
+    check(SETTING() == 2000, "  on any controller", "");
+    atomic_store(&g_late_input, true);
+    check(CHOOSE(6000) == 0 && atomic_load(&g_in_safety_set_us) == 0, "choosing the driver's own value gives the choice back to it", "");
+    atomic_store(&g_late_input, false);
+    check(SETTING() == 1500, "  so it is 1.5 ms again on another controller", "");
+    atomic_store(&g_late_input, true);
+    atomic_store(&g_early_state, EARLY_UNKNOWN);
+    early_read_judge();
+    check(atomic_load(&g_early_state) == EARLY_NONE, "the early read isn't judged there: it isn't possible", "");
+    atomic_store(&g_late_input, false);
 
     // The clock from frame numbers. The error: where the driver thinks the bus is, against where the stand-in's is, over 2 s
     // of refreshing as a stream does, at every point of a frame. Within half of the early read's wait (CAP_SETTLE_UF).

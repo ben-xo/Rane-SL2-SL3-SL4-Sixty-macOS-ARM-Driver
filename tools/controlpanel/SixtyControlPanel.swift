@@ -277,7 +277,7 @@ struct MixerState: Equatable {
     var replay: Bool         // ... replaying a tester's results (sixtysim replay)
     struct InputHealth: Equatable {
         let safetyUs: Int        // the input safety offset (the setting, as CoreAudio is using it)
-        let earlyRead: UInt32    // 0 not judged yet, 1 working, 2 not working
+        let earlyRead: UInt32    // 0 not judged yet, 1 working, 2 not working, 3 not possible on this Mac's USB controller
         let hubs: Int            // USB hubs between the mixer and the Mac
         let dropouts: UInt64     // IO cycles in which input wasn't captured in time, since the mixer
                                  // connected or the input safety offset changed
@@ -690,8 +690,8 @@ struct PanelView: View {
             if let input = mixer.input {
                 Picker("Input safety offset", selection: Binding(get: { input.safetyUs },
                                                                  set: { model.setInputSafety($0, mixer.model) })) {
-                    ForEach(Self.safetyChoices(input.safetyUs), id: \.self) { us in
-                        Text(Self.ms(us) + Self.safetyNote(us)).tag(us)
+                    ForEach(Self.safetyChoices(input), id: \.self) { us in
+                        Text(Self.ms(us) + Self.safetyNote(us, input)).tag(us)
                     }
                 }
                 .disabled(mixer.streaming)
@@ -761,14 +761,15 @@ struct PanelView: View {
         return note + "The settings are kept by the driver, one set for each model."
     }
 
-    /// The input safety offsets to choose from, with the current setting among them.
-    static func safetyChoices(_ setting: Int) -> [Int] {
-        let choices = [500, 1000, 1500, 2000, 3000, 4000, 8000]
-        return choices.contains(setting) ? choices : (choices + [setting]).sorted()
+    /// What the driver chooses with nothing set (in_safety_auto): more on a USB controller whose input can't be read early.
+    static func safetyDefault(_ input: MixerState.InputHealth) -> Int { input.earlyRead == 3 ? 6000 : 1500 }
+    /// The input safety offsets to choose from, with the current setting and the driver's own choice among them.
+    static func safetyChoices(_ input: MixerState.InputHealth) -> [Int] {
+        Set([500, 1000, 1500, 2000, 3000, 4000, 8000, input.safetyUs, safetyDefault(input)]).sorted()
     }
     /// Below the default, input can drop out under load.
-    static func safetyNote(_ us: Int) -> String {
-        us == 1500 ? " (default)" : us < 1500 ? " (not recommended)" : ""
+    static func safetyNote(_ us: Int, _ input: MixerState.InputHealth) -> String {
+        us == safetyDefault(input) ? " (default)" : us < safetyDefault(input) ? " (not recommended)" : ""
     }
     static func ms(_ us: Int) -> String {
         us % 1000 == 0 ? "\(us / 1000) ms" : String(format: "%.1f ms", Double(us) / 1000)

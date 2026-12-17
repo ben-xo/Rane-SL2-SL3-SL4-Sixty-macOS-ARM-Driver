@@ -561,6 +561,7 @@ static void sim_turn_on(const SixtyModel *m, bool z, int port, SimRpLoad *rp) {
     for (int i = 0; i < n; i++)
         if (ctl[i].c->cls != SIMDATA_BUTTON) atomic_store(&g_sim_cc[ctl[i].status & 0x0F][ctl[i].number], ctl[i].c->def);
     atomic_store(&g_early_state, EARLY_UNKNOWN);
+    atomic_store(&g_late_input, false);   /* no USB controller */
     atomic_store(&g_in_dropouts, 0);
     atomic_store(&g_hub_depth, hub);
     ST_LOCK();

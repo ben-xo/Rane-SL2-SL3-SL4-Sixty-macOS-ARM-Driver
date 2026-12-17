@@ -7,6 +7,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 ### Added
 
 - The driver logs a report from the mixer of a type it doesn't know, once each time the mixer connects. None has been seen. The test kit's results and the diagnostic have the driver's log, so one would show there. `make reporttest` tests it on a stand-in. Not tried on a mixer.
+- On an older Mac whose USB controller is USB 2 only, the driver chooses a 6 ms input safety offset by itself, as it can't read the input early there. Every other Mac keeps 1.5 ms (bug catalogue entry 16).
 
 ### Fixed
 

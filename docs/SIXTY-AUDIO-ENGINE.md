@@ -239,3 +239,13 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    streams before the fix and none of 51 after [measured there]. Test: `make faulttest`, on the driver's own code: after a
    124 ms gap, sent and captured stay within 10 samples; without the fix they end thousands apart. From the SL 2's
    `7c3ed63`. Not run on a mixer.
+16. **On an older Mac whose USB controller is USB 2 only, input would have gaps.** Symptom: none reported on a mixer; on an SL 2
+   on a 2010 MacBook Air (macOS 12.7.6), 13 to 31 glitches in 40 s with an input safety offset of 2 ms. Cause: the early
+   capture read doesn't work on an EHCI controller: at 48 kHz most of what it placed was wrong [measured there; inferred for
+   a mixer, whose fill template differs]. Why isn't known. Fix: on one (`AppleUSBEHCI` among the mixer's ancestors in the
+   registry) the driver reads nothing early and chooses 6 ms by itself, the smallest with no glitch there, idle and busy.
+   It is decided when the mixer is opened, before the device is listed, so no app sees it change. A setting somebody chose
+   comes first, and setting the driver's own value gives the choice back to it. Every other Mac keeps 1.5 ms.
+   `sixtypanel`, the control panel and the test kit's CAP-02 say it isn't possible on that Mac, not that it failed. Test:
+   `make faulttest`: the choice on each kind of controller, somebody's own setting, and no judgement. From the SL 2's
+   `06ec4b4`, with its `bd2c57b` (the control panel) and the test from `65e2d9a`. Not run on a mixer.
