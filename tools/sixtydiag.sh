@@ -235,13 +235,15 @@ probe_host() {
 
 # What the driver's host logged of its own in the last 24 hours, beyond the driver's log: its errors and faults,
 # its lines about USB and IOKit, and the sandbox's refusals of anything it asked. The host's processes are the
-# ones the driver's log names (its pid changes at each restart). When coreaudiod hosts the driver, only lines that
-# name the driver are kept, as coreaudiod serves every device. The two log reads are functions of their own, so
+# ones the driver's log names (its pid changes at each restart). A pid is used again by other programs, so a line also
+# has to come from a host, or be a refusal that names one. When coreaudiod hosts the driver, only lines that
+# name the driver are kept, as coreaudiod serves every device. Refusals are looked for only where they come from, the
+# kernel and sandboxd: asking every process's messages for them takes minutes. The two log reads are functions of their own, so
 # --simulate can give them canned lines in the system log's own format and the parsing below still runs.
 host_hal_lines() { /usr/bin/log show --last 1d --style compact --predicate 'subsystem == "com.rane.sixty" AND category == "HAL"' 2>/dev/null; }
 host_events() { /usr/bin/log show --last 1d --style compact --predicate "$1" 2>/dev/null; }
 probe_host_log() {
-    local lines pids own cad pred p
+    local lines pids own cad pred refused p
     lines=$(host_hal_lines)
     # The host's process, as the log names it: "com.apple.audio.Core-Audio-Driver-Service.helper[pid:tid]" on
     # macOS 27.2.1 [measured: #8], so the name is matched anywhere in its token.
@@ -253,13 +255,14 @@ probe_host_log() {
         return 0
     fi
     printf 'host pids: %s\n' "$(printf '%s ' $pids)"
-    pred=
+    pred= refused=
     for p in $pids; do
         pred="$pred${pred:+ OR }(processID == $p AND subsystem != \"com.rane.sixty\" AND (messageType >= 16 OR eventMessage CONTAINS[c] \"usb\" OR eventMessage CONTAINS[c] \"iokit\" OR eventMessage CONTAINS[c] \"ioservice\"))"
-        pred="$pred OR (eventMessage CONTAINS \"Sandbox\" AND eventMessage CONTAINS \"($p)\")"
+        refused="$refused${refused:+ OR }eventMessage CONTAINS \"($p)\""
     done
-    host_events "$pred" | awk -v cad=" $(printf '%s ' $cad)" '
-        /^Timestamp/ { next }
+    host_events "$pred OR ((processID == 0 OR process == \"sandboxd\") AND eventMessage CONTAINS \"Sandbox\" AND ($refused))" | awk -v cad=" $(printf '%s ' $cad)" '
+        /Sandbox: (com\.apple\.audio|Core ?Audio|coreaudiod)/ { print; next }
+        !/Core-Audio-Driver-Service[^[ ]*\[/ && !/ coreaudiod\[/ { next }
         { if (match($0, /\[[0-9]+:/)) { p = substr($0, RSTART + 1, RLENGTH - 2); if (index(cad, " " p " ") && $0 !~ /[Ss][Ii][Xx][Tt][Yy]/) next } print }' | tail -n 300
 }
 
@@ -348,7 +351,17 @@ if [ -n "$SIM" ]; then
                   printf '2026-12-03 10:00:01.000 Df MIDIServer[124:457] [com.rane.sixty:MIDI] read from %s/Library on %s for %s\n' "$HOME" "$(hostname -s)" "$(id -un)"; }
     probe_host() { printf 'driver_host: Core Audio Driver (SixtyDevice.driver), pid 1890, running for 01:02:03\ncoreaudiod: pid 123, running for 03:04:05\nother_driver_hosts: 2\n'; }
     host_hal_lines() { printf '2026-12-03 10:00:00.000 Df com.apple.audio.Core-Audio-Driver-Service.helper[1890:1fac7] [com.rane.sixty:HAL] [SIXTY] %s USB connected\n' "$S_PROD"; }
-    host_events() { printf '2026-12-03 10:00:00.500 E  com.apple.audio.Core-Audio-Driver-Service.helper[1890:1fac8] (IOKit) IOServiceOpen returned 0x0 (SIMULATED)\n'; }
+    # The host's own line and a refusal that names it; the same two from a program that was given its pid later, which must
+    # not be kept; and a line that shows a search of every process's messages for refusals, which would take minutes.
+    host_events() {
+        printf '%s\n' 'Timestamp               Ty Process[PID:TID]' \
+            '2026-12-03 10:00:00.500 E  com.apple.audio.Core-Audio-Driver-Service.helper[1890:1fac8] (IOKit) IOServiceOpen returned 0x0 (SIMULATED)' \
+            '2026-12-03 09:00:00.500 E  otherapp[1890:2b] usb OTHER-LINE' \
+            '2026-12-03 10:00:00.600 E  kernel[0:3c] (Sandbox) Sandbox: com.apple.audio.(1890) deny(1) REFUSED' \
+            '2026-12-03 09:00:00.600 E  kernel[0:3c] (Sandbox) Sandbox: otherapp(1890) deny(1) OTHER-REFUSED'
+        case $1 in *'((processID == 0 OR process == "sandboxd") AND eventMessage CONTAINS "Sandbox" AND (eventMessage CONTAINS "(1890)"))'*) ;;
+            *) echo 'com.apple.audio.Core-Audio-Driver-Service.helper[1890:1] EVERY-PROCESS-SEARCHED' ;; esac
+    }
     probe_serato() { printf 'serato_dj_pro: 2.5.5 at /Applications/Serato DJ Pro.app\n'; }
     probe_sys08() { printf "Rane's MIDI plug-ins: none installed\nmidiserver: arm64e\ncoremidi_lists_rane_device: yes\n"; }
 fi

@@ -1292,6 +1292,8 @@ def main():
             host = text.split("== The driver's host: its errors", 1)[-1].split("\n== ", 1)[0]
             check(re.search(r"^host pids: 1890 *$", host, re.M) is not None and "(SIMULATED)" in host,
                   f"sixtydiag {model}: the driver's host is found from its log lines (host pids: 1890), and its events listed")
+            check(re.search(r" REFUSED$", host, re.M) is not None and "OTHER" not in host and "EVERY-PROCESS" not in host,
+                  f"sixtydiag {model}: the host's refusals too, asked only of the kernel and sandboxd, and no line from a program given its pid")
             leaks = [x for x in [home, "/Users/"] if x in text]
             leaks += [u for u in users if re.search(r"(?<![A-Za-z0-9])" + re.escape(u) + r"(?![A-Za-z0-9])", text)]
             leaks += ["serial" for x in serials if x in text]
