@@ -10,7 +10,9 @@ ZIP_FILE_SIM := $(shell . tools/device.sh && echo "$$ZIP_FILE_SIM")
 ifeq ($(PKG_FILE),)
 $(error no package name: tools/device.sh is missing or sets no PKG_FILE)
 endif
-CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -DSIXTY_VERSION=\"$(VERSION)\"
+# -Werror=unguarded-availability: a call that Apple's headers mark as newer than macOS 12 stops the build
+OLDEST = -mmacosx-version-min=12.0 -Werror=unguarded-availability
+CFLAGS = -fobjc-arc -O2 $(OLDEST) -DSIXTY_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics, its debug commands and the simulated
 # mixer (plugin/SixtySim.m, docs/SIMULATOR.md), which a release build has none of
 PLUGIN_DEFS = $(if $(DEBUG),-DSIXTY_DEBUG=1 $(SIMDATA_INC))
@@ -68,7 +70,7 @@ faulttest:
 
 # miditest: host-side checks of the MIDI driver's byte handling, no mixer needed (tools/tests/miditest.c);
 # both slices are built, and the one for this Mac runs
-MIDI_CFLAGS = -O2 -Wall -Wextra -mmacosx-version-min=12.0 -Iplugin -Imidi
+MIDI_CFLAGS = -O2 -Wall -Wextra $(OLDEST) -Iplugin -Imidi
 miditest:
 	$(CC) $(ARCH) $(MIDI_CFLAGS) tools/tests/miditest.c -o tools/tests/miditest
 	tools/tests/miditest
@@ -201,7 +203,7 @@ latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h plugin/SixtyModels.h
 	@mkdir -p tools/latency/bin
-	$(CC) $(ARCH) -O2 -Wall -mmacosx-version-min=12.0 -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
+	$(CC) $(ARCH) -O2 -Wall $(OLDEST) -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
 
 # the hardware tests in one run (tools/hwtest.sh, the SL drivers' shared script: only its device block is the
 # Sixty's), on the installed driver with a mixer attached (install a debug build first, make install DEBUG=1, to
