@@ -270,3 +270,13 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    capture can't fill counts only once capture has filled one in this stream (`g_rd_served`). Test: `make faulttest`, "Input
    dropouts": no dropout before capture has caught up, one for a short read after; both fail on the code before. From the SL 2's
    `80aa1e1`. Not run on a mixer.
+19. **On a USB 2 controller, the HAL could keep the 1.5 ms input offset after coreaudiod started with the mixer attached.**
+   Symptom: none seen on a mixer. The SL 4 saw it on a USB 2 Mac after an install: a round trip of 8.8 to 9.1 ms at 64 frames,
+   the 1.5 ms figure, while its driver logged and reported 6 ms; at 1.5 ms that Mac's input comes too late [measured there,
+   2026-12-17]. Cause: the HAL reads the input offset as it sets the device up. When coreaudiod starts with the mixer attached,
+   that can be before the mixer is open, so before the driver knows it is on a USB 2 controller (`g_late_input`, entry 16), and
+   it reads 1.5 ms. The driver set the device up again only for an open on a later attempt, and compared its own two values, not
+   what the HAL had read. Fix: the driver notes the input offset the HAL last read (`g_hal_safety_us`), and after every open of
+   the mixer sets the device up again if that isn't its choice (`relist_if_hal_stale`). Test: `make faulttest`: the HAL reads
+   1.5 ms, the mixer opens on USB 2, and the HAL then reads 6 ms; it fails on the code before. From the SL 2's `56fd750`. Not
+   run on a mixer.

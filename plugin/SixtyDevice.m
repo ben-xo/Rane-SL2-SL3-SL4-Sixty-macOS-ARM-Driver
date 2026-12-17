@@ -326,6 +326,9 @@ static uint64_t g_clk_last_fix = 0;  /* captured-frame count at the last clk_tra
 #define IN_SAFETY_STORAGE_KEY  CFSTR("input safety offset us")
 static _Atomic int  g_in_safety_set_us = 0;
 static _Atomic int  g_in_safety_us = IN_SAFETY_DEFAULT_US;
+static _Atomic int  g_hal_safety_us = -1;   /* the input safety offset the HAL last read (kAudioDevicePropertySafetyOffset, input),
+                                               us; -1: not yet. It reads it as it sets the device up, which can be before the mixer is
+                                               open, so before a USB 2 controller is known (relist_if_hal_stale) */
 static _Atomic bool g_late_input = false;   /* the mixer is on an EHCI controller (usb_ensure_hid) */
 static int in_safety_auto(void) { return atomic_load(&g_late_input) ? IN_SAFETY_LATE_US : IN_SAFETY_DEFAULT_US; }
 static int in_safety_setting(void) { int us = atomic_load(&g_in_safety_set_us); return us ? us : in_safety_auto(); }
@@ -2805,6 +2808,16 @@ static void relist_device(void) {
         LOG("Device set up again: input safety offset %.1f ms", atomic_load(&g_in_safety_us) / 1000.0);
     });
 }
+/* ... if the HAL last read another offset than the driver's choice: after every open of the mixer, as the HAL can set the device
+   up before the mixer is open (when coreaudiod starts with it attached, after an install or a boot), so before g_late_input is
+   known. */
+static void relist_if_hal_stale(void) {
+    if (!g_hotplug_q) return;
+    dispatch_async(g_hotplug_q, ^{
+        int read = atomic_load(&g_hal_safety_us);
+        if (read >= 0 && read != in_safety_setting()) relist_device();
+    });
+}
 /* ... if the setting differs from the offset the device was set up with. */
 static void relist_if_safety_changed(void) {
     if (!g_hotplug_q) return;
@@ -2836,10 +2849,8 @@ static void connect_box(int attempt) {
     bool ok = usb_ensure_hid();
     pthread_mutex_unlock(&g_mutex);
     if (ok) {
-        if (attempt > 0) {
-            LOG("%{public}s opened on attempt %d", sixty_model()->product, attempt + 1);
-            relist_if_safety_changed();   /* the device was listed before the mixer was open, so before g_late_input was known */
-        }
+        if (attempt > 0) LOG("%{public}s opened on attempt %d", sixty_model()->product, attempt + 1);
+        relist_if_hal_stale();   /* the HAL may have set the device up before the mixer was open, so before g_late_input was known */
         /* Enable the reports again once the box has surely finished starting up (settle_check). */
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
                        ^{ settle_check(); });
@@ -3422,6 +3433,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *(UInt32*)outData = (sc == kAudioObjectPropertyScopeOutput) ? out_latency_frames() : IN_DEVICE_LATENCY_FRAMES;
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertySafetyOffset:
+                if (sc == kAudioObjectPropertyScopeInput) atomic_store(&g_hal_safety_us, atomic_load(&g_in_safety_us));
                 *(UInt32*)outData = (sc == kAudioObjectPropertyScopeInput) ? in_safety_frames() : out_safety_frames();
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyIsHidden: *(UInt32*)outData = 0; *outSize = sizeof(UInt32); return 0;

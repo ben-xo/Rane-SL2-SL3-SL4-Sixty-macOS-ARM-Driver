@@ -55,6 +55,14 @@ static void maybe_throw(SEL s) {
 - (id)forwardingTargetForSelector:(SEL)s { printf("FAIL: the stand-in has no %s\n", sel_getName(s)); exit(1); }
 @end
 
+// The HAL, as far as these tests need it: told of changes, with nothing kept.
+static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) { return 0; }
+static OSStatus host_copy(AudioServerPlugInHostRef h, CFStringRef k, CFPropertyListRef *v) { *v = NULL; return kAudioHardwareUnknownPropertyError; }
+static OSStatus host_write(AudioServerPlugInHostRef h, CFStringRef k, CFPropertyListRef v) { return 0; }
+static OSStatus host_delete(AudioServerPlugInHostRef h, CFStringRef k) { return 0; }
+static OSStatus host_config(AudioServerPlugInHostRef h, AudioObjectID o, UInt64 a, void *i) { return 0; }
+static AudioServerPlugInHostInterface host = { host_changed, host_copy, host_write, host_delete, host_config };
+
 static int failed;
 static void check(bool ok, const char *what, const char *where) {
     printf("%s: %s%s%s\n", ok ? "PASS" : "FAIL", what, *where ? ": " : "", where);
@@ -213,6 +221,27 @@ int main(void) { @autoreleasepool {
     check(atomic_load(&g_in_dropouts) == 1, "once a read has been filled, one capture can't fill is a dropout", "");
     SIXTY_StopIO(NULL, kObjDevice, 7);
     atomic_store(&g_late_input, false);
+
+    // The input safety offset the HAL reads, when coreaudiod starts with the mixer attached: it can set the device up before the
+    // mixer is open, so at 1.5 ms. Once the mixer is open on a USB 2 controller, the device is set up again, and the HAL reads 6 ms.
+    g_host = &host;
+    atomic_store(&g_late_input, false);
+    in_safety_apply();
+    AudioObjectPropertyAddress sa = { kAudioDevicePropertySafetyOffset, kAudioObjectPropertyScopeInput, kAudioObjectPropertyElementMain };
+    UInt32 frames = 0, fsize = sizeof frames;
+    SIXTY_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
+    bool early = atomic_load(&g_hal_safety_us) == 1500;
+    plug_in();
+    atomic_store(&g_late_input, true);   // as the open finds the controller
+    g_hpipe_in = (id)[Standin new]; g_hpipe_out = (id)[Standin new];   // already open, so the open doesn't look again
+    connect_box(0);
+    usleep(900 * 1000);
+    SIXTY_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
+    check(early && atomic_load(&g_in_safety_us) == 6000 && atomic_load(&g_hal_safety_us) == 6000,
+          "the HAL read 1.5 ms before the mixer opened on USB 2: set up again, it reads 6 ms", "");
+    atomic_store(&g_late_input, false);
+    in_safety_apply();
+    g_host = NULL;
 
     // The mixer's playback reserve: at 48 kHz, 6 samples a packet. A stream's first two packets carry one more each, the
     // steering then holds sent - captured at the reserve, and the latency reported has it.
