@@ -5,7 +5,8 @@
 //   - the window is told only of a change: refreshing a state that hasn't changed tells it nothing; a climbing dropout count,
 //     only as its warning first shows, then at most every 5 s;
 //   - the meters: 20 updates a second, falling 180 dB a second, one colour for the level; drawn outside SwiftUI, a meter's bar
-//     covers its level's share of its width, and 100 ticks of 22 meters cost under 40 ms of CPU;
+//     covers its level's share of its width, a move under a pixel changes no layer, and 100 ticks of 22 meters cost under
+//     40 ms of CPU;
 //   - the Sound Settings link, for this macOS (the macOS 12 one only on macOS 12).
 
 import AppKit
@@ -90,6 +91,13 @@ enum ControlPanelTest {
         meters.attach(bar, channel: 3)
         meters.levels[3] = -30
         check("a meter at -30 dB covers half its width", String(format: "%.2f", bar.fraction), "0.50")
+        // A level that stays within a pixel (-30.1 dB is 99.67 of 200 pixels, which rounds to 100, as -30 does) changes no layer;
+        // one that moves more, does.
+        let before = bar.commits
+        for d: Float in [-30.1, -30.05, -30.1, -30.0] { meters.levels[3] = d }
+        check("a meter that moves under a pixel: its layers changed", "\(bar.commits - before)", "0")
+        meters.levels[3] = -20
+        check("  and one that moves more: changed", "\(bar.commits - before)", "1")
         check("100 meter ticks cost under 40 ms of CPU here", spent < 40 ? "yes" : String(format: "no, %.0f ms", spent), "yes")
         shown.orderOut(nil)
         // The Sound Settings link: System Settings' Sound pane from macOS 13, System Preferences' on macOS 12.
