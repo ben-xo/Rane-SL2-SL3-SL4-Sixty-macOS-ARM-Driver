@@ -170,6 +170,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `plugin/SixtyDevice.m` | the SL 2's `fix/older-macos`: `f1ec909`, its `clk_reset` part | a new timeline clears `clk_zero`'s last answer | the rest is about a rate change, which these mixers don't have |
 | `plugin/SixtyDevice.m`, `tools/latency/sixtydbg.c`, `tools/latency/README.md`, `tools/tests/usbfaulttest.m` | the SL 2's `fix/older-macos`: `74652a9`, with `6fe9c24`'s debug hook | two samples more in the mixer's playback reserve | the most a packet holds is the model's (`pkt_out / frame_out`, 7 frames); the FX2's buffering read in each model's firmware first |
 | `Makefile`, `tools/macos12-calls.txt`, `tools/shared.txt` | the SL 2's `fix/older-macos`: `c29376f`, `df29abe` | the test tools built universal from macOS 12, and checked | the shared list as the SL 2 has it |
+| `plugin/SixtyDevice.m`, `tools/tests/usbfaulttest.m` | the SL 2's `fix/older-macos`: `80aa1e1` | a stream's start isn't counted as an input dropout | none |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and

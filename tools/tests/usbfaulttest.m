@@ -193,6 +193,27 @@ int main(void) { @autoreleasepool {
     g_dp_started = false;
     dp_release();
 
+    // Input dropouts: a read capture can't fill counts only once capture has caught up with ReadInput in this stream. Before, the
+    // stream is still starting (on a USB 2 controller, where nothing is read early, one cycle in every stream: 20 of 20 on an SL 2
+    // with macOS 12.7.6). Capture has reached 1000 on the timeline; the HAL reads 128 frames at a time.
+    throw_at = "";
+    plug_in();
+    atomic_store(&g_late_input, true);   // no early read: only completed captures count
+    bool reading = SIXTY_StartIO(NULL, kObjDevice, 7) == 0;
+    atomic_store(&g_in_dropouts, 0);
+    atomic_store(&g_cap_head, 1000);
+    static float in[128 * 16];
+    AudioServerPlugInIOCycleInfo cycle = {0};
+    #define READ_AT(p) (cycle.mInputTime.mSampleTime = (p), \
+        SIXTY_DoIOOperation(NULL, kObjDevice, kObjStreamIn, 7, kAudioServerPlugInIOOperationReadInput, 128, &cycle, in, NULL))
+    READ_AT(950);
+    check(reading && atomic_load(&g_in_dropouts) == 0, "a stream's first read, before capture has caught up: no dropout", "");
+    READ_AT(800);
+    READ_AT(950);
+    check(atomic_load(&g_in_dropouts) == 1, "once a read has been filled, one capture can't fill is a dropout", "");
+    SIXTY_StopIO(NULL, kObjDevice, 7);
+    atomic_store(&g_late_input, false);
+
     // The mixer's playback reserve: at 48 kHz, 6 samples a packet. A stream's first two packets carry one more each, the
     // steering then holds sent - captured at the reserve, and the latency reported has it.
     clk_reset();

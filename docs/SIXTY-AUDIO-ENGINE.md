@@ -260,3 +260,12 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    and the DSP hold after it isn't read. Test: `make faulttest` checks a stream's first packets and the latency reported;
    `sixtydbg reserve <n>` (debug build) sets n more or fewer. From the SL 2's `74652a9`, with its `6fe9c24` (the hook). Not run
    on a mixer.
+18. **On a USB 2 controller, every stream's start would count as an input dropout.** Symptom: none seen on a mixer; on an SL 2 on a
+   Mac whose USB controller is EHCI, "Input Dropouts" grew by one with every stream, however long, with no gap in the audio: 20 of
+   20 streams on macOS 12.7.6 [measured there]. hwtest's "early capture read working" failed on it, and the control panel would
+   have told the owner to raise the input safety offset, which doesn't help. Cause: a dropout was any read capture couldn't fill,
+   from the stream's first capture on. On such a controller nothing is read early (entry 16), and the stream's first read comes
+   before its input has caught up with it: the stream is starting, not late. This driver counts the same way [read]. Fix: a read
+   capture can't fill counts only once capture has filled one in this stream (`g_rd_served`). Test: `make faulttest`, "Input
+   dropouts": no dropout before capture has caught up, one for a short read after; both fail on the code before. From the SL 2's
+   `80aa1e1`. Not run on a mixer.
