@@ -64,6 +64,7 @@ A test build: the driver should now play and record on macOS 12 to 15 and open t
 - The builds stop at a system call that Apple's headers mark as newer than macOS 12, or that hasn't been found on it (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`).
 - `sixtyapitest` and the latency tools are built for Intel and Apple silicon from macOS 12, as the driver is, and checked for calls macOS 12 lacks, so `make hwtest`'s tools run on an Intel Mac or an older macOS.
 - `make controlpaneltest`: what the Sixty Control Panel decides by itself, on its own source with no mixer.
+- `make package` first runs `make hosttests`: every test that needs no mixer, so no package is built from a tree that fails one.
 - The debug driver counts the playback packets that USB reports as failed, in its "DBG dp result" line. The release driver is unchanged.
 
 ## [0.1.4] — 2026-12-16

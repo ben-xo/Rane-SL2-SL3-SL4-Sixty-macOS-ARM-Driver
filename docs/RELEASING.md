@@ -44,7 +44,8 @@ make package STRICT=1   # build/RaneSixty-macOS-Universal.pkg and build/Rane-Six
 For a test package with its own numeric version, pass it without changing `VERSION` (for example,
 `make package VERSION=0.1.4`). The package, driver, tools, control panel and test kit all receive that version.
 
-`build-pkg.sh` builds everything from source (the release driver, no debug code) and fills the version into
+`make package` first runs `make hosttests`, every test that needs no mixer, and stops at the first that fails.
+`build-pkg.sh` then builds everything from source (the release driver, no debug code) and fills the version into
 the installer's pages. `make package` then runs `tools/check-package.sh`, which must end in `check-package:
 PASS`. It checks, without installing anything:
 - the payload against `Installer/package/payload.txt` (change that list in the same commit as anything that
@@ -92,8 +93,8 @@ cp build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip .
 
 Test the release as for any change. Without a mixer:
 - the builds and host-side tests `AGENTS.md`'s "Testing" lists: `make plugin`, `make plugin DEBUG=1` (each
-  with `check-kernel-buffers`), and `make captest reporttest faulttest sixctest apisettest miditest midipushtest kittest sixstest
-  simtest mixtest flashargstest usbmatchtest`;
+  with `check-kernel-buffers`), and `make hosttests` (`captest reporttest faulttest sixctest apisettest miditest midipushtest
+  kittest sixstest simtest mixtest flashargstest usbmatchtest controlpaneltest`), which `make package` has run already;
 - the run-through, with no mixer attached, in one window with one sudo prompt, on the committed package, so that what
   it tests is the file the release ships:
 

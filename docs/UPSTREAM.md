@@ -174,6 +174,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `plugin/SixtyStatus.h`, `plugin/SixtyDevice.m`, `tools/controlpanel/SixtyControlPanel.swift`, `tools/controlpanel/test-control-panel.{sh,swift}`, `Makefile` | the SL 2's `fix/older-macos`: `faa6ab2` | the status carries the offset the driver chooses (`in_safety_auto_us`), and the panel's menu takes its default from it | the field goes where the packet had padding, so its size stays 136; the panel test is the Sixty's own, its checks the SL 2's |
 | `tools/controlpanel/SixtyControlPanel.swift` | the SL 2's `fix/older-macos`: `5f9498e`, `4f8ad82` | the panel's sections drawn by hand on macOS 12 (`PanelSection`, `SwitchRow`), and the Sound Settings link there | `PanelSection` also takes a header with no footer, as the Sixty's first section has; the switches are the beat-clock settings |
 | `tools/controlpanel/SixtyControlPanel.swift`, `tools/controlpanel/test-control-panel.swift` | the SL 2's `fix/older-macos`: `bbc2596` | the meters at 20 Hz, each one plain fill | none |
+| `Makefile`, `docs/RELEASING.md` | the SL 2's `fix/older-macos`: `58638fb` | `make package` runs every host test first (`make hosttests`) | this driver's own tests; CONTRIBUTING's and AGENTS.md's lists wait for Ben's word, as the SL 2's does |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and

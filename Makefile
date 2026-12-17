@@ -141,7 +141,12 @@ flash:
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION); then
 # the package's static checks (tools/check-package.sh: the payload against Installer/package/payload.txt,
 # architectures, signatures, versions, Serato's kext version check, every script's syntax). Installs nothing.
-package:
+# hosttests: every test that needs no mixer and is safe with one attached (the driver's code on stand-ins and on the host,
+# the simulated mixer, the MIDI driver, the Api frameworks, the control panel, the kit, the flasher's arguments), each
+# ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
+hosttests: captest reporttest faulttest sixctest apisettest miditest midipushtest kittest sixstest simtest mixtest flashargstest usbmatchtest controlpaneltest
+
+package: hosttests
 	Installer/build-pkg.sh $(VERSION)
 	tools/check-package.sh build/$(PKG_FILE) $(VERSION)
 
@@ -289,4 +294,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/reporttest tools/tests/usbfaulttest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
