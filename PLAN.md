@@ -3,10 +3,9 @@
 This is the plan for the driver: what it reuses from the Rane SL 4 driver, what is new, and the order of the work.
 It covers the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four and Sixty-Eight.
 
-**One mixer has run the driver so far: a tester's Sixty-Four** (#8). No maintainer has a Sixty-series mixer, so
-the work goes ahead untested and is pushed as it is. The facts about the mixers below come from Rane's 2.0.0b3 Mac
-drivers, the firmware inside them, or Serato DJ Pro 2.5.5's device descriptions and code, except those #8
-measured on its Sixty-Four, listed under "Measured so far". Each fact is marked:
+The facts about the mixers below come from Rane's 2.0.0b3 Mac drivers, the firmware inside them, or Serato DJ Pro
+2.5.5's device descriptions and code, except those measured on a mixer, listed under "Measured so far". Each fact is
+marked:
 
 - **[read]**: taken from Rane's or Serato's binaries, descriptors or firmware. The file and symbol or address is
   given.
