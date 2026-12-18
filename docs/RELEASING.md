@@ -38,7 +38,7 @@ In `CHANGELOG.md`, turn `## [Unreleased]` into
 ## 3. Build and check the installers
 
 ```bash
-make package STRICT=1   # build/RaneSixty-macOS-Universal.pkg and build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
+make package STRICT=1   # build/RaneSixty-macOS-Universal.pkg and build/Rane-Sixty-Installer-macOS-Universal.zip
 ```
 
 For a test package with its own numeric version, pass it without changing `VERSION` (for example,
@@ -86,7 +86,7 @@ Then copy the results over the committed installers and commit them on their own
 
 ```bash
 cp build/RaneSixty-macOS-Universal.pkg Installer/
-cp build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip .
+cp build/Rane-Sixty-Installer-macOS-Universal.zip .
 ```
 
 ## 4. Test, and push to main (from the first full release, raise a pull request)
@@ -152,12 +152,12 @@ Macs, the last one, came out with 0.2.0, which has the fix, and its section says
 ```bash
 D=$(mktemp -d)
 git show $C:Installer/RaneSixty-macOS-Universal.pkg > $D/RaneSixty-macOS-Universal.pkg
-git show $C:Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip > $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
+git show $C:Rane-Sixty-Installer-macOS-Universal.zip > $D/Rane-Sixty-Installer-macOS-Universal.zip
 export GAPS=''
 { echo '**Tested on one Sixty-Four so far** (#8), with 0.1.1: the driver changes since then haven'"'"'t been tried on a mixer. The Sixty-One, Sixty-Two and Sixty-Eight have never been tried, nor any mixer on macOS 12 to 15 or on an Intel Mac. Never test before a gig. Nor on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels low. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
   echo
   echo '**Quick start: testing with your mixer**'
-  echo '1. Download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip` below and double-click it. In the `Rane-Sixty-Installer` folder, double-click `Install.command` and approve it when macOS asks (with your Mac'"'"'s password or Touch ID). The first time, macOS blocks it (see below); it then unblocks the rest of the folder.'
+  echo '1. Download `Rane-Sixty-Installer-macOS-Universal.zip` below and double-click it. In the `Rane-Sixty-Installer` folder, double-click `Install.command` and approve it when macOS asks (with your Mac'"'"'s password or Touch ID). The first time, macOS blocks it (see below); it then unblocks the rest of the folder.'
   echo '2. Plug the mixer into the Mac with its USB cable.'
   echo '3. Double-click `Test-Kit.command` and follow it to the end (about 18 min on a Sixty-Four; not yet timed on the other models. That'"'"'s without the optional steps).'
   echo '4. [Open a new issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose), choose your mixer'"'"'s "test report", and drag in the file the kit'"'"'s last lines name: the zip it left on your Desktop.'
@@ -171,11 +171,11 @@ export GAPS=''
   git show $C:CHANGELOG.md | awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[/{if(f)exit} f && /^### Known gaps/{g=1;print;next} g && /^### /{gaps()} f && /^### (Added|.*for people working on the driver)/{exit} f END{gaps()} function gaps(){if(!p && ENVIRON["GAPS"] != "")print ENVIRON["GAPS"] "\n"; p=1; g=0}'
   echo 'Everything in this build: [CHANGELOG.md](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/vX.Y.Z/CHANGELOG.md).'
   echo; echo '**SHA-256**'; echo '```'
-  (cd $D && shasum -a 256 RaneSixty-macOS-Universal.pkg Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip)
+  (cd $D && shasum -a 256 RaneSixty-macOS-Universal.pkg Rane-Sixty-Installer-macOS-Universal.zip)
   echo '```'; } > $D/notes.md
 gh release create vX.Y.Z -R ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver --verify-tag --prerelease \
     --title "Rane Sixty-series driver X.Y.Z" --notes-file $D/notes.md \
-    $D/RaneSixty-macOS-Universal.pkg $D/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip
+    $D/RaneSixty-macOS-Universal.pkg $D/Rane-Sixty-Installer-macOS-Universal.zip
 ```
 
 Check that what GitHub serves is what was committed:

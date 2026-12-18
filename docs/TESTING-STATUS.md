@@ -35,7 +35,7 @@ Serato DJ Pro 2.5.5 accepted it and played through it. The driver changes made s
 mixer.
 
 **What to test.**
-1. Download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip` from the release, unzip it, and read `README.txt` (in
+1. Download `Rane-Sixty-Installer-macOS-Universal.zip` from the release, unzip it, and read `README.txt` (in
    Spanish: the `Español` folder, `LEEME.txt`).
 2. Run `Install.command`. The first time, macOS blocks it: `README.txt`, "IF MACOS BLOCKS IT", says what to do.
 3. Plug in your mixer, keep its master, booth and headphone levels down, and run `Test-Kit.command`. It is
