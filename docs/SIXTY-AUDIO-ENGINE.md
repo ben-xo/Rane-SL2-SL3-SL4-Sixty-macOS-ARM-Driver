@@ -190,3 +190,96 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    report: in the release build only `hid_read`'s completion and `usb_ensure_hid` have different instructions, addresses
    aside [measured: both slices' disassembly, before and after]. Test: `make reporttest`, the driver's own source on a
    stand-in for the mixer. From the SL 3's `933042b`. Not run on a mixer.
+11. **On macOS 12 to 15 no stream starts.** Symptom: none reported on a mixer; on the SL 2 (its #59, macOS 12.7.6) the box
+   opened, and the first app to play or record through it got nothing: "-[IOUSBHostDevice currentMicroframeWithTime:error:]:
+   unrecognized selector", which the log has under CoreFoundation. This driver made the same call, so every release up to
+   0.1.4 has it [read]. Cause: the USB frame clock came from that call alone, which no macOS from 12 to 15 has; Apple's
+   headers don't say which macOS it is for, so the compiler gives no warning; `tools/check-macos-calls.sh` now looks for such
+   calls in the built programs. Fix: the driver asks the opened device for it.
+   Where it isn't there, `frameNumberWithTime:` gives the 1 ms frame's number and the time of the call, anywhere in the
+   frame, so the driver asks until the number changes, which is the frame's start (`fn_edge`). What uses the clock is as it
+   was, and so is the latency it reports. Nothing changes on macOS 26 and later. On an SL 2 on macOS 12.7.6 frame starts lay
+   within 0.005 ms of a straight line [measured there]. Test: `sixtydbg oldclock 1` (debug build) uses it on any macOS, and
+   the log at the stream's stop says how far it was from the newer call; `make faulttest` measures it on a stand-in. From the SL 2's `98e0b06`. Not run on a mixer.
+12. **An exception from a USB call leaves the driver locked.** Symptom: none reported on a mixer; on the SL 2, after entry
+   11's exception the driver answered nothing: an unplug went unnoticed and its panel hung, until the audio system was
+   restarted. Cause: the exception left `StartIO` with `g_mutex` locked, and every other way into the driver waits for it.
+   Fix: every USB call made under `g_mutex` is in `usb_ensure_hid`, `usb_open_all`, `usb_stop_streaming`, `usb_close_all` or
+   `hid_cmd`, and an exception ends there (`usb_guard`): it is logged, the mixer is closed, the caller gets an error, and the
+   next use opens the mixer again. In `hid_cmd` only the command fails, and the mixer stays open: it holds the HID locks
+   that closing it needs. The driver is built with `-fobjc-arc-exceptions`, so what the interrupted function held
+   is released too. Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a
+   connect and a command; the locks are free afterwards and the next stream starts. It also measures entry 11's clock
+   against a stand-in's own frames. From the SL 2's `6fc3271`. Not run on a mixer.
+13. **On an Intel Mac the driver can't open the mixer.** Symptom: none reported on a mixer; on the SL 2 (its #59 and #60),
+   "Failed to open IOUSBHostDevice", 0xE00002C7, at every connect. Cause: the mixer was looked for as an `IOUSBDevice`. On
+   Apple silicon one registry entry answers to that name and to `IOUSBHostDevice`; on Intel they are two objects, and
+   IOUSBHost opens only the second [read: the SL 2 tester's report]. Fix: the driver, `sixtyflash`, `sixtypanel` and the Api
+   frameworks look for `IOUSBHostDevice`, and the driver opens only `IOUSBHostInterface` children. The test kit and the
+   control panel already did. The diagnostic lists what each name gives. Test: `make usbmatchtest` checks the name the
+   driver asks for, as no Apple silicon Mac shows the difference. The SL 2's testers open theirs with the same change on
+   macOS 12.7.6. From the SL 2's `74301ef`. Not run with a mixer on an Intel Mac.
+14. **The same period boundary came back with different host times.** Symptom: none reported on a mixer; on an SL 2 with
+   macOS 12.7.6, once a stream could start, an IO cycle was skipped about every 46 ms. Cause: `GetZeroTimeStamp` worked the
+   latest boundary's host time out again at each call, from the line as it was by then. `clk_track` corrects the line's rate
+   every 2048 captured frames, so the same boundary moved by some microseconds, and macOS 12's HAL then skipped a cycle
+   [measured: the SL 2, at each correction]. macOS 27's doesn't show it. Fix: a boundary once given keeps its host time
+   (`clk_zero`, `g_zts_*`); the next is on the corrected line. The line and its corrections are unchanged. A correction
+   reaches the HAL at the next boundary, up to 0.34 s later; until then its timeline is at most 5.8 samples from the
+   driver's for a mixer 300 ppm off, against margins of 1.5 ms (input) and 1.0 ms (the write guard) [simulated by the SL 2,
+   at 44.1 kHz]. Test: `make faulttest` asks while the rate is being corrected: each boundary has one host time. It fails
+   on the code before. On the SL 2, macOS 12.7.6 skipped 101 cycles in 5 s before and none after, and macOS 27 gave the same
+   round trips. From the SL 2's `d13a864`. Not run on a mixer.
+15. **After a long USB stall, playback could stay silent.** Symptom: none reported on a mixer; on an SL 2, every sample from
+   the apps was counted late while the stream went on, until another restart of the schedule or a new stream. Cause: a stall
+   that runs the 128 ms schedule dry restarts it (`dp_anchor`), and capture restarts too (`cap_submit`), each 8 ms ahead. If
+   capture's first frame is the schedule's first or later, its completion brings the silence filled in for the whole gap,
+   and `dp_track_capture` counted all of it as captured since the restart. So `dp_packet_frames` sent up to 7 samples a
+   packet to catch up on audio the mixer had never been short of; the schedule's positions ran ahead by as much, and every
+   write came too late. Fix: of the filled frames, only those from the restart on count. The code is the same in every
+   release up to 0.1.4, on every macOS [read]. On the SL 2 with macOS 27, a stall aimed at a stream's start silenced 5 of 51
+   streams before the fix and none of 51 after [measured there]. Test: `make faulttest`, on the driver's own code: after a
+   124 ms gap, sent and captured stay within 10 samples; without the fix they end thousands apart. From the SL 2's
+   `7c3ed63`. Not run on a mixer.
+16. **On an older Mac whose USB controller is USB 2 only, input would have gaps.** Symptom: none reported on a mixer; on an SL 2
+   on a 2010 MacBook Air (macOS 12.7.6), 13 to 31 glitches in 40 s with an input safety offset of 2 ms. Cause: the early
+   capture read doesn't work on an EHCI controller: at 48 kHz most of what it placed was wrong [measured there; inferred for
+   a mixer, whose fill template differs]. Why isn't known. Fix: on one (`AppleUSBEHCI` among the mixer's ancestors in the
+   registry) the driver reads nothing early and chooses 6 ms by itself, the smallest with no glitch there, idle and busy.
+   It is decided when the mixer is opened, before the device is listed, so no app sees it change. A setting somebody chose
+   comes first, and setting the driver's own value gives the choice back to it. Every other Mac keeps 1.5 ms.
+   `sixtypanel`, the control panel and the test kit's CAP-02 say it isn't possible on that Mac, not that it failed. Test:
+   `make faulttest`: the choice on each kind of controller, somebody's own setting, and no judgement. From the SL 2's
+   `06ec4b4`, with its `bd2c57b` (the control panel) and the test from `65e2d9a`. Not run on a mixer.
+17. **On the SL 2, the audio slipped by one sample, once, when a second box streamed on the same USB bus.** Not seen on a mixer,
+   nor tried. On the SL 2 at 48 kHz, beside an SL 4: 13 streams of 15, 1 to 3 s in [measured there]. Cause there: its playback
+   ran dry by one sample: the balancing let its reserve sink by about one sample in a stream's first seconds, and the other
+   box's packets, first on the bus, made its own arrive later. The mixers balance playback with the same code [read]. Fix:
+   two samples more in reserve (`DP_RESERVE`), carried as silence by a stream's first two packets (7 frames each, the most a
+   packet holds); `dp_packet_frames` steers sent − captured to it. Each sample plays two samples (0.04 ms) later, and the
+   output latency reported says so. The FX2 holds two packets of playback (EP6CFG `0x9A`, every model [read]); what the FPGA
+   and the DSP hold after it isn't read. Test: `make faulttest` checks a stream's first packets and the latency reported;
+   `sixtydbg reserve <n>` (debug build) sets n more or fewer. From the SL 2's `74652a9`, with its `6fe9c24` (the hook). Not run
+   on a mixer.
+18. **On a USB 2 controller, every stream's start would count as an input dropout.** Symptom: none seen on a mixer; on an SL 2 on a
+   Mac whose USB controller is EHCI, "Input Dropouts" grew by one with every stream, however long, with no gap in the audio: 20 of
+   20 streams on macOS 12.7.6 [measured there]. hwtest's "early capture read working" failed on it, and the control panel would
+   have told the owner to raise the input safety offset, which doesn't help. Cause: a dropout was any read capture couldn't fill,
+   from the stream's first capture on. On such a controller nothing is read early (entry 16), and the stream's first read comes
+   before its input has caught up with it: the stream is starting, not late. This driver counts the same way [read]. Fix: a read
+   capture can't fill counts only once capture has filled one in this stream (`g_rd_served`). Test: `make faulttest`, "Input
+   dropouts": no dropout before capture has caught up, one for a short read after; both fail on the code before. From the SL 2's
+   `80aa1e1`. Not run on a mixer.
+19. **On a USB 2 controller, the HAL could keep the 1.5 ms input offset after coreaudiod started with the mixer attached.**
+   Symptom: none seen on a mixer. The SL 4 saw it on a USB 2 Mac after an install: a round trip of 8.8 to 9.1 ms at 64 frames,
+   the 1.5 ms figure, while its driver logged and reported 6 ms; at 1.5 ms that Mac's input comes too late [measured there,
+   2026-12-17]. Cause: the HAL reads the input offset as it sets the device up. When coreaudiod starts with the mixer attached,
+   that can be before the mixer is open, so before the driver knows it is on a USB 2 controller (`g_late_input`, entry 16), and
+   it reads 1.5 ms. The driver set the device up again only for an open on a later attempt, and compared its own two values, not
+   what the HAL had read. Fix: the driver notes the input offset the HAL last read (`g_hal_safety_us`), and after every open of
+   the mixer sets the device up again if that isn't its choice (`relist_if_hal_stale`). A stream running then puts that off, so
+   it is tried again once nothing has streamed for a second (`relist_after_idle`): not at the stop itself, where an app's brief
+   stop would lose the device. Whether the HAL reads the offset again at a configuration change, in place of a relist, isn't
+   measured. Test: `make faulttest`: the HAL reads 1.5 ms, the mixer opens on USB 2, and the HAL then reads 6 ms; and with a
+   stream running at the open, 6 ms a second after it stops. Each fails on the code before. From the SL 2's `56fd750` and
+   `b11f04b`. Not run on a mixer.

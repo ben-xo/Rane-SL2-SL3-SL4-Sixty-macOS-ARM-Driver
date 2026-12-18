@@ -179,8 +179,12 @@ enum SixtyDriver {
         return peaks
     }
 
-    /// System Settings' Sound pane, where the mixer can be chosen as the input device.
-    static let soundSettings = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension")
+    /// System Settings' Sound pane, where the mixer can be chosen as the input device. On macOS 12 it is System
+    /// Preferences' Sound pane, which has another identifier.
+    static var soundSettings: URL? {
+        if #available(macOS 13, *) { return URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") }
+        return URL(string: "x-apple.systempreferences:com.apple.preference.sound")
+    }
     /// Audio MIDI Setup, which shows the mixer's audio device (its channels and format) and its MIDI device.
     static let audioMIDISetup = URL(fileURLWithPath: "/System/Applications/Utilities/Audio MIDI Setup.app")
 
@@ -277,10 +281,15 @@ struct MixerState: Equatable {
     var replay: Bool         // ... replaying a tester's results (sixtysim replay)
     struct InputHealth: Equatable {
         let safetyUs: Int        // the input safety offset (the setting, as CoreAudio is using it)
-        let earlyRead: UInt32    // 0 not judged yet, 1 working, 2 not working
+        let safetyAutoUs: Int    // what the driver chooses with no setting, for this USB controller; 0 from an older driver
+        let earlyRead: UInt32    // 0 not judged yet, 1 working, 2 not working, 3 not possible on this Mac's USB controller
         let hubs: Int            // USB hubs between the mixer and the Mac
         let dropouts: UInt64     // IO cycles in which input wasn't captured in time, since the mixer
                                  // connected or the input safety offset changed
+        /// These, with the counts of another.
+        func withCounts(of o: InputHealth) -> InputHealth {
+            InputHealth(safetyUs: safetyUs, safetyAutoUs: safetyAutoUs, earlyRead: earlyRead, hubs: hubs, dropouts: o.dropouts)
+        }
     }
 }
 
@@ -311,13 +320,16 @@ func rateName(_ hz: Int) -> String {
 
 @MainActor
 final class PanelModel: ObservableObject {
-    @Published var state: PanelState = .noMixer
-    @Published var driverVersion: String?
+    /// What the window shows. refresh() sets them every half second; only a different value tells the window, which otherwise
+    /// renders itself again each time [measured on the SL 2's panel: on a 2010 MacBook Air with macOS 12.7.6, the window's
+    /// updates and layout took most of the panel's 39% of a core, 2026-12-17].
+    var state: PanelState = .noMixer { willSet { if newValue != state { objectWillChange.send() } } }
+    var driverVersion: String? { willSet { if newValue != driverVersion { objectWillChange.send() } } }
     /// A short-lived message about something the user just tried or the mixer just reported (shown with
     /// the warnings).
     @Published var notice: String?
     private var noticeGeneration = 0
-    /// The level meters, which read the device this model finds (not published: they redraw alone).
+    /// The level meters, which read the device this model finds (outside SwiftUI: they draw alone).
     let meters = MeterModel()
     private var timer: Timer?
     private(set) var device: AudioObjectID?
@@ -385,7 +397,7 @@ final class PanelModel: ObservableObject {
             String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
         }
         let known = s.version_maj != 0 || s.version_min != 0
-        state = .connected(MixerState(
+        state = holdingCounts(.connected(MixerState(
             model: model,
             streaming: s.streaming != 0,
             sampleRate: Int(s.sample_rate),
@@ -398,11 +410,31 @@ final class PanelModel: ObservableObject {
             outputLatencyMs: Double(SixtyDriver.latencyFrames(dev, kAudioObjectPropertyScopeOutput)) * 1000 / rate,
             inputLatencyMs: Double(SixtyDriver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
             input: s.in_safety_us == 0 ? nil : MixerState.InputHealth(
-                safetyUs: Int(s.in_safety_us), earlyRead: s.early_read,
+                safetyUs: Int(s.in_safety_us), safetyAutoUs: Int(s.in_safety_auto_us), earlyRead: s.early_read,
                 hubs: Int(s.hub_depth), dropouts: s.in_dropouts),
             midi: SixtyDriver.midiSettings(dev, pid: model.pid),
             simulated: s.simulated != 0,
-            replay: s.simulated == UInt32(SIXTY_SIMULATED_REPLAY)))
+            replay: s.simulated == UInt32(SIXTY_SIMULATED_REPLAY))))
+    }
+
+    /// The dropout count climbs with every IO cycle input is late, many times a second under load. Each change would redraw
+    /// the whole window [the SL 2's panel: a slider's redraw alone was about 25 ms of CPU on a 2010 MacBook Air with macOS
+    /// 12.7.6, inferred from a sample, 2026-12-17]. So a state whose count alone changed keeps the count shown before, unless
+    /// a warning's text would change, and then only countsEvery after the last time it was shown. A warning that wasn't there
+    /// before shows at once.
+    static let countsEvery: TimeInterval = 5
+    static var countsEveryForTest: TimeInterval?   // the test's own wait, in place of countsEvery
+    private var countsShown = Date.distantPast
+    func holdingCounts(_ next: PanelState) -> PanelState {
+        guard case .connected(var mixer) = next, case .connected(let shown) = state,
+              let fresh = mixer.input, let before = shown.input else { return next }
+        let held = fresh.withCounts(of: before)
+        if held != before { return next }   // more than the count changed
+        let was = PanelView.warnings(shown), now = PanelView.warnings(mixer)
+        if was == now { mixer.input = held; return .connected(mixer) }   // nothing on screen changes
+        if !was.isEmpty && Date().timeIntervalSince(countsShown) < (Self.countsEveryForTest ?? Self.countsEvery) { mixer.input = held; return .connected(mixer) }
+        countsShown = Date()
+        return next
     }
 
     /// Change one MIDI setting (a SIXTY_MIDI_FIELD_*), then show the settings as the driver has them.
@@ -428,24 +460,42 @@ final class PanelModel: ObservableObject {
     }
 }
 
-/// The level meters: each of the model's input and output channels, read from the driver 60 times a
-/// second. Kept apart from PanelModel so the meters redraw on their own, not the whole window. They
-/// respond fast (a new peak at once, falling the full range in a third of a second), so they show how
-/// promptly audio, a DVS record's timecode for one, starts and stops.
+/// The level meters: each of the model's input and output channels, read from the driver 20 times a second. They respond
+/// fast (a new peak at once, falling the full range in a third of a second), so they show how promptly audio, a DVS record's
+/// timecode for one, starts and stops.
+///
+/// Outside SwiftUI: a new level goes straight to the meters' layers (MeterBar), and the window is told nothing. Any change
+/// SwiftUI is told of has it update and lay out the whole window, and on the SL 2's 2010 MacBook Air with macOS 12.7.6 that,
+/// 20 times a second, was most of its panel's 39% of a core and WindowServer's 37% [measured, 2026-12-17]: CPU the
+/// mixer's input needs. This panel has more meters still.
 @MainActor
-final class MeterModel: ObservableObject {
-    /// Peak level in dB (meterFloorDb...0) of each channel: the inputs, then the outputs.
-    @Published var levels: [Float] = []
+final class MeterModel {
+    /// Peak level in dB (meterFloorDb...0) of each channel: the inputs, then the outputs. Setting it shows it.
+    var levels: [Float] = [] {
+        didSet { for b in bars { b.bar.value?.show(level(b.channel)) } }
+    }
     static let meterFloorDb: Float = -60
-    private static let ticksPerSecond = 60.0
-    private static let fallDbPerTick: Float = 3     // 180 dB a second
+    /// Each tick reads the driver: a round trip into its host process. 20 a second follows the music.
+    static let ticksPerSecond = 20.0
+    static let fallDbPerTick: Float = 9             // 180 dB a second
     private var timer: Timer?
+    /// The meters on screen, each with its channel; a closed window's are gone.
+    private var bars: [(bar: Weak<MeterBar>, channel: Int)] = []
+    /// A channel's level, the floor for one the meters don't have (yet).
+    func level(_ channel: Int) -> Float { channel < levels.count ? levels[channel] : Self.meterFloorDb }
     /// The device to read and the model's input and output channel counts, from PanelModel; nil with
     /// no mixer connected.
     var source: () -> (AudioObjectID, Int, Int)? = { nil }
 
     init() {
         timer = repeatingTimer(every: 1.0 / Self.ticksPerSecond) { [weak self] in self?.tick() }
+    }
+
+    /// A meter on screen shows channel's level from now on.
+    func attach(_ bar: MeterBar, channel: Int) {
+        bars.removeAll { $0.bar.value == nil || $0.bar.value === bar }
+        bars.append((Weak(bar), channel))
+        bar.show(level(channel))
     }
 
     private func tick() {
@@ -464,68 +514,114 @@ final class MeterModel: ObservableObject {
             let db = peak > 0 ? max(20 * log10(peak), Self.meterFloorDb) : Self.meterFloorDb
             return max(db, shown - Self.fallDbPerTick)
         }
-        // Publish only a change, so still meters don't redraw.
+        // Only a change, so still meters aren't drawn again.
         if next != levels { levels = next }
     }
 }
 
-/// A horizontal level meter, from meterFloorDb to 0 dB: green, then yellow from -12 dB, red from -3 dB.
-struct LevelMeter: View {
-    let db: Float
+/// A reference that doesn't keep its object alive.
+struct Weak<T: AnyObject> { weak var value: T?; init(_ v: T) { value = v } }
+
+/// A horizontal level meter, from meterFloorDb to 0 dB, one colour for its level: green, yellow from -12 dB, red from -3 dB.
+/// Two Core Animation layers, a track and the bar, whose width is set directly (show), with no animation.
+final class MeterBar: NSView {
+    private let track = CALayer(), fill = CALayer()
+    private var db = MeterModel.meterFloorDb
+    /// What the layers and the accessibility value last showed: a level that changes neither (under a pixel, the same colour,
+    /// the same whole dB) commits nothing, as each commit is drawn by the window [measured on the SL 2's panel: the layer
+    /// updates were most of the meter timer's time on a 2010 MacBook Air with macOS 12.7.6, 2026-12-17].
+    private var drawnWidth: CGFloat = -1, drawnColor: Color?, spokenDb = Int.min
+    private(set) var commits = 0   // times the layers were changed, for the test
     var label = "Level"
-    var body: some View {
-        GeometryReader { geo in
-            let floor = MeterModel.meterFloorDb
-            let fraction = CGFloat((db - floor) / -floor)
-            ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary)
-                Capsule()
-                    .fill(LinearGradient(stops: [.init(color: .green, location: 0),
-                                                 .init(color: .green, location: 0.78),
-                                                 .init(color: .yellow, location: 0.8),
-                                                 .init(color: .yellow, location: 0.93),
-                                                 .init(color: .red, location: 0.95)],
-                                         startPoint: .leading, endPoint: .trailing))
-                    .frame(width: geo.size.width)
-                    .mask(alignment: .leading) { Capsule().frame(width: geo.size.width * max(0, min(1, fraction))) }
-            }
-        }
-        .frame(height: 6)
-        .accessibilityElement()
-        .accessibilityLabel(label)
-        .accessibilityValue(db <= MeterModel.meterFloorDb ? "silent" : String(format: "%.0f dB", db))
+
+    static func color(_ db: Float) -> Color { db >= -3 ? .red : db >= -12 ? .yellow : .green }
+    /// How much of the meter the bar covers, 0...1.
+    var fraction: CGFloat { max(0, min(1, CGFloat((db - MeterModel.meterFloorDb) / -MeterModel.meterFloorDb))) }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.addSublayer(track); layer?.addSublayer(fill)
+        setAccessibilityElement(true); setAccessibilityRole(.levelIndicator)
     }
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    func show(_ db: Float) {
+        self.db = db
+        let width = (bounds.width * fraction).rounded(), color = Self.color(db)
+        if width != drawnWidth || color != drawnColor {
+            drawnWidth = width; drawnColor = color; commits += 1
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            fill.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+            fill.cornerRadius = min(bounds.height, width) / 2   // no rounding wider than the bar, nor a sliver for an empty one
+            fill.isHidden = width < 1
+            fill.backgroundColor = NSColor(color).cgColor
+            CATransaction.commit()
+        }
+        let whole = db <= MeterModel.meterFloorDb ? Int.min : Int(db.rounded())
+        if whole != spokenDb {
+            spokenDb = whole
+            setAccessibilityLabel(label)
+            setAccessibilityValue(whole == Int.min ? "silent" : "\(whole) dB")
+        }
+    }
+    override func layout() {
+        super.layout()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        track.cornerRadius = bounds.height / 2
+        track.frame = bounds
+        CATransaction.commit()
+        drawnWidth = -1   // a new size: draw the bar again
+        show(db)
+    }
+    /// The track's colour follows light and dark mode.
+    override func updateLayer() { track.backgroundColor = NSColor.quaternaryLabelColor.cgColor }
+    override var wantsUpdateLayer: Bool { true }
+    override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
+}
+
+/// A meter in the window: a MeterBar showing one channel of the meters.
+struct LevelMeter: NSViewRepresentable {
+    let meters: MeterModel
+    let channel: Int
+    var label = "Level"
+    func makeNSView(context: Context) -> MeterBar {
+        let bar = MeterBar(frame: .zero)
+        bar.label = label
+        meters.attach(bar, channel: channel)
+        return bar
+    }
+    func updateNSView(_ bar: MeterBar, context: Context) { meters.attach(bar, channel: channel) }
 }
 
 /// A stereo pair's meter: one bar for its left channel, one for its right.
 struct StereoMeter: View {
-    let left: Float, right: Float
+    let meters: MeterModel
+    let left: Int, right: Int   // indexes into meters.levels
     var body: some View {
         VStack(spacing: 3) {
-            ForEach([("L", left), ("R", right)], id: \.0) { side, db in
+            ForEach([("L", left), ("R", right)], id: \.0) { side, channel in
                 HStack(spacing: 6) {
                     Text(side).font(.caption2).foregroundStyle(.secondary).frame(width: 8)
-                    LevelMeter(db: db, label: side == "L" ? "Left" : "Right")
+                    LevelMeter(meters: meters, channel: channel, label: side == "L" ? "Left" : "Right").frame(height: 6)
                 }
             }
         }
     }
 }
 
-/// The stereo pairs' meters of one direction, one row each, named from the model's channel names,
-/// observing the meters themselves so that only they redraw as the levels move.
+/// The stereo pairs' meters of one direction, one row each, named from the model's channel names.
 struct PairMeters: View {
-    @ObservedObject var meters: MeterModel
+    let meters: MeterModel
     let names: [String]   // the direction's channel names, in order
     let first: Int        // index into meters.levels of its first channel: 0 for inputs, after them outputs
     var body: some View {
         ForEach(0..<names.count / 2, id: \.self) { pair in
             LabeledRow(Self.pairName(names, pair)) {
-                StereoMeter(left: level(first + 2 * pair), right: level(first + 2 * pair + 1))
+                StereoMeter(meters: meters, left: first + 2 * pair, right: first + 2 * pair + 1)
             }
         }
     }
-    private func level(_ i: Int) -> Float { i < meters.levels.count ? meters.levels[i] : MeterModel.meterFloorDb }
 
     /// A pair's name from its left channel's, e.g. "Deck 1 In L" -> "Deck 1 (5/6)".
     static func pairName(_ names: [String], _ pair: Int) -> String {
@@ -536,6 +632,47 @@ struct PairMeters: View {
 }
 
 // MARK: - The window
+
+/// A section of the window. On macOS 13 and later, a form's own section. On macOS 12, whose form has no grouped style
+/// (it puts each section's labels in a column of their own, and its headers against the rows), drawn by hand: the
+/// header, the rows in a box, and the footer.
+struct PanelSection<Content: View, Header: View, Footer: View>: View {
+    let content: Content, header: Header, footer: Footer
+    init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer) {
+        self.content = content(); self.header = header(); self.footer = footer()
+    }
+    var body: some View {
+        if #available(macOS 13, *) {
+            Section { content } header: { header } footer: { footer }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                header.font(.headline)
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 10) { content }
+                        .padding(6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                footer.font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+extension PanelSection where Header == EmptyView, Footer == EmptyView {
+    init(@ViewBuilder content: () -> Content) { self.init(content: content, header: { EmptyView() }, footer: { EmptyView() }) }
+}
+extension PanelSection where Footer == EmptyView {
+    init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header) { self.init(content: content, header: header, footer: { EmptyView() }) }
+}
+
+/// A row with a switch at the trailing edge, as a grouped form draws a toggle; macOS 12 would draw a checkbox.
+struct SwitchRow: View {
+    let title: String
+    let isOn: Binding<Bool>
+    init(_ title: String, isOn: Binding<Bool>) { self.title = title; self.isOn = isOn }
+    var body: some View {
+        LabeledRow(title) { Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch) }
+    }
+}
 
 /// A form row: a label, and its value or control at the trailing edge.
 struct LabeledRow<Content: View>: View {
@@ -616,14 +753,15 @@ struct PanelView: View {
     private func column<Content: View>(@ViewBuilder _ sections: () -> Content) -> some View {
         Group {
             // The grouped form style, which puts the form in a scroll view, and turning that scrolling
-            // off: macOS 13 and later. On macOS 12 a form has neither: it is laid out as it is, padded.
+            // off: macOS 13 and later. macOS 12's form has no grouped style, and lays sections out as
+            // columns of labels: there the sections (PanelSection) are a plain stack.
             if #available(macOS 13, *) {
                 Form { sections() }
                     .formStyle(.grouped)
                     .scrollDisabled(true)
                     .scrollIndicators(.never)
             } else {
-                Form { sections() }
+                VStack(alignment: .leading, spacing: 16) { sections() }
                     .padding()
             }
         }
@@ -646,7 +784,7 @@ struct PanelView: View {
     /// The left column: the mixer, its USB ports, its audio settings and its MIDI settings.
     @ViewBuilder
     private func mixerSections(_ mixer: MixerState) -> some View {
-        Section {
+        PanelSection {
             LabeledRow("Status", value: mixer.streaming ? "Connected, streaming audio" : "Connected")
             // The firmware in red if it's older than the newest Rane released, which is shown beside it.
             LabeledRow("Firmware") {
@@ -666,7 +804,7 @@ struct PanelView: View {
         } header: {
             Text("Rane \(mixer.model.name)")
         }
-        Section {
+        PanelSection {
             if mixer.model.usbPorts == 2 {
                 LabeledRow("This Mac", value: mixer.port == 0 ? "—" : "Port \(portName(mixer.port))")
                 LabeledRow("Other port", value: mixer.otherPort == 0 ? "No computer" :
@@ -682,7 +820,7 @@ struct PanelView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        Section {
+        PanelSection {
             LabeledRow("Sample rate", value: rateName(mixer.sampleRate))
             LabeledRow("Channels", value: "\(mixer.model.inNames.count) in, \(mixer.model.outNames.count) out")
             LabeledRow("Output latency", value: String(format: "%.1f ms", mixer.outputLatencyMs))
@@ -690,8 +828,8 @@ struct PanelView: View {
             if let input = mixer.input {
                 Picker("Input safety offset", selection: Binding(get: { input.safetyUs },
                                                                  set: { model.setInputSafety($0, mixer.model) })) {
-                    ForEach(Self.safetyChoices(input.safetyUs), id: \.self) { us in
-                        Text(Self.ms(us) + Self.safetyNote(us)).tag(us)
+                    ForEach(Self.safetyChoices(input), id: \.self) { us in
+                        Text(Self.ms(us) + Self.safetyNote(us, input)).tag(us)
                     }
                 }
                 .disabled(mixer.streaming)
@@ -715,7 +853,7 @@ struct PanelView: View {
     private func midiSection(_ mixer: MixerState) -> some View {
         let m = mixer.model
         if (m.offersChannels || m.offersBeatClock), let midi = mixer.midi {
-            Section {
+            PanelSection {
                 if m.offersChannels {
                     Picker("Channel from the mixer", selection: Binding(get: { midi.outChannel }, set: {
                         model.setMidiSetting(SIXTY_MIDI_FIELD_OUT_CHANNEL, $0, m) })) {
@@ -727,9 +865,9 @@ struct PanelView: View {
                     }
                 }
                 if m.offersBeatClock {
-                    Toggle("Beat clock to the computer", isOn: Binding(get: { midi.clockSend }, set: {
+                    SwitchRow("Beat clock to the computer", isOn: Binding(get: { midi.clockSend }, set: {
                         model.setMidiSetting(SIXTY_MIDI_FIELD_CLOCK_SEND, $0 ? 1 : 0, m) }))
-                    Toggle("Beat clock from the computer", isOn: Binding(get: { midi.clockReceive }, set: {
+                    SwitchRow("Beat clock from the computer", isOn: Binding(get: { midi.clockReceive }, set: {
                         model.setMidiSetting(SIXTY_MIDI_FIELD_CLOCK_RECEIVE, $0 ? 1 : 0, m) }))
                 }
             } header: {
@@ -761,14 +899,16 @@ struct PanelView: View {
         return note + "The settings are kept by the driver, one set for each model."
     }
 
-    /// The input safety offsets to choose from, with the current setting among them.
-    static func safetyChoices(_ setting: Int) -> [Int] {
-        let choices = [500, 1000, 1500, 2000, 3000, 4000, 8000]
-        return choices.contains(setting) ? choices : (choices + [setting]).sorted()
+    /// What the driver chooses with nothing set, as its status says: more on a USB controller whose input can't be read early.
+    /// An older driver doesn't say, and chose 1.5 ms everywhere.
+    static func safetyDefault(_ input: MixerState.InputHealth) -> Int { input.safetyAutoUs > 0 ? input.safetyAutoUs : 1500 }
+    /// The input safety offsets to choose from, with the current setting and the driver's own choice among them.
+    static func safetyChoices(_ input: MixerState.InputHealth) -> [Int] {
+        Set([500, 1000, 1500, 2000, 3000, 4000, 8000, input.safetyUs, safetyDefault(input)]).sorted()
     }
     /// Below the default, input can drop out under load.
-    static func safetyNote(_ us: Int) -> String {
-        us == 1500 ? " (default)" : us < 1500 ? " (not recommended)" : ""
+    static func safetyNote(_ us: Int, _ input: MixerState.InputHealth) -> String {
+        us == safetyDefault(input) ? " (default)" : us < safetyDefault(input) ? " (not recommended)" : ""
     }
     static func ms(_ us: Int) -> String {
         us % 1000 == 0 ? "\(us / 1000) ms" : String(format: "%.1f ms", Double(us) / 1000)
@@ -810,7 +950,7 @@ struct PanelView: View {
     private func levelSections(_ mixer: MixerState) -> some View {
         let warnings = (model.notice.map { [$0] } ?? []) + Self.warnings(mixer)
         if !warnings.isEmpty {
-            Section {
+            PanelSection {
                 ForEach(warnings, id: \.self) { text in
                     Label(text, systemImage: "exclamationmark.triangle.fill")
                         .symbolRenderingMode(.multicolor)
@@ -818,7 +958,7 @@ struct PanelView: View {
                 }
             }
         }
-        Section {
+        PanelSection {
             // The meters as one block (a VStack, or the overlay would collapse the rows into one),
             // greyed out with a note over them while nothing streams.
             VStack(spacing: 12) {
@@ -842,7 +982,7 @@ struct PanelView: View {
             Text("The level of each channel from the mixer while an app is using the \(mixer.model.name), as its input or output device. With no app using it, nothing streams. Which signal each input carries is chosen on the mixer.")
                 .foregroundStyle(.secondary)
         }
-        Section {
+        PanelSection {
             PairMeters(meters: model.meters, names: mixer.model.outNames, first: mixer.model.inNames.count)
         } header: {
             Text("Outputs")

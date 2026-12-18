@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // reporttest.m: what the driver does with the reports the mixer sends (make reporttest): one of a type it doesn't know
-// is logged once a connection and goes to no client, and a reply that comes too late isn't taken for one. The driver's
+// is logged once a connection and goes to no client, and a reply that comes too late isn't taken for one. And that each of
+// the driver's own properties is declared to the HAL. The driver's
 // own source, with a stand-in for the mixer's HID interface and the log's lines kept here. Needs no mixer, and opens none:
 // usb_ensure_hid looks for one only when it has no device, and the stand-in is there first.
 #import <Foundation/Foundation.h>
@@ -112,6 +113,20 @@ int main(void) { @autoreleasepool {
     mixer_sends(0x3A, 0x55); mixer_sends(0x3A, 0x55);
     check("the same type is logged again, once", lines == 3 && strstr(line, "0x3a ("));
     check("and a command is still answered", hid_cmd(SIXTY_CMD_VERSION, NULL, 0, reply, NULL));
+
+    // Each of the driver's own properties is in the list the HAL reads: one left out can't be read or set by any client.
+    AudioObjectPropertyAddress pa = { kAudioObjectPropertyCustomPropertyInfoList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioServerPlugInCustomPropertyInfo listed[16];
+    UInt32 size = 0, got = 0;
+    SIXTY_GetPropertyDataSize(NULL, kObjDevice, 0, &pa, 0, NULL, &size);
+    SIXTY_GetPropertyData(NULL, kObjDevice, 0, &pa, 0, NULL, size, &got, listed);
+    const UInt32 own[] = { kSixtyPropHIDCommand, kSixtyPropStatus, kSixtyPropUnsolQueue, kSixtyPropMeters, kSixtyPropInSafety, kSixtyPropMidiSettings };
+    int there = 0;
+    for (size_t i = 0; i < sizeof own / sizeof *own; i++) {
+        AudioObjectPropertyAddress oa = { own[i], kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        for (UInt32 k = 0; k < got / sizeof *listed; k++) there += listed[k].mSelector == own[i] && SIXTY_HasProperty(NULL, kObjDevice, 0, &oa);
+    }
+    check("each of the driver's own properties is declared, once", size == got && there == sizeof own / sizeof *own && got == sizeof own / sizeof *own * sizeof *listed);
 
     printf("reporttest: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;

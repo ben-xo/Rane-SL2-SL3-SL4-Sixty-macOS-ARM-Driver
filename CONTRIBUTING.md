@@ -74,7 +74,7 @@ For anything that touches the box you also need a Sixty-series mixer (a Sixty-On
 ```bash
 make plugin DEBUG=1   # the debug driver (diagnostics and debug commands); also checks its kernel buffers
 make plugin api midi panel dump flash controlpanel   # the release build: the driver, the Api frameworks, the MIDI driver, sixtypanel, sixtydump, sixtyflash, the control panel app
-make captest sixctest apisettest miditest midipushtest sixstest mixtest usbmatchtest   # the driver's parts, on the host
+make hosttests        # every test that needs no mixer: the driver's parts on the host, the kit, the control panel; make package runs it first
 make kittest          # the test kit (make kit), simulated for every model; opens no device
 make simtest          # the simulated mixer's scripts, against the debug driver's source on the host
 make flashargstest    # sixtyflash's argument rules; reads no image and touches no device

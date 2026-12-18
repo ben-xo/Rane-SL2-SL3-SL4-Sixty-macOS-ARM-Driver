@@ -10,7 +10,10 @@ ZIP_FILE_SIM := $(shell . tools/device.sh && echo "$$ZIP_FILE_SIM")
 ifeq ($(PKG_FILE),)
 $(error no package name: tools/device.sh is missing or sets no PKG_FILE)
 endif
-CFLAGS = -fobjc-arc -O2 -mmacosx-version-min=12.0 -DSIXTY_VERSION=\"$(VERSION)\"
+# -Werror=unguarded-availability: a call that Apple's headers mark as newer than macOS 12 stops the build. What they don't
+# mark, check-macos-calls looks for in the built programs
+OLDEST = -mmacosx-version-min=12.0 -Werror=unguarded-availability
+CFLAGS = -fobjc-arc -O2 $(OLDEST) -DSIXTY_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics, its debug commands and the simulated
 # mixer (plugin/SixtySim.m, docs/SIMULATOR.md), which a release build has none of
 PLUGIN_DEFS = $(if $(DEBUG),-DSIXTY_DEBUG=1 $(SIMDATA_INC))
@@ -32,9 +35,12 @@ $(SCHEMA_H): tools/kit/results.schema.json tools/sim/gen-schema.py
 	@mkdir -p build/gen
 	python3 -I tools/sim/gen-schema.py tools/kit/results.schema.json $@
 
+# -fobjc-arc-exceptions: the driver catches exceptions from USB calls and carries on (usb_guard), so what the
+# interrupted function held has to be released too, or a leaked interface would keep the mixer busy
 plugin: $(if $(DEBUG),$(SIMDATA_H))
-	$(CC) $(ARCH) -bundle $(CFLAGS) $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o SixtyDevice
+	$(CC) $(ARCH) -bundle $(CFLAGS) -fobjc-arc-exceptions $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o SixtyDevice
 	tools/check-kernel-buffers.sh SixtyDevice
+	$(if $(DEBUG),,tools/check-macos-calls.sh SixtyDevice)
 
 # every buffer the driver and sixtyflash hand to the kernel is page-safe: the transaction lists aligned in
 # the built driver (check-txlists, the engine doc's bug catalogue), and no IO buffer made on the heap
@@ -45,6 +51,12 @@ check-kernel-buffers:
 # the transaction lists' alignment alone (part of check-kernel-buffers)
 check-txlists:
 	tools/check-txlists.sh SixtyDevice
+
+# macos-calls: the program that looks the calls up on a Mac with macOS 12, for tools/macos12-calls.txt; it builds for
+# that Mac, and runs there (tools/macos-calls.m). The debug driver isn't checked: its simulated mixer is for maintainers
+macos-calls:
+	@mkdir -p build
+	$(CC) $(ARCH) -fobjc-arc -O2 -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
 
 # captest: host-side checks of the capture path, no mixer needed (tools/tests/captest.m); both slices are
 # built, and the one for this Mac runs
@@ -58,9 +70,15 @@ reporttest:
 	$(CC) $(ARCH) $(CFLAGS) -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/reporttest.m -o tools/tests/reporttest
 	tools/tests/reporttest
 
+# faulttest: the driver against a stand-in mixer whose USB calls throw: no lock stays held, and the next stream starts; and
+# its USB clock on macOS 12 to 15, from frame numbers (tools/tests/usbfaulttest.m)
+faulttest:
+	$(CC) $(ARCH) $(CFLAGS) -fobjc-arc-exceptions -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/usbfaulttest.m -o tools/tests/usbfaulttest
+	tools/tests/usbfaulttest
+
 # miditest: host-side checks of the MIDI driver's byte handling, no mixer needed (tools/tests/miditest.c);
 # both slices are built, and the one for this Mac runs
-MIDI_CFLAGS = -O2 -Wall -Wextra -mmacosx-version-min=12.0 -Iplugin -Imidi
+MIDI_CFLAGS = -O2 -Wall -Wextra $(OLDEST) -Iplugin -Imidi
 miditest:
 	$(CC) $(ARCH) $(MIDI_CFLAGS) tools/tests/miditest.c -o tools/tests/miditest
 	tools/tests/miditest
@@ -76,6 +94,7 @@ midi:
 	plutil -replace CFBundleShortVersionString -string "$(VERSION)" SixtyMidiDriver.plugin/Contents/Info.plist
 	codesign --force --sign - SixtyMidiDriver.plugin
 	@for a in arm64 x86_64; do nm -arch $$a -gU SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver | grep -q ' _SixtyMidiDriver_Create$$' || { echo "midi: the $$a slice doesn't export SixtyMidiDriver_Create"; exit 1; }; done
+	tools/check-macos-calls.sh SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver
 	@echo "midi: SixtyMidiDriver.plugin built ($$(lipo -archs SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver | tr ' ' ','))"
 
 # midipushtest: the mixer's MIDI from the engine's push to CoreMIDI, and its latency, with the engine, the
@@ -104,21 +123,30 @@ api:
 	tools/check-api-exports.sh SixtyOneApi tools/api-exports/SixtyOneApi.txt
 	tools/check-api-exports.sh SixtyTwoApi tools/api-exports/SixtyTwoApi.txt
 	tools/check-api-exports.sh SIXTY-EIGHTApi tools/api-exports/SIXTY-EIGHTApi.txt
+	tools/check-macos-calls.sh SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi
 
 # sixtypanel: the mixer's status and settings from the command line (sixtypanel --help)
 panel:
 	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Itools -Iplugin tools/sixtypanel.m tools/SixtyPassthrough.m -o sixtypanel
+	tools/check-macos-calls.sh sixtypanel
 
 dump:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/sixtydump.m tools/SixtyPassthrough.m -o sixtydump
+	tools/check-macos-calls.sh sixtydump
 
 flash:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sixtyflash.m tools/SixtyPassthrough.m -o sixtyflash
+	tools/check-macos-calls.sh sixtyflash
 
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION); then
 # the package's static checks (tools/check-package.sh: the payload against Installer/package/payload.txt,
 # architectures, signatures, versions, Serato's kext version check, every script's syntax). Installs nothing.
-package:
+# hosttests: every test that needs no mixer and is safe with one attached (the driver's code on stand-ins and on the host,
+# the simulated mixer, the MIDI driver, the Api frameworks, the control panel, the kit, the flasher's arguments), each
+# ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
+hosttests: captest reporttest faulttest sixctest apisettest miditest midipushtest kittest sixstest simtest mixtest flashargstest usbmatchtest controlpaneltest
+
+package: hosttests
 	Installer/build-pkg.sh $(VERSION)
 	tools/check-package.sh build/$(PKG_FILE) $(VERSION)
 
@@ -134,6 +162,11 @@ package-sim:
 # Sixty Control Panel.app (SwiftUI, universal, macOS 12+), in the repository root (tools/controlpanel/build-app.sh)
 controlpanel:
 	tools/controlpanel/build-app.sh
+
+# controlpaneltest: what the control panel decides by itself, on the app's own source with no mixer and no driver
+# (tools/controlpanel/test-control-panel.sh)
+controlpaneltest:
+	tools/controlpanel/test-control-panel.sh
 
 # sixtysim: drives the debug driver's simulated mixer (tools/sim/sixtysim.m, docs/SIMULATOR.md), both slices,
 # with its replay of a tester's results (tools/sim/replay.m). Only the debug run-through package (make
@@ -158,7 +191,8 @@ kittest: kit
 # sixtyapitest: checks an Api framework as Serato DJ Pro 2.5.5 uses it, with or without its mixer:
 #   ./sixtyapitest 61|62|68 [path], and arch -x86_64 ./sixtyapitest ... for the slice Serato loads
 apitest:
-	$(CC) $(ARCH) -O2 tools/sixtyapitest.c -o sixtyapitest
+	$(CC) $(ARCH) -O2 $(OLDEST) tools/sixtyapitest.c -o sixtyapitest
+	tools/check-macos-calls.sh sixtyapitest
 
 # sixctest: host-side checks of the driver's MIDI settings property, 'sixc' (tools/tests/sixctest.m)
 sixctest:
@@ -190,10 +224,11 @@ apisettest:
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin, both slices
 LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sixtydbg meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
+	tools/check-macos-calls.sh $^
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h plugin/SixtyModels.h
 	@mkdir -p tools/latency/bin
-	$(CC) $(ARCH) -O2 -Wall -mmacosx-version-min=12.0 -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
+	$(CC) $(ARCH) -O2 -Wall $(OLDEST) -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
 
 # the hardware tests in one run (tools/hwtest.sh, the SL drivers' shared script: only its device block is the
 # Sixty's), on the installed driver with a mixer attached (install a debug build first, make install DEBUG=1, to
@@ -256,7 +291,7 @@ flashargstest:
 	tools/firmware/test-rane-attached.sh
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/reporttest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/reporttest tools/tests/usbfaulttest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: all plugin check-kernel-buffers check-txlists install validate validate-together runthrough captest reporttest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest

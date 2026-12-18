@@ -46,7 +46,7 @@ REPO=ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver
 PKG_ID=io.github.ben-xo.ranesixty.driver
 PKG_FILE=RaneSixty-macOS-Universal.pkg
 ZIP_TOP=Rane-Sixty-Installer
-ZIP_FILE=$ZIP_TOP-Mac-M1-M2-M3-M4.zip
+ZIP_FILE=$ZIP_TOP-macOS-Universal.zip
 # The debug run-through package's zip (make package-sim): never published. Only this driver has one.
 ZIP_FILE_SIM=Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip
 # ============================================================================================================

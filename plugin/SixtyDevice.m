@@ -116,6 +116,8 @@ enum {
     SIXTY_CMD_DBG_STALL      = 0xF3,   /* [5..6] ms, big-endian: hold the USB queue this long, once */
     SIXTY_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as errored */
     SIXTY_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
+    SIXTY_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep n samples more (or fewer) in the mixer's playback reserve than DP_RESERVE */
+    SIXTY_CMD_DBG_OLDCLOCK   = 0xF6,   /* [5] 1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this macOS has it */
 };
 #define SIXTY_RATE_48K   48000
 
@@ -135,7 +137,7 @@ static os_log_t g_log;
 #endif
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
-   "DBG" log lines), the 'sixh' debug commands 0xF3-0xF5 (test hooks,
+   "DBG" log lines), the 'sixh' debug commands 0xF3-0xF8 (test hooks,
    handled by the driver and never sent to the box; see dbg_command), and the simulated mixer
    (SixtySim.m, switched on by sixtysim). A release build compiles none of it, and refuses every 'sixh'
    command from 0xF0 up. */
@@ -175,11 +177,16 @@ static double   dbg_dp_err_max;
 static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) this many ms, once */
 static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture packets as errored */
 static _Atomic bool     dbg_no_early;      /* 0xF5: the early reader places nothing, as where it can't work */
+static _Atomic int      dbg_reserve;       /* 0xF8: samples more (or fewer) than DP_RESERVE in the mixer's playback reserve; from the next stream */
+static _Atomic bool     dbg_old_clock;     /* 0xF6: the USB clock from frame numbers, whatever this macOS has */
+static uint32_t dbg_fn_edges, dbg_fn_wide, dbg_fn_missed;   /* frame starts used; thrown away (interrupted); not found when looked for */
+static double   dbg_fn_width_max, dbg_fn_diff_max;          /* ms: the widest used; the furthest from currentMicroframeWithTime:, where there is one */
 
 static void dbg_er_reset(void);
 static void dbg_er_log(const char *what);
 static void dbg_reset(void) {
     dbg_er_reset();
+    dbg_fn_edges = dbg_fn_wide = dbg_fn_missed = 0; dbg_fn_width_max = dbg_fn_diff_max = 0;
     memset(dbg_capdelay_hist, 0, sizeof dbg_capdelay_hist);
     dbg_capdelay_min = dbg_capstamp_min = 1e9; dbg_capdelay_max = dbg_capstamp_max = -1e9;
     dbg_cap_pkt_err = 0; dbg_cap_pkt_odd = 0;
@@ -271,6 +278,10 @@ static float g_in_ring[RING_FRAMES * SIXTY_NCH_IN_MAX];
    streaming and clk_reset (HAL threads, with streaming stopped) restarts it; GetZeroTimeStamp (the
    HAL's IO thread) reads it, so it is published under a sequence lock.
 
+   A period boundary once given keeps its host time (g_zts_*, under the same lock), though the line it
+   was on has had its rate corrected since. A HAL that asks again and gets another host time for
+   the same sample takes its clock for broken: macOS 12's then skips an IO cycle, at each correction.
+
    Capture begins some milliseconds after the timeline starts: the first captured frame sits at
    the timeline position matching its arrival (g_cap_base), and the box's rate is measured from
    that frame's time (g_rate_anchor). These and g_clk_last_fix are touched only on g_q. */
@@ -284,6 +295,8 @@ static _Atomic uint32_t g_clk_seq = 0;
 static uint64_t g_clk_host = 0;
 static double   g_clk_sample = 0;
 static double   g_clk_tpf = 0;
+static double   g_zts_sample = 0;    /* the latest period boundary when the line last changed ... */
+static uint64_t g_zts_host = 0;      /* ... and its host time, as GetZeroTimeStamp gave it */
 static uint64_t g_rate_anchor = 0;
 static uint64_t g_cap_base = 0;
 static uint64_t g_clk_last_fix = 0;  /* captured-frame count at the last clk_track correction */
@@ -291,23 +304,37 @@ static uint64_t g_clk_last_fix = 0;  /* captured-frame count at the last clk_tra
 /* Input safety offset. It covers the early read (see "Early read"), not completion delivery: at
    1.5 ms, ReadInput found every frame it was asked for at least 0.6 ms early, idle and under load
    (measured).
-   - g_in_safety_set_us is the setting: 'sixi', kept in the plug-in's storage so it survives restarts.
-   - Where the early read turns out not to work (early_read_judge), the driver says so (the log and
-     the status) and IN_SAFETY_SAFE_US is the setting to choose; it doesn't change it by itself,
-     which would take the device away from apps holding it.
+   - g_in_safety_set_us is the setting somebody chose: 'sixi', kept in the plug-in's storage so it survives
+     restarts; 0: none, and the driver chooses (in_safety_setting).
+   - The driver's choice is IN_SAFETY_DEFAULT_US, but IN_SAFETY_LATE_US on a Mac whose USB controller is an EHCI one
+     (g_late_input: USB 2 only, in older Macs). The early read is off there (cap_read_early): at 48 kHz most of
+     what it placed was wrong [measured on an SL 2; inferred here], and what it placed rightly was too little to
+     help. So the offset covers completion delivery. That is known when the mixer is opened, before any app sees
+     the device.
+   - Where the early read turns out not to work on another controller (early_read_judge), the driver says so (the
+     log and the status) and IN_SAFETY_SAFE_US is the setting to choose; it doesn't change it by itself then,
+     as a stream is running, and setting the device up again takes it away from apps holding it.
    - The HAL reads the offset only when it sets the device up, so g_in_safety_us, the value the
      property reports, changes only just before the device is listed (in_safety_apply): it is always
      the value the HAL is using. */
 #define IN_SAFETY_DEFAULT_US   1500
 #define IN_SAFETY_SAFE_US      8000   /* covers completion delivery, for where the early read doesn't work */
+#define IN_SAFETY_LATE_US      6000   /* the driver's choice on an EHCI controller: the smallest with no glitch, idle and busy,
+                                         in 40 s tests [measured on an SL 2: a 2010 MacBook Air, macOS 12.7.6] */
 #define IN_SAFETY_MIN_US       500
 #define IN_SAFETY_MAX_US       20000
 #define IN_SAFETY_STORAGE_KEY  CFSTR("input safety offset us")
-static _Atomic int  g_in_safety_set_us = IN_SAFETY_DEFAULT_US;
+static _Atomic int  g_in_safety_set_us = 0;
 static _Atomic int  g_in_safety_us = IN_SAFETY_DEFAULT_US;
+static _Atomic int  g_hal_safety_us = -1;   /* the input safety offset the HAL last read (kAudioDevicePropertySafetyOffset, input),
+                                               us; -1: not yet. It reads it as it sets the device up, which can be before the mixer is
+                                               open, so before a USB 2 controller is known (relist_if_hal_stale) */
+static _Atomic bool g_late_input = false;   /* the mixer is on an EHCI controller (usb_ensure_hid) */
+static int in_safety_auto(void) { return atomic_load(&g_late_input) ? IN_SAFETY_LATE_US : IN_SAFETY_DEFAULT_US; }
+static int in_safety_setting(void) { int us = atomic_load(&g_in_safety_set_us); return us ? us : in_safety_auto(); }
 /* Just before the device is listed, so the HAL reads it as it sets the device up. */
 static void in_safety_apply(void) {
-    atomic_store(&g_in_safety_us, atomic_load(&g_in_safety_set_us));
+    atomic_store(&g_in_safety_us, in_safety_setting());
 }
 /* The setting, from and to the plug-in's storage (the HAL keeps it for the plug-in). */
 static void in_safety_load(void) {
@@ -322,6 +349,7 @@ static void in_safety_load(void) {
 static void in_safety_save(void) {
     if (!g_host) return;
     int us = atomic_load(&g_in_safety_set_us);
+    if (!us) { g_host->DeleteFromStorage(g_host, IN_SAFETY_STORAGE_KEY); return; }
     CFNumberRef n = CFNumberCreate(NULL, kCFNumberIntType, &us);
     if (!n) return;
     g_host->WriteToStorage(g_host, IN_SAFETY_STORAGE_KEY, n);
@@ -389,8 +417,16 @@ static UInt32 in_safety_frames(void) {
 static UInt32 out_safety_frames(void) {
     return (UInt32)(DP_OUT_SAFETY_MS * g_sr / 1000.0 + 0.5);
 }
+/* The mixer's playback reserve, in samples: what is sent is kept this far ahead of what the mixer captured
+   (dp_packet_frames). On the SL 2, with none, its playback ran dry by one sample in a stream's first seconds, and played a
+   sample of silence, when another box streamed on the same USB bus: its packets go first, so the SL 2's arrive later. Beside
+   an SL 4 at 48 kHz that was 13 streams of 15 with none, and 0 of 30 with two [measured on the SL 2]. The mixers balance
+   playback the same way, from the same code, at 48 kHz [read]. Their FX2 holds two packets of playback (EP6CFG 0x9A: iso
+   OUT, double-buffered, every model's [read]), as the SL 2's is thought to [inferred there], and two samples is a third of
+   one. Each sample plays this much later, so it is in the latency reported. */
+#define DP_RESERVE 2
 static UInt32 out_latency_frames(void) {
-    return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5);
+    return (UInt32)(DP_OUT_LATENCY_MS * g_sr / 1000.0 + 0.5) + DP_RESERVE;
 }
 /* The rest of the round trip, in the mixer (codecs, DSP, FX2), reported so that a client's total
    (device and stream latency, both ways) matches the round trip measured through a loopback cable
@@ -439,16 +475,50 @@ static void clk_get(uint64_t *host, double *sample, double *tpf) {
     *tpf = t > 0 ? t : nominal_tpf();
 }
 
-static void clk_set(uint64_t host, double sample, double tpf) {
+/* The latest period boundary at time t on the line (host, sample, tpf), and its host time; *zs, *zh are left as they
+   are if it isn't later than the one they hold. */
+static void zts_advance(uint64_t t, uint64_t host, double sample, double tpf, double *zs, uint64_t *zh) {
+    double p = floor((sample + ((double)t - (double)host) / tpf) / ZTS_PERIOD_FRAMES) * ZTS_PERIOD_FRAMES;
+    if (p <= *zs) return;
+    *zs = p;
+    *zh = (uint64_t)((double)host + (p - sample) * tpf);
+}
+/* Change the line; restart: a new timeline, whose first boundary is its sample 0. */
+static void clk_set(uint64_t host, double sample, double tpf, bool restart) {
     atomic_fetch_add_explicit(&g_clk_seq, 1, memory_order_acq_rel);   /* odd: update in progress */
     atomic_thread_fence(memory_order_release);
+    if (restart) { g_zts_sample = 0; g_zts_host = host; }
+    else zts_advance(mach_absolute_time(), g_clk_host, g_clk_sample, g_clk_tpf, &g_zts_sample, &g_zts_host);
     g_clk_host = host; g_clk_sample = sample; g_clk_tpf = tpf;
     atomic_fetch_add_explicit(&g_clk_seq, 1, memory_order_release);   /* even: consistent again */
 }
 
+/* The latest period boundary and its host time, for GetZeroTimeStamp. Bounded like clk_get: after 64 tries, the last
+   answer, which is still a right one. */
+static _Atomic double   g_zts_last_s;   /* clk_zero's last answer, for when it gives up on the lock */
+static _Atomic uint64_t g_zts_last_h;
+static void clk_zero(double *sample, uint64_t *host) {
+    for (int i = 0; i < 64; i++) {
+        uint32_t s1 = atomic_load_explicit(&g_clk_seq, memory_order_acquire);
+        uint64_t h = g_clk_host, zh = g_zts_host; double s = g_clk_sample, t = g_clk_tpf, zs = g_zts_sample;
+        atomic_thread_fence(memory_order_acquire);
+        if ((s1 & 1) || atomic_load_explicit(&g_clk_seq, memory_order_relaxed) != s1) continue;
+        zts_advance(mach_absolute_time(), h, s, t, &zs, &zh);
+        atomic_store_explicit(&g_zts_last_s, zs, memory_order_relaxed);
+        atomic_store_explicit(&g_zts_last_h, zh, memory_order_relaxed);
+        *sample = zs; *host = zh;
+        return;
+    }
+    *sample = atomic_load_explicit(&g_zts_last_s, memory_order_relaxed);
+    *host = atomic_load_explicit(&g_zts_last_h, memory_order_relaxed);
+}
+
 /* Start a new timeline: sample 0 is now, at the nominal rate. */
 static void clk_reset(void) {
-    clk_set(mach_absolute_time(), 0, nominal_tpf());
+    uint64_t now = mach_absolute_time();
+    clk_set(now, 0, nominal_tpf(), true);
+    atomic_store_explicit(&g_zts_last_s, 0, memory_order_relaxed);   /* no answer from the timeline before */
+    atomic_store_explicit(&g_zts_last_h, now, memory_order_relaxed);
 }
 
 /* Timeline position (in samples) at host time t. */
@@ -714,7 +784,11 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
     pthread_mutex_lock(&g_hout_mtx);
     if (g_hpipe_out && g_hbuf_out) {
         memcpy(g_hbuf_out.mutableBytes, buf, HID_REPORT_LEN);
-        ok = [g_hpipe_out sendIORequestWithData:g_hbuf_out bytesTransferred:&sent completionTimeout:0 error:&e];
+        @try {   /* the locks held here, and the caller's g_mutex, must be let go whatever happens */
+            ok = [g_hpipe_out sendIORequestWithData:g_hbuf_out bytesTransferred:&sent completionTimeout:0 error:&e];
+        } @catch (NSException *x) {
+            LOG_ERR("USB: sending command 0x%02x threw %{public}@: %{public}@", cmd, x.name, x.reason);
+        }
     }
     pthread_mutex_unlock(&g_hout_mtx);
     if (!ok) {
@@ -872,7 +946,7 @@ static void clk_track(uint64_t count_before, int frames, uint64_t ts) {
     /* Keep it within 0.5% of nominal, and re-anchor the line where it is now at that rate. */
     if (rate > nom_rate * 1.005) rate = nom_rate * 1.005;
     if (rate < nom_rate * 0.995) rate = nom_rate * 0.995;
-    clk_set(ts, here, 1.0 / rate);
+    clk_set(ts, here, 1.0 / rate, false);
 
 #if SIXTY_DEBUG
     static uint32_t dbg_n;
@@ -948,10 +1022,18 @@ static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (T
 static bool     g_dp_started;
 static uint64_t g_dp_next_frame, g_dp_next_pos, g_dp_sent_cum, g_dp_in_cum;
 static double   g_dp_acc, g_dp_err;
+static int      g_dp_reserve, g_dp_reserve_left;   /* this stream's reserve (DP_RESERVE), and how much of it its first packets still carry */
 
 /* The USB frame clock: microframe g_dp_ref_uframe is associated with host time g_dp_ref_time.
    Written by dp_ref_refresh (g_q, or usb_open_all before streaming), read on any thread through
-   dp_ref_get (seqlock). */
+   dp_ref_get (seqlock).
+
+   Where that pair comes from depends on the macOS:
+   - macOS 26 and later: currentMicroframeWithTime:, which gives both.
+   - macOS 12 to 15 don't have that call. frameNumberWithTime: gives the 1 ms frame's number, and the time of the
+     call, not of the frame's start: anywhere in the frame, so up to 1 ms out. So the driver asks until the number
+     changes (fn_edge): the new frame started between the last two calls. That is as exact as a call is short, and
+     everything that uses the clock works the same on both. */
 static _Atomic uint32_t g_dp_ref_seq;
 static uint64_t g_dp_ref_uframe, g_dp_ref_time, g_dp_last_refresh;
 
@@ -974,19 +1056,101 @@ static void dbg_xf_done(void) {
 }
 #endif
 
-static void dp_ref_refresh(void) {
-    /* Ask the controller for the current microframe and its host time. */
-    IOUSBHostTime t = 0;
-    NSError *e = nil;
-    uint64_t uf = [g_dev currentMicroframeWithTime:&t error:&e];
-    if (!uf || !t) return;
-    /* Publish the pair under the seqlock (odd while it is being written). */
+/* Publish a pair under the seqlock (odd while it is being written). */
+static void dp_ref_publish(uint64_t uf, uint64_t t) {
     uint32_t s = atomic_load_explicit(&g_dp_ref_seq, memory_order_relaxed);
     atomic_store_explicit(&g_dp_ref_seq, s + 1, memory_order_relaxed);
     atomic_thread_fence(memory_order_release);
     g_dp_ref_uframe = uf; g_dp_ref_time = t;
     atomic_store_explicit(&g_dp_ref_seq, s + 2, memory_order_release);
     g_dp_last_refresh = mach_absolute_time();
+}
+
+/* Whether this macOS has currentMicroframeWithTime:. Asked of the open device, once a connection (usb_open_hid). */
+static bool g_has_microframes;
+
+#if SIXTY_DEBUG
+/* A frame start used as the reference: how tight it is, and, where the newer call exists (the older one forced by 0xF6),
+   how far it is from what that says. */
+static void dbg_fn_note(uint64_t uf, uint64_t t, uint64_t w) {
+    double tpm = ticks_per_ms();
+    dbg_fn_edges++;
+    if ((double)w / tpm > dbg_fn_width_max) dbg_fn_width_max = (double)w / tpm;
+    if (![g_dev respondsToSelector:@selector(currentMicroframeWithTime:error:)]) return;
+    IOUSBHostTime nt = 0;
+    uint64_t nuf = [g_dev currentMicroframeWithTime:&nt error:nil];
+    if (!nuf || !nt) return;
+    double d = fabs(((double)nt - (double)t) / tpm - ((double)nuf - (double)uf) / 8.0);
+    if (d > dbg_fn_diff_max) dbg_fn_diff_max = d;
+}
+#endif
+
+/* Frame starts found from the older call (macOS 12 to 15). Between two, the Mac's clock and the USB controller's drift
+   apart by about 0.1 us a ms at most (100 ppm), so one every FN_EVERY_MS is plenty. */
+#define FN_EVERY_MS   50.0
+#define FN_OVERDUE_MS 500.0     /* none found for this long: wait for the next, up to 1 ms */
+#define FN_AHEAD_MS   0.15      /* look for one only this shortly before it is due: the queue is held meanwhile. Most
+                                   completions run 0.05-0.1 ms before a frame starts [measured on macOS 27] */
+#define FN_WIDTH_MS   0.12      /* two calls further apart than this were interrupted: not used */
+static uint64_t g_fn_edge_at;   /* when the last one was found, 0 = none on this stream (g_q, or usb_open_all) */
+
+/* Ask for the frame number until it changes, for at most limit_ms: true with the new frame's first microframe, the
+   time it started (halfway between the two calls it changed between) and how far apart those were. */
+static bool fn_edge(double limit_ms, uint64_t *uf, uint64_t *start, uint64_t *width) {
+    IOUSBHostTime t0 = 0, t1 = 0;
+    uint64_t n0 = [g_dev frameNumberWithTime:&t0], end = t0 + (uint64_t)(limit_ms * ticks_per_ms());
+    if (!n0 || !t0) return false;
+    for (;;) {
+        uint64_t n1 = [g_dev frameNumberWithTime:&t1];
+        if (!n1 || t1 < t0) return false;
+        if (n1 == n0 + 1) {
+            *uf = 8 * n1; *width = t1 - t0; *start = t0 + *width / 2;
+            return true;
+        }
+        if (t1 > end) return false;
+        n0 = n1; t0 = t1;   /* the same frame, or more than one later (interrupted): go on from here */
+    }
+}
+
+static double dp_frame_at(uint64_t t);
+
+/* The frame clock from the older call. A stream's first reference is the tightest of three frame starts, within about
+   4 ms; after that, one every FN_EVERY_MS, when a frame is about to start anyway. One that isn't found, or that
+   was interrupted, leaves the reference as it is. */
+static void dp_ref_from_frames(void) {
+    uint64_t now = mach_absolute_time(), uf = 0, t = 0, w = 0;
+    double tpm = ticks_per_ms();
+    if (!g_fn_edge_at) {
+        uint64_t best = UINT64_MAX, buf = 0, bt = 0;
+        for (int i = 0; i < 3; i++)
+            if (fn_edge(1.3, &uf, &t, &w) && w < best) { best = w; buf = uf; bt = t; }
+        if (best == UINT64_MAX) return;
+        DBG_LOG("DBG frame clock from frame numbers: first frame start found within %.3f ms", (double)best / tpm);
+        DBG_DO(dbg_fn_note(buf, bt, best));
+        dp_ref_publish(buf, bt);
+        g_fn_edge_at = bt;
+        return;
+    }
+    double since = (double)(now - g_fn_edge_at) / tpm;
+    if (since < FN_EVERY_MS) return;
+    double f = dp_frame_at(now), ahead = 1.0 - (f - floor(f));   /* ms to the next frame's start */
+    bool overdue = since > FN_OVERDUE_MS;
+    if (ahead > FN_AHEAD_MS && !overdue) return;
+    if (!fn_edge(overdue ? 1.3 : ahead + 0.1, &uf, &t, &w)) { DBG_DO(dbg_fn_missed++); return; }
+    if ((double)w > FN_WIDTH_MS * tpm) { DBG_DO(dbg_fn_wide++); return; }
+    DBG_DO(dbg_fn_note(uf, t, w));
+    dp_ref_publish(uf, t);
+    g_fn_edge_at = t;
+}
+
+static void dp_ref_refresh(void) {
+    if (!g_has_microframes) { dp_ref_from_frames(); return; }
+    /* Ask the controller for the current microframe and its host time. */
+    IOUSBHostTime t = 0;
+    NSError *e = nil;
+    uint64_t uf = [g_dev currentMicroframeWithTime:&t error:&e];
+    if (!uf || !t) return;
+    dp_ref_publish(uf, t);
 }
 
 /* The microframe reference, consistently. Bounded so the IO thread never spins on a preempted
@@ -1029,8 +1193,8 @@ static int dp_packet_frames(void) {
     uint64_t h; double s, tpf;
     clk_get(&h, &s, &tpf);
     double rate = (ticks_per_ms() / 8.0) / tpf;   /* frames per 125 us microframe */
-    /* Steer: remove the sent-vs-captured difference over DP_CORR_S (8000 microframes a second). */
-    rate -= g_dp_err / (8000.0 * DP_CORR_S);
+    /* Steer: bring the sent-vs-captured difference to the reserve over DP_CORR_S (8000 microframes a second). */
+    rate -= (g_dp_err - g_dp_reserve) / (8000.0 * DP_CORR_S);
     /* Whole frames this packet, carrying the fraction to the next; within what a packet can hold. */
     g_dp_acc += rate;
     int n = (int)g_dp_acc;
@@ -1038,6 +1202,9 @@ static int dp_packet_frames(void) {
     const SixtyModel *m = sixty_model();
     if (n < 4) n = 4;
     if (n > m->pkt_out / m->frame_out) n = m->pkt_out / m->frame_out;
+    /* The reserve goes into the stream's first packets, a sample each. */
+    if (g_dp_reserve_left > 0 && n < m->pkt_out / m->frame_out) { n++; g_dp_reserve_left--; }
+    if (g_dp_reserve_left < 0 && n > 4) { n--; g_dp_reserve_left++; }
     return n;
 }
 
@@ -1047,7 +1214,10 @@ static void dp_anchor(uint64_t F) {
     double x0 = clk_sample_at(usb_frame_time((double)F)) - DP_OUT_LATENCY_MS * g_sr / 1000.0;
     g_dp_next_frame = F;
     g_dp_next_pos = x0 > 0 ? (uint64_t)x0 : 0;
-    g_dp_sent_cum = 0; g_dp_in_cum = 0; g_dp_err = 0; g_dp_acc = 0;
+    g_dp_sent_cum = 0; g_dp_in_cum = 0; g_dp_acc = 0;
+    g_dp_reserve = DP_RESERVE;
+    DBG_DO(g_dp_reserve += atomic_load(&dbg_reserve));
+    g_dp_err = g_dp_reserve_left = g_dp_reserve;
     atomic_store(&g_dp_x0, g_dp_next_pos);
     atomic_store(&g_dp_F0, F);
 }
@@ -1177,13 +1347,16 @@ static void dp_start(uint32_t gen) {
         atomic_load(&g_dp_F0), DP_SLOTS, DP_OUT_LATENCY_MS, DP_OUT_SAFETY_MS);
 }
 
-/* A capture completion for USB frame fc placed `frames` frames: everything the box clocked since
-   the previous one, silence-filled frames included. Steer the predicted OUT sizes so that the frames sent through each USB frame
-   track the frames the box captured through it. */
-static void dp_track_capture(uint64_t fc, int frames) {
-    /* Count what the box captured since the schedule's anchor. */
-    if (!g_dp_started || fc < atomic_load(&g_dp_F0)) return;
-    g_dp_in_cum += frames;
+/* A capture completion for USB frame fc placed `frames` frames, and before them `filled` frames of silence for the
+   `missed` USB frames just before fc that carried no capture request. The box clocked all of them. Steer the predicted
+   OUT sizes so that the frames sent through each USB frame track the frames the box captured through it. */
+static void dp_track_capture(uint64_t fc, int frames, uint64_t missed, uint64_t filled) {
+    /* Count what the box captured since the schedule's anchor: of the filled frames, only those from F0 on. A stall
+       long enough to leave a gap also restarts the schedule (dp_submit), in the middle of that gap. */
+    uint64_t F0 = atomic_load(&g_dp_F0);
+    if (!g_dp_started || fc < F0) return;
+    if (missed > fc - F0) { filled = filled * (fc - F0) / missed; missed = fc - F0; }
+    g_dp_in_cum += (uint64_t)frames + filled;
     /* Compare it with what was sent through the same frame; dp_packet_frames steers by the gap. */
     DPEntry *e = &g_dp_sched[fc & (DP_SCHED_N - 1)];
     if (atomic_load_explicit(&e->frame, memory_order_acquire) != fc) return;   /* not sent */
@@ -1462,7 +1635,7 @@ static uint64_t g_er_at_fc[CAP_MAP_N], g_er_at_pos[CAP_MAP_N];   /* position at 
    transfer, not frame: an errored packet the early reader had placed shifts every frame after it, so
    one packet can make hundreds of frames differ, but only the few transfers they lie in.) If it doesn't, the log and the
    status say so, with the input dropouts. */
-enum { EARLY_UNKNOWN = 0, EARLY_WORKING = 1, EARLY_FAILED = 2 };
+enum { EARLY_UNKNOWN = 0, EARLY_WORKING = 1, EARLY_FAILED = 2, EARLY_NONE = 3 };   /* NONE: an EHCI controller (g_late_input) */
 static _Atomic uint32_t g_early_state;            /* this connection's latest judgement */
 static _Atomic uint64_t g_er_placed;              /* frames placed early in this stream */
 static uint64_t g_er_differ;                      /* g_q: of those, frames the completion found different */
@@ -1470,6 +1643,9 @@ static uint64_t g_er_xfers, g_er_xfers_differ;    /* g_q: transfers holding earl
 static _Atomic bool g_er_judged;                  /* this stream has been judged (set on g_q, read on the IO thread too):
                                                      a release build stops counting for the judgement then */
 static _Atomic uint64_t g_rd_frames;              /* frames ReadInput asked for in this stream, after the first capture */
+static _Atomic bool     g_rd_served;              /* this stream's input has caught up with ReadInput once: only after that
+                                                     is a read it can't fill late input (a dropout). Before, the stream is
+                                                     still starting: on a USB 2 controller, one cycle in every stream */
 static _Atomic uint64_t g_in_dropouts;            /* IO cycles in which some input frame wasn't captured in time
                                                      (ReadInput returned silence), since the device was set up: the
                                                      box connected, or the input safety offset changed (dropouts at
@@ -1619,6 +1795,7 @@ static void cap_read_early(void) {
 #if SIXTY_DEBUG
     if (atomic_load_explicit(&dbg_no_early, memory_order_relaxed)) return;   /* test hook 0xF5 */
 #endif
+    if (atomic_load_explicit(&g_late_input, memory_order_relaxed)) return;   /* an EHCI controller: nothing to rely on */
     /* Busy, then check the stream is running, both seq_cst: usb_stop_streaming clears g_io_running
        before cap_release waits for g_er_busy, so either cap_release waits for this read, or this read
        sees the stream stopped and touches no capture buffer. */
@@ -1746,6 +1923,7 @@ static uint64_t cap_frames_in(uint64_t uframes) {
    say so, once per connection. */
 static void early_read_judge(void) {
     atomic_store(&g_er_judged, true);
+    if (atomic_load(&g_late_input)) { atomic_store(&g_early_state, EARLY_NONE); return; }   /* nothing to judge */
     uint64_t placed = atomic_load(&g_er_placed);
     bool works = placed > 0 && g_er_xfers > 0 && g_er_xfers_differ * 20 <= g_er_xfers;   /* under 5% */
     uint32_t was = atomic_exchange(&g_early_state, works ? EARLY_WORKING : EARLY_FAILED);
@@ -1832,13 +2010,14 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     bool xfer_early = false, xfer_differs = false;   /* this transfer held early-placed frames; any different */
     bool check_early = SIXTY_DEBUG || !atomic_load(&g_er_judged);   /* the same-frame check, until judged */
     uint64_t got = 0;                          /* frames placed by this completion, fill included */
+    uint64_t missed = 0, filled = 0;           /* USB frames with no capture request before it, and the fill for them */
     uint64_t ts = 0;                           /* bus time of the first of them */
 
     /* USB frames between the last completion and this one carried no capture request (they were
        refused after a stall): the box clocked them anyway, so fill them with silence. */
     if (before > 0 && fc > g_cap_next_fc) {
-        uint64_t missed = fc - g_cap_next_fc;
-        uint64_t n = cap_frames_in(8 * missed);
+        missed = fc - g_cap_next_fc;
+        uint64_t n = filled = cap_frames_in(8 * missed);
         ts = usb_frame_time((double)g_cap_next_fc);
         cap_fill_silence(ring_pos, n);
         got += n;
@@ -1910,7 +2089,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
 
     /* Playback: start after a few ms of capture, then steer it by what the box clocked. */
     if (!g_dp_started && before >= (uint64_t)(8 * g_sr / 1000)) dp_start(gen);
-    dp_track_capture(fc, (int)got);
+    dp_track_capture(fc, (int)(got - filled), missed, filled);
 
     /* After a second of capture, with ReadInput reading it: does the early read work here? (An app
        that only plays leaves ReadInput uncalled, and the early read unjudged.) */
@@ -2005,9 +2184,11 @@ static const SixtyModel *svc_model(io_service_t svc) {
 /* A matching dictionary for every USB device; svc_model picks out the mixers. It holds no USB keys:
    IOUSBHostDevice matches a dictionary's USB keys only in the combinations the USB matching rules allow
    (the vendor ID needs the product ID with it), so a vendor ID alone matches no device at all [measured:
-   macOS 27.0.1, every USB device attached], and one dictionary can't hold the four models' product IDs. */
+   macOS 27.0.1, every USB device attached], and one dictionary can't hold the four models' product IDs.
+   The class is the modern entry's, which IOUSBHost opens. On an Intel Mac a device has an older one too
+   (IOUSBDevice), a separate object that IOUSBHost refuses; on Apple silicon one entry answers to both names. */
 static CFMutableDictionaryRef usb_matching(void) {
-    return IOServiceMatching(kIOUSBDeviceClassName);
+    return IOServiceMatching(kIOUSBHostDeviceClassName);
 }
 
 /* What the driver can see on USB as it starts, logged once, one line per device with Rane's vendor ID: its
@@ -2051,16 +2232,19 @@ static void usb_set_model(const SixtyModel *m) {
 }
 
 /* USB hubs between the box and the Mac: the USB devices among the box's ancestors (each hub is one;
-   the Mac's own ports belong to its controller). Reported in the status. */
+   the Mac's own ports belong to its controller). Reported in the status. And whether that controller is an
+   EHCI one (USB 2 only, in older Macs): see g_late_input. */
 static _Atomic uint32_t g_hub_depth;
-static uint32_t usb_hub_depth(io_service_t svc) {
+static uint32_t usb_hub_depth(io_service_t svc, bool *ehci) {
     uint32_t hubs = 0;
+    *ehci = false;
     io_registry_entry_t e = svc, parent;
     IOObjectRetain(e);
     for (int i = 0; i < 32 && IORegistryEntryGetParentEntry(e, kIOServicePlane, &parent) == KERN_SUCCESS; i++) {
         IOObjectRelease(e);
         e = parent;
-        if (IOObjectConformsTo(e, "IOUSBHostDevice")) hubs++;
+        if (IOObjectConformsTo(e, kIOUSBHostDeviceClassName)) hubs++;
+        if (IOObjectConformsTo(e, "AppleUSBEHCI")) *ehci = true;
     }
     IOObjectRelease(e);
     return hubs;
@@ -2107,6 +2291,8 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
     IORegistryEntryGetChildIterator(g_dev.ioService, kIOServicePlane, &it);
     io_service_t ch;
     while ((ch = IOIteratorNext(it))) {
+        /* Only the modern interface entries, as for the device (usb_matching). */
+        if (!IOObjectConformsTo(ch, kIOUSBHostInterfaceClassName)) { IOObjectRelease(ch); continue; }
         CFNumberRef n = IORegistryEntryCreateCFProperty(ch, CFSTR("bInterfaceNumber"), kCFAllocatorDefault, 0);
         if (n) {
             int idx = -1;
@@ -2132,7 +2318,7 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
 /* Open the box's HID side (device, HID interface, its two pipes), if not already open. The device
    is opened once and kept: if its HID interface isn't registered yet (interfaces appear
    asynchronously after the device is configured), a later call only looks for it again. */
-static bool usb_ensure_hid(void) {
+static bool usb_ensure_hid_do(void) {
 #if SIXTY_DEBUG
     /* The simulator has no USB device to open: its commands go to sim_hid_cmd. */
     if (sim_on()) return true;
@@ -2149,12 +2335,19 @@ static bool usb_ensure_hid(void) {
         if (!svc) return false;
         g_dev = [[IOUSBHostDevice alloc] initWithIOService:svc options:IOUSBHostObjectInitOptionsNone queue:g_q error:&e interestHandler:nil];
         g_hid_reconfigured = false;
-        uint32_t hubs = usb_hub_depth(svc);
+        bool ehci;
+        uint32_t hubs = usb_hub_depth(svc, &ehci);
+        atomic_store(&g_late_input, ehci);
         atomic_store(&g_hub_depth, hubs);
         if (hubs) LOG("%{public}s is connected through %u USB hub%{public}s", sixty_model()->product, hubs,
                       hubs > 1 ? "s" : "");
+        if (ehci) LOG("%{public}s is on a USB 2 (EHCI) controller, where input can't be read early: input safety offset %.1f ms",
+                      sixty_model()->product, in_safety_setting() / 1000.0);
         IOObjectRelease(svc);
         if (!g_dev) { LOG("Failed to open IOUSBHostDevice: %{public}@", e); return false; }
+        g_has_microframes = [g_dev respondsToSelector:@selector(currentMicroframeWithTime:error:)];
+        DBG_DO(if (atomic_load(&dbg_old_clock)) g_has_microframes = false);
+        if (!g_has_microframes) LOG("This macOS gives USB frame numbers only: the USB clock is taken from when they change");
     }
     /* Configure it, unless already done, with its interfaces not offered to other drivers: the HID
        interface is HID-class, so macOS's HID driver would take it otherwise, whenever it got there
@@ -2206,6 +2399,30 @@ static bool usb_ensure_hid(void) {
     /* Connected. (Only a box with bcdDevice 0x0100 is opened, find_sixty_service.) */
     atomic_store(&g_hw_connected, true);
     return true;
+}
+
+/* Exceptions. Everything the driver does with USB while it holds g_mutex goes through usb_ensure_hid, usb_open_all,
+   usb_stop_streaming, usb_close_all or hid_cmd, and an Objective-C exception (a call this macOS doesn't have, a
+   closed object) ends in each of them: one that went further would leave g_mutex locked, and every later call into
+   the driver would wait for it for ever. In the first four the mixer is closed (usb_fault), the caller sees an
+   ordinary failure, and the next use opens it from scratch. In hid_cmd only that command fails: the mixer stays
+   open, as hid_cmd holds the HID locks that closing it needs. usb_guard: true if work finished. */
+static bool usb_guard(const char *what, dispatch_block_t work) {
+    @try {
+        work();
+        return true;
+    } @catch (NSException *x) {
+        LOG_ERR("USB: %{public}s threw %{public}@: %{public}@", what, x.name, x.reason);
+        return false;
+    }
+}
+static void usb_fault(void);
+
+static bool usb_ensure_hid(void) {
+    __block bool ok = false;
+    if (usb_guard("opening the mixer", ^{ ok = usb_ensure_hid_do(); })) return ok;
+    usb_fault();
+    return false;
 }
 
 /* Switch the deep schedule off and wait for any WriteMix still writing into it, after which its
@@ -2309,7 +2526,7 @@ static void usb_release_audio(void) {
 /* Start streaming: claim the audio interfaces, open their isochronous pipes and queue the capture
    transfers (playback starts from the capture handler). On any failure, everything opened so far is
    released again. */
-static bool usb_open_all(void) {
+static bool usb_open_all_do(void) {
 #if SIXTY_DEBUG
     /* The simulator streams on a timer of its own, with no USB. */
     if (sim_on()) return sim_io_start();
@@ -2354,7 +2571,13 @@ static bool usb_open_all(void) {
     /* Buffers: the playback schedule's and capture's, each from its own interface, and the capture
        fill template. */
     cap_fill_init();
+    g_fn_edge_at = 0;
     dp_ref_refresh();   /* USB frame clock, used for bus times from the first capture on */
+    if (!g_has_microframes && !g_fn_edge_at) {
+        LOG("Not streaming: macOS's USB frame number didn't change within 4 ms, so there is no USB clock to play by");
+        usb_release_audio();
+        return false;
+    }
     if (!dp_alloc() || !cap_alloc()) {
         usb_release_audio();
         return false;
@@ -2366,6 +2589,7 @@ static bool usb_open_all(void) {
     atomic_store(&g_cap_early_head, 0);
     atomic_store(&g_er_placed, 0);
     atomic_store(&g_rd_frames, 0);
+    atomic_store(&g_rd_served, false);
     g_er_differ = 0;
     g_er_xfers = g_er_xfers_differ = 0;
     atomic_store(&g_er_judged, false);
@@ -2394,8 +2618,15 @@ static bool usb_open_all(void) {
     return true;
 }
 
+static bool usb_open_all(void) {
+    __block bool ok = false;
+    if (usb_guard("starting the stream", ^{ ok = usb_open_all_do(); })) return ok;
+    usb_fault();
+    return false;
+}
+
 /* Stop streaming. box_attached false means the box is gone (for the log). */
-static void usb_stop_streaming(bool box_attached) {
+static void usb_stop_streaming_do(bool box_attached) {
 #if SIXTY_DEBUG
     /* The simulator's stream. */
     if (atomic_load(&g_sim_io)) { sim_io_stop(box_attached); return; }
@@ -2410,6 +2641,10 @@ static void usb_stop_streaming(bool box_attached) {
             "sent-captured now %.1f, max %.1f frames | playback packets failed on USB %u of %u",
             atomic_load(&dbg_dp_written), atomic_load(&dbg_dp_late), atomic_load(&dbg_dp_unscheduled),
             dbg_dp_enq_fail, dbg_dp_resync, g_dp_err, dbg_dp_err_max, dbg_dp_pkt_fail, dbg_dp_pkts);
+    if (!g_has_microframes)
+        DBG_LOG("DBG frame clock from frame numbers: %u frame starts used, the widest %.3f ms; %u interrupted, %u not found; at most "
+                "%.3f ms from the microframe clock (0 = this macOS has none)",
+                dbg_fn_edges, dbg_fn_width_max, dbg_fn_wide, dbg_fn_missed, dbg_fn_diff_max);
     {
         const uint32_t *c = dbg_capdelay_hist;
         char hb[600] = ""; int o = 0;
@@ -2435,10 +2670,12 @@ static void usb_stop_streaming(bool box_attached) {
     cap_log_assumptions();
     LOG("Streaming stopped%{public}s", box_attached ? "" : " (box disconnected)");
 }
+static void usb_stop_streaming(bool box_attached) {
+    if (!usb_guard("stopping the stream", ^{ usb_stop_streaming_do(box_attached); })) usb_fault();
+}
 
-/* The box is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
-static void usb_close_all(void) {
-    usb_stop_streaming(false);
+/* Release the HID side: its pipes, its interface and the device. */
+static void usb_release_hid(void) {
     /* Abort the HID pipes, so the pending read completes and is not queued again. */
     if (g_hpipe_in)  [g_hpipe_in abortWithError:nil];
     if (g_hpipe_out) [g_hpipe_out abortWithError:nil];
@@ -2454,6 +2691,34 @@ static void usb_close_all(void) {
     if (g_hid)  { [g_hid destroy]; g_hid = nil; }
     if (g_dev)  { [g_dev destroy]; g_dev = nil; }
     atomic_store(&g_hw_connected, false);
+}
+
+/* After an exception (usb_guard): end the stream, if any, and close the mixer, each step whatever the one before it
+   did; then let go of every USB object still held, so the next use opens it from scratch. */
+static void usb_fault(void) {
+    dp_stop();
+    atomic_store(&g_io_running, false);
+    atomic_fetch_add(&g_stream_gen, 1);
+    usb_guard("closing the audio interfaces", ^{ usb_release_audio(); });
+    usb_guard("closing the HID interface", ^{ usb_release_hid(); });
+    /* What a step that threw left: on g_q, as in the two functions above. */
+    if (g_q) dispatch_sync(g_q, ^{
+        dp_release();
+        cap_release();
+        g_cpipe = nil; g_ppipe = nil;
+        pthread_mutex_lock(&g_hout_mtx);
+        g_hpipe_in = nil; g_hpipe_out = nil;
+        g_hbuf_in = nil; g_hbuf_out = nil;
+        pthread_mutex_unlock(&g_hout_mtx);
+    });
+    g_cap = nil; g_play = nil; g_hid = nil; g_dev = nil;
+    atomic_store(&g_hw_connected, false);
+}
+
+/* The mixer is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
+static void usb_close_all(void) {
+    usb_stop_streaming(false);
+    if (!usb_guard("closing the mixer", ^{ usb_release_hid(); })) usb_fault();
 }
 
 /* The device is published (in the plug-in's device list, so it shows in the system's device
@@ -2543,11 +2808,37 @@ static void relist_device(void) {
         LOG("Device set up again: input safety offset %.1f ms", atomic_load(&g_in_safety_us) / 1000.0);
     });
 }
+/* ... if the HAL last read another offset than the driver's choice: after every open of the mixer, as the HAL can set the device
+   up before the mixer is open (when coreaudiod starts with it attached, after an install or a boot), so before g_late_input is
+   known. */
+static void relist_if_hal_stale(void) {
+    if (!g_hotplug_q) return;
+    dispatch_async(g_hotplug_q, ^{
+        int read = atomic_load(&g_hal_safety_us);
+        if (read >= 0 && read != in_safety_setting()) relist_device();
+    });
+}
+/* ... once nothing has streamed for IDLE_RELIST_MS: a check put off because a stream ran (relist_device does nothing while one
+   runs; an app can start IO in the moment between the mixer's open and the queued check). Not at the stop itself: an app's
+   brief stop (Serato at launch, around a reconnect) would lose the device. g_idle_wait, under g_mutex: a later start or
+   stop ends the wait. */
+#define IDLE_RELIST_MS 1000
+static uint32_t g_idle_wait;
+static void relist_after_idle(void) {
+    if (!g_hotplug_q) return;
+    uint32_t wait = ++g_idle_wait;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)IDLE_RELIST_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
+        pthread_mutex_lock(&g_mutex);
+        bool idle = wait == g_idle_wait && g_io_clients == 0;
+        pthread_mutex_unlock(&g_mutex);
+        if (idle) relist_if_hal_stale();
+    });
+}
 /* ... if the setting differs from the offset the device was set up with. */
 static void relist_if_safety_changed(void) {
     if (!g_hotplug_q) return;
     dispatch_async(g_hotplug_q, ^{
-        if (atomic_load(&g_in_safety_us) != atomic_load(&g_in_safety_set_us)) relist_device();
+        if (atomic_load(&g_in_safety_us) != in_safety_setting()) relist_device();
     });
 }
 
@@ -2575,6 +2866,7 @@ static void connect_box(int attempt) {
     pthread_mutex_unlock(&g_mutex);
     if (ok) {
         if (attempt > 0) LOG("%{public}s opened on attempt %d", sixty_model()->product, attempt + 1);
+        relist_if_hal_stale();   /* the HAL may have set the device up before the mixer was open, so before g_late_input was known */
         /* Enable the reports again once the box has surely finished starting up (settle_check). */
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
                        ^{ settle_check(); });
@@ -2797,6 +3089,18 @@ static OSStatus request_sample_rate(Float64 rate) {
     return kAudioDeviceUnsupportedFormatError;
 }
 static OSStatus SIXTY_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) { return kAudioHardwareNoError; }
+
+/* The driver's own properties, declared so that the HAL passes them on to clients (the Api frameworks, sixtypanel, the
+   MIDI driver): one that isn't here gives a client 'who?'. */
+static const AudioServerPlugInCustomPropertyInfo kCustomProps[] = {
+    { kSixtyPropHIDCommand,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSixtyPropStatus,       kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSixtyPropUnsolQueue,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSixtyPropMeters,       kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSixtyPropInSafety,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+    { kSixtyPropMidiSettings, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
+};
+#define CUSTOM_PROPS_N (sizeof kCustomProps / sizeof *kCustomProps)
 
 static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr) {
     if (!addr) return false;
@@ -3039,7 +3343,7 @@ static OSStatus SIXTY_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObj
             case kSixtyPropMeters:
             case kSixtyPropMidiSettings: *outSize = sizeof(CFDataRef); return 0;
             case kSixtyPropInSafety: *outSize = sizeof(CFNumberRef); return 0;
-            case kAudioObjectPropertyCustomPropertyInfoList: *outSize = 6 * sizeof(AudioServerPlugInCustomPropertyInfo); return 0;
+            case kAudioObjectPropertyCustomPropertyInfoList: *outSize = sizeof kCustomProps; return 0;
         }
     }
     /* The input and output streams */
@@ -3145,6 +3449,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *(UInt32*)outData = (sc == kAudioObjectPropertyScopeOutput) ? out_latency_frames() : IN_DEVICE_LATENCY_FRAMES;
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertySafetyOffset:
+                if (sc == kAudioObjectPropertyScopeInput) atomic_store(&g_hal_safety_us, atomic_load(&g_in_safety_us));
                 *(UInt32*)outData = (sc == kAudioObjectPropertyScopeInput) ? in_safety_frames() : out_safety_frames();
                 *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyIsHidden: *(UInt32*)outData = 0; *outSize = sizeof(UInt32); return 0;
@@ -3203,19 +3508,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 return 0;
             }
             case kAudioObjectPropertyCustomPropertyInfoList: {
-                /* Declares the custom properties so the HAL marshals them to clients
-                   (SixtyApi.framework, sixtypanel). Without this, clients get 'who?'. */
-                static const AudioServerPlugInCustomPropertyInfo all[6] = {
-                    { kSixtyPropHIDCommand, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSixtyPropStatus,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSixtyPropUnsolQueue, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSixtyPropMeters,     kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSixtyPropInSafety,   kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                    { kSixtyPropMidiSettings, kAudioServerPlugInCustomPropertyDataTypeCFPropertyList, kAudioServerPlugInCustomPropertyDataTypeNone },
-                };
                 UInt32 n = inSize / sizeof(AudioServerPlugInCustomPropertyInfo);
-                if (n > 6) n = 6;
-                memcpy(outData, all, n * sizeof(AudioServerPlugInCustomPropertyInfo));
+                if (n > CUSTOM_PROPS_N) n = CUSTOM_PROPS_N;
+                memcpy(outData, kCustomProps, n * sizeof(AudioServerPlugInCustomPropertyInfo));
                 *outSize = n * sizeof(AudioServerPlugInCustomPropertyInfo);
                 return 0;
             }
@@ -3249,6 +3544,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.debug_build = SIXTY_DEBUG ? 1 : 0;
                 g_st.in_safety_us = (uint32_t)atomic_load(&g_in_safety_us);
                 g_st.early_read = atomic_load(&g_early_state);
+                g_st.in_safety_auto_us = (uint32_t)in_safety_auto();
                 g_st.hub_depth = atomic_load(&g_hub_depth);
                 g_st.in_dropouts = atomic_load(&g_in_dropouts);
 #if SIXTY_DEBUG
@@ -3263,7 +3559,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             }
             case kSixtyPropInSafety: {
                 /* The input safety offset setting, in us (the status says what the HAL is using). */
-                int us = atomic_load(&g_in_safety_set_us);
+                int us = in_safety_setting();
                 *(CFNumberRef*)outData = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &us);
                 *outSize = sizeof(CFNumberRef);
                 return 0;
@@ -3393,7 +3689,9 @@ static OSStatus SIXTY_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
 /* 'sixh' debug commands. Each takes its argument from byte [5] onwards:
      0xF3 <ms hi> <lo> hold the USB queue this long, once, as a completion stall would
      0xF4 <n>          treat the next n capture packets as errored
-     0xF5 <0|1>        1: the early reader places nothing, as on a Mac where it can't work */
+     0xF5 <0|1>        1: the early reader places nothing, as on a Mac where it can't work
+     0xF6 <0|1>        1: the USB clock from frame numbers, as on macOS 12 to 15
+     0xF8 <n>          n samples more (or fewer, signed) in the mixer's playback reserve, from the next stream */
 static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
     /* Every command needs at least its first argument byte, [5]. */
     if (len < 6) return kAudioHardwareBadPropertySizeError;
@@ -3410,6 +3708,19 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
         case SIXTY_CMD_DBG_NOEARLY:
             atomic_store(&dbg_no_early, c[5] != 0);
             DBG_LOG("DBG early capture read %{public}s", c[5] ? "off" : "on");
+            return 0;
+        case SIXTY_CMD_DBG_RESERVE:
+            atomic_store(&dbg_reserve, (int8_t)c[5]);
+            DBG_LOG("DBG playback reserve %+d samples beside the driver's own %d, from the next stream", (int8_t)c[5], DP_RESERVE);
+            return 0;
+        case SIXTY_CMD_DBG_OLDCLOCK:
+            /* For the mixer that is open, unless it is streaming, and for each one opened after it. */
+            atomic_store(&dbg_old_clock, c[5] != 0);
+            pthread_mutex_lock(&g_mutex);
+            if (g_dev && !atomic_load(&g_io_running))
+                g_has_microframes = !c[5] && [g_dev respondsToSelector:@selector(currentMicroframeWithTime:error:)];
+            pthread_mutex_unlock(&g_mutex);
+            DBG_LOG("DBG USB clock from %{public}s", g_has_microframes ? "microframes" : "frame numbers");
             return 0;
     }
     return kAudioHardwareIllegalOperationError;
@@ -3435,7 +3746,7 @@ static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
         if (!n || CFGetTypeID(n) != CFNumberGetTypeID() || !CFNumberGetValue(n, kCFNumberIntType, &us) ||
             us < IN_SAFETY_MIN_US || us > IN_SAFETY_MAX_US) return kAudioHardwareIllegalOperationError;
         if (atomic_load(&g_io_running)) return kAudioHardwareIllegalOperationError;
-        atomic_store(&g_in_safety_set_us, us);
+        atomic_store(&g_in_safety_set_us, us == in_safety_auto() ? 0 : us);   /* what the driver would choose: leave it to it */
         atomic_store(&g_early_state, EARLY_UNKNOWN);
         in_safety_save();
         LOG("Input safety offset setting: %.1f ms", us / 1000.0);
@@ -3533,6 +3844,7 @@ static OSStatus SIXTY_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, U
         LOG("StartIO refused: %d clients already running", IO_CLIENTS_MAX);
         return kAudioHardwareUnspecifiedError;
     }
+    g_idle_wait++;   /* a wait for silence (relist_after_idle) ends */
     /* The HAL's IO buffers have the model's channels from now on (g_io_nch_out). */
     if (g_io_clients == 0) {
         atomic_store(&g_io_nch_out, sixty_model()->nch_out);
@@ -3558,7 +3870,10 @@ static OSStatus SIXTY_StopIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UI
     for (UInt32 i = 0; i < g_io_clients; i++) if (g_io_cids[i] == cid) { at = (int)i; break; }
     if (at >= 0) {
         g_io_cids[at] = g_io_cids[--g_io_clients];
-        if (g_io_clients == 0) usb_stop_streaming(true);
+        if (g_io_clients == 0) {
+            usb_stop_streaming(true);
+            relist_after_idle();   /* the device set up again for the HAL, if a stream put that off at the open */
+        }
     } else {
         LOG("StopIO from a client not running (its session ended when the box was unplugged)");
     }
@@ -3567,18 +3882,10 @@ static OSStatus SIXTY_StopIO(AudioServerPlugInDriverRef d, AudioObjectID oid, UI
 }
 
 /* The latest period boundary on the timeline (see g_clk_*) at or before now, and its host time.
-   Every answer lies on the same line, so the HAL never sees a timestamp out of line. */
+   A boundary has one host time, whenever it is asked for (clk_zero). */
 static OSStatus SIXTY_GetZeroTimeStamp(AudioServerPlugInDriverRef d, AudioObjectID oid, UInt32 cid, Float64 *outSampleTime, UInt64 *outHostTime, UInt64 *outSeed) {
-    /* The timeline position now. */
-    uint64_t h; double s, tpf;
-    clk_get(&h, &s, &tpf);
-    double pos = s + ((double)mach_absolute_time() - (double)h) / tpf;
-    double period = pos > 0 ? floor(pos / ZTS_PERIOD_FRAMES) * ZTS_PERIOD_FRAMES : 0;   /* latest period boundary */
-
-    /* That boundary, its host time on the line, and the seed. */
-    *outSampleTime = period;
-    *outHostTime   = (uint64_t)((double)h + (period - s) * tpf);
-    *outSeed       = 1;   /* the timeline restarts only when IO starts */
+    clk_zero(outSampleTime, outHostTime);
+    *outSeed = 1;   /* the timeline restarts only when IO starts */
     return 0;
 }
 
@@ -3608,12 +3915,14 @@ static OSStatus SIXTY_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID 
         uint64_t done_head = atomic_load_explicit(&g_cap_head, memory_order_acquire);
         uint64_t early_head = atomic_load_explicit(&g_cap_early_head, memory_order_acquire);
         uint64_t head = early_head > done_head ? early_head : done_head;
-        /* After the first capture: count what ReadInput asked for, and the cycles it had to fill with
-           silence because the frames weren't captured in time. */
+        /* After the first capture: count what ReadInput asked for, and, once capture has caught up with it, the cycles it
+           had to fill with silence because the frames weren't captured in time. */
         if (done_head) {
             if (SIXTY_DEBUG || !atomic_load_explicit(&g_er_judged, memory_order_relaxed))
                 atomic_fetch_add_explicit(&g_rd_frames, frames, memory_order_relaxed);
-            if (pos + frames > head) atomic_fetch_add_explicit(&g_in_dropouts, 1, memory_order_relaxed);
+            if (pos + frames <= head) atomic_store_explicit(&g_rd_served, true, memory_order_relaxed);
+            else if (atomic_load_explicit(&g_rd_served, memory_order_relaxed))
+                atomic_fetch_add_explicit(&g_in_dropouts, 1, memory_order_relaxed);
         }
 #if SIXTY_DEBUG
         if (done_head) {   /* how much the early read gave, and the margin */

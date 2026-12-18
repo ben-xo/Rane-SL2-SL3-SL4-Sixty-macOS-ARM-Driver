@@ -1,5 +1,4 @@
-// devprobe [device] — dump the HAL properties output-device pickers typically check (device: "mixer", the
-// default, for the attached Sixty-series mixer, or a name)
+// devprobe <device> — dump the HAL properties output-device pickers typically check (device: as common.h's find takes it)
 #include <CoreAudio/CoreAudio.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,7 +40,8 @@ static void count(AudioObjectID d, const char *label, AudioObjectPropertySelecto
 }
 
 int main(int argc, char **argv) {
-    AudioObjectID d = find(argc > 1 ? argv[1] : "mixer");
+    if (argc != 2) { fprintf(stderr, "usage: devprobe <device>\n"); return 2; }
+    AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "not found\n"); return 1; }
     printf("device id %u\n", d);
     // Identity and state.

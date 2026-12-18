@@ -21,6 +21,7 @@
 #import <CoreAudio/CoreAudio.h>
 #import <IOKit/IOKitLib.h>
 #import <IOKit/usb/IOUSBLib.h>
+#import <IOKit/usb/IOUSBHostFamilyDefinitions.h>
 #import "SixtyPassthrough.h"
 #include <ctype.h>
 #include "SixtyStatus.h"   /* the driver's status packet ('sixs') and MIDI settings ('sixc') */
@@ -63,7 +64,7 @@ static const SixtyModel *mixer_on_usb(bool *boot_mode) {
         for (size_t k = 0; k < 2; k++) {
             if (!pids[k]) continue;
             /* Match USB devices with the model's vendor and product IDs. */
-            CFMutableDictionaryRef m = IOServiceMatching(kIOUSBDeviceClassName);
+            CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (usb_matching) */
             if (!m) return NULL;
             int v = SIXTY_VENDOR_ID, p = pids[k];
             CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
@@ -216,7 +217,8 @@ static void print_status(AudioObjectID dev, const SixtyModel *m) {
     printf("  Playback Frms : %llu\n", s.play_frames);
     if (s.in_safety_us) {
         printf("  Input Safety  : %g ms\n", s.in_safety_us / 1000.0);
-        printf("  Early Read    : %s\n", s.early_read == 1 ? "working" : s.early_read == 2 ? "NOT WORKING (use an input safety offset of 8 ms)" : "not judged yet");
+        printf("  Early Read    : %s\n", s.early_read == 1 ? "working" : s.early_read == 2 ? "NOT WORKING (use an input safety offset of 8 ms)" :
+               s.early_read == 3 ? "not possible on this Mac's USB (the input safety offset allows for it)" : "not judged yet");
         printf("  Input Dropouts: %llu\n", s.in_dropouts);
         printf("  USB Hubs      : %u%s\n", s.hub_depth, s.hub_depth ? "" : " (connected directly)");
     }

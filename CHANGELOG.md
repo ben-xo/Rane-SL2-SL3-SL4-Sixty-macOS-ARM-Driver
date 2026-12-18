@@ -4,14 +4,50 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-17
+
+A test build: the driver should now play and record on macOS 12 to 15 and open the mixer on Intel Macs, as the SL drivers' 1.5.0 does, and the test kit can check a DJ changeover between two Macs.
+
+### Known gaps: read this first
+
+**This build's driver changes haven't been tried on a mixer.** They are the Rane SL 2 driver's, which its testers have used on macOS 12.7.6 and on Intel Macs; the mixers share its audio engine. One tester has used an earlier build, 0.1.1, with a Sixty-Four, where audio, MIDI and Serato DJ Pro 2.5.5 worked. Nobody has used any build with the other models yet, so on those it may not work at all.
+
+**Never tried yet:**
+- the Sixty-One, Sixty-Two and Sixty-Eight, on any Mac;
+- any mixer on macOS 12 to 15, or on an Intel Mac;
+- playing with timecode (DVS) in Serato DJ Pro 2.5.5, on any mixer;
+- the Sixty-Two Z: it should look like a Sixty-Two to your Mac, but nobody has checked;
+- a second computer on the mixer's other USB port at the same time.
+
+**Not there, on purpose:**
+- no volume control on the Mac: use the mixer's faders and master level;
+- 48 kHz only;
+- no firmware updates: keep the firmware your mixer has (the test kit records its version).
+
+**Installing it removes Rane's own driver** for these mixers. Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
+
+**If you try it:** plug in your mixer and run the test kit, `Test-Kit.command` (in Spanish, `Español/Pruebas.command`). It plays only quiet tones and never touches the mixer's firmware. Whatever happens, it leaves one file on your Desktop and its last lines name it, usually a zip with the diagnostic in it: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose>. `Uninstall.command` removes the driver.
+
 ### Added
 
 - The test kit opens Serato DJ Pro 2.5.5 itself for its Serato steps, and asks you to open it only if macOS doesn't within a minute.
 - **The test kit can check a DJ changeover on a Sixty-Two or Sixty-Four**, with a second Mac: an optional step near the end, with Serato DJ Pro 2.5.5 and this driver on both Macs.
 - The driver logs a report from the mixer of a type it doesn't know, once each time the mixer connects. None has been seen. The test kit's results and the diagnostic have the driver's log, so one would show there. `make reporttest` tests it on a stand-in. Not tried on a mixer.
+- On an older Mac whose USB controller is USB 2 only, the driver chooses a 6 ms input safety offset by itself, as it can't read the input early there. Every other Mac keeps 1.5 ms (bug catalogue entry 16).
 
 ### Fixed
 
+- **The driver plays and records on macOS 12 to 15**, where every version so far gave no sound: those don't have the USB call its timing came from. On those it finds the start of each USB frame from an older call (bug catalogue entry 11). Nothing changes on macOS 26 and later.
+- An unexpected failure in a USB call no longer leaves the driver stuck until the audio system restarts: it is logged, the mixer is closed, and the next use opens it again (bug catalogue entry 12).
+- **The driver opens the mixer on Intel Macs**, where it looked for the mixer's older USB entry, which macOS doesn't let it open. `sixtypanel`, the Api frameworks and `sixtyflash` look for the same entry as the driver (bug catalogue entry 13).
+- On macOS 12 the sound no longer has a gap about every 46 ms: the driver could give the audio system two times for the same moment (bug catalogue entry 14). Seen on an SL 2; nobody has used a mixer on macOS 12 yet.
+- Playback no longer stays silent after the Mac's USB has been held up for more than about an eighth of a second, which could happen on any macOS as an app starts playing (bug catalogue entry 15). Seen on an SL 2, not on a mixer.
+- On a Mac with a USB 2 controller, the driver's count of input dropouts no longer grows by one with every stream's start, which isn't late input (bug catalogue entry 18).
+- The Sixty Control Panel marks the input safety offset the driver chose for this Mac as the default, 6 ms on an older Mac's USB 2 controller, from the moment the mixer connects. It marked 1.5 ms until a stream had run, and choosing that kept 1.5 ms.
+- The Sixty Control Panel looks as it should on macOS 12: each section in its own box, the beat-clock settings as switches, and its Sound Settings link opens System Preferences' Sound pane there.
+- The Sixty Control Panel's level meters update 20 times a second, each one colour for its level, and are drawn without the rest of the window: with its panel open, the SL 2's and its window took about three quarters of a core on an old Mac, enough to delay the input. The window is also drawn again only when something in it changes, a climbing count of input dropouts at most every 5 s.
+- On a Mac with a USB 2 controller, the input safety offset the driver chooses (6 ms) is the one macOS uses, also when the audio system starts with the mixer already plugged in, after an install or a restart; it could keep 1.5 ms then (bug catalogue entry 19).
+- The audio should no longer slip by one sample in a stream's first seconds when another Rane device streams on the same USB bus: two samples more in reserve, which adds 0.04 ms of output latency (bug catalogue entry 17). Seen on an SL 2; never tried on a mixer.
 - `sixtyapitest`, which `make hwtest` runs, no longer sends an empty packet to a computer on the mixer's other USB port: Serato DJ Pro there would have taken it for another Serato starting a DJ changeover.
 - **The diagnostic takes seconds, not minutes, on a Mac whose audio has restarted often.** It searched every program's log messages for the driver's sandbox refusals; it now asks only the two that write them. It also no longer includes a line from another program that macOS gave the same process number later, which it promises never to do.
 - **A system log that can't be read no longer looks like one with nothing in it.** The test kit says that what it looks for there isn't known, and the diagnostic says why it couldn't read it. `restartcheck.sh` fails.
@@ -25,6 +61,11 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - `make validate-together`, for the maintainers, tests several drivers' boxes on one Mac in one sitting (`docs/MAINTAINING.md`).
 - `docs/SIXTY-COMMANDS.md` says how two DJs share each mixer, and what Serato DJ Pro 2.5.5 sends for a changeover on the Sixty-Eight. From reading only.
 - The simulated mixer carries packets between two computers, both ways (`sixtysim other-port packet`), and its Sixty-Eight says which computer has its controls by the real message.
+- `make faulttest`: the driver against a stand-in mixer whose USB calls fail in the worst way, and its USB clock on macOS 12 to 15.
+- The builds stop at a system call that Apple's headers mark as newer than macOS 12, or that hasn't been found on it (`tools/check-macos-calls.sh`, `tools/macos12-calls.txt`).
+- `sixtyapitest` and the latency tools are built for Intel and Apple silicon from macOS 12, as the driver is, and checked for calls macOS 12 lacks, so `make hwtest`'s tools run on an Intel Mac or an older macOS.
+- `make controlpaneltest`: what the Sixty Control Panel decides by itself, on its own source with no mixer.
+- `make package` first runs `make hosttests`: every test that needs no mixer, so no package is built from a tree that fails one.
 - The debug driver counts the playback packets that USB reports as failed, in its "DBG dp result" line. The release driver is unchanged.
 
 ## [0.1.4] — 2026-12-16

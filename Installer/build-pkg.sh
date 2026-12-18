@@ -2,11 +2,11 @@
 # build-pkg.sh [--sim] [version] — build the installer package and the download zip from this checkout, under the
 # names tools/device.sh gives them (PKG_FILE, ZIP_FILE, ZIP_TOP):
 #   build/RaneSixty-macOS-Universal.pkg             what Install.command installs
-#   build/Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip  one folder, Rane-Sixty-Installer: the commands, the
+#   build/Rane-Sixty-Installer-macOS-Universal.zip  one folder, Rane-Sixty-Installer: the commands, the
 #                                                   instructions, the package, Español/ and the
 #                                                   diagnostic, as published (no firmware tool)
 # Nothing committed is touched: copy the results over Installer/RaneSixty-macOS-Universal.pkg and
-# Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip to publish them. Run by `make package` (VERSION=x.y.z).
+# Rane-Sixty-Installer-macOS-Universal.zip to publish them. Run by `make package` (VERSION=x.y.z).
 #
 # --sim builds the debug run-through package instead (`make package-sim`; docs/SIMULATOR.md), for the
 # project's developers, never published or given to testers: the same payload with a debug driver, which has

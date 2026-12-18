@@ -1,0 +1,110 @@
+// test-control-panel.swift: what the control panel decides by itself, with no mixer and no driver (make controlpaneltest).
+// test-control-panel.sh builds it with the app's own source. Prints PASS or FAIL for each check, and exits 1 if any failed.
+//   - the input safety offset menu: its default is what the driver says it chooses, the same before a stream has judged the
+//     early read as after, and 1.5 ms from a driver too old to say;
+//   - the window is told only of a change: refreshing a state that hasn't changed tells it nothing; a climbing dropout count,
+//     only as its warning first shows, then at most every 5 s;
+//   - the meters: 20 updates a second, falling 180 dB a second, one colour for the level; drawn outside SwiftUI, a meter's bar
+//     covers its level's share of its width, a move under a pixel changes no layer, and 100 ticks of 22 meters cost under
+//     100 ms of CPU;
+//   - the Sound Settings link, for this macOS (the macOS 12 one only on macOS 12).
+
+import AppKit
+import Combine
+import SwiftUI
+
+@main
+enum ControlPanelTest {
+    @MainActor static func main() {
+        _ = NSApplication.shared; NSApp.setActivationPolicy(.prohibited)   // the meters look for the app's windows
+        setvbuf(stdout, nil, _IOLBF, 0)
+        var failed = 0
+        func check(_ what: String, _ got: String, _ want: String) {
+            print("\(got == want ? "PASS" : "FAIL")  \(what): \(got)\(got == want ? "" : ", wanted \(want)")"); if got != want { failed += 1 }
+        }
+        // The input safety offset menu on a USB 2 controller, where the driver chooses 6 ms: the same before a stream has judged
+        // the early read (0) as after (3), and after a setting of 2 ms.
+        func menu(_ setting: Int, _ early: UInt32, auto: Int = 6000) -> String {
+            let i = MixerState.InputHealth(safetyUs: setting, safetyAutoUs: auto, earlyRead: early, hubs: 0, dropouts: 0)
+            return PanelView.safetyChoices(i).map { PanelView.ms($0) + PanelView.safetyNote($0, i) }.joined(separator: ", ")
+        }
+        let ehci = "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (not recommended), 2 ms (not recommended), 3 ms (not recommended), 4 ms (not recommended), 6 ms (default), 8 ms"
+        check("the offsets offered on a USB 2 controller, not judged yet", menu(6000, 0), ehci)
+        check("  once a stream has judged it", menu(6000, 3), ehci)
+        check("  after a setting of 2 ms", menu(2000, 0), ehci)
+        check("on any other controller", menu(1500, 1, auto: 1500),
+              "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (default), 2 ms, 3 ms, 4 ms, 8 ms")
+        let older = MixerState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, dropouts: 0)
+        check("from a driver too old to say: 1.5 ms is the default", PanelView.safetyNote(1500, older), " (default)")
+        // The window is told only of a change: refreshing a state that hasn't changed tells it nothing (here, no mixer and
+        // whatever this Mac's driver is), and a change does.
+        let m = PanelModel()
+        var told = 0
+        let watcher = m.objectWillChange.sink { _ in told += 1 }
+        m.refresh(); told = 0
+        m.refresh(); m.refresh(); m.refresh()
+        check("three refreshes of a state that hasn't changed: the window told", "\(told)", "0")
+        m.state = m.state == .noMixer ? .driverMissing(nil) : .noMixer
+        check("  and of one that has", told > 0 ? "told" : "not told", "told")
+        watcher.cancel()
+        // A climbing dropout count: the window is told when its warning first shows, then not again for 5 s, however often the
+        // count changes; with no wait, at the next change. On a Sixty-Four, streaming, as the driver's status would give it.
+        let four = SixtyDriver.model(pid: 0x0017)!
+        func connected(_ dropouts: UInt64) -> PanelState {
+            .connected(MixerState(model: four, streaming: true, sampleRate: 48000, firmware: "1.11", firmwareOutdated: false, serial: "RH.01.00",
+                                  port: 1, otherPort: 0, fullSpeed: false, outputLatencyMs: 2, inputLatencyMs: 2,
+                                  input: MixerState.InputHealth(safetyUs: 1500, safetyAutoUs: 1500, earlyRead: 1, hubs: 0, dropouts: dropouts),
+                                  midi: nil, simulated: false, replay: false))
+        }
+        let c = PanelModel()
+        c.state = connected(0)
+        told = 0
+        let counted = c.objectWillChange.sink { _ in told += 1 }
+        for i in 1...10 { c.state = c.holdingCounts(connected(UInt64(7 * i))) }
+        check("ten refreshes with dropouts climbing: the window told", "\(told)", "1")
+        PanelModel.countsEveryForTest = 0
+        c.state = c.holdingCounts(connected(77))
+        check("  and with no wait, at the next change", "\(told)", "2")
+        counted.cancel(); PanelModel.countsEveryForTest = nil
+        // The meters: 20 times a second, falling 180 dB a second, one colour for the level.
+        check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
+        check("meter colours at -20, -12, -3 and 0 dB", ([-20, -12, -3, 0] as [Float]).map { "\(MeterBar.color($0))" }.joined(separator: " "), "green yellow red red")
+        // What a meter tick costs: a Sixty-Four's 22 meters in a window on screen, transparent and out of sight, as the app
+        // hosts them; 100 new levels, each drawn; the CPU time they took, printed. Through SwiftUI, the SL 2's 8 took 77 to 99 ms of
+        // CPU on an Apple silicon Mac, about 10 ms a meter, and 14 to 18 drawn this way, about 2. These 22 took 32 to 49 here, with
+        // other builds running; through SwiftUI they would take about 220. The check is under 100: well clear of either.
+        let meters = MeterModel()
+        meters.levels = Array(repeating: MeterModel.meterFloorDb, count: 22)
+        let host = NSHostingView(rootView: VStack(spacing: 3) { ForEach(0..<22, id: \.self) { LevelMeter(meters: meters, channel: $0).frame(width: 200, height: 6) } }.padding())
+        let shown = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: host.fittingSize.width, height: host.fittingSize.height),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+        shown.alphaValue = 0; shown.contentView = host; shown.orderFrontRegardless()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        func cpu() -> Double { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6 }
+        let t0 = cpu()
+        for i in 0..<100 {
+            meters.levels = (0..<22).map { Float(-50 + (i * 7 + $0 * 5) % 50) }
+            RunLoop.main.run(until: Date()); shown.displayIfNeeded()
+        }
+        let spent = (cpu() - t0) * 1000
+        print(String(format: "      100 meter ticks drawn: %.0f ms of CPU", spent))
+        let bar = MeterBar(frame: NSRect(x: 0, y: 0, width: 200, height: 6))
+        meters.attach(bar, channel: 3)
+        meters.levels[3] = -30
+        check("a meter at -30 dB covers half its width", String(format: "%.2f", bar.fraction), "0.50")
+        // A level that stays within a pixel (-30.1 dB is 99.67 of 200 pixels, which rounds to 100, as -30 does) changes no layer;
+        // one that moves more, does.
+        let before = bar.commits
+        for d: Float in [-30.1, -30.05, -30.1, -30.0] { meters.levels[3] = d }
+        check("a meter that moves under a pixel: its layers changed", "\(bar.commits - before)", "0")
+        meters.levels[3] = -20
+        check("  and one that moves more: changed", "\(bar.commits - before)", "1")
+        check("100 meter ticks cost under 100 ms of CPU here", spent < 100 ? "yes" : String(format: "no, %.0f ms", spent), "yes")
+        shown.orderOut(nil)
+        // The Sound Settings link: System Settings' Sound pane from macOS 13, System Preferences' on macOS 12.
+        let pane: String
+        if #available(macOS 13, *) { pane = "x-apple.systempreferences:com.apple.Sound-Settings.extension" } else { pane = "x-apple.systempreferences:com.apple.preference.sound" }
+        check("the Sound Settings link on this macOS", SixtyDriver.soundSettings?.absoluteString ?? "none", pane)
+        print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
+    }
+}

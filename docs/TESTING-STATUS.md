@@ -17,7 +17,7 @@ we answer there, and say there when a build fixes what you found.
 The newest test build is always at the top of https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases
 
 **What this is.** Test builds of a new Mac driver for the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four
-and Sixty-Eight, for macOS 26 (Tahoe) or later for now. Nobody working on it has a Sixty-series mixer, so we rely on
+and Sixty-Eight, for macOS 12 (Monterey) or later. Nobody working on it has a Sixty-series mixer, so we rely on
 owners to test it. What we haven't tested comes from Rane's own drivers and firmware, and from Serato DJ Pro 2.5.5.
 
 **What has been tested so far:**
@@ -35,7 +35,7 @@ Serato DJ Pro 2.5.5 accepted it and played through it. The driver changes made s
 mixer.
 
 **What to test.**
-1. Download `Rane-Sixty-Installer-Mac-M1-M2-M3-M4.zip` from the release, unzip it, and read `README.txt` (in
+1. Download `Rane-Sixty-Installer-macOS-Universal.zip` from the release, unzip it, and read `README.txt` (in
    Spanish: the `Español` folder, `LEEME.txt`).
 2. Run `Install.command`. The first time, macOS blocks it: `README.txt`, "IF MACOS BLOCKS IT", says what to do.
 3. Plug in your mixer, keep its master, booth and headphone levels down, and run `Test-Kit.command`. It is
@@ -51,12 +51,12 @@ to a Bug report. Never test before a gig. `Uninstall.command` removes the driver
 **What we most want to know:** whether the Sixty-One, Sixty-Two, Sixty-Two Z and Sixty-Eight work at all, and which
 firmware your mixer runs (the test kit and the diagnostic record it).
 
-**You need:** an Apple silicon Mac on macOS 26 (Tahoe) or later; the mixer and its USB cable; and Serato DJ
+**You need:** a Mac on macOS 12 (Monterey) or later, Apple silicon or Intel; the mixer and its USB cable; and Serato DJ
 Pro 2.5.5 if you want to test DVS (later versions don't support these mixers for DVS).
 
 **Known problems:**
-- it probably won't work on an Intel Mac yet. Nobody has tried it on one with a mixer, but two people on Intel Macs
-  report that our Rane SL 2 driver can't open the SL 2, and this driver finds the mixer the same way;
+- no mixer has been tried on macOS 12 to 15, or on an Intel Mac. Since 0.2.0 the driver should work on both, with the
+  fixes the Rane SL 2 driver's testers use there;
 - the Sixty-One, Sixty-Two and Sixty-Eight have never been tried, so on those it may not work at all;
 - the Sixty-Two Z should look like a Sixty-Two to your Mac, but nobody has checked;
 - playing with timecode (DVS) in Serato DJ Pro 2.5.5: never tried, on any mixer;
