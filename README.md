@@ -1,4 +1,8 @@
-# Rane Sixty-One, Sixty-Two, Sixty-Four, Sixty-Eight macOS ARM Driver (Apple Silicon M1 / M2 / M3 / M4)
+# Rane Sixty-One, Sixty-Two, Sixty-Four, Sixty-Eight macOS Driver (Apple Silicon and Intel)
+
+**Looking for the Rane SL 2, SL 3 or SL 4?** → [SL 2 driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver) · [SL 3 driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) · [SL 4 driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)
+
+**¿Buscas el Rane SL 2, SL 3 o SL 4?** → [driver del SL 2](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver) · [driver del SL 3](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) · [driver del SL 4](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)
 
 A user-space CoreAudio and CoreMIDI driver for Rane's Sixty-series mixers on current Macs, Apple silicon
 and Intel. Rane's own drivers are Intel-only kernel extensions, last supported on macOS 10.14 Mojave or
@@ -70,17 +74,6 @@ become one universal build for all of them.
 
 Working on the code: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-### 🔗 Rane drivers for current Macs
-
-Four separate projects, one per family of Rane hardware: install the one for yours.
-
-| Project | Supports | Status |
-|---|---|---|
-| [Rane SL 2 driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver) | Rane SL 2 | Released |
-| [Rane SL 3 driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) | Rane SL 3 | Released |
-| [Rane SL 4 driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) | Rane SL 4 | Released |
-| [Rane Sixty-series driver](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver) | Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four, Sixty-Eight | Test builds: working on a Sixty-Four; the other models not yet confirmed |
-
 ## Credits and licence
 
 - The SL drivers this project builds on: original idea and project by **pepelee (PPLEE)**
@@ -136,17 +129,6 @@ Sixty-Two y al Sixty-Eight mediante un framework Api, y al Sixty-Four por MIDI. 
 Traktor, Ableton Live, etc.) deberían ver cada mezclador como un dispositivo CoreAudio y CoreMIDI normal.
 
 Para trabajar en el código: [`CONTRIBUTING.md`](CONTRIBUTING.md) (en inglés).
-
-### 🔗 Drivers de Rane para Macs actuales
-
-Cuatro proyectos distintos, uno por familia de equipos Rane: instala el del tuyo.
-
-| Proyecto | Equipos | Estado |
-|---|---|---|
-| [Driver para Rane SL 2](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver) | Rane SL 2 | Publicado |
-| [Driver para Rane SL 3](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) | Rane SL 3 | Publicado |
-| [Driver para Rane SL 4](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver) | Rane SL 4 | Publicado |
-| [Driver para la serie Sixty de Rane](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver) | Rane Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four, Sixty-Eight | Versiones de prueba: funcionando en un Sixty-Four; los demás modelos, aún sin confirmar |
 
 ### Créditos y licencia
 
