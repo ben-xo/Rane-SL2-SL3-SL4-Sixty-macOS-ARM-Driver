@@ -5,7 +5,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 ## [Unreleased]
 
 ### Changed
-- The instructions in the download (README.txt, LEEME.txt), the installer's pages and Install.command say it is a test build and how to help, without a count of the mixers it has been tested on, which goes out of date; the test kit and docs/TESTING-STATUS.md keep that.
+- The instructions in the download (README.txt, LEEME.txt), the installer's pages and Install.command say it is a test build and how to help, without a count of the mixers it has been tested on or a list of what has never been tried, which go out of date; the test kit, docs/TESTING-STATUS.md and the release notes keep those.
 
 ## [0.2.0] — 2026-12-17
 

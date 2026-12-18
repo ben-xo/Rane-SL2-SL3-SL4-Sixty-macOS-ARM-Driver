@@ -84,14 +84,6 @@ KNOWN GAPS: READ THIS FIRST
 
 This is a test build: with your mixer, it may not work yet.
 
-Never tried yet:
-- the Sixty-One, Sixty-Two and Sixty-Eight, on any Mac;
-- playing with timecode (DVS) in Serato DJ Pro 2.5.5, on any mixer;
-- the Sixty-Two Z: it should look like a Sixty-Two to your Mac, but
-  nobody has checked;
-- a second computer on the mixer's other USB port at the same time;
-- Intel Macs.
-
 Not there, on purpose:
 - no volume control on the Mac: use the mixer's faders and master
   level;

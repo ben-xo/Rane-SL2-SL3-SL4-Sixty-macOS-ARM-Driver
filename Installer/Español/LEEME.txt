@@ -91,15 +91,6 @@ LO QUE AÚN FALTA: LÉELO PRIMERO
 
 Es una versión de prueba: con tu mezclador, puede que aún no funcione.
 
-Sin probar todavía:
-- el Sixty-One, el Sixty-Two y el Sixty-Eight, en ningún Mac;
-- pinchar con timecode (DVS) en Serato DJ Pro 2.5.5, con ningún
-  mezclador;
-- el Sixty-Two Z: tu Mac debería verlo como un Sixty-Two, pero nadie
-  lo ha comprobado;
-- un segundo ordenador en el otro puerto USB del mezclador a la vez;
-- los Mac Intel.
-
 No está, a propósito:
 - no hay control de volumen en el Mac: usa los faders y el nivel
   master del mezclador;
