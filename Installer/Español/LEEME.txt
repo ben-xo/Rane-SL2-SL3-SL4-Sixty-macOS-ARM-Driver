@@ -14,9 +14,8 @@ El instalador (.pkg) sigue el idioma del Mac.
 
 ANTES DE EMPEZAR
 ----------------
-- Es una versión de prueba. De momento, probado con un Sixty-Four; los
-  demás modelos no se han probado nunca. Nunca pruebes antes de una
-  actuación. Ni en un Mac que no pueda permitirse fallar.
+- Es una versión de prueba. Nunca pruebes antes de una actuación. Ni
+  en un Mac que no pueda permitirse fallar.
 - Mantén bajos el master, la cabina y los auriculares del mezclador.
 - Si el driver original de Rane está instalado, el instalador lo quita:
   este driver lo sustituye. Para desinstalar, haz doble clic en
@@ -77,16 +76,6 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
 Issues en GitHub: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
-AVISO: DE MOMENTO, PROBADO CON UN SIXTY-FOUR
---------------------------------------------
-De momento, probado con un Sixty-Four: el de un tester. El Sixty-One, el
-Sixty-Two y el Sixty-Eight no se han probado nunca, así que con ellos
-puede que aún no funcione: lo que sabe de ellos sale de los drivers y
-el firmware de la propia Rane, no de un mezclador. Si no funciona,
-"Desinstalar.command" lo elimina; después puedes volver a instalar el
-driver original de Rane si tu Mac lo admite.
-
-
 LO QUE NECESITAS
 ----------------
 - un Mac con macOS 12 (Monterey) o posterior, Apple Silicon o Intel;
@@ -100,10 +89,7 @@ LO QUE AÚN FALTA: LÉELO PRIMERO
 -------------------------------
 (La misma lista en inglés: README.txt, en la carpeta de arriba.)
 
-Es una versión de prueba. Un tester lo ha usado con un Sixty-Four, y
-el audio, el MIDI y Serato DJ Pro 2.5.5 funcionaron. Nadie lo ha usado
-todavía con los demás modelos, así que con ellos puede que no funcione
-en absoluto.
+Es una versión de prueba: con tu mezclador, puede que aún no funcione.
 
 Sin probar todavía:
 - el Sixty-One, el Sixty-Two y el Sixty-Eight, en ningún Mac;
@@ -266,10 +252,8 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
 - Serato se comunica con el Sixty-One, el Sixty-Two y el Sixty-Eight a
   través de su librería Api (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi),
   y con el Sixty-Four por MIDI.
-- Conecta tu mezclador por USB y abre Serato DJ Pro 2.5.5. De momento,
-  probado con un Sixty-Four, así que no se sabe todavía si Serato
-  detectará los demás modelos: si lo pruebas, cuenta lo que veas en la
-  página del proyecto en GitHub:
+- Conecta tu mezclador por USB y abre Serato DJ Pro 2.5.5. Si lo
+  pruebas, cuenta lo que veas en la página del proyecto en GitHub:
   https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
@@ -300,8 +284,7 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
 
 6. PROBAR E INFORMAR
 --------------------
-De momento, probado con un Sixty-Four: tus resultados ayudan, sobre
-todo con los demás modelos. Nunca pruebes antes de una actuación. Cómo
+Tus resultados ayudan. Nunca pruebes antes de una actuación. Cómo
 probarlo, y qué averigua cada paso: docs/COMMUNITY-TESTING.md en el
 proyecto en GitHub (en inglés).
 

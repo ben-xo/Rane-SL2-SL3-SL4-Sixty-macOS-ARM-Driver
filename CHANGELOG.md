@@ -4,6 +4,9 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+### Changed
+- The instructions in the download (README.txt, LEEME.txt), the installer's pages and Install.command say it is a test build and how to help, without a count of the mixers it has been tested on, which goes out of date; the test kit and docs/TESTING-STATUS.md keep that.
+
 ## [0.2.0] — 2026-12-17
 
 A test build: the driver should now play and record on macOS 12 to 15 and open the mixer on Intel Macs, as the SL drivers' 1.5.0 does, and the test kit can check a DJ changeover between two Macs.

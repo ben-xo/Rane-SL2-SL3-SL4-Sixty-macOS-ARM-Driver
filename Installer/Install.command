@@ -28,10 +28,8 @@ msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
     "   Instagram: https://www.instagram.com/pepeleedj/        "
 echo "=========================================================="
 echo ""
-msg "WARNING: Tested on one Sixty-Four so far." \
-    "AVISO: De momento, probado con un Sixty-Four."
-msg "On the Sixty-One, Sixty-Two and Sixty-Eight it may not work yet. If it doesn't work," \
-    "Con el Sixty-One, el Sixty-Two y el Sixty-Eight puede que aún no funcione. Si no funciona,"
+msg "This is a test build: with your mixer, it may not work yet. If it doesn't work," \
+    "Es una versión de prueba: con tu mezclador, puede que aún no funcione. Si no funciona,"
 msg "Uninstall.command removes it." \
     "Desinstalar.command lo elimina."
 echo ""
