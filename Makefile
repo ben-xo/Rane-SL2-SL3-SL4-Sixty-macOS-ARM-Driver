@@ -257,8 +257,8 @@ validate: panel dump apitest latency
 validate-together:
 	tools/validate-together.sh "$(CURDIR)" $(WITH) $(ARGS)
 
-# the 0.1.0 run-through on a Mac with no mixer, in one window with one sudo prompt (tools/runthrough.sh;
-# docs/RELEASE-0.1.0.md, items 1 and 2): it builds both packages, installs the debug run-through package and
+# the run-through on a Mac with no mixer, in one window with one sudo prompt (tools/runthrough.sh;
+# docs/TEST-DESIGN.md, goal 1a): it builds both packages, installs the debug run-through package and
 # walks through the simulated mixer (sixtysim's scripts, the control panel, the test kit), uninstalls it, then
 # installs and checks the release package and uninstalls it, and compares a snapshot of the Mac before and
 # after. It restarts coreaudiod and MIDIServer at each install and uninstall. ARGS="--no-kit" leaves out the kit;
