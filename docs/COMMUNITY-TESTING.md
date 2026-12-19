@@ -37,8 +37,9 @@ file and says: "read it, then drag it into your GitHub issue".
   logged beyond it in that time: errors and faults, lines about USB and IOKit, and the sandbox's refusals
   of anything it asked (when coreaudiod hosts it, only lines that name the driver);
 - whether Serato DJ Pro is installed, and its version number;
-- for SYS-08: Rane's own MIDI plug-ins and MIDIServer's architectures, whether CoreMIDI lists a Rane
-  device (with `sixtykit` installed), and MIDIServer's log lines that name a Rane plug-in.
+- for SYS-08: diagnostic context about Rane's original MIDI plug-ins and MIDIServer's architectures, whether
+  CoreMIDI lists a Rane device (with `sixtykit` installed), and MIDIServer's log lines that name a Rane plug-in.
+  The replacement driver does not depend on Rane's plug-ins loading (`docs/SIXTY-MIDI.md`, "Rane's MIDI plug-ins").
 - last, how long the report took to collect (`== Run time`, to the hundredth of a second), for the times the
   texts give (`docs/PHRASES.md`, section 2).
 

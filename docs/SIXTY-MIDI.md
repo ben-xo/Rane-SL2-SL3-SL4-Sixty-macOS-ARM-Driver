@@ -4,6 +4,11 @@ Every Sixty-series mixer sends its controls as MIDI, and Serato DJ Pro reads the
 also reaches through an Api framework. This doc gives what is known about that MIDI, and how
 `SixtyMidiDriver.plugin` (`midi/`) carries it.
 
+Rane's per-model MIDI plug-ins are reference implementations for the device identity, transport and MIDI
+handling described below. This project replaces them with `SixtyMidiDriver.plugin`; loading or preserving Rane's
+plug-ins is not required for this project's MIDI support. Their architecture matters when removing Rane's
+installation and interpreting diagnostics, not as a compatibility requirement for the replacement driver.
+
 Facts are marked:
 - **[read]**: from Rane's 2.0.0b3 Sixty drivers or Serato DJ Pro 2.5.5, with the binary and address. Rane's MIDI
   plug-ins are `<model>MidiDriver.plugin` (for example `SixtyTwoMidiDriver`); addresses are in their x86_64
@@ -29,7 +34,8 @@ Facts are marked:
 ## Rane's MIDI plug-ins [read]
 
 - One per model, x86_64 only, Apple's sample USB MIDI driver framework with a Rane subclass. MIDIServer on Apple
-  silicon is arm64e, so it can't load them [inferred].
+  silicon is arm64e, so it likely can't load them [inferred]. This project does not need MIDIServer to load
+  these original plug-ins: `SixtyMidiDriver.plugin` replaces them and implements the behavior Serato needs.
 - **What they create** (`CreateDevice`, `SixtyTwoMidiDriver` `0x5090`): one device per mixer, with
   `MIDIDeviceCreate(name, "Rane", model = name)`, and one entity of that name, not embedded, with one source and
   one destination. The names are `SixtyOne`, `SixtyTwo`, `Rane Sixty-Four` and `SIXTY-EIGHT`. Endpoint names
