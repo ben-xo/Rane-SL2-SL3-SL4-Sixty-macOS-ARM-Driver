@@ -6,9 +6,10 @@ The driver's engine (`plugin/SixtyDevice.m`) is the Rane SL 4 driver's, adapted 
 design they share: the deep-scheduled late-write playback, the early-read capture, the clock and the
 page-aligned transaction lists. This doc gives only what differs, and this driver's own bug catalogue.
 
-**Nothing here has been checked on a mixer.** Facts are marked [read] (from Rane's drivers, Api frameworks or
-firmware, or Serato DJ Pro 2.5.5, with the binary and address), [inferred] or [unknown]. Firmware addresses
-are in the images inside Rane's 2.0.0b3 Api frameworks (for example `SIXTY-EIGHTApi`), in the section named.
+Facts are marked [read] (from Rane's drivers, Api frameworks or firmware, or Serato DJ Pro 2.5.5, with the binary
+and address), [measured] (with the report and its test configuration), [inferred] or [unknown]. What has been
+measured on a mixer is in `PLAN.md`, "Measured so far". Firmware addresses are in the images inside Rane's
+2.0.0b3 Api frameworks (for example `SIXTY-EIGHTApi`), in the section named.
 
 ## What differs
 

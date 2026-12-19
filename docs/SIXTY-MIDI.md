@@ -4,11 +4,12 @@ Every Sixty-series mixer sends its controls as MIDI, and Serato DJ Pro reads the
 also reaches through an Api framework. This doc gives what is known about that MIDI, and how
 `SixtyMidiDriver.plugin` (`midi/`) carries it.
 
-**Nothing here has been checked on a mixer.** Facts are marked:
+Facts are marked:
 - **[read]**: from Rane's 2.0.0b3 Sixty drivers or Serato DJ Pro 2.5.5, with the binary and address. Rane's MIDI
   plug-ins are `<model>MidiDriver.plugin` (for example `SixtyTwoMidiDriver`); addresses are in their x86_64
   code. Serato's are VM addresses in its x86_64 binary.
-- **[measured]**: checked on a Mac, with the configuration named. None was measured on a mixer.
+- **[measured]**: checked on a Mac or a mixer, with the report and its test configuration named. What has been
+  measured on a mixer is in `PLAN.md`, "Measured so far".
 - **[inferred]**: reasoned from what was read.
 
 ## What Serato DJ Pro needs [read]
