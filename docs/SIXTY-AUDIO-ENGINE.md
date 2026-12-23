@@ -23,8 +23,9 @@ The engine's sections that are the same in the four Rane drivers are files in `p
   so it needs no lock;
 - `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`);
 - `usb-close.inc.m`: closing the mixer and telling the HAL the device list changed (`usb_release_hid` to
-  `notify_device_list_changed`), and the one USB matching the hot-plug notifications, the scan of what is attached,
-  the search for the mixer to open and the rescans use (`usb_matching`), followed in the driver by the Sixty's own
+  `notify_device_list_changed`), the search for the mixer to open (`find_box_service`: the first device `svc_kind`
+  calls the mixer running its firmware), and the one USB matching the hot-plug notifications, the scan of what is
+  attached, that search and the rescans use (`usb_matching`), followed in the driver by the Sixty's own
   part of it (`usb_forget_box`, `usb_match_pid`, `svc_kind`, `box_stand_in`). A mixer running its firmware is
   listed (in the plug-in's device list, owned objects and UID lookup) once its first open has settled: once
   `connect_box` has opened it, or tried every time and failed (it is still listed, and its status says it isn't
@@ -520,3 +521,18 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    updater's arrived second, and the MIDI driver, which takes no mixer in boot mode, waits for the updater's to go either way.
    Lifecycle design C9. Test: `make faulttest`: with boot mode on, a mixer with firmware arriving leaves it on (on the code
    before, FAIL). From the SL 2's `bdf3f11` (its entry 117). Not yet shown on a Sixty-series mixer.
+38. **A mixer of the model in use with an unexpected bcdDevice was listed as a mixer that never opened.** Symptom: [read; no
+   case seen on a mixer] a mixer of the model in use with a bcdDevice other than 0x0100 (its firmware) or 0x9900 (its
+   firmware updater), or none readable, was taken for the mixer running its firmware: listed, then ten failed opens, as
+   the open takes only 0x0100. Cause: `svc_kind` counted anything of the model in use that wasn't the updater as the
+   firmware; the open (`find_sixty_service`) had its own, narrower, test. Fix: one classifier, `svc_kind`, from the model
+   table and the bcdDevice: the model in use at 0x0100 is the firmware, at 0x9900 the updater, and at any other bcdDevice,
+   or none, `SVC_UNKNOWN`, a kind of its own, left alone and logged at its arrival; another model of the table is another
+   model, as before; a device that isn't in the model table (an SL box or any other Rane device beside the mixer, which
+   the Sixty's class-only matching also delivers) is `SVC_NONE`, left alone and not logged. The arrival, the scan and the
+   open (`find_box_service`, now shared, in `plugin/engine/usb-close.inc.m`) all use it. Lifecycle design C2. Test: `make
+   faulttest`: 0x0100 is the firmware, 0x9900 the updater, 0x1234 and none are `SVC_UNKNOWN`, a Sixty-Eight is another
+   model and an SL 2 (1cc5:0013) is nothing; an arrival of a mixer with 0x1234 is logged once and left alone (on the code
+   before, it was listed), and an SL 2's is left alone and not logged (with the shared arrival's first form, which logged
+   any unclassified device with Rane's vendor ID, it was logged). From the SL 2's `368610a` and `f4ba315` (its entry 118).
+   Not yet shown on a Sixty-series mixer.

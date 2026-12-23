@@ -30,6 +30,11 @@ static kern_return_t service_regid(io_registry_entry_t e, uint64_t *id) {
 static CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IOOptionBits o);   // below
 #define IORegistryEntryCreateCFProperty service_property
 #define IOObjectRelease(o) ((void)(o))
+#include <os/log.h>
+static int unknown_lines;   // "neither its firmware nor its loader" lines logged
+static void keep(const char *fmt, ...) { if (strstr(fmt, "neither its firmware nor its loader")) unknown_lines++; }
+#undef os_log
+#define os_log(log, fmt, ...) keep(fmt, ##__VA_ARGS__)
 #include "../../plugin/SixtyDevice.m"
 #undef IOServiceMatching
 // The iterator's services' vendor ID (Rane's), product ID and bcdDevice: a Sixty-Four running its firmware, unless a test
@@ -152,7 +157,7 @@ static bool nothing_held(void) {
     return !g_dev && !g_hid && !g_play && !g_cap && !g_hpipe_in && !g_hpipe_out && !g_cpipe && !g_ppipe && !g_dp_data[0] &&
            !g_cap_xf[0].buf && !atomic_load(&g_io_running) && !atomic_load(&g_hw_connected);
 }
-// A mixer to open: the device and its interfaces, as find_sixty_service and usb_open_interface would leave them.
+// A mixer to open: the device and its interfaces, as find_box_service and usb_open_interface would leave them.
 static void plug_in(void) {
     g_dev = (id)[Standin new]; g_hid = (id)[Standin new]; g_play = (id)[Standin new]; g_cap = (id)[Standin new];
     g_hpipe_in = g_hpipe_out = nil;
@@ -319,6 +324,33 @@ int main(void) { @autoreleasepool {
     check(atomic_load(&g_boot_mode) && atomic_load(&g_box_present), "a mixer with firmware arriving leaves boot mode on", "");
     atomic_store(&g_boot_mode, false);
     unplug();
+
+    // What a device is goes by its model and bcdDevice: the model in use running its firmware (0x0100) or in its updater
+    // (0x9900); any other bcdDevice, or none, is the mixer in a state the driver doesn't know, and an arrival of one is
+    // logged and left alone; another model is another model; and a device that isn't a mixer (an SL 2, 1cc5:0013) is
+    // nothing to the driver: left alone, and not logged.
+    services_bcd = 0x0100; bool fw = svc_kind((io_service_t)1) == SVC_AUDIO;
+    services_bcd = 0x9900; bool updater = svc_kind((io_service_t)1) == SVC_LOADER;
+    services_bcd = 0x1234; bool odd = svc_kind((io_service_t)1) == SVC_UNKNOWN;
+    services_bcd = -1;     bool no_bcd = svc_kind((io_service_t)1) == SVC_UNKNOWN;
+    services_bcd = 0x0100; services_pid = 0x0004; bool other_model = svc_kind((io_service_t)1) == SVC_OTHER;
+    services_pid = 0x0013; bool not_mixer = svc_kind((io_service_t)1) == SVC_NONE;
+    services_pid = 0x0017;
+    unplug();
+    atomic_store(&g_box_present, false);
+    services_bcd = 0x1234; services = 1; unknown_lines = 0;
+    on_usb_added(NULL, 0);
+    bool left_alone = !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode) && unknown_lines == 1;
+    atomic_store(&g_box_present, false); atomic_store(&g_boot_mode, false);
+    services_bcd = 0x0100; services_pid = 0x0013; services = 1; unknown_lines = 0;
+    on_usb_added(NULL, 0);
+    bool sl2_silent = !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode) && unknown_lines == 0;
+    services_pid = 0x0017;
+    check(fw && updater && odd && no_bcd && other_model && not_mixer,
+          "a mixer with another bcdDevice, or none, is in a state the driver doesn't know; another model is another; an SL 2 is nothing", "");
+    check(left_alone, "  an arrival of a mixer in a state the driver doesn't know is logged once and left alone", "");
+    check(sl2_silent, "  an arrival of an SL 2 beside it is left alone, and not logged", "");
+    atomic_store(&g_box_present, true);
 
     // The offset the HAL read is forgotten when the device leaves its list: after a replug, nothing is compared with it.
     g_host = &host;

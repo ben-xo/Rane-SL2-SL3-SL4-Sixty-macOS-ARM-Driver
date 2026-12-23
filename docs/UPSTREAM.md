@@ -26,7 +26,6 @@ the difference here. A fix made here goes back to the SL 4 through the same tabl
 | `SL4_` (macros, constants, the HAL entry points) | `SIXTY_` |
 | `kSL4Prop…` | `kSixtyProp…` |
 | HAL property codes `'sl4h'`, `'sl4i'`, `'sl4m'`, `'sl4q'`, `'sl4s'` | `'sixh'`, `'sixi'`, `'sixm'`, `'sixq'`, `'sixs'` |
-| `find_sl4_service` | `find_sixty_service` |
 | the passthrough's functions `sl4h_…` | `sixh_…`, after the property they use |
 | log prefix `[SL4]`, and in the scripts' patterns `\[SL4\]` | `[SIXTY]`, `\[SIXTY\]` |
 | `docs/SL4-…` | `docs/SIXTY-…` |
@@ -280,6 +279,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `plugin/SixtyDevice.m`, `tools/tests/usbfaulttest.m`, `docs/SIXTY-AUDIO-ENGINE.md` | the Sixty's own, after the SL 2's `b9f6e41` | `settle_box(why, gen)` acts only when `gen` is the current connection, as the SL 2's body does | under `g_mutex`, with the mixer open |
 | `plugin/engine/usb-close.inc.m`, `tools/tests/usbfaulttest.m`, `tools/shared.txt`, `docs/SIXTY-AUDIO-ENGINE.md`, `CHANGELOG.md`, `docs/UPSTREAM.md` | the SL 2's `fix/meters-1.5.1`: `2416423` | `notify_device_list_changed` forgets the input safety offset the HAL read (`g_hal_safety_us = -1`) when it tells the HAL the device left the list; a `make faulttest` case; bug catalogue entry | none: shared code only |
 | `plugin/engine/lifecycle.inc.m`, `tools/tests/usbfaulttest.m`, `tools/shared.txt`, `docs/SIXTY-AUDIO-ENGINE.md`, `CHANGELOG.md`, `docs/UPSTREAM.md` | the SL 2's `fix/meters-1.5.1`: `bdf3f11` | an arrival with firmware leaves boot mode as it is; each removal works it out again; a `make faulttest` case; bug catalogue entry | none: shared code only |
+| `plugin/engine/usb-close.inc.m`, `plugin/engine/lifecycle.inc.m`, `plugin/SixtyDevice.m`, `tools/tests/usbfaulttest.m`, `tools/shared.txt`, `docs/SIXTY-AUDIO-ENGINE.md`, `CHANGELOG.md`, `docs/UPSTREAM.md` | the SL 2's `fix/meters-1.5.1`: `368610a` and `f4ba315` together (the engine files as at `368610a` with `f4ba315`'s change) | one classifier, `svc_kind`, used by the arrival, the scan and the open; `find_box_service` is shared (`usb-close.inc.m`); `SVC_UNKNOWN` is the box in a state the driver doesn't know, logged at its arrival and left alone, and `SVC_NONE` isn't a box; a `make faulttest` case; bug catalogue entry | `svc_kind`: the model in use at 0x0100 `SVC_AUDIO`, at 0x9900 `SVC_LOADER`, at any other bcdDevice or none `SVC_UNKNOWN`; another model `SVC_OTHER`; not in the model table `SVC_NONE` (an SL box beside the mixer is not logged); `find_sixty_service` goes, and its row in the renames |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and

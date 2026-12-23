@@ -1893,7 +1893,6 @@ static int svc_bcd(io_service_t svc) {
 }
 
 static int svc_int(io_service_t svc, CFStringRef key);   /* engine/lifecycle.inc.m */
-static CFMutableDictionaryRef usb_matching(void);        /* engine/usb-close.inc.m */
 
 /* The model of a USB device service, from its vendor and product IDs, or NULL if it isn't a Sixty-series
    mixer. */
@@ -1932,25 +1931,7 @@ static uint32_t usb_hub_depth(io_service_t svc, bool *ehci) {
     return hubs;
 }
 
-/* The attached mixer of the device's model running its firmware (the caller releases it), or
-   IO_OBJECT_NULL. */
-static io_service_t find_sixty_service(void) {
-    /* Every USB device (usb_matching); svc_model picks out the mixers. */
-    CFMutableDictionaryRef m = usb_matching();
-    if (!m) return IO_OBJECT_NULL;
-    io_iterator_t it = 0;
-    if (IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) != KERN_SUCCESS) return IO_OBJECT_NULL;
-    io_service_t s, found = IO_OBJECT_NULL;
-    while ((s = IOIteratorNext(it))) {
-        /* Only the device's model, and only its running firmware (bcdDevice 0x0100), which has the
-           audio interfaces. A mixer in its firmware updater must stay untouched so the firmware tools
-           can reach it. */
-        if (!found && svc_model(s) == sixty_model() && svc_bcd(s) == BCD_AUDIO) found = s;
-        else IOObjectRelease(s);
-    }
-    IOObjectRelease(it);
-    return found;
-}
+static io_service_t find_box_service(void);   /* engine/usb-close.inc.m */
 
 /* The USB queue (g_q): completions for the HID and audio interfaces. A plain high-priority serial
    queue: its handlers can be delivered 5-30 ms late (the delay is in the USB stack, before any thread
@@ -2015,7 +1996,7 @@ static bool usb_ensure_hid_do(void) {
 
     /* The device: open it and select configuration 1, unless already done. */
     if (!g_dev) {
-        io_service_t svc = find_sixty_service();
+        io_service_t svc = find_box_service();
         if (!svc) return false;
         g_dev = [[IOUSBHostDevice alloc] initWithIOService:svc options:IOUSBHostObjectInitOptionsNone queue:g_q error:&e interestHandler:nil];
         g_hid_reconfigured = false;
@@ -2084,7 +2065,7 @@ static bool usb_ensure_hid_do(void) {
     memset(g_unknown_reports, 0, sizeof g_unknown_reports);   /* no read is queued on the new pipe yet */
     hid_read();
     refresh_hw_status();
-    /* Connected. (Only a box with bcdDevice 0x0100 is opened, find_sixty_service.) */
+    /* Connected. (Only a mixer of the model in use running its firmware is opened, find_box_service.) */
     atomic_store(&g_hw_connected, true);
     return true;
 }
@@ -2388,14 +2369,18 @@ static void usb_stop_streaming(bool box_attached) {
 /* The mixer's own part of closing it, and of finding it: what the shared code above calls.
    usb_forget_box: nothing to reset as the mixer closes. usb_match_pid: -1, as the four models' product IDs can't share
    one matching dictionary, so usb_matching, which usbmatchtest checks, gives every USB device and svc_kind picks out
-   the mixers. svc_kind: a mixer of the device's model, running its firmware or in its firmware updater (bcdDevice
-   0x9900); a mixer of another model (one mixer at a time: usb_set_model); or not a mixer. box_stand_in: the simulator,
-   while it stands in for a mixer (a debug build only). */
+   the mixers. svc_kind: a mixer of the device's model, running its firmware (bcdDevice 0x0100, the only one with the
+   audio interfaces) or in its firmware updater (0x9900), and with another bcdDevice, or none, neither (SVC_UNKNOWN),
+   and left alone; a mixer of another model (one mixer at a time: usb_set_model); or not a mixer (SVC_NONE: an SL box or
+   any other device on the Mac). box_stand_in: the simulator, while it stands in for a mixer (a debug build only). */
 static void usb_forget_box(void) { }
 static int usb_match_pid(void) { return -1; }
 static SvcKind svc_kind(io_service_t s) {
     const SixtyModel *sm = svc_model(s);
-    if (sm == sixty_model()) return svc_bcd(s) == BCD_UPDATER ? SVC_LOADER : SVC_AUDIO;
+    if (sm == sixty_model()) {
+        int bcd = svc_bcd(s);
+        return bcd == BCD_UPDATER ? SVC_LOADER : bcd == BCD_AUDIO ? SVC_AUDIO : SVC_UNKNOWN;
+    }
     return sm ? SVC_OTHER : SVC_NONE;
 }
 static bool box_stand_in(void) {
@@ -2433,7 +2418,7 @@ static dispatch_queue_t g_hotplug_q;
 /* The mixer's own part of it. box_arrivals_held: while the simulator stands in for a mixer, a real one arriving is left
    alone until it goes off (sim_holds_usb, a debug build only). box_adopt: with no mixer attached, the first to arrive
    sets the model. note_other_device: a mixer of another model arriving while one is attached is left alone.
-   box_loader_open: the driver opens a mixer only running its firmware (find_sixty_service). box_before_open,
+   box_loader_open: the driver opens a mixer only running its firmware (find_box_service). box_before_open,
    box_connected, box_leaving, box_left: nothing to set or remember. relist_other_way: none. svc_name: what the start's
    log calls a device it sees. */
 static bool box_arrivals_held(io_iterator_t iter) {
