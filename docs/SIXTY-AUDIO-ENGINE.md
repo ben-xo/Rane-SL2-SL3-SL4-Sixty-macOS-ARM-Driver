@@ -351,3 +351,11 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    EHCI controller, and a new offset setting keeps it there. Test: `make faulttest`: on EHCI, a new setting leaves the state
    "not possible"; on another controller, "not judged" until the next stream. The first fails on the code before. From the SL
    2's `d252114` (its entry 104). Not yet shown on a Sixty-series mixer.
+26. **A HID read that completed after its pipe's abort threw could read through a released buffer.** Symptom: none seen; found
+   by reading, in review. The driver's host process would crash. Cause: `hid_read`'s completion read `g_hbuf_in` first and
+   checked that its pipe was still the open one after. When `abortWithError:` throws, `usb_fault` releases the HID side with the
+   read still queued (entry 12), and a report from the mixer then completes it: a NULL buffer, or the next connection's. This
+   driver's `hid_read` was the same [read]. Fix: the completion returns first if it was aborted or its pipe is no longer the
+   open one, before it reads anything. Test: `make faulttest`: the stand-in completes the HID read queued before an unplug whose
+   abort or destroy throws, with a report; on the code before, a segmentation fault. From the SL 2's `81a0445` (its entry 105).
+   Not yet shown on a Sixty-series mixer.

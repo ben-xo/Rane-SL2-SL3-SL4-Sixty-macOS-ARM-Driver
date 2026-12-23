@@ -194,6 +194,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `plugin/SixtyDevice.m` | the SL 2's `fix/meters-1.5.1`: `8a79207` | `dp_track_capture` no longer stores to `missed` after its last use; no change in behaviour | none |
 | `plugin/SixtyDevice.m`, `docs/SIXTY-AUDIO-ENGINE.md` | the SL 2's `fix/meters-1.5.1`: `417c957` | `clk_zero` reads the time inside its checked section, so a `clk_set` after the read makes it try again and a boundary keeps one host time | none but the names; the comment cites entry 14, this driver's copy of the SL 2's 92; catalogue entry 24 |
 | `plugin/SixtyDevice.m`, `tools/tests/usbfaulttest.m`, `docs/SIXTY-AUDIO-ENGINE.md` | the SL 2's `fix/meters-1.5.1`: `d252114` | on a USB 2 (EHCI) controller the open stores the early read as not possible, and a new input safety offset setting keeps it so, so the status no longer says "not judged yet" there | none but the names; catalogue entry 25 |
+| `plugin/SixtyDevice.m`, `tools/tests/usbfaulttest.m`, `docs/SIXTY-AUDIO-ENGINE.md` | the SL 2's `fix/meters-1.5.1`: `81a0445` | `hid_read`'s completion checks that it wasn't aborted and that its pipe is the open one before it reads the buffer; the test's stand-in keeps the HID read's completion and runs it after an unplug whose abort or destroy throws | none but the names; catalogue entry 26 |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and
