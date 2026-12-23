@@ -309,6 +309,17 @@ int main(void) { @autoreleasepool {
     atomic_store(&g_box_present, true);
     check(stream_runs(), "  and with the mixer back, a stream starts", "");
 
+    // A mixer with firmware arriving leaves boot mode as it is: another, in its firmware updater, may still be attached.
+    unplug();
+    plug_in();
+    atomic_store(&g_box_present, false);
+    atomic_store(&g_boot_mode, true);       // a mixer in its firmware updater arrived earlier
+    services = 1;
+    on_usb_added(NULL, 0);                  // a Sixty-Four running its firmware (the stand-in's services)
+    check(atomic_load(&g_boot_mode) && atomic_load(&g_box_present), "a mixer with firmware arriving leaves boot mode on", "");
+    atomic_store(&g_boot_mode, false);
+    unplug();
+
     // The offset the HAL read is forgotten when the device leaves its list: after a replug, nothing is compared with it.
     g_host = &host;
     plug_in();

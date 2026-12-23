@@ -18,6 +18,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - When a USB device is removed, the driver tells whether it was the mixer it has open by the device's registry entry ID, as the SL 3 driver does, rather than by asking for the open device under the driver's lock: a removal is no longer held up while the HAL is using the mixer (bug catalogue entry 29).
 
 ### Fixed
+- With one mixer in its firmware updater and another of the same model running its firmware attached, the status keeps saying boot mode after the second arrives, until the first is unplugged; it had said no (bug catalogue entry 37).
 - After a replug, the driver no longer compares the input safety offset the Mac read for the previous connection with its choice for the new one, which could set the device up again for nothing when the mixer moved between a USB 2 and a USB 3 port (bug catalogue entry 36).
 - A mixer that restarts while streaming (a power glitch, a firmware reset) no longer leaves its apps on a silent stream: the driver sets the device up again, so they start again on it; and the old device, still open as the new one arrives, is sent nothing meant for the new one (bug catalogue entry 35).
 - The driver tells the Mac of the mixer's MIDI reports only while its device is listed, not as it arrives, while it is set up again or as it goes, when the Mac doesn't know the device and can log "the object is not valid" for it (bug catalogue entry 34).

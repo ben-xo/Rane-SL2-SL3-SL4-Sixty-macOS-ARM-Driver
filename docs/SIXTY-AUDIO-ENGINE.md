@@ -511,3 +511,12 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    off forgets it too. Lifecycle design C11. Test: `make faulttest`: after an unplug the offset read is forgotten, and the
    relist check after it does nothing (on the code before, the old read was kept). From the SL 2's `2416423` (its entry 116).
    Not yet shown on a Sixty-series mixer.
+37. **A mixer arriving with its firmware cleared boot mode while another, in its firmware updater, was still attached.** Symptom:
+   [read; no case seen on a mixer] with a mixer of the model in use in its firmware updater attached, a second one running its
+   firmware arriving set the status's `boot_mode` to 0 until the next removal, so the firmware tools couldn't see the mixer
+   needing its firmware. Cause: `on_usb_added` set `g_boot_mode` false for every arrival with firmware. Fix: the arrival leaves
+   boot mode as it is (shared, in `plugin/engine/lifecycle.inc.m`); each removal works it out again from what is still
+   attached (`scan_attached`). The status then says boot mode whichever of the two arrived first, as it already did when the
+   updater's arrived second, and the MIDI driver, which takes no mixer in boot mode, waits for the updater's to go either way.
+   Lifecycle design C9. Test: `make faulttest`: with boot mode on, a mixer with firmware arriving leaves it on (on the code
+   before, FAIL). From the SL 2's `bdf3f11` (its entry 117). Not yet shown on a Sixty-series mixer.
