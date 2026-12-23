@@ -229,7 +229,7 @@ def check_prompts(tag, out):
     """Every prompt in a run's output in the shared format, its second line after it, and no wait for a person under
     300 s. Returns the prompts, as (line number, key, wait or None)."""
     lines = out.splitlines()
-    prompts, bad, nowaits, short = [], [], [], []
+    prompts, bad, nowaits, short, noskip = [], [], [], [], []
     for i, line in enumerate(lines):
         if not line.startswith(">>>"):
             continue
@@ -244,9 +244,12 @@ def check_prompts(tag, out):
         prompts.append((i, w.group(2), wait))
         if wait is not None and wait < 300:
             short.append(f"{w.group(2)} {wait} s")
+        if wait is not None and not line.endswith(("[x and Return to skip]", "[x y Retorno para saltarlo]")):
+            noskip.append(w.group(2))
     check(prompts and not bad, f"{tag} every prompt leads with its instruction ({len(prompts)} prompts)" + (f" (not: {bad[:2]})" if bad else ""))
     check(not nowaits, f"{tag} every prompt is followed by its untranslated wait and key" + (f" (not: {nowaits[:3]})" if nowaits else ""))
     check(not short, f"{tag} every prompt waits 300 s or more, or for an answer" + (f" (not: {short[:3]})" if short else ""))
+    check(not noskip, f"{tag} every wait for a change ends its instruction with the keys that skip it" + (f" (not: {noskip[:3]})" if noskip else ""))
     return prompts
 
 
@@ -816,6 +819,9 @@ def check_one_file(date):
         if check(r.returncode == 1 and len(diag) == 1 and not zips, f"{tag} the kit saves the diagnostic instead of a zip (exit {r.returncode})"):
             check(diag[0].read_text().startswith("Rane Sixty-series diagnostic") and f"attach {diag[0]}" in r.stdout,
                   f"{tag} the file is the diagnostic, and the last lines say to attach it")
+            why = r.stdout.find("No Sixty-series mixer is connected.")
+            check(0 <= why < r.stdout.find("Taking the diagnostic instead") < r.stdout.find(f"attach {diag[0]}"),
+                  f"{tag} before the diagnostic's wait, the kit says it is taking it, and how long it takes")
             check_prompts(tag, r.stdout)
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
@@ -907,6 +913,8 @@ def main():
             out_lines = r.stdout.splitlines()
             ctl = [(prompt_key(out_lines, i), out_lines[i], out_lines[i + 1]) for i, line in enumerate(out_lines)
                    if line.startswith(">>>") and (prompt_key(out_lines, i) or "").startswith("midi.ctl.")]
+            # Every wait ends its instruction with the keys that skip it ("[x and Return to skip]"): not a Return to end the step.
+            ctl = [(k_, p.replace(" [x and Return to skip]", "").replace(" [x y Retorno para saltarlo]", ""), w) for k_, p, w in ctl]
             entered = [p[4:50] for k_, p, w in ctl
                        if not (("Return" in p and "for your answer" in w) if k_ == "midi.ctl.recsource" else ("Return" not in p and "for the change" in w))]
             moved = res["records"]["MIDI-01"]["value"]["controls"] if res else {}

@@ -9,6 +9,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - The credits in the download, the installer's pages, the commands and the README name both authors of the SL drivers this one is built on, pepelee and Ben XO, with Instagram @benxo beside @pepeleedj.
 
 ### Fixed
+- The test kit says how to skip each step that waits for something to change, such as connecting the mixer (x and Return), and, when it can't find a mixer, that it is taking the diagnostic instead, which takes up to about 2 minutes, where it was silent.
 - On macOS 12, the Sixty Control Panel's meters line up in one column, as on macOS 13: each started where its channel's name ended.
 - On a Mac with a USB 2 controller, the Sixty Control Panel warns when the input safety offset is under the driver's own (a setting kept from 0.1.x, say), and `sixtypanel status` marks an offset that is a setting and no longer says it allows for the missing early read when it doesn't (bug catalogue entry 27).
 - On a Mac with a USB 2 controller, the driver keeps 256 ms of capture and playback queued, as on USB 3, so a busy moment up to about 250 ms no longer breaks the mixer's output there either (bug catalogue entry 23). Seen on an SL 2, not on a mixer.

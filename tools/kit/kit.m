@@ -154,7 +154,9 @@ void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind) {
 }
 
 void kit_prompt_wait(NSString *key, NSString *text, double seconds) {
-    kit_prompt(key, text, [NSString stringWithFormat:@"waits up to %.0f s for the change", ceil(seconds)]);
+    /* The keys end the instruction, as a typed answer's do: every wait takes x and Return to skip it (waitFor:). */
+    kit_prompt(key, [NSString stringWithFormat:@"%@ %@", one_line(text), kit_l(@"[x and Return to skip]", @"[x y Retorno para saltarlo]")],
+               [NSString stringWithFormat:@"waits up to %.0f s for the change", ceil(seconds)]);
 }
 
 double kit_gate_wait(void) {
@@ -1199,6 +1201,11 @@ uint16_t kit_preflight(id<KitBackend> be, NSString *dir) {
     /* It never came right: the diagnostic, to attach to an issue, so the tester still has a file to send. */
     u = usb_state([be usbDevices], NULL);
     printf("\n%s\n", usb_why(u).UTF8String);
+    /* Say what comes next: the diagnostic reads the Mac's log and USB, about 2 minutes on a 2010 MacBook Air [measured:
+       121 and 122 s, 0.2.0]. */
+    printf("%s\n", kit_l(@"Taking the diagnostic instead, to attach to an issue: up to about 2 minutes...",
+                          @"Tomando el diagnóstico en su lugar, para adjuntarlo a un issue: hasta unos 2 minutos...").UTF8String);
+    fflush(stdout);
     NSDateFormatter *f = [NSDateFormatter new];
     f.dateFormat = @"yyyy-MM-dd-HHmmss";
     f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
