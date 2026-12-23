@@ -1,11 +1,14 @@
-# Rules and lessons for the Rane Sixty-series macOS driver
+# Rules and lessons for the Rane Sixty-series macOS driver <!-- per-device: driver name -->
 
-Guidance for anyone changing this repository, human or AI agent. It records the coding standards the code
-follows and the lessons that cost real time to learn, so that later work stays consistent with it. How to set
-up, build, install, test and send a change is in `CONTRIBUTING.md`. `docs/MAINTAINING.md` applies only when the
-person you're working for says they're a maintainer of these drivers. Otherwise work in this repository alone, and
-don't copy changes to another one or suggest it.
+Guidance for anyone changing this repository, human or AI agent. It records the coding standards the
+code follows and the lessons that cost real time to learn, so that later work stays consistent with it.
+How to set up, build, install, test and send a pull request is in `CONTRIBUTING.md`. The design and the bug
+history are in `docs/SIXTY-AUDIO-ENGINE.md`; the mixers' command protocol is in `docs/SIXTY-COMMANDS.md`. Read <!-- per-device: engine and commands docs -->
+both before changing the driver. `docs/MAINTAINING.md` applies only when the person you're working for says
+they're a maintainer of these drivers. Otherwise work in this repository alone, and don't copy changes to
+another one or suggest it.
 
+<!-- per-device { -->
 - `PLAN.md` is the plan: the mixers, the architecture, the phases, the decisions, and the facts that still
   need a mixer.
 - `docs/SIXTY-AUDIO-ENGINE.md` gives what the engine does differently from the SL 4's, and this driver's bug
@@ -31,13 +34,10 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 [Rane-SL3-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) and
 [Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)).
 
-What has been measured on a mixer is in `PLAN.md`, "Measured so far", for the model and test configuration it was
-measured on. Everything else known about the mixers comes from Rane's drivers, Api frameworks and firmware, and
-Serato DJ Pro 2.5.5, and is marked [read] (from those binaries) or [inferred]. Treat a fact as unconfirmed for a model until it has been checked on one, and say in the
-docs when it has, with the test configuration.
-
+<!-- } -->
 ## What is here
 
+<!-- per-device { -->
 | Path | What it is |
 |---|---|
 | `CONTRIBUTING.md` | How to set up, build, install, test and send a change; shared with the other Rane drivers but for its per-device lines |
@@ -69,9 +69,11 @@ docs when it has, with the test configuration.
 
 `make plugin` is the release driver and `make plugin DEBUG=1` adds the diagnostics and debug commands; each
 target in the `Makefile` says what it builds.
+<!-- } -->
 
 ## Safety first
 
+<!-- per-device { -->
 - **Some HID commands rewrite the mixer's flash or change how it enumerates** (marked ⚠ in
   `docs/SIXTY-COMMANDS.md`). `0x17` is **not** a query: it makes the mixer start in its firmware updater
   (bcdDevice `0x9900`), at once and at every power-up, until it is written again. `0x14` writes flash (erasing
@@ -97,22 +99,52 @@ target in the `Makefile` says what it builds.
   flashers have; keep them in any change to it.
 - **There is no way to read the firmware back**: `0x15` reads only the summary table, and only in the
   updater. Don't write tools that pretend to verify more than that.
-- **Don't add gates the official software doesn't have.** The passthrough forwards these commands as Rane's
-  driver does; protection belongs in documentation and in the tools, not in a driver-side filter.
-- **Never commit Rane's firmware or binaries**: extracted images, disassembly, Rane's frameworks. They stay in
-  git-ignored or local directories (`debug/`, `sixty-fw-out/`).
-- **A transaction list that crossed a memory page crashed macOS** inside Apple's XHCI driver (the SL 4 engine
-  doc's bug catalogue, entry 11). The driver aligns its lists so none can cross one, and `make check-txlists`
-  (run by `make plugin`, through `make check-kernel-buffers`, and by `make hwtest`) enforces it on both
-  slices. Keep it passing.
-- **Know what a command does to the rest of the Mac before running it.** `make install`,
-  `tools/install-sixty.sh`, `tools/restart-audio.sh` and the package restart coreaudiod, which stops every
-  audio device; the package and `install-sixty.sh --midi` restart MIDIServer, which stops MIDI in every app;
-  `dptest.sh` loads every core; `hwtest`'s physical steps sleep the Mac.
+<!-- } -->
+- **Don't add gates the official software doesn't have.** The passthrough forwards these commands as
+  Rane's driver does; protection belongs in documentation and in the tools, not in a driver-side filter.
+- **Never commit Rane's firmware or binaries**: extracted images (`sixty-fw-out/`), disassembly and Rane's frameworks (`debug/`). They <!-- per-device: the Api framework -->
+  stay in git-ignored or local directories.
+- **A transaction list that crossed a memory page crashed macOS** inside Apple's XHCI driver (bug
+  catalogue entry 11 in the SL 4 driver's `docs/SL4-AUDIO-ENGINE.md`). The driver aligns its lists so none can cross one, and `make check-txlists` <!-- per-device: the catalogue entry -->
+  enforces it. Keep that check passing. Hub depth isn't a known cause: test results record it, nothing
+  more.
+- **Identify a build without running it.** Use `strings`, `shasum`, `otool` or `git log`. A tool that talks to the
+  box runs only as an intended step, with the arguments you mean, never to see its usage or which build it is.
+  A flasher run that way once reached a box during a hardware freeze.
+- **On a test Mac, start nothing that loads the Mac or streams audio unless the run plan says so,** and never run
+  a tool with no arguments to see what it does. A load tool started like that kept running, unnoticed, through a
+  test.
+<!-- per-device { -->
 - **SL boxes may share the Mac.** The tools find a mixer only by the Sixty-series product IDs and the driver's
   device UIDs, and the driver uses its own clock domain (`'RAN6'`). Never point a Sixty tool at an SL box.
+<!-- } -->
 
-## Facts about the mixers
+## Sources
+
+What the docs rely on, besides Rane's binaries and firmware. A fact taken from one of these names it, with the
+section or page.
+
+<!-- per-device { -->
+- Rane's last Sixty-series drivers, 2.0.0b3 (`RaneSixtyOne_2.0.0b3.pkg`, `RaneSixtyTwo_2.0.0b3.pkg`,
+  `RaneSixtyFour_2.0.0b3.pkg`, `RaneSixtyEight_2.0.0b3.pkg`): their Api frameworks, kexts, MIDI plug-ins and
+  firmware. Serato DJ Pro 2.5.5 carries them among its resources (`tools/firmware/README.md`).
+- Serato DJ Pro 2.5.5: its descriptions of the mixers, and how it calls the Api frameworks (`PLAN.md`, section 5).
+- Rane's owner's manuals for the Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight: their USB tables and panel
+  labels (`PLAN.md`, "Channel order [read]").
+<!-- } -->
+- Apple's IOUSBHost documentation: <https://developer.apple.com/documentation/iousbhost>, and the framework's
+  headers in the macOS SDK.
+- Apple's `CoreAudio/AudioServerPlugIn.h`, in the macOS SDK: the HAL plug-in interface and its rules.
+- libASPL, a C++ library for AudioServerPlugIns, for how others read that header:
+  <https://github.com/gavv/libASPL>
+
+## Facts about the box
+
+<!-- per-device { -->
+What has been measured on a mixer is in `PLAN.md`, "Measured so far", for the model and test configuration it was
+measured on. Everything else known about the mixers comes from Rane's drivers, Api frameworks and firmware, and
+Serato DJ Pro 2.5.5, and is marked [read] (from those binaries) or [inferred]. Treat a fact as unconfirmed for a
+model until it has been checked on one, and say in the docs when it has, with the test configuration.
 
 From Rane's binaries and Serato DJ Pro 2.5.5 (`PLAN.md` and the docs give the evidence for each, with
 addresses). What #8's Sixty-Four confirmed is in `PLAN.md`, "Measured so far".
@@ -143,73 +175,95 @@ addresses). What #8's Sixty-Four confirmed is in `PLAN.md`, "Measured so far".
   Sixties' firmware answers as the SL 4's does is [inferred].
 - **Rane's own frameworks, kexts and MIDI plug-ins are the reference** for what clients expect: match their
   function signatures and behaviour (from their disassembly), not what seems reasonable.
+<!-- } -->
 
-## Platform lessons (CoreAudio HAL, IOUSBHost and CoreMIDI)
+## Platform lessons (CoreAudio HAL and IOUSBHost)
 
-The full list is under "Platform facts worth knowing" in the SL 4 driver's `docs/SL4-AUDIO-ENGINE.md`. The ones
-that shape the design:
+The full list is under "Platform facts worth knowing" in the SL 4 driver's `docs/SL4-AUDIO-ENGINE.md`. The ones that shape <!-- per-device: engine doc -->
+the design:
 
-- **Real-time completion handling is not available from user space**, and USB completion delivery stalls for
-  5–30 ms regardless of priority. Never design so that audio depends on a completion arriving on time:
-  playback keeps a deep schedule of queued transfers and writes audio into them late.
-- **Clean up on the USB queue.** Teardown runs on the driver's serial queue (`dispatch_sync`), and work from a
-  stopped stream checks the stream generation before touching anything. Release `ioDataWithCapacity:` buffers
-  before the next stream claims the interface.
+- **Real-time completion handling is not available from user space**, and USB completion delivery stalls
+  for 5–30 ms regardless of priority. Never design so that audio depends on a completion arriving on
+  time: playback keeps a deep schedule of queued transfers and writes audio into them late.
+- **Clean up on the USB queue.** Teardown runs on the driver's serial queue (`dispatch_sync`), and work
+  from a stopped stream checks the stream generation before touching anything. Release
+  `ioDataWithCapacity:` buffers before the next stream claims the interface.
 - **Respect the HAL's contracts**: clamp every property write to the caller's `inDataSize`; declare custom
-  properties in `kAudioObjectPropertyCustomPropertyInfoList`; keep the zero-timestamp period at or above the
-  documented minimum; send `PropertiesChanged` when the device list or owned objects change.
+  properties in `kAudioObjectPropertyCustomPropertyInfoList`; keep the zero-timestamp period at or above
+  the documented minimum; change the sample rate through the configuration-change handshake; send
+  `PropertiesChanged` when the device list or owned objects change.
 - **Report latency you have measured** with `tools/latency/rtlat`, not latency you have calculated.
-- **The HAL reads safety offsets only at device setup**, so test changes to them after restarting coreaudiod.
+- **The HAL reads safety offsets only at device setup**, so test changes to them after restarting
+  `coreaudiod`.
 - After `killall coreaudiod`, Control Center, QuickLookUIService and AirPlayXPCHelper keep stale state;
-  `tools/install-sixty.sh` and `tools/restart-audio.sh` restart them. Judge a change only after that.
-- **Memory handed to the kernel must not cross a page boundary**: isochronous transaction lists, and anything
-  the kernel wires or maps for a user client. The driver puts each list in a 256-byte block aligned to 256
-  (`TxList`), with `_Static_assert`s, and `make check-txlists` checks every slice (x86_64 has 4 KiB pages,
-  arm64 16 KiB).
+  `tools/install-sixty.sh` and `tools/restart-audio.sh` restart them. Judge a change only after that. <!-- per-device: the install script -->
+- **Memory handed to the kernel must not cross a page boundary.** That covers isochronous transaction
+  lists, and anything the kernel wires or maps for a user client.
+  - A transaction list that crossed a page crashed macOS in Apple's XHCI driver: three kernel panics in
+    `AppleUSBXHCIIsochronousRequest::update`, the SL 4 driver's bug catalogue entry 11. <!-- per-device: the catalogue entry -->
+  - Where a static array or a heap block lands changes with every build, so this can't be left to luck.
+    The driver puts each list in a 256-byte block aligned to 256 (`TxList`), with `_Static_assert`s.
+  - `make check-txlists` (run by `make plugin`, through `make check-kernel-buffers`, and by `make
+    hwtest`) checks every architecture slice: the x86_64 slice has 4 KiB pages, the arm64 slice 16 KiB.
   - **Every IO buffer comes from IOUSBHost's `ioDataWithCapacity:`**, never the heap or the stack. That
-    covers isochronous data, interrupt IN and OUT, and control requests. Apple recommends it: kernel memory
-    the controller uses without bouncing (the SL 4's 1.4.1, its #8).
-    - Allocate each buffer on the interface it's used with, and release it with that interface's pipes:
-      capture and playback per stream, HID for the connection, `sixtyflash`'s with the updater's interface.
-    - A buffer the IO thread reads is released only once that thread is out of it (`cap_release` waits
-      for the early reader).
-    - `make check-kernel-buffers` (run by `make plugin`) fails if `plugin/` or `tools/firmware/` makes an
-      `NSMutableData` itself.
+    covers isochronous data, interrupt IN and OUT, and control requests. Apple recommends it: kernel
+    memory the controller uses without bouncing.
+    - Allocate each buffer on the interface it's used with, and release it with that interface's
+      pipes: capture and playback per stream, HID for the connection.
+      `sixtyflash`'s buffers go with the updater's interface. <!-- per-device: the flasher -->
+    - A buffer the IO thread reads is released only once that thread is out of it (`cap_release`
+      waits for the early reader).
+    - `make check-kernel-buffers` fails if `plugin/` or `tools/firmware/` makes an `NSMutableData`
+      itself.
+<!-- per-device { -->
 - **MIDIServer runs MIDI driver plug-ins in its own sandbox.** Reading the HAL's devices from there works
   [measured: a probe plug-in, no mixer]; custom properties and notifications from there are [inferred]. The
   MIDI driver reaches the HAL through one file, `midi/transport_hal.c`, so a fallback can replace it.
 - **The mixer's MIDI comes by push**: the engine calls `PropertiesChanged` for `'sixq'` as reports arrive,
   from a queue of its own, never the USB queue or the IO thread. A poll would add its period to every fader
   move.
+<!-- } -->
 
 ## Coding standards
 
 **Structure**
 - Group code by subsystem with a prefix: `clk_` (timeline clock), `cap_` (capture), `dp_` (playback deep
-  schedule), `usb_`, `hid_`, `dbg_`. Globals start with `g_`. These and the function names stay the SL 4's,
-  so a diff against `SL4Device.m` shows only what the hardware needs.
-- Name protocol values: `SIXTY_CMD_*`, `HID_REPORT_LEN` and friends, each with a comment giving the request and
-  reply layout. No bare command numbers in code.
+  schedule), `usb_`, `hid_`, `dbg_`. Globals start with `g_`.
+  These and the function names stay the SL 4's, so a diff against `SL4Device.m` shows only what the <!-- per-device: the engine's source -->
+  hardware needs. <!-- per-device: the engine's source -->
+- Name protocol values: `SIXTY_CMD_*`, `HID_REPORT_LEN` and friends, each with a comment <!-- per-device: the code prefix -->
+  giving the request and reply layout. No bare command numbers in code.
+<!-- per-device { -->
 - **Every per-model fact lives in `plugin/SixtyModels.h`.** Clients read channel counts and names from the
   table or from the device, never from a constant of their own.
-- Debug-only code goes behind `SIXTY_DEBUG` (`DBG_LOG`, `DBG_DO`, the `dbg_` block). The release build must
-  stay quiet: log connect, disconnect, stream start and stop, retries, refusals and errors, nothing per-cycle.
-  The release build refuses debug commands (`0xF0` and above).
+<!-- } -->
+- Debug-only code goes behind `SIXTY_DEBUG` (`DBG_LOG`, `DBG_DO`, the `dbg_` block). The release build must <!-- per-device: the code prefix -->
+  stay quiet: log connect, disconnect, stream start and stop, rate changes, retries, refusals and errors,
+  nothing per-cycle. The release build refuses debug commands (`0xF0` and above).
 - Code that is replaced is removed from the tip in its own commit, so it stays findable in history. Don't
   leave dead paths or switches for old behaviour in the tip.
-- Shared helpers live in one place (`SixtyPassthrough`, `tools/latency/common.h`); don't copy them.
+- Shared helpers live in one place (`SixtyPassthrough`, `tools/latency/common.h`); don't copy them. <!-- per-device: the passthrough -->
 
 **Comments**
 - Describe what the code does now and why. No code archaeology: not "the original code used…", "used to",
-  "an early version…". Where a contrast helps, use a neutral cross-reference ("c.f. the SL 4, which has a
-  rate switch"). Commit messages are where the history goes.
-- Write for a first-time reader who wasn't part of the debugging: no "your mixer", no references to our own
+  "an early version…". Where a contrast helps, use a neutral cross-reference ("c.f. the SL 3, whose
+  samples are packed in 3 bytes"). Commit messages are where the history goes.
+- Write for a first-time reader who wasn't part of the debugging: no "your box", no references to our own
   failed experiments, standard terms ("bootloader mode", "EP1 interrupt").
 - In any function that reads as a procedure, put a one-line comment before each step saying what the next
   lines do. Lookup tables (the property switch statements) get one separator per section, not per case.
+<!-- per-device { -->
 - Facts about the mixers carry their evidence: [read] with the binary and address, or [inferred].
+<!-- } -->
 - Keep comments and docs true when the code changes; a stale comment is a bug.
+- **Everything has a reason you can explain**: every setting, idiom, constant and configuration line. If you
+  don't know why something is there, find out (Apple's headers and docs, a measurement, the bug catalogue, the
+  git log) before adding, copying or keeping it, and write the reason down. "Another driver has it" explains a
+  copy, not the thing.
+- **Before you remove or change a guard, a delay or a correction, find out why it's there**: its bug catalogue
+  entry and the commit that added it. It may be the fix for an older bug.
 
+<!-- per-device { -->
 **Names**
 - Identifiers use `SIXTY_`, `kSixtyProp…`, `'six?'` where the SL 4 uses `SL4_`, `kSL4Prop…`, `'sl4?'`; the
   full map is in `docs/UPSTREAM.md`.
@@ -217,23 +271,47 @@ that shape the design:
   the audio and MIDI device names.
 - Nothing shipped, printed or shown names the SL 4 except as a cross-reference.
 
+<!-- } -->
 **Docs**
-- `docs/SIXTY-AUDIO-ENGINE.md` is the design record. A fix to the audio engine, connect/status handling or the
-  client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit).
+- `docs/SIXTY-AUDIO-ENGINE.md` is the design record. A fix to the audio engine, connect/status handling or <!-- per-device: engine doc -->
+  the client interfaces adds an entry to its bug catalogue (symptom → cause → fix → test → commit).
 - When moving content between documents, move it verbatim and check nothing was lost.
 - A reference to another file, in a doc or a comment, names the file and a marker in it that a search finds (a
   heading, a bug catalogue entry, a function or key name, a quoted string), never a line number, which goes
   stale. Commit messages and pull request descriptions keep theirs. `make package` checks it (check 17).
 - Each CHANGELOG entry is one line, never hard-wrapped, including one ported from another driver;
   sub-bullets are one line each too. `grep -n '^  [^ -]' CHANGELOG.md` must print nothing.
+- **No testing status outside the to-test list.** Don't write how far something has been tested, or that it
+  hasn't been, in READMEs, main docs, this file, source comments, installer texts, the test kit, test
+  instructions, tools' output or the Control Panels. What still needs a test on hardware is one line in
+  `docs/TO-TEST.md`, under its device. Such lines go stale fast, and read as low confidence in work we're
+  confident in. `docs/PHRASES.md` retires the usual phrasings, and `make package` checks them (check 15).
+- **Evidence tags are for developers.** `[read]`, `[measured]` and `[inferred]` stay in technical docs where no
+  test has confirmed a fact. They never go in end-user text: README.md, README.txt and LEEME.txt, installer
+  pages, kit prompts, the Control Panels (check 18). State the advice plainly there.
+- **Apps show the device, not the project.** The Control Panels and tools show the box's state and settings;
+  what has been tested where belongs in the docs.
+- **Change wording only where it matters to a reader:** it's wrong, misleading, missing, or tells owners
+  different things. Not case, spacing or a synonym ("CD/PHONO" against "CD / Phono"). Immaterial edits cost
+  review time and bring nothing.
+- **Wording follows the box.** "Both decks" on the SL 2, "every deck" on the others; aligned texts may differ
+  there.
+- **Name a macOS version by name and number:** "macOS Golden Gate (27)", never a bare "macOS 27". For one newer
+  than you know, ask.
+- **Settings locations read the same on every macOS:** "System Settings → Sound" ("Ajustes del Sistema →
+  Sonido"); the Control Panel's link is "Sound Settings". Never special-case older macOS: "Preferences" and
+  "Settings" mean the same, and nobody is confused.
+- **Delete a doc once its job is done**, such as a past release's notes or a finished plan, rather than keep it
+  beside the CHANGELOG and `docs/RELEASING.md`. A stale doc misleads by being there.
+- **Every code block names its type, and the right one** (`bash` for commands, `text` for output).
+- **A fact a maintainer gives with its source goes in with that source.** Don't drop it as unverified.
 
 **Tools**
-- Test scripts print a clear PASS or FAIL. Match log lines on text that can't also appear in a counter line.
-- Tools that only read the mixer go through the driver's passthrough, so they work while the driver runs.
-- What is still to test goes in `docs/TO-TEST.md`, never in a tool's `--help`, output or docs (`docs/PHRASES.md`,
-  "What is still to be tested").
+- Test scripts print a clear PASS or FAIL. Match log lines on text that can't also appear in a counter
+  line.
+- Tools that only read the box go through the driver's passthrough, so they work while the driver runs.
 
-## Rules shared with the SL 2, SL 3 and SL 4 drivers
+## Rules shared by the four drivers
 
 1. **No past values in docs either, not only in comments.** Don't write "was 8 ms" or "before X" in docs.
    State the current value and why. History belongs only where a document's purpose is history: the engine
@@ -242,12 +320,14 @@ that shape the design:
    binaries. Measured means tested on a box; name which box configuration and build.
 3. **Results name the test configuration, not the box.** Give firmware, USB port, rate, Mac and build. Leave
    out the condition or history of a particular unit (damage, teardown, why a port wasn't used).
-4. **Serato after 2.5.5 is not supported for DVS:** that's the official stance. Don't claim or list Serato
-   4.x/5.x support or testing.
+4. **Serato after 2.5.5 is not supported for DVS:** that's the official stance. Don't claim or list Serato 4.x/5.x
+   support or testing. Client testing is "Serato DJ Pro 2.5.5, which loads the model's Api framework" (the Sixty-Four: "which connects to it over MIDI"). <!-- per-device: the Api framework -->
 5. **Don't cite related projects the repo doesn't link to,** such as another platform's driver, in docs,
-   comments, commits or PRs. Never name private projects at all.
-6. **Draft PRs, which the maintainer marks ready.** Stacked PRs are numbered higher than the PRs they depend
-   on.
+   comments, commits or PRs. Never name a private project, or say what it does. A change one asked for is
+   "reported by a client".
+6. **Draft PRs, which the maintainer marks ready.** Stacked PRs are numbered higher than the PRs they depend on.
+   Before every push to a PR, check it's still a draft (`gh pr view <n> --json isDraft`): the maintainer may
+   have marked it ready or be about to merge it, so say so before pushing to one that isn't.
 7. **Before editing a PR description, fetch the live body and edit that.** Maintainers add screenshots on
    GitHub. Bodies edited on the web come back with CRLF line endings, so keep them, and diff to check that
    only your lines changed.
@@ -257,31 +337,41 @@ that shape the design:
     tester's time only for what can't be settled that way.
 11. **A driver behaviour change needs the analysis first:** recoverability, which stage causes the problem,
     what the official driver does, platform guidance, what the firmware intends.
-12. **Interactive tests run in the tester's own Terminal.** Commands that need `sudo` are given to the tester
-    one at a time. Work that needs no `sudo` is batched.
+12. **Tests with physical steps run in the person's own Terminal,** from one message with every command in
+    order. The run asks for its own setup and for administrator approval once.
 13. **Know what a command does to other audio devices before running it.**
-    - `install-slx.sh`, `make install`, `restart-audio.sh` and the package restart `coreaudiod`, which stops
-      every audio device on the Mac.
-    - `dptest.sh` (and so `make hwtest --loopback`) loads every CPU core for about 30 s.
+    - `tools/install-sixty.sh`, `make install`, `restart-audio.sh` and the package restart `coreaudiod`, which <!-- per-device: the install script -->
+      stops every audio device on the Mac.
+    - The package and `tools/install-sixty.sh --midi` restart MIDIServer, which stops MIDI in every app. <!-- per-device: MIDIServer -->
+    - `dptest.sh` (and so `make hwtest ARGS="--loopback"`) loads every CPU core for about 30 s.
     - hwtest's physical steps include sleeping the Mac.
 
 ## Commits and pull requests
 
-`CONTRIBUTING.md`, sections 8 and 9. Beyond them, here:
+`CONTRIBUTING.md`, sections 8 and 9. Also:
 
-- **Maintainers: while releases are pre-releases, commit straight to `main`; from the first full release, every
-  change is a pull request** (draft, which the maintainer marks ready; Ben, 2026-12-07), and users get released
-  versions (`PLAN.md`, section 8). Either way, each push leaves `main` finished and coherent: a port lands with
-  its adaptation, never as a step that still names the source driver. Contributors always open a pull request.
+- **A change does what it's for, and nothing else.** A performance fix doesn't change how something looks or
+  behaves; a request to move a section doesn't restyle it. Ask before any visible change nobody asked for.
+- **A change to a process updates `CONTRIBUTING.md` or `docs/RELEASING.md` in the same commit.** This file and
+  private notes don't count: contributors read the human docs.
+<!-- per-device { -->
 - **Maintainers: port first, then adapt.** A file from the SL 4 goes through `docs/UPSTREAM.md`'s rename map and
   is committed as the port, with nothing else; each adaptation follows in a commit of its own, and
-  `docs/UPSTREAM.md` records the file.
+  `docs/UPSTREAM.md` records the file. Each push leaves `main` finished and coherent: a port lands with its
+  adaptation, never as a step that still names the source driver.
+<!-- } -->
 
 ## Testing
 
 How to install a build, read the driver's log and run a validation pass: `CONTRIBUTING.md`, sections 3, 4
 and 6. Which tests each kind of change needs:
 
+- Every hardware test (`hwtest`, the latency tools, a validation run) follows the design goals in
+  `docs/TEST-DESIGN.md`, the same in all four drivers: one command in one window, automatic parts first,
+  physical steps last with no separate gate, prompts that lead with the instruction, SKIP for a step nobody
+  does, and one summary to paste.
+- Build both `make plugin` and `make plugin DEBUG=1`; build every tool you touched.
+<!-- per-device { -->
 - **Without a mixer**, every change can still be built and checked: `make plugin` and `make plugin DEBUG=1`
   (each runs `check-txlists`), `make api midi panel dump flash controlpanel latency apitest`, the host-side
   tests, `make hosttests` (`captest reporttest faulttest sixctest apisettest miditest midipushtest kittest sixstest simtest mixtest
@@ -336,3 +426,56 @@ and 6. Which tests each kind of change needs:
   so one pattern finds every prompt in any language. Nothing else starts a line with `>>>`.
   `tools/check-package.sh` (check 11) checks hwtest's prompts, and `make kittest` the kit's, in every
   simulated model's run; each check is first seen to fail on broken copies.
+<!-- } -->
+- **Ask for a box run only when it proves something, and say what:** what changed since the last passing run,
+  and what this run shows. Don't test again what a change can't affect, and don't test a build nobody is
+  shipping. Go as far as you can without a box first; the maintainer runs one sitting across the devices.
+- **Fit the check to the change.** Docs and comments only: `make package STRICT=1`, whose text checks guard
+  them, and no box run. Code, scripts, the Makefile, installer texts: the builds and `make package` too, and a box
+  run once per batch. Before a batch is marked ready, and at a release: everything.
+- **Don't watch a run.** Once the person has the command, don't follow its output or logs or relay what
+  happens; read the results once, when they say it's finished. Only where watching is what's being tested.
+  Live relays cost tokens and attention and add nothing.
+- **The run asks for its own setup.** If it needs a cable or a switch set, its opening prompt asks for it, so
+  the message to the person is the command alone.
+- **A loopback run has nothing else on the box's audio:** no mixer, speakers, listening or timecode in its steps.
+  Anything that needs listening is a separate run at the DJ booth, with the loopback out. The loopback is a
+  route through the mixer, no cable: the leftmost channel plays USB 1-2 to the record bus, which comes back as `Record In L`. <!-- per-device: the loopback -->
+- **Prompts don't explain what's obvious.** Name a labelled control as printed and stop: no location, no "the
+  pair of sockets marked 1", nothing about what a step doesn't need. Say where only when the label is ambiguous.
+  Don't add a line to guard against a one-off slip. Testers are DJs.
+- **Detect a step rather than ask for Return** wherever the tool can see it happen: a switch report, a USB
+  change, a MIDI message.
+- **Testers never get Terminal commands.** What a report lacks is built into the kit, the diagnostic or the
+  driver's log and released, and the tester runs the same steps again. Every path through the kit leaves one file
+  to attach, and says so.
+- **Checks of the box go in hwtest.** validate owns the builds, installs, Serato, the log check and the summary.
+- **An unrecognised message from the box is a FAIL.** That's how we learn what we've missed.
+- **Don't loosen a test to make it pass.** A known failure stays a FAIL, with its reason, until it's fixed.
+- **Every automatic test has a time limit.** A hang is a FAIL with its reason, never a stalled run.
+- **A stand-in run fakes every tool that reaches the system**, so nothing touches the real `coreaudiod` or a box:
+  grep the scripts under test for absolute tool paths and point each at a stand-in.
+- **Keep what's needed later out of temporary folders.** Run folders, test builds, restore packages and research
+  (scripts, notes, listings, dead ends, how to reproduce) go in a lasting, git-ignored place, never `/tmp` or a
+  session scratchpad: a kernel panic wipes them.
+- **Report only what ran.** "Passes", "merges cleanly" and "tested" come from a check that completed and whose
+  output you read. A refused, timed-out or unread check gives no result. A run whose output shows a FAIL hasn't
+  passed.
+
+## Working with the person you work for (AI agents)
+
+- **Look before you ask.** Search the docs, the bug catalogues and the git log for an earlier answer; what
+  another of the four drivers already does is an answer. Settled questions stay settled.
+- **Ask questions that stand alone.** Say what it's about in plain words, the options, what each changes, what's
+  lost without it, and what you recommend; never a bare label ("D5", "the plan's questions"). Keep one list of
+  open questions, add to it, and don't ask again what's been answered.
+- **Answer the question asked, first.** If you don't know, say so and find out. Reason it through before
+  recommending, and don't press for a change you can't explain.
+- **A yes covers the next steps to the same goal.** Ask again only when the next step is different in kind.
+- **Bring only what the person must decide or do.** Otherwise one line; no running commentary, no re-summary.
+- **Give links for review:** a draft PR, a comment or a file on GitHub, which reads on a phone.
+- **Keep commands simple:** one plain command per call. Put multi-step work in a script file, so nobody is asked
+  to approve a command they can't read.
+- **Work in your own git worktree**, under `.claude/worktrees/`, never in the person's checkout. Remove it once
+  its branch is merged and its results are kept.
+- **Copying the SL 2's shared text into `AGENTS.md` or `CONTRIBUTING.md` needs no new yes; new wording does.**
