@@ -1944,20 +1944,18 @@ out:
     atomic_store_explicit(&g_er_busy, false, memory_order_release);
 }
 
-/* Whether a capture packet of this many bytes is live audio: 5 to 7 whole input frames (48 bytes
-   each), one frame either side of the nominal 6 per microframe at 48 kHz, where the mixer's packet
-   boundaries jitter against its clock. Rane's driver takes 240 to 383 bytes as audio and counts len / 48
-   frames in them [read: DoInputCopy, SIXTY-EIGHT.10.9.kext]; this one also wants whole frames. Anything
-   else is not live audio: a packet of backed-up data at a stream's start (an odd length, or none). (The
-   two stale packets the mixer's FX2 sends when capture starts are whole frames of the nominal size,
-   288 bytes [read]: only the discard in cap_complete keeps them out.) */
-#define CAP_PKT_FRAMES_MIN 5
-#define CAP_PKT_FRAMES_MAX 7
+/* Whether a capture packet of this many bytes is live audio at the stream's rate: whole input frames
+   (48 bytes each), within one frame of the rate's frames per microframe (6 at 48 kHz, so 5 to 7), where
+   the mixer's packet boundaries jitter against its clock. Rane's driver takes 240 to 383 bytes as audio
+   and counts len / 48 frames in them [read: DoInputCopy, SIXTY-EIGHT.10.9.kext]; this one also wants
+   whole frames. Anything else is not live audio: a packet of backed-up data at a stream's start (an odd
+   length, or none). (The two stale packets the mixer's FX2 sends when capture starts are whole frames
+   of the nominal size, 288 bytes [read]: only the discard in cap_complete keeps them out.) */
 static bool cap_bytes_live(uint32_t bytes) {
     uint32_t frame_bytes = sixty_model()->frame_in;
     if (bytes % frame_bytes) return false;
-    uint32_t n = bytes / frame_bytes;
-    return n >= CAP_PKT_FRAMES_MIN && n <= CAP_PKT_FRAMES_MAX;
+    int n = (int)(bytes / frame_bytes);
+    return fabs(n - g_sr / 8000.0) <= 1.0;
 }
 
 /* Write n frames of silence into the ring from timeline position pos (at most the ring's size). */
