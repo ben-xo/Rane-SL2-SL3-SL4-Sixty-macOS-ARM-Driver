@@ -118,8 +118,8 @@ SWITCH_POSITIONS=""                 # their positions, as the panel reports them
 # The loopback, through the mixer, not a cable: out on LOOP_OUT, the output the tests play into (SL_LOOP_OUT,
 # default LOOP_CH, Deck 1 Out L), back on LOOP_IN through the record bus (SL_LOOP_IN, default LOOP_IN_CH, Record In
 # L). Each may be a channel's number or its name on the device (sixtypanel channels lists them); both are numbers
-# here. LOOP_CH is also the body's default, which these replace; LOOP_CH and LOOP_IN_CH are the loop dptest.sh
-# takes when run by itself.
+# here. LOOP_CH is also the body's default, which these replace; LOOP_CH and LOOP_IN_CH are the loop dptest.sh and
+# restartcheck.sh take when run by themselves.
 LOOP_CH=1
 LOOP_IN_CH=11
 chnum() {   # <in|out> <number or name>: the channel's number, or nothing if the model has no such channel
