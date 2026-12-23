@@ -320,7 +320,7 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    its streams [measured there]. Cause: the stop turns the stream off (`g_io_running`, the generation), then aborts the pipes; a
    capture completion already running re-queued its request into that window, and the abort refused it. Every refusal came in
    the last 0.06 to 0.11 s of its stream; "63 ahead" was just a steady-state request's distance [measured there]. Not a limit of
-   the controller: with the debug hooks 0xFA to 0xFC (`sixtydbg capdepth`, `caplead`, `playdepth` here) it took capture 96 and
+   the controller: with the debug hooks 0xF0, 0xF1 and 0xFC (`sixtydbg capdepth`, `caplead`, `playdepth` here) it took capture 96 and
    256 deep and playback 256 deep, refusing nothing [measured there]. This driver's stop is the same [read]. Fix: a request
    refused once the stream has stopped is the stop's own: capture (`cap_submit_for`) and playback (`dp_submit`) return without a
    word. Test: none here can make the abort race on demand; on the SL 2's Mac, hwtest's restarts with no such line. From the SL

@@ -30,8 +30,8 @@ enum {
     SIXTY_CMD_DBG_RESERVE = 0xF8,   /* [5] n, signed */
     SIXTY_CMD_DBG_OLDCLOCK = 0xF6,  /* [5] 1 = from frame numbers, 0 = as this macOS has it */
     SIXTY_CMD_DBG_LOSE    = 0xF9,   /* [5..6] ms, big-endian */
-    SIXTY_CMD_DBG_CAPDEPTH = 0xFA,  /* [5..6] n, big-endian */
-    SIXTY_CMD_DBG_CAPLEAD  = 0xFB,  /* [5] n */
+    SIXTY_CMD_DBG_CAPDEPTH = 0xF0,  /* [5..6] n, big-endian */
+    SIXTY_CMD_DBG_CAPLEAD  = 0xF1,  /* [5] n */
     SIXTY_CMD_DBG_PLAYDEPTH = 0xFC, /* [5..6] n, big-endian */
 };
 
