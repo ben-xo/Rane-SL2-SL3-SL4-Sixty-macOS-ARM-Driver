@@ -31,7 +31,7 @@ The engine's sections that are the same in the four Rane drivers are files in `p
   connected), so the HAL sets the device up with what the open learnt, such as the controller's input safety offset;
   `hal_sync` tells the HAL whenever the listing differs from what it was last told (`g_hal_listed`, noted in
   `notify_device_list_changed`). A mixer in its firmware updater is listed from its arrival, and the simulator while it
-  stands in for a mixer.
+  stands in for a mixer. The MIDI push (`unsol_notify`) tells the HAL of new reports only while `g_hal_listed`.
 
 Facts are marked [read] (from Rane's drivers, Api frameworks or firmware, or Serato DJ Pro 2.5.5, with the binary
 and address), [measured] (with the report and its test configuration), [inferred] or [unknown]. What has been
@@ -477,3 +477,13 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    which opens the mixer, lists it and tells the HAL once; a last try that fails lists it once too (on the code before, no
    notification: the arrival sent it); `make simtest` and `make sixstest` see the simulator's device listed. From the SL 2's
    `e80323b` (its entry 114). Not yet shown on a Sixty-series mixer.
+34. **The MIDI push told the HAL of reports on a device it didn't list.** Symptom: [read; no case seen on a mixer] a report from
+   the mixer before its device was listed (as it opens), while the device was out of the list to be set up again
+   (`relist_device`), or as it went, still sent `PropertiesChanged` for `'sixq'` on the device; the HAL doesn't know the device
+   then, and [inferred: as for its IsAlive, `notify_device_list_changed`] logs "the object is not valid" for it. Cause:
+   `unsol_notify` sent whenever a report was queued. Fix: it sends only while the HAL has been told the device is listed
+   (`g_hal_listed`, shared since entry 33). No client listens to the device then, and the MIDI driver drops what was queued
+   before it takes the device, so no MIDI is lost. The Sixty's part of the lifecycle design's C10. Test: `make faulttest`: a
+   report before the device is added, and one while it is set up again, tell the HAL nothing; one once it is listed, and once
+   it is back, tell it once each (on the code before, once each time); `make midipushtest` (the push's latency, with the device
+   listed) PASS. Not yet shown on a Sixty-series mixer.

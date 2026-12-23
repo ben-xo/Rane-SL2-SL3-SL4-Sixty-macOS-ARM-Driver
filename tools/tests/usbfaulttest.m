@@ -111,11 +111,14 @@ static void maybe_throw(SEL s) {
 - (id)forwardingTargetForSelector:(SEL)s { printf("FAIL: the stand-in has no %s\n", sel_getName(s)); exit(1); }
 @end
 
-// The HAL, as far as these tests need it: told of changes, and counting the device list's, with nothing kept.
-static _Atomic int list_changes;
+// The HAL, as far as these tests need it: told of changes, and counting the device list's and the reports queue's (the MIDI
+// push), with nothing kept.
+static _Atomic int list_changes, sixq_changes;
 static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) {
-    for (UInt32 i = 0; i < n; i++)
+    for (UInt32 i = 0; i < n; i++) {
         if (a[i].mSelector == kAudioPlugInPropertyDeviceList) atomic_fetch_add(&list_changes, 1);
+        if (o == kObjDevice && a[i].mSelector == kSixtyPropUnsolQueue) atomic_fetch_add(&sixq_changes, 1);
+    }
     return 0;
 }
 static OSStatus host_copy(AudioServerPlugInHostRef h, CFStringRef k, CFPropertyListRef *v) { *v = NULL; return kAudioHardwareUnknownPropertyError; }
@@ -448,6 +451,27 @@ int main(void) { @autoreleasepool {
     check(atomic_load(&list_changes) == 1 && device_published() && !atomic_load(&g_hw_connected),
           "  or after the last try, if none opened it", "");
     unplug();
+    // The MIDI push tells the HAL of new reports only while it has been told the device is listed: not before the device is
+    // added, not while it is out of the list to be set up again (relist_device), and once it is back.
+    g_unsol_notify_q = dispatch_queue_create("test.notify", DISPATCH_QUEUE_SERIAL);
+    static const uint8_t report[HID_REPORT_LEN] = { 0x40 };
+    #define PUSHED() ({ atomic_store(&sixq_changes, 0); unsol_push(report); dispatch_sync(g_unsol_notify_q, ^{}); \
+                        atomic_load(&sixq_changes); })
+    int before_add = PUSHED();
+    plug_in();
+    hal_sync();           // listed, and the HAL told
+    int once_listed = PUSHED();
+    relist_device();
+    int relisting = PUSHED();
+    usleep(700 * 1000);   // back in the list
+    int once_back = PUSHED();
+    #undef PUSHED
+    printf("      notifications: %d before the device is added, %d once listed, %d while set up again, %d once back\n",
+           before_add, once_listed, relisting, once_back);
+    check(before_add == 0 && once_listed == 1 && relisting == 0 && once_back == 1,
+          "a report tells the HAL only while the device is listed: not before it is added, nor while it is set up again", "");
+    unplug();
+    g_unsol_notify_q = NULL;
     atomic_store(&g_late_input, false);
     in_safety_apply();
     g_host = NULL;

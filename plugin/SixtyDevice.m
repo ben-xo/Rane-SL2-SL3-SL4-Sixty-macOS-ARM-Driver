@@ -558,14 +558,20 @@ static void unsol_push(const uint8_t pkt[HID_REPORT_LEN]) {
    the mixer's controls on as they move) reads them at once instead of at its next poll. Reports come
    in on the USB queue (hid_read), which also runs the audio completions, so the notification is sent
    from a queue of its own, and a burst of reports shares one: a notification already on its way
-   covers every report queued before it is sent, because the flag is cleared before the HAL is told. */
+   covers every report queued before it is sent, because the flag is cleared before the HAL is told.
+   Only while the HAL has been told the device is listed (g_hal_listed): before it is added, while it is
+   set up again (relist_device) and as it goes, the HAL doesn't know the device, and logs "the object is
+   not valid" for a change on it [inferred: as for its IsAlive, notify_device_list_changed]; no client is
+   listening to it then, and the MIDI driver drops what was queued before it takes the device. */
 static dispatch_queue_t g_unsol_notify_q;   /* created in SIXTY_Initialize */
 static _Atomic bool g_unsol_notify_pending;
+static _Atomic bool g_hal_listed;           /* engine/usb-close.inc.m: in the list as the HAL was last told */
 static void unsol_notify(void) {
     if (!g_host || !g_unsol_notify_q) return;
     if (atomic_exchange(&g_unsol_notify_pending, true)) return;
     dispatch_async(g_unsol_notify_q, ^{
         atomic_store(&g_unsol_notify_pending, false);
+        if (!atomic_load(&g_hal_listed)) return;
         AudioObjectPropertyAddress a = { kSixtyPropUnsolQueue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
         g_host->PropertiesChanged(g_host, kObjDevice, 1, &a);
     });

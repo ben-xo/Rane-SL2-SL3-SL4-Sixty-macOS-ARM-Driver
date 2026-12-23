@@ -238,6 +238,7 @@ int main(void) {
     g_host = &g_stub_host;
     g_unsol_notify_q = dispatch_queue_create("com.rane.sixty.notify", DISPATCH_QUEUE_SERIAL);
     usb_set_model(&kSixtyModels[0]);
+    atomic_store(&g_hal_listed, true);   /* the HAL told the device is listed: the push tells it of reports only then */
     /* The driver's input path behind the transport, with Rane's default settings. */
     g_drv_log = os_log_create("com.rane.sixty", "MIDI");
     for (size_t i = 0; i < SIXTY_NMODELS; i++) g_set[i] = SIXTY_MIDI_SETTINGS_DEFAULT;
