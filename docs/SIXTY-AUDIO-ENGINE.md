@@ -374,3 +374,14 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    on USB 2 at 1.5 ms, none at 6 ms, and the one for an early read that doesn't work; the USB 2 case fails on the code before. On a
    mixer on a USB 2 Mac: `sixtypanel safety 1.5`, then the status. From the SL 2's `f327d45` (its entry 107). Not yet shown on a
    Sixty-series mixer.
+28. **On macOS 12 to 15, a frame start overdue and not found was looked for again at every completion, each look holding the USB
+   queue up to a frame.** Symptom: none seen; found by reading, in review. On a loaded Mac, where the looks are interrupted, the
+   USB queue would spend much of its time looking, while it also delivers the audio completions. Cause: after 500 ms with none
+   found (`FN_OVERDUE_MS`), `dp_ref_from_frames` waits up to 1.3 ms for the next (entry 11's clock); one not found, or too wide
+   to use, left nothing to say it had just been tried, and the next completion, often in the same millisecond, looked again.
+   This driver's frame clock is the same [read]. Fix: after an overdue look that finds none it can use, the next waits
+   `FN_RETRY_MS` (2 ms). Not changed: the stream's first reference, the tightest of three frame starts, isn't held to
+   `FN_WIDTH_MS`; whether a Mac's frame starts are ever all that wide isn't measured (`sixtydbg oldclock`'s counts would show
+   it). Test: `make faulttest`: with the frame number stuck after an overdue look, the next 5 completions ask for it 0
+   times, one after 2 ms does; on the code before, 311966 times. From the SL 2's `0df6d3c` (its entry 108). Not yet shown on a
+   Sixty-series mixer.
