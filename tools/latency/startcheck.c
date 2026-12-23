@@ -1,5 +1,5 @@
-// startcheck <device> <out-ch> <in-ch> [runs]   (device: "mixer", or a name; a channel by number or by
-// its name on the device)
+// startcheck <device> <out-ch> <in-ch> [runs]   (the device as common.h's find() takes it; a channel by number or
+// by its name on the device)
 // Stale audio at stream start: plays a 440 Hz tone on output <out-ch> for half a second, stops, then
 // starts a new stream that plays silence and records input <in-ch> for 0.3 s, and counts the recorded
 // frames that carry signal. With a loopback from that output to that input, any signal in the second

@@ -44,9 +44,9 @@ tools/latency/chrec.c                              whole    8079de3291d319a6cf6e
 tools/latency/memload.c                            whole    8bcbc479a46ec2bc36ce71ff7b429586 all
 tools/latency/run.h                                whole    5b2b7939026bc5bac1cc6d48346f584d all
 tools/latency/common.h                             whole    9729f145f9f1dd592cf6902bc6d7ffc6 sl2,sl3,sl4
-tools/latency/startcheck.c                         whole    10c91b5914dad5b1751ded2cb39dc08c sl2,sl3,sl4
-tools/latency/sinetest.c                           whole    9ad6fd4a3340e25658efb5b62d5015c2 sl2,sl3,sl4
-tools/latency/dptest.sh                            whole    098af9e8587bfed906ddbf5a3d6438c6 sl2,sl3,sl4
+tools/latency/startcheck.c                         whole    5545541093d6374d77af54f58a6627bc all
+tools/latency/sinetest.c                           whole    b3a1d2084ff5498d06b4e3282d152b9b all
+tools/latency/dptest.sh                            whole    b24f41ac1a331cd14db3f79d5e9b7fb5 all
 tools/latency/devprobe.c                           whole    83e588b85a56744407a9abcf0f7c6f33 all
 tools/latency/logq.sh                              whole    0a666045f37d02b3ed4711789b4b6a73 all
 tools/firmware/rane-attached.sh                    whole    641c47c3077eacfb548991795939ef92 all

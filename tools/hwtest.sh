@@ -116,18 +116,20 @@ PAD_BYTE=float                      # the capture sample: 32-bit float, no pad b
 SWITCHES_REPORTED=0                 # input switches the mixer reports: none
 SWITCH_POSITIONS=""                 # their positions, as the panel reports them
 # The loopback, through the mixer, not a cable: out on LOOP_OUT, the output the tests play into (SL_LOOP_OUT,
-# default 1, Deck 1 Out L), back on LOOP_IN through the record bus (SL_LOOP_IN, default 11, Record In L). Each
-# may be a channel's number or its name on the device (sixtypanel channels lists them); both are numbers here.
-# LOOP_CH is the body's default, which these replace.
+# default LOOP_CH, Deck 1 Out L), back on LOOP_IN through the record bus (SL_LOOP_IN, default LOOP_IN_CH, Record In
+# L). Each may be a channel's number or its name on the device (sixtypanel channels lists them); both are numbers
+# here. LOOP_CH is also the body's default, which these replace; LOOP_CH and LOOP_IN_CH are the loop dptest.sh
+# takes when run by itself.
 LOOP_CH=1
+LOOP_IN_CH=11
 chnum() {   # <in|out> <number or name>: the channel's number, or nothing if the model has no such channel
     case "$2" in
         ''|*[!0-9]*) "$PANEL" channels 2>/dev/null | sed -nE "s/^  $1 +([0-9]+): $2\$/\1/p" | head -1 ;;
         *) echo "$2" ;;
     esac
 }
-LOOP_OUT=$(chnum out "${SL_LOOP_OUT:-1}")
-LOOP_IN=$(chnum in "${SL_LOOP_IN:-11}")
+LOOP_OUT=$(chnum out "${SL_LOOP_OUT:-$LOOP_CH}")
+LOOP_IN=$(chnum in "${SL_LOOP_IN:-$LOOP_IN_CH}")
 # loop_describe: LOOPBACK (the setup, named as printed on the mixer), LOUD_FIX (what to do about a gain above the
 # range; "" = nothing, accept it: the route has no switch to set), LOOP_PAIR (the pair the panel's stream and
 # thru commands take: none, the panel has neither) and LOOP_SWITCH (the number of the input switch in the loop;

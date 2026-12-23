@@ -19,7 +19,8 @@ them (`sixtypanel channels` lists them). `restartcheck.sh` and `logq.sh` take th
 subsystem from environment variables, and `dptest.sh` from `tools/device.sh`; `dptest.sh` and `restartcheck.sh` take
 the loopback from environment variables:
 `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets
-(default 1, Deck 1 Out L, and 11, Record In L); or `SL_LOOP_CH`, one channel for both:
+(default 1, Deck 1 Out L, and 11, Record In L; `dptest.sh` takes them from hwtest's device block, `LOOP_CH` and
+`LOOP_IN_CH`); or `SL_LOOP_CH`, one channel for both:
 
 ```bash
 SL_DEVICE=mixer SL_LOG_SUBSYSTEM=com.rane.sixty SL_LOOP_OUT="Deck 1 Out L" SL_LOOP_IN="Record In L" tools/latency/restartcheck.sh

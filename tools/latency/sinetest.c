@@ -1,5 +1,5 @@
-// sinetest <device> <out-ch> <in-ch> <seconds> [buffer-frames] [samples-file]   (device: "mixer", or a name; a
-// channel by number or by its name on the device)
+// sinetest <device> <out-ch> <in-ch> <seconds> [buffer-frames] [samples-file]   (the device as common.h's find()
+// takes it; a channel by number or by its name on the device)
 // Glitch detector through a loopback (tools/latency/README.md). Plays a continuous 997 Hz sine on <out-ch>, captures
 // <in-ch>, and checks every captured sample against the sine recurrence
 //     x[n+1] - 2 cos(w) x[n] + x[n-1] = 0
@@ -24,7 +24,7 @@ static int g_out_ch, g_in_ch;
 static double g_sr, g_phase;
 static float *g_in;
 static size_t g_len, g_n;
-static double g_last_in_end = -1;
+static double g_last_in_end = -1;   /* the sample time just after the last input cycle */
 static int g_in_gaps;              /* input cycles whose sample time did not follow the previous one */
 static _Atomic int g_overloads;
 static struct timespec g_t0;       /* the Mac's clock as the first input arrived: sample 0, within one IO buffer */
