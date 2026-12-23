@@ -1584,7 +1584,7 @@ static void step_replug(KitRun *k) {
     /* The driver's log: how many open attempts (SYS-05). */
     NSString *log = [k.be driverLogSince:t0];
     NSMutableArray *attempts = [NSMutableArray array];
-    for (NSString *l in [log componentsSeparatedByString:@"\n"]) if ([l containsString:@"opened on attempt"] || [l containsString:@"could not open the mixer"]) [attempts addObject:[k scrub:l]];
+    for (NSString *l in [log componentsSeparatedByString:@"\n"]) if ([l containsString:@"opened on attempt"] || [l containsString:@"could not open the box"]) [attempts addObject:[k scrub:l]];
     SixtyStatusPacket st;
     [k statusNow:&st];
     [k part:@"SYS-05" name:@"idle" status:ANS value:@{ @"back_after_s": num(tBack - tGone), @"open_attempt_lines": attempts, @"connected": @(st.connected) }

@@ -13,6 +13,11 @@ The engine's sections that are the same in the four Rane drivers are files in `p
 - `clock.inc.m`: the timeline clock (`clk_*`);
 - `clock-track.inc.m`: following the mixer's clock (`clk_first_capture`, `clk_track`);
 - `frame-clock.inc.m`: the USB frame clock (`dp_ref_*`);
+- `lifecycle.inc.m`: the mixer arriving and leaving, the settle check after connecting and after a wake, and setting
+  the device up again for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`,
+  `on_power`, `relist_device`), followed in the driver by the Sixty's own part of it (`open_device_removed`,
+  `box_adopt`, `note_other_device`, `box_loader_open`, `box_before_open`, `box_connected`, `box_leaving`, `box_left`,
+  `settle_box`, `relist_other_way`);
 - `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`);
 - `usb-close.inc.m`: closing the mixer and telling the HAL the device list changed (`usb_release_hid` to
   `notify_device_list_changed`), followed in the driver by the Sixty's own part of it (`usb_forget_box`,

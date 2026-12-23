@@ -272,6 +272,7 @@ static bool stream_live(uint32_t gen) {
 static _Atomic bool g_hw_connected = false;
 static _Atomic bool g_boot_mode = false;     /* a box in its firmware updater is attached: no audio */
 static _Atomic bool g_box_present = false;   /* a box with running firmware is attached */
+static uint64_t g_box_arrived;               /* host time the box last appeared (on_usb_added) */
 /* The attached mixer's model (SixtyModels.h). The first mixer to arrive with none attached sets it
    (usb_set_model), and it stays until a mixer of another model arrives with none attached: one mixer
    at a time (c.f. the SL 4's engine, which drives one box). It changes only while the device is out of the
@@ -2148,6 +2149,12 @@ static bool usb_ensure_hid(void) {
     usb_fault();
     return false;
 }
+/* Open the mixer, for the shared connect_box: the mixers have no routing to send at open (idle_routing and *routed are
+   the SL boxes'; *routed stays false). */
+static bool usb_open_hid(bool idle_routing, bool *routed) {
+    (void)idle_routing; (void)routed;
+    return usb_ensure_hid();
+}
 
 /* Switch the deep schedule off and wait for any WriteMix still writing into it, after which its
    buffers can be released. */
@@ -2452,37 +2459,59 @@ static void note_bootloader_device(void) {
 
 static dispatch_queue_t g_hotplug_q;
 
-/* Have the HAL set the device up again, so it reads a changed input safety offset (it reads safety
-   offsets only at device setup; a configuration change doesn't refresh them): take the device out of
-   the device list and put it back half a second later. Only with nothing streaming; on the hot-plug
-   queue. */
-static void relist_device(void) {
-    if (atomic_load(&g_io_running) || !device_published()) return;
-    if (atomic_exchange(&g_unlisted, true)) return;   /* already being set up again */
-    notify_device_list_changed();
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), g_hotplug_q, ^{
-        in_safety_apply();
-        atomic_store(&g_in_dropouts, 0);
-        atomic_store(&g_unlisted, false);
-        notify_device_list_changed();
-        LOG("Device set up again: input safety offset %.1f ms", atomic_load(&g_in_safety_us) / 1000.0);
-    });
+/* Log a line that starts with the mixer's name (fmt continues it). */
+#define LOG_BOX(fmt, ...) LOG("%{public}s" fmt, sixty_model()->product, ##__VA_ARGS__)
+
+/* The box arriving and leaving, the settle check and setting the device up again (connect_box, on_usb_added,
+   on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */
+#include "engine/lifecycle.inc.m"
+
+/* The mixer's own part of it. open_device_removed: which device the driver has open is known from g_dev's service,
+   compared with each terminated one. box_adopt: with no mixer attached, the first to arrive sets the model.
+   note_other_device: a mixer of another model arriving while one is attached is left alone. box_loader_open: the
+   driver opens a mixer only running its firmware (find_sixty_service). box_before_open, box_connected, box_leaving,
+   box_left: nothing to set or remember. relist_other_way: none. */
+static bool open_device_removed(io_iterator_t iter, bool *removed) {
+    pthread_mutex_lock(&g_mutex);
+    io_service_t open_svc = g_dev ? g_dev.ioService : IO_OBJECT_NULL;
+    if (open_svc) IOObjectRetain(open_svc);
+    pthread_mutex_unlock(&g_mutex);
+    io_service_t s;
+    bool ours = false;
+    while ((s = IOIteratorNext(iter))) {
+        if (open_svc && IOObjectIsEqualTo(s, open_svc)) ours = true;
+        IOObjectRelease(s);
+        *removed = true;
+    }
+    if (open_svc) IOObjectRelease(open_svc);
+    return ours;
 }
-/* ... if the HAL last read another offset than the driver's choice: after every open of the mixer, as the HAL can set the device
-   up before the mixer is open (when coreaudiod starts with it attached, after an install or a boot), so before g_late_input is
-   known. */
-static void relist_if_hal_stale(void) {
-    if (!g_hotplug_q) return;
-    dispatch_async(g_hotplug_q, ^{
-        int read = atomic_load(&g_hal_safety_us);
-        if (read < 0 || read == in_safety_setting()) return;
-        /* A stream running now keeps the offset the HAL read until it stops: say so, as that stream's input has it. */
-        if (atomic_load(&g_io_running))
-            LOG("The HAL set the device up with an input safety offset of %.1f ms, not %.1f ms: the device is set up again once "
-                "nothing has streamed for a second", read / 1000.0, in_safety_setting() / 1000.0);
-        relist_device();
-    });
+static void box_adopt(io_service_t s, bool first) {
+    const SixtyModel *m = svc_model(s);
+    if (m && first && !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode)) usb_set_model(m);
 }
+static void note_other_device(io_service_t s) {
+    /* (Read again: a device gone meanwhile has no model.) */
+    const SixtyModel *m = svc_model(s);
+    if (m) LOG("Rane %{public}s connected while a %{public}s is attached: only one mixer is used at a time",
+               m->product, sixty_model()->name);
+}
+static bool box_loader_open(void) { return false; }
+static void box_before_open(void) { }
+static void box_connected(bool routed) { }
+static void box_leaving(void) { }
+static void box_left(void) { }
+static bool relist_other_way(void) { return false; }
+
+/* The settle check on the mixers: the reports can be off again after connect_box has enabled them [inferred] (c.f.
+   the SL 4, which loses what the driver set at connect at both [measured on an SL 4]), so they are enabled again,
+   streaming or not. */
+static void settle_box(const char *why) {
+    pthread_mutex_lock(&g_mutex);
+    if (usb_ensure_hid()) reports_on();
+    pthread_mutex_unlock(&g_mutex);
+}
+
 /* ... once nothing has streamed for IDLE_RELIST_MS: a check put off because a stream ran (relist_device does nothing while one
    runs; an app can start IO in the moment between the mixer's open and the queued check). Not at the stop itself: an app's
    brief stop (Serato at launch, around a reconnect) would lose the device. g_idle_wait, under g_mutex: a later start or
@@ -2499,174 +2528,14 @@ static void relist_after_idle(void) {
         if (idle) relist_if_hal_stale();
     });
 }
-/* ... if the setting differs from the offset the device was set up with. */
-static void relist_if_safety_changed(void) {
-    if (!g_hotplug_q) return;
-    dispatch_async(g_hotplug_q, ^{
-        if (atomic_load(&g_in_safety_us) != in_safety_setting()) relist_device();
-    });
-}
 
-/* The reports can be off again after connect_box has enabled them [inferred]: the box finishes
-   starting up after it is configured, and it is suspended and resumed when the Mac sleeps (c.f. the
-   SL 4, which loses what the driver set at connect at both [measured on an SL 4]). So a while after connecting, and after the
-   Mac wakes, the driver enables them again, streaming or not. */
-#define SETTLE_CHECK_MS  2000
-static void settle_check(void) {
-    if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
-    pthread_mutex_lock(&g_mutex);
-    if (usb_ensure_hid()) reports_on();
-    pthread_mutex_unlock(&g_mutex);
-}
-
-/* Open a newly attached box. The first open can be refused ("exclusive open of usb object failed")
-   while macOS is still setting the box up, about 1 connect in 30: retry for about a second. */
-#define CONNECT_TRIES    10
-#define CONNECT_RETRY_MS 100
-static void connect_box(int attempt) {
-    if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
-    /* Open it. */
-    pthread_mutex_lock(&g_mutex);
-    bool ok = usb_ensure_hid();
-    pthread_mutex_unlock(&g_mutex);
-    if (ok) {
-        if (attempt > 0) LOG("%{public}s opened on attempt %d", sixty_model()->product, attempt + 1);
-        relist_if_hal_stale();   /* the HAL may have set the device up before the mixer was open, so before g_late_input was known */
-        /* Enable the reports again once the box has surely finished starting up (settle_check). */
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
-                       ^{ settle_check(); });
-        return;
-    }
-    /* Refused: try again on the hot-plug queue shortly, up to CONNECT_TRIES times in all. */
-    if (attempt + 1 < CONNECT_TRIES)
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, CONNECT_RETRY_MS * NSEC_PER_MSEC), g_hotplug_q,
-                       ^{ connect_box(attempt + 1); });
-    else
-        LOG("%{public}s: could not open the mixer after %d attempts", sixty_model()->product, CONNECT_TRIES);
-}
-
-/* Hot-plug: USB devices appeared (on the hot-plug queue); svc_model picks out the mixers. */
-static void on_usb_added(void *refcon, io_iterator_t iter) {
+/* Hot-plug arrivals, as the notification and the first drain deliver them: while the simulator stands in for a mixer, a
+   real one is left alone until it goes off. */
+static void on_usb_arrived(void *refcon, io_iterator_t iter) {
 #if ENGINE_DEBUG
-    /* While the simulator stands in for a mixer, a real one is left alone until it goes off. */
     if (sim_holds_usb(iter)) return;
 #endif
-    /* Which kinds arrived: running firmware and/or firmware updater, of the device's model (draining
-       also re-arms the iterator). With no mixer attached, the first to arrive sets the model; a mixer
-       of another model arriving while one is attached is left alone. */
-    io_service_t s;
-    bool audio = false, bootloader = false;
-    while ((s = IOIteratorNext(iter))) {
-        const SixtyModel *m = svc_model(s);
-        if (m && !audio && !bootloader && !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode))
-            usb_set_model(m);
-        if (m == sixty_model()) {
-            if (svc_bcd(s) == BCD_UPDATER) bootloader = true;
-            else                           audio = true;
-        } else if (m) {
-            LOG("Rane %{public}s connected while a %{public}s is attached: only one mixer is used at a time",
-                m->product, sixty_model()->name);
-        }
-        IOObjectRelease(s);
-    }
-    if (!audio && !bootloader) return;
-    bool was_published = device_published();
-
-    /* A box with firmware: open it. */
-    if (audio) {
-        /* A new connection: its early read is judged afresh. */
-        atomic_store(&g_early_state, EARLY_UNKNOWN);
-        atomic_store(&g_in_dropouts, 0);
-        atomic_store(&g_in_lost, 0);
-        atomic_store(&g_in_lost_at, 0);
-        atomic_store(&g_boot_mode, false);
-        atomic_store(&g_box_present, true);
-        LOG("%{public}s USB connected", sixty_model()->product);
-        connect_box(0);
-    }
-    /* A box in its firmware updater: only note it, so clients can see it needs its firmware. */
-    if (bootloader) {
-        atomic_store(&g_boot_mode, true);
-        note_bootloader_device();
-    }
-    /* The device has just appeared in the HAL's list: tell the HAL, which sets it up. */
-    if (!was_published) {
-        in_safety_apply();
-        notify_device_list_changed();
-    }
-}
-
-/* Hot-plug: USB devices went away (on the hot-plug queue). A removed device can't be asked what it was,
-   so any removal looks at which mixers are still attached (scan_attached). */
-static void on_usb_removed(void *refcon, io_iterator_t iter) {
-    /* Drain the iterator (which re-arms it), noting whether the device the driver has open went; stop if
-       nothing was actually removed. */
-    pthread_mutex_lock(&g_mutex);
-    io_service_t open_svc = g_dev ? g_dev.ioService : IO_OBJECT_NULL;
-    if (open_svc) IOObjectRetain(open_svc);
-    pthread_mutex_unlock(&g_mutex);
-    io_service_t s;
-    bool removed = false, ours = false;
-    while ((s = IOIteratorNext(iter))) {
-        if (open_svc && IOObjectIsEqualTo(s, open_svc)) ours = true;
-        IOObjectRelease(s);
-        removed = true;
-    }
-    if (open_svc) IOObjectRelease(open_svc);
-    if (!removed) return;
-    /* The removed service can no longer be asked what it was: see what is still attached. */
-    bool audio, bootloader, other;
-    scan_attached(&audio, &bootloader, &other);
-    bool was_published = device_published();
-
-    /* The box with firmware is gone, or the device the driver has open is (a box that restarted, whose
-       new device arrived first): close everything that was open on it. */
-    if ((!audio || ours) && atomic_load(&g_box_present)) {
-        LOG("%{public}s USB disconnected", sixty_model()->product);
-        if (!audio) atomic_store(&g_box_present, false);
-        pthread_mutex_lock(&g_mutex);
-        usb_close_all();
-        /* The device leaves the HAL's list with the box, and a client using it again after a
-           replug sends a new StartIO: start counting clients from zero. */
-        if (g_io_clients) LOG("%u client(s) were streaming when the box was unplugged", g_io_clients);
-        g_io_clients = 0;
-        pthread_mutex_unlock(&g_mutex);
-    }
-    /* A box with firmware is still attached: open it (its arrival was handled while the old device was
-       still open). */
-    if (ours && audio) connect_box(0);
-    /* Boot mode follows what is still attached (a box in its firmware updater); tell the HAL if the
-       device left its list. */
-    atomic_store(&g_boot_mode, bootloader);
-    if (was_published != device_published()) notify_device_list_changed();
-    /* No mixer of the device's model is left, but one of another model is (two were attached): take
-       that one, as if it had just arrived. */
-    if (!audio && !bootloader && other) {
-        CFMutableDictionaryRef m = usb_matching();
-        io_iterator_t it = 0;
-        if (m && IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) == KERN_SUCCESS) {
-            on_usb_added(NULL, it);
-            IOObjectRelease(it);
-        }
-    }
-}
-
-/* System sleep and wake: the box is suspended with the Mac and resumed after it (see settle_check).
-   Sleep itself is always allowed. */
-static io_connect_t g_pm_root;
-static IONotificationPortRef g_pm_port;
-static io_object_t g_pm_notifier;
-static void on_power(void *refcon, io_service_t svc, natural_t msg, void *arg) {
-    switch (msg) {
-        case kIOMessageCanSystemSleep:
-        case kIOMessageSystemWillSleep:
-            IOAllowPowerChange(g_pm_root, (long)arg);
-            break;
-        case kIOMessageSystemHasPoweredOn:
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q,
-                           ^{ settle_check(); });
-            break;
-    }
+    on_usb_added(refcon, iter);
 }
 static void start_power_monitor(void) {
     g_pm_root = IORegisterForSystemPower(NULL, &g_pm_port, on_power, &g_pm_notifier);
@@ -2684,7 +2553,7 @@ static void start_hotplug_monitor(void) {
     /* Notifications for USB devices arriving and leaving (both delivered on the hot-plug queue;
        on_usb_added and on_usb_removed pick out the mixers). */
     kern_return_t k1 = IOServiceAddMatchingNotification(g_notify_port, kIOFirstMatchNotification, usb_matching(),
-                                                        on_usb_added, NULL, &g_added_iter);
+                                                        on_usb_arrived, NULL, &g_added_iter);
     kern_return_t k2 = IOServiceAddMatchingNotification(g_notify_port, kIOTerminatedNotification, usb_matching(),
                                                         on_usb_removed, NULL, &g_removed_iter);
     if (k1 != KERN_SUCCESS || k2 != KERN_SUCCESS)
@@ -2695,7 +2564,7 @@ static void start_hotplug_monitor(void) {
        what the driver can see. */
     dispatch_async(hq, ^{
         usb_log_visible();
-        on_usb_added(NULL, g_added_iter);
+        on_usb_arrived(NULL, g_added_iter);
         io_service_t o;
         while ((o = IOIteratorNext(g_removed_iter))) IOObjectRelease(o);
     });

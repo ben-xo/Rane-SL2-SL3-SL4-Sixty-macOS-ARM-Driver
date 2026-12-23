@@ -120,7 +120,7 @@ typedef enum {
 #define KIT_WAIT_FETCH  600.0
 /* How long the kit waits for the driver to have a device for a mixer the USB registry shows, before it carries on
    with only the steps that need no driver. The driver connects a mixer as its hot-plug watch sees it appear,
-   retrying for about a second (plugin/SixtyDevice.m, connect_box), so a minute leaves room for a slow Mac and for
+   retrying for about a second (plugin/engine/lifecycle.inc.m, connect_box), so a minute leaves room for a slow Mac and for
    coreaudiod restarting the driver [inferred]. */
 #define KIT_UNTIMED (-1)   /* a step's time (KitStep.est) when no run has timed it yet */
 #define KIT_WAIT_DRIVER 60.0
