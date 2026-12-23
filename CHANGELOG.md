@@ -105,15 +105,15 @@ A test build: the test kit's checks are stricter, and the MIDI driver no longer 
 
 **If you try it:** plug in your mixer and run the test kit, `Test-Kit.command` (in Spanish, `Español/Pruebas.command`). It plays only quiet tones and never touches the mixer's firmware. Whatever happens, it leaves one file on your Desktop and its last lines name it, usually a zip with the diagnostic in it: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose>. `Uninstall.command` removes the driver.
 
+### Changed
+
+- The Sixty Control Panel, `sixtypanel`, `sixtydump` and `Control-Panel.command` no longer say which mixers the driver has been tested on. `README.md` does.
+
 ### Fixed
 
 - **The test kit no longer takes the mixer's beat clock for an answer.** A Sixty-Four sends a MIDI beat clock all the time, so the kit's MIDI checks (the state request, MIDI through CoreMIDI, after a replug, after a sleep, the Api frameworks) could pass with no real answer, and it counted the clock's reports as the answer's. They now need a message that isn't beat clock. The one tester's results were checked again: every request in them had a real answer.
 - **The MIDI driver no longer warns in the log that its notifications may be lost when they aren't.** With a Sixty-Four's beat clock running, its safety check could find a report a few milliseconds before that report's own notification, and log it as lost. The warning was harmless. The test kit now reports that warning as a problem when it appears. Reproduced and fixed on a simulated mixer, not tried on a real one.
 - **Two answers in the test kit's results are now really tested.** Whether the mixer's two USB ports are at different places on the Mac's USB was always `true`, without being compared, and whether the first reply after Serato's handshake request was the Sixty-Four's answer to it was always `false`. Don't use either from an earlier kit's results, #8's included (`docs/KIT-RESULTS.md`).
-
-### Changed
-
-- The Sixty Control Panel, `sixtypanel`, `sixtydump` and `Control-Panel.command` no longer say which mixers the driver has been tested on. `README.md` does.
 
 ### Changed and fixed, for people working on the driver
 
@@ -159,17 +159,17 @@ A test build: two small fixes in the driver, a test kit and a diagnostic that fi
 
 **If you try it:** plug in your mixer and run the test kit, `Test-Kit.command` (in Spanish, `Español/Pruebas.command`). It plays only quiet tones and never touches the mixer's firmware. Whatever happens, it leaves one file on your Desktop and its last lines name it, usually a zip with the diagnostic in it: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose>. `Uninstall.command` removes the driver.
 
-### Fixed
-
-- **When a stream stops,** the driver aborts its USB transfers a second time once its own work has finished, so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces are released. Not tried on a mixer yet.
-- **The MIDI device goes online only once the driver has the mixer open,** so an app that reads the driver's status when it appears finds which of the mixer's USB ports this Mac is on; when the first open was refused and retried, the port could read as not known. Not tried on a mixer yet.
-- **The test kit and the diagnostic find Serato DJ Pro by its bundle ID, not by its name**, so a renamed copy of 2.5.5 (such as "_Serato DJ Pro 2.5.5.app") or one kept beside a later version is found: the kit's Serato step names the 2.5.5 copy to open and where it is, skips with the versions found when there is none, and skips its Serato questions when another version is opened; the diagnostic lists every copy with its version and path. They looked only at "/Applications/Serato DJ Pro.app".
-
 ### Changed
 
 - **The installer's pages, the commands, the control panel, `sixtypanel`, `sixtydump`, the test kit and the issue forms say the driver has run on one Sixty-Four so far (#8)**, where they said it had never been tested on hardware; `sixtydump` says its updater mode has never been run.
 - **Installing asks you to approve it when macOS asks (with your Mac's password or Touch ID)**, in the wording all four drivers share (`docs/PHRASES.md`), where the instructions and the commands said to type your Mac's password, which is wrong on a Mac set up to use Touch ID for administrator approval.
 - **The test kit's times are measured, not estimated:** each step's time is what it took in #8's run on a Sixty-Four (18 minutes in all, the optional steps skipped), and the kit gives its time only on the model that was timed ("not yet timed on this model" on the others), with seconds under 2 min; the instructions, the commands and the release notes say "about 18 min on a Sixty-Four; not yet timed on the other models" (`docs/PHRASES.md`), where they said 40 to 50 minutes by model. The diagnostic no longer says it takes a few seconds.
+
+### Fixed
+
+- **When a stream stops,** the driver aborts its USB transfers a second time once its own work has finished, so a transfer queued in the moment the stream stopped is never left behind when the audio interfaces are released. Not tried on a mixer yet.
+- **The MIDI device goes online only once the driver has the mixer open,** so an app that reads the driver's status when it appears finds which of the mixer's USB ports this Mac is on; when the first open was refused and retried, the port could read as not known. Not tried on a mixer yet.
+- **The test kit and the diagnostic find Serato DJ Pro by its bundle ID, not by its name**, so a renamed copy of 2.5.5 (such as "_Serato DJ Pro 2.5.5.app") or one kept beside a later version is found: the kit's Serato step names the 2.5.5 copy to open and where it is, skips with the versions found when there is none, and skips its Serato questions when another version is opened; the diagnostic lists every copy with its version and path. They looked only at "/Applications/Serato DJ Pro.app".
 
 ### Added, for people working on the driver
 
@@ -219,19 +219,19 @@ This is a test build. One tester has used it with a Sixty-Four, where audio, MID
 
 **If you try it:** plug in your mixer and run the test kit, `Test-Kit.command` (in Spanish, `Español/Pruebas.command`). It plays only quiet tones and never touches the mixer's firmware. Whatever happens, it leaves one file on your Desktop and its last lines name it, usually a zip with the diagnostic in it: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose>. `Uninstall.command` removes the driver.
 
-### Fixed
+### Added
 
-- **The test kit's check "a stream starts" failed when another app had played through the mixer shortly before:** the driver counts each stream's frames from 0 and keeps the last stream's counts after it stops, and the kit waited for the counts to pass the earlier ones. It now sees the reset as the new stream's start (#8).
-- **The diagnostic didn't find the driver's host in the log on macOS 27.2.1**, which names the host's process `com.apple.audio.Core-Audio-Driver-Service.helper`, so its section on the host's errors, USB lines and sandbox refusals came out empty. It now matches that name (#8).
+- **Where the newest test build is:** `README.txt` and `Español/LEEME.txt` say it is always at the top of the project's Releases page; and older releases' pages now say they are out of date and point there.
 
 ### Changed
 
 - **The issue forms' question on how the mixer is connected** says that a dock, or an adapter with more than one port, counts as a USB hub, and offers "Not sure"; the kit's file records the exact path either way (#8).
 - **The instructions and the release notes say what has been tested:** the driver has run on one tester's Sixty-Four (#8); the Sixty-One, Sixty-Two and Sixty-Eight, and Intel Macs, have never been tried.
 
-### Added
+### Fixed
 
-- **Where the newest test build is:** `README.txt` and `Español/LEEME.txt` say it is always at the top of the project's Releases page; and older releases' pages now say they are out of date and point there.
+- **The test kit's check "a stream starts" failed when another app had played through the mixer shortly before:** the driver counts each stream's frames from 0 and keeps the last stream's counts after it stops, and the kit waited for the counts to pass the earlier ones. It now sees the reset as the new stream's start (#8).
+- **The diagnostic didn't find the driver's host in the log on macOS 27.2.1**, which names the host's process `com.apple.audio.Core-Audio-Driver-Service.helper`, so its section on the host's errors, USB lines and sandbox refusals came out empty. It now matches that name (#8).
 
 ## [0.1.1] — 2026-12-07
 
@@ -258,16 +258,16 @@ This is a test build. 0.1.0 never found a mixer; this build fixes that, but nobo
 
 **If you try it:** plug in your mixer and run the test kit, `Test-Kit.command` (in Spanish, `Español/Pruebas.command`). It plays only quiet tones and never touches the mixer's firmware. Whatever happens, it leaves one file on your Desktop and its last lines name it, usually a zip with the diagnostic in it: attach it to a new issue for your mixer at <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose>. `Uninstall.command` removes the driver.
 
-### Fixed
-
-- **The driver never found a mixer:** it searched the USB registry by Rane's vendor ID alone, which macOS's USB matching never matches without the product ID, so no Sixty-series mixer was ever seen, whatever the model, Mac or hub (#5). It now searches every USB device and picks the mixers out by vendor and product ID; the test kit's search had the same fault and the same fix. `make usbmatchtest` checks it against the Mac's own USB devices.
-
 ### Added
 
 - **The test kit always leaves one file to attach, and says which:** with no mixer connected it asks for one and waits, rather than quitting; if the driver doesn't pick the mixer up within a minute, it runs the steps that don't need the driver and writes the zip with the diagnostic and the driver's log, saying what it found rather than "is the driver installed?"; after a safety stop it still writes the zip, and carries on from there when run again; with no mixer at all, it saves the diagnostic instead (#5).
 - **The issue forms ask for one file:** the one the test kit's last lines name, its zip or the diagnostic it saved, now required; the separate diagnostic box is gone, and the kit question asks how the kit ended rather than whether it ran to the end (#5).
 - **The diagnostic records more of what a report needs, without asking:** the USB path to the mixer (direct or through hubs, each hub by its vendor and product ID and speed, the location IDs, the Mac's USB controller), the mixer's USB device class, the process that hosts the driver, that process's errors, USB lines and sandbox refusals, and the driver's log for the last 24 hours rather than 30 minutes (#5).
 - **The driver logs what it sees on USB as it starts:** each Rane USB device, with its product ID, bcdDevice and model, or that there is none, so a report shows whether the driver could see the mixer at all (#5).
+
+### Fixed
+
+- **The driver never found a mixer:** it searched the USB registry by Rane's vendor ID alone, which macOS's USB matching never matches without the product ID, so no Sixty-series mixer was ever seen, whatever the model, Mac or hub (#5). It now searches every USB device and picks the mixers out by vendor and product ID; the test kit's search had the same fault and the same fix. `make usbmatchtest` checks it against the Mac's own USB devices.
 
 ## [0.1.0] — 2026-12-04
 
