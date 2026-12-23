@@ -446,3 +446,14 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    a settle check for the older sends nothing and its retry opens nothing; for the current one it runs; on a mixer attached and
    not open it opens nothing (on the code before, the settle check opened it). From the SL 2's `b9f6e41` (its entry 112). Not
    yet shown on a Sixty-series mixer.
+32. **A stream could start on a mixer being unplugged.** Symptom: [read; no case seen on a mixer] a client's StartIO between an
+   unplug's notification and its close opened the departing mixer's interfaces and queued transfers on it; the close then
+   stopped that stream. Cause: `on_usb_removed` cleared `g_box_present` before taking `g_mutex`, and `StartIO` never checked
+   it: it opened whatever mixer was still open, or could be found. Fix: the unplug clears `g_box_present` under `g_mutex`
+   (shared, in `plugin/engine/lifecycle.inc.m`), and `SIXTY_StartIO` refuses (`kAudioHardwareNotRunningError`, "StartIO
+   refused: no mixer is attached") when it is false and the simulator isn't standing in for a mixer, so a stream either
+   starts before the unplug, which stops it, or not at all. With only a mixer in its firmware updater attached, StartIO is
+   refused there too, with the same error as when the open found no mixer. Test: `make faulttest`: with a stand-in mixer
+   open but `g_box_present` false, StartIO is refused and opens nothing; with it true again a stream starts (on the code
+   before, the stream started); `make sixstest` starts streams on the simulator. From the SL 2's `f5c386b` (its entry 113).
+   Not yet shown on a Sixty-series mixer.

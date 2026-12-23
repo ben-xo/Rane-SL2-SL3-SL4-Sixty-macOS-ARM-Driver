@@ -18,6 +18,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - When a USB device is removed, the driver tells whether it was the mixer it has open by the device's registry entry ID, as the SL 3 driver does, rather than by asking for the open device under the driver's lock: a removal is no longer held up while the HAL is using the mixer (bug catalogue entry 29).
 
 ### Fixed
+- A stream can no longer start on a mixer that is being unplugged, or when none is attached: StartIO is refused, and the unplug marks the mixer gone under the driver's lock (bug catalogue entry 32).
 - After a quick unplug and replug, the first connection's retries and settle check no longer run against the second, and a settle check no longer opens a mixer that isn't open (bug catalogue entry 31).
 - An open of the mixer that failed part way (a buffer not allocated, after the pipes were open) is finished by the next one; it had been taken for open, and the mixer then answered no command until it was unplugged (bug catalogue entry 30).
 - The Sixty Control Panel's level meters are green up to -12 dB, yellow up to -3 dB and red above, each part in its own colour, as in 0.1.x; in 0.2.0 the whole bar took the colour of its level.

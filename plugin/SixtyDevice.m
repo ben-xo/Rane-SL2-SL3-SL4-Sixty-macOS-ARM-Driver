@@ -3311,6 +3311,14 @@ static OSStatus SIXTY_StartIO(AudioServerPlugInDriverRef d, AudioObjectID oid, U
         LOG("StartIO refused: %d clients already running", IO_CLIENTS_MAX);
         return kAudioHardwareUnspecifiedError;
     }
+    /* No mixer running its firmware is attached (unplugged, or only one in its firmware updater), and the simulator
+       isn't standing in for one: nothing to stream from. An unplug clears g_box_present under g_mutex, so a stream
+       either starts before it, and the unplug stops it, or not at all. */
+    if (!atomic_load(&g_box_present) && !box_stand_in()) {
+        pthread_mutex_unlock(&g_mutex);
+        LOG("StartIO refused: no mixer is attached");
+        return kAudioHardwareNotRunningError;
+    }
     g_idle_wait++;   /* a wait for silence (relist_after_idle) ends */
     /* The HAL's IO buffers have the model's channels from now on (g_io_nch_out). */
     if (g_io_clients == 0) {
