@@ -748,6 +748,14 @@ def check_language_and_time():
           + f"; every other model's plan names its untimed steps ({untimed})")
 
 
+def results_zip(folder, stem):
+    """The zip a run wrote into folder, stem-<date>.zip, whatever the date: a run that crosses midnight names it by the
+    day it started, so the date is matched as any date, never as today's taken before the run (the kit's clock is the
+    Mac's, not the test's). A path that doesn't exist if there is none, or more than one."""
+    found = sorted(pathlib.Path(folder).glob(f"{stem}-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].zip"))
+    return found[0] if len(found) == 1 else pathlib.Path(folder) / f"{stem}-<no single zip>.zip"
+
+
 def run_sim(model, answers, out):
     """A simulated run with these answers into out, as make kittest runs every other."""
     ans = pathlib.Path(out) / "answers.json"
@@ -766,7 +774,7 @@ def check_one_file(date):
     # and the driver's log.
     with tempfile.TemporaryDirectory() as tmp:
         r = run_sim("sixty-four", {"sim.driver_device": "never"}, tmp)
-        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+        zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-four")
         tag = "no driver device:"
         if check(r.returncode == 1 and zpath.exists(), f"{tag} the run ends with its zip written (exit {r.returncode})"):
             z, top = zipfile.ZipFile(zpath), zpath.stem
@@ -793,7 +801,7 @@ def check_one_file(date):
     # stops and counts the kit's first stream from 0, so the stream-start check must see the counts rise all the same.
     with tempfile.TemporaryDirectory() as tmp:
         r = run_sim("sixty-four", {"sim.earlier_stream_s": 283}, tmp)
-        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+        zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-four")
         tag = "an earlier stream before the run:"
         if check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
             res = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))
@@ -806,7 +814,7 @@ def check_one_file(date):
     # The mixer connected only once the kit asks: the run goes on as usual.
     with tempfile.TemporaryDirectory() as tmp:
         r = run_sim("sixty-one", {"sim.usb": "late"}, tmp)
-        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-one-{date}.zip"
+        zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-one")
         tag = "mixer connected late:"
         if check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
             res = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))
@@ -836,7 +844,7 @@ def check_one_file(date):
     # diagnostic, and the second session finishes the run without the stop.
     with tempfile.TemporaryDirectory() as tmp:
         r = run_sim("sixty-eight", {"phys.idle.replug": "x"}, tmp)
-        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-eight-{date}.zip"
+        zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-eight")
         tag = "a safety stop:"
         if check(r.returncode == 1 and zpath.exists(), f"{tag} the run stops with its zip written (exit {r.returncode})"):
             z, top = zipfile.ZipFile(zpath), zpath.stem
@@ -971,7 +979,7 @@ def main():
             out.mkdir()
             r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", str(out)],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
-            zpath = out / f"rane-sixty-results-{model}-{date}.zip"
+            zpath = results_zip(out, f"rane-sixty-results-{model}")
             if not check(r.returncode == 0 and zpath.exists(), f"{model}: the simulated run finishes and writes {zpath.name}"):
                 print(r.stdout[-2000:], r.stderr[-2000:])
                 continue
@@ -1023,7 +1031,7 @@ def main():
         ans.write_text(json.dumps({"phys.idle.unplug": "nobody"}))
         r = subprocess.run([str(KIT), "--simulate", "sixty-eight", "--answers", str(ans), "--out", tmp],
                            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
-        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-eight-{date}.zip"
+        zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-eight")
         tag = "nobody at the mixer:"
         if check(r.returncode == 0 and zpath.exists(), f"{tag} a run with nobody at the physical steps finishes, its zip written"):
             plan_out = subprocess.run([str(KIT), "--plan", "sixty-eight"], capture_output=True, text=True, check=True).stdout
@@ -1057,7 +1065,7 @@ def main():
         ans.write_text(json.dumps({"sim.nonfinite": "3"}))
         r = subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp],
                            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
-        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-two-{date}.zip"
+        zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-two")
         if check(r.returncode == 0 and zpath.exists(), "FMT-03 with the driver's line: the run finishes, its zip written"):
             z, top = zipfile.ZipFile(zpath), zpath.stem
             rec = json.loads(z.read(f"{top}/results.json"))["records"]["FMT-03"]
@@ -1087,7 +1095,7 @@ def main():
             ans.write_text(json.dumps(answers))
             r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
-            zpath = pathlib.Path(tmp) / f"rane-sixty-results-{model}-{date}.zip"
+            zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{model}")
             tag = f"the changeover, {name} ({model}):"
             if not check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
                 print(r.stdout[-2000:], r.stderr[-2000:])
@@ -1128,7 +1136,7 @@ def main():
             ans.write_text(json.dumps(answers))
             r = subprocess.run([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
-            zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+            zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-four")
             tag = f"{name}:"
             if not check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
                 print(r.stdout[-2000:], r.stderr[-2000:])
@@ -1165,7 +1173,7 @@ def main():
             ans.write_text(json.dumps({"sim.safety_net": said}))
             r = subprocess.run([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
-            zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+            zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-four")
             tag = f"the safety net's line, {said}:"
             if not check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
                 print(r.stdout[-2000:], r.stderr[-2000:])
@@ -1183,7 +1191,7 @@ def main():
                                 ("the BPM sysex first, one location", {"sim.bpm_sysex": "on", "sim.usb_location": "same"}, (False, False))):
         with tempfile.TemporaryDirectory() as tmp:
             r = run_sim("sixty-four", answers, tmp)
-            zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+            zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-four")
             if not check(r.returncode == 0 and zpath.exists(), f"{name}: the run finishes, its zip written"):
                 print(r.stdout[-2000:], r.stderr[-2000:])
                 continue
@@ -1196,7 +1204,7 @@ def main():
     # known. And the diagnostic says so in each section that reads it, with a stand-in for `log show` that refuses.
     with tempfile.TemporaryDirectory() as tmp:
         r = run_sim("sixty-four", {"sim.log": "unreadable"}, tmp)
-        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+        zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-four")
         if check(r.returncode == 0 and zpath.exists(), "a log that can't be read: the run finishes, its zip written"):
             recs = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))["records"]
             got = (recs["SYS-01"]["parts"]["no_safety_net"], recs["SYS-01"]["value"]["no_safety_net"]["safety_net_line"], recs["FMT-03"]["parts"]["driver_log"])
@@ -1216,7 +1224,7 @@ def main():
         ans.write_text(json.dumps({"sim.serato_stays": {"start.quit": 1, "serato.quit": 2}}))
         r = subprocess.run([str(KIT), "--simulate", "sixty-eight", "--answers", str(ans), "--out", tmp],
                            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
-        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-eight-{date}.zip"
+        zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-eight")
         tag = "Serato still running:"
         if check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
             check_prompts(tag, r.stdout)
@@ -1253,7 +1261,7 @@ def main():
                 env["UI_LANG"] = "es"
             r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300, env=env)
-            zpath = pathlib.Path(tmp) / f"rane-sixty-results-{model}-{date}.zip"
+            zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{model}")
             tag = f"Serato by bundle ID, {name}:"
             if not check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
                 print(r.stdout[-2000:], r.stderr[-2000:])
@@ -1309,7 +1317,7 @@ def main():
         ans.write_text("{}")
         subprocess.run([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
                        capture_output=True, stdin=subprocess.DEVNULL, timeout=300)
-        zpath = pathlib.Path(tmp) / f"rane-sixty-results-sixty-four-{date}.zip"
+        zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-four")
         watched = [p for p in sorted((ROOT / "docs").glob("*.md")) + [ROOT / "plugin" / "SixtyModels.h", ROOT / "PLAN.md"]]
         before = {p: p.read_bytes() for p in watched}
         ingest = [sys.executable, "-I", str(ROOT / "tools" / "kit" / "ingest.py")]
@@ -1341,7 +1349,7 @@ def main():
             ans.write_text("{}")
             r = subprocess.run([str(KIT), "--simulate", "sixty-eight", flag, "--answers", str(ans), "--out", tmp],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
-            zpath = pathlib.Path(tmp) / f"rane-sixty-results-{prefix}sixty-eight-{date}.zip"
+            zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{prefix}sixty-eight")
             if not check(r.returncode == 0 and zpath.exists(), f"{what}: the run finishes and writes {zpath.name}"):
                 print(r.stdout[-2000:], r.stderr[-2000:])
                 continue
