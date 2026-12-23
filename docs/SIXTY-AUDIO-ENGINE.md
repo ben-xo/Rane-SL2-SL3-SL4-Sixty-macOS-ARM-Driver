@@ -25,7 +25,13 @@ The engine's sections that are the same in the four Rane drivers are files in `p
 - `usb-close.inc.m`: closing the mixer and telling the HAL the device list changed (`usb_release_hid` to
   `notify_device_list_changed`), and the one USB matching the hot-plug notifications, the scan of what is attached,
   the search for the mixer to open and the rescans use (`usb_matching`), followed in the driver by the Sixty's own
-  part of it (`usb_forget_box`, `usb_match_pid`, `svc_kind`, `box_stand_in`, `device_list_changing`).
+  part of it (`usb_forget_box`, `usb_match_pid`, `svc_kind`, `box_stand_in`). A mixer running its firmware is
+  listed (in the plug-in's device list, owned objects and UID lookup) once its first open has settled: once
+  `connect_box` has opened it, or tried every time and failed (it is still listed, and its status says it isn't
+  connected), so the HAL sets the device up with what the open learnt, such as the controller's input safety offset;
+  `hal_sync` tells the HAL whenever the listing differs from what it was last told (`g_hal_listed`, noted in
+  `notify_device_list_changed`). A mixer in its firmware updater is listed from its arrival, and the simulator while it
+  stands in for a mixer.
 
 Facts are marked [read] (from Rane's drivers, Api frameworks or firmware, or Serato DJ Pro 2.5.5, with the binary
 and address), [measured] (with the report and its test configuration), [inferred] or [unknown]. What has been
@@ -457,3 +463,17 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    open but `g_box_present` false, StartIO is refused and opens nothing; with it true again a stream starts (on the code
    before, the stream started); `make sixstest` starts streams on the simulator. From the SL 2's `f5c386b` (its entry 113).
    Not yet shown on a Sixty-series mixer.
+33. **The device was listed before the mixer was open, and after a refused first open, with the last connection's input safety
+   offset.** Symptom: [read; no case seen on a mixer] the HAL could read the device in its list from the moment a mixer arrived,
+   before it was open; when the first open was refused (about 1 connect in 30 on the SL boxes [measured]), the HAL was told the
+   device was there and set it up with the input safety offset of the previous connection's controller, then had to be set up
+   again after the retry opened the mixer. Cause: `on_usb_added` set `g_box_present`, which lists the device, before
+   `connect_box`, and told the HAL after the first try whatever its result. Fix: a mixer running its firmware is listed once its
+   first open has settled (`g_box_settled`): when `connect_box` opened it, or after its last try. `hal_sync` tells the HAL
+   whenever the listing differs from what it was last told (`g_hal_listed`, noted in `notify_device_list_changed` before the HAL
+   is told; the `device_list_changing` hook, which did nothing on the Sixty, goes). A mixer in its firmware updater is listed at
+   arrival, and the simulator while it stands in for a mixer (`box_stand_in`), as before. Ben's decision 2 of the lifecycle
+   design (12-23, C3). Test: `make faulttest`: a try that fails with one left tells the HAL nothing and lists nothing; the next,
+   which opens the mixer, lists it and tells the HAL once; a last try that fails lists it once too (on the code before, no
+   notification: the arrival sent it); `make simtest` and `make sixstest` see the simulator's device listed. From the SL 2's
+   `e80323b` (its entry 114). Not yet shown on a Sixty-series mixer.

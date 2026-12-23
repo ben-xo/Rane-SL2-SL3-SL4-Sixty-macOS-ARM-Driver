@@ -18,7 +18,7 @@
  *     control panel
  *   - The MIDI channel and beat-clock settings ('sixc') those clients share
  *   - Automatic USB Hotplug detection (plug / unplug at any time): the device is listed only
- *     while a mixer is attached
+ *     while a mixer is attached, once the driver has opened it (or tried for a second)
  *   - Boot mode detection: a mixer whose firmware is being updated, or whose update did not finish,
  *     runs its firmware updater (bcdDevice 0x9900) and passes no audio. The driver detects this and
  *     reports it — in the log and via a boot_mode flag in the 'sixs' status — and leaves that mixer
@@ -2384,7 +2384,7 @@ static void usb_stop_streaming(bool box_attached) {
    one matching dictionary, so usb_matching, which usbmatchtest checks, gives every USB device and svc_kind picks out
    the mixers. svc_kind: a mixer of the device's model, running its firmware or in its firmware updater (bcdDevice
    0x9900); a mixer of another model (one mixer at a time: usb_set_model); or not a mixer. box_stand_in: the simulator,
-   while it stands in for a mixer (a debug build only). device_list_changing: nothing to note. */
+   while it stands in for a mixer (a debug build only). */
 static void usb_forget_box(void) { }
 static int usb_match_pid(void) { return -1; }
 static SvcKind svc_kind(io_service_t s) {
@@ -2399,7 +2399,6 @@ static bool box_stand_in(void) {
     return false;
 #endif
 }
-static void device_list_changing(void) { }
 
 /* ----------------------------------------------------------------------------
  * Boot mode detection. The mixers keep their firmware in their main processor's flash, behind a

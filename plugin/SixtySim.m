@@ -594,7 +594,7 @@ static void sim_turn_on(const SixtyModel *m, bool z, int port, SimRpLoad *rp) {
         if (sim_rp(SIM_RP_REPORTS)) dispatch_async(g_sim_q, ^{ sim_rp_start(session); });
     });
     if (m->pid == SIM_PID_SIXTY_FOUR) sim_beat_clock_start(session);
-    /* Listed, as a mixer is when it arrives. */
+    /* Listed, as a mixer is once its first open has settled (the connect above is the simulator's open). */
     in_safety_apply();
     notify_device_list_changed();
 }

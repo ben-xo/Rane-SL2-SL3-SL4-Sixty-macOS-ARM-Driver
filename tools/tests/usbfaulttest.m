@@ -111,8 +111,13 @@ static void maybe_throw(SEL s) {
 - (id)forwardingTargetForSelector:(SEL)s { printf("FAIL: the stand-in has no %s\n", sel_getName(s)); exit(1); }
 @end
 
-// The HAL, as far as these tests need it: told of changes, with nothing kept.
-static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) { return 0; }
+// The HAL, as far as these tests need it: told of changes, and counting the device list's, with nothing kept.
+static _Atomic int list_changes;
+static OSStatus host_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) {
+    for (UInt32 i = 0; i < n; i++)
+        if (a[i].mSelector == kAudioPlugInPropertyDeviceList) atomic_fetch_add(&list_changes, 1);
+    return 0;
+}
 static OSStatus host_copy(AudioServerPlugInHostRef h, CFStringRef k, CFPropertyListRef *v) { *v = NULL; return kAudioHardwareUnknownPropertyError; }
 static OSStatus host_write(AudioServerPlugInHostRef h, CFStringRef k, CFPropertyListRef v) { return 0; }
 static OSStatus host_delete(AudioServerPlugInHostRef h, CFStringRef k) { return 0; }
@@ -142,6 +147,7 @@ static void plug_in(void) {
     usb_set_model(sixty_model_for_pid(0x0017));
     g_has_microframes = false;
     atomic_store(&g_box_present, true);
+    atomic_store(&g_box_settled, true);
 }
 // The driver's status ('sixs'), as a client reads it.
 static SixtyStatusPacket status_now(void) {
@@ -413,6 +419,35 @@ int main(void) { @autoreleasepool {
     usleep((IDLE_RELIST_MS + 900) * 1000);
     SIXTY_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
     check(through && held && atomic_load(&g_hal_safety_us) == 6000, "  and with a stream running then: set up again a second after it stops", "");
+    // A mixer that has just arrived is listed once its first open has settled: after the try that opened it, once; or after
+    // the last try, if none did. Not before.
+    usleep(700 * 1000);   // the relists above are over
+    unplug();
+    plug_in();
+    atomic_store(&g_box_settled, false);
+    hal_sync();           // the HAL told it has gone
+    atomic_store(&g_hal_safety_us, -1);   // nor has it read an offset for the next setup
+    atomic_store(&list_changes, 0);
+    throw_at = "copyPipeWithAddress:error:";
+    connect_box(CONNECT_TRIES - 2, atomic_load(&g_conn_gen));   // fails, with one try left (in 100 ms)
+    bool not_yet = atomic_load(&list_changes) == 0 && !device_published();
+    throw_at = "";
+    g_dev = (id)[Standin new]; g_hid = (id)[Standin new];      // the mixer, as the next try finds it
+    usleep(300 * 1000);
+    check(not_yet && atomic_load(&list_changes) == 1 && device_published() && atomic_load(&g_hal_listed) && atomic_load(&g_hw_connected),
+          "a mixer is listed once its first open has settled: after the try that opened it, once", "");
+    unplug();
+    plug_in();
+    atomic_store(&g_box_settled, false);
+    hal_sync();
+    atomic_store(&g_hal_safety_us, -1);
+    atomic_store(&list_changes, 0);
+    throw_at = "copyPipeWithAddress:error:";
+    connect_box(CONNECT_TRIES - 1, atomic_load(&g_conn_gen));   // the last try, and it fails
+    throw_at = "";
+    check(atomic_load(&list_changes) == 1 && device_published() && !atomic_load(&g_hw_connected),
+          "  or after the last try, if none opened it", "");
+    unplug();
     atomic_store(&g_late_input, false);
     in_safety_apply();
     g_host = NULL;
