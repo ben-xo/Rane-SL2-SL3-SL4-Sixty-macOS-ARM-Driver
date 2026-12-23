@@ -195,6 +195,8 @@ static int      dbg_cap_inflight;          /* capture requests queued and not ye
 static uint64_t dbg_cap_done_fc;           /* the USB frame of the last capture completion handled (g_q) */
 static double   dbg_cap_done_late;         /* how long after that frame it was handled, in frames (g_q) */
 static _Atomic bool     dbg_old_clock;     /* 0xF6: the USB clock from frame numbers, whatever this macOS has */
+static _Atomic bool     dbg_cfg_safety;    /* a new input safety offset by a configuration change (engine/rate.inc.m,
+                                              relist_other_way): 0xF2 on the SL drivers; no debug command sets it here */
 static uint32_t dbg_fn_edges, dbg_fn_wide, dbg_fn_missed;   /* frame starts used; thrown away (interrupted); not found when looked for */
 static double   dbg_fn_width_max, dbg_fn_diff_max;          /* ms: the widest used; the furthest from currentMicroframeWithTime:, where there is one */
 
@@ -277,12 +279,12 @@ static _Atomic uint64_t g_dev_regid;         /* registry entry ID of the device 
 static _Atomic bool g_loader_open = false;   /* the box the driver has open isn't running its firmware (never on a
                                                 Sixty-series mixer: its updater, bcdDevice 0x9900, is never opened) */
 static uint64_t g_box_arrived;               /* host time the box last appeared (on_usb_added) */
-/* The attached mixer's model (SixtyModels.h). The first mixer to arrive with none attached sets it
-   (usb_set_model), and it stays until a mixer of another model arrives with none attached: one mixer
-   at a time (c.f. the SL 4's engine, which drives one box). It changes only while the device is out of the
-   HAL's list and nothing streams. */
-static const SixtyModel *_Atomic g_model = &kSixtyModels[0];
-static const SixtyModel *sixty_model(void) { return atomic_load_explicit(&g_model, memory_order_relaxed); }
+/* The attached mixer's model (SixtyModels.h): the row of engine/models.inc.m's box table the driver drives
+   (box_model), which points at it; defined after that file's include. The first mixer to arrive with none attached
+   sets it (box_adopt), and it stays until a mixer of another model arrives with none attached: one mixer at a time
+   (c.f. the SL 4's engine, which drives one box). It changes only while the device is out of the HAL's list and
+   nothing streams. */
+static const SixtyModel *sixty_model(void);
 static uint32_t g_ref_count = 0;
 
 /* Capture ring buffer (Float32 interleaved, the model's input channels), indexed by timeline position */
@@ -785,14 +787,15 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
 #define CMD_PORT_SPEED  SIXTY_CMD_PORT_SPEED
 #define CMD_PORT_STATUS SIXTY_CMD_PORT_STATUS
 #define CMD_REPORTS     SIXTY_CMD_REPORTS
+#define STATE_BY_DUMP   0   /* the driver asks a mixer for no state dump: box_read_state below */
 #include "engine/hw-status.inc.m"
 
-/* The mixer's own part of it. version_is_loader: never: a mixer's only loader is its firmware updater (bcdDevice
-   0x9900), which svc_kind tells from USB and the driver never opens, and 1.02 is a running firmware. box_read_state:
-   nothing is asked for: the mixer's reports (Hidi 0x40, port 0x46/0x49 and bridge 0x43, queued for clients by
-   hid_read) come as its controls move, and the driver asks for no state dump (Serato asks for one itself at every
-   connect; c.f. the SL drivers' dump, for their decks' thru, which the mixers don't have). */
-static bool version_is_loader(uint8_t maj, uint8_t min) { return false; }
+/* The mixer's own part of it. box_read_state: nothing is asked for: the mixer's reports (Hidi 0x40, port 0x46/0x49
+   and bridge 0x43, queued for clients by hid_read) come as its controls move, and the driver asks for no state dump
+   (Serato asks for one itself at every connect; c.f. the SL drivers' dump, for their decks' thru, which the mixers
+   don't have). version_is_loader is the box table's (engine/models.inc.m): never, as no row has a bootstrap version:
+   a mixer's only loader is its firmware updater (bcdDevice 0x9900), which svc_kind tells from USB and the driver
+   never opens, and 1.02 is a running firmware. */
 static void box_read_state(void) { }
 
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {
@@ -1847,37 +1850,6 @@ static void cap_submit_for(int idx, uint32_t gen, uint64_t want) {
  * USB Open / Close Lifecycle
  * ============================================================================ */
 
-/* bcdDevice of a USB device service, or -1 if unreadable: BCD_AUDIO (running firmware) vs
-   BCD_UPDATER (the box's firmware updater, no audio). */
-static int svc_bcd(io_service_t svc) {
-    CFNumberRef n = IORegistryEntryCreateCFProperty(svc, CFSTR("bcdDevice"), kCFAllocatorDefault, 0);
-    if (!n) return -1;
-    int v = -1;
-    CFNumberGetValue(n, kCFNumberIntType, &v);
-    CFRelease(n);
-    return v;
-}
-
-static int svc_int(io_service_t svc, CFStringRef key);   /* engine/lifecycle.inc.m */
-
-/* The model of a USB device service, from its vendor and product IDs, or NULL if it isn't a Sixty-series
-   mixer. */
-static const SixtyModel *svc_model(io_service_t svc) {
-    if (svc_int(svc, CFSTR(kUSBVendorID)) != VID) return NULL;
-    return sixty_model_for_pid(svc_int(svc, CFSTR(kUSBProductID)));
-}
-
-/* A mixer of model m is the one attached now (on the hot-plug queue, with none attached): the device
-   and the status follow its model. */
-static void usb_set_model(const SixtyModel *m) {
-    atomic_store(&g_model, m);
-    ST_LOCK();
-    g_st.model_pid = m->pid;
-    g_st.nch_out = m->nch_out;
-    g_st.nch_in = m->nch_in;
-    ST_UNLOCK();
-}
-
 /* USB hubs between the box and the Mac: the USB devices among the box's ancestors (each hub is one;
    the Mac's own ports belong to its controller). Reported in the status. And whether that controller is an
    EHCI one (USB 2 only, in older Macs): see g_late_input. */
@@ -2346,22 +2318,35 @@ static void usb_stop_streaming(bool box_attached) {
 /* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed), shared with the other drivers. */
 #include "engine/usb-close.inc.m"
 
-/* The mixer's own part of closing it, and of finding it: what the shared code above calls. usb_match_pid: -1, as the
-   four models' product IDs can't share one matching dictionary, so usb_matching, which usbmatchtest checks, gives every
-   USB device and svc_kind picks out the mixers. svc_kind: a mixer of the device's model, running its firmware
-   (bcdDevice 0x0100, the only one with the audio interfaces) or in its firmware updater (0x9900), and with another
-   bcdDevice, or none, neither (SVC_UNKNOWN), and left alone; a mixer of another model (one mixer at a time:
-   usb_set_model); or not a mixer (SVC_NONE: an SL box or any other device on the Mac). box_stand_in: the simulator,
-   while it stands in for a mixer (a debug build only). */
-static int usb_match_pid(void) { return -1; }
-static SvcKind svc_kind(io_service_t s) {
-    const SixtyModel *sm = svc_model(s);
-    if (sm == sixty_model()) {
-        int bcd = svc_bcd(s);
-        return bcd == BCD_UPDATER ? SVC_LOADER : bcd == BCD_AUDIO ? SVC_AUDIO : SVC_UNKNOWN;
-    }
-    return sm ? SVC_OTHER : SVC_NONE;
+/* The box table (engine/models.inc.m): one row per model, each the SixtyModels.h row's product ID and name, the
+   firmware updater's bcdDevice (0x9900) and the running firmware's (0x0100), no bootstrap and no missing product
+   string, the updater's log line, and the SixtyModels.h row itself (sixty: every other fact, which the driver's own
+   code reads). The rows are SixtyModels.h's, in its order, so the facts stay there alone. Over them, the shared file
+   gives what a USB device is (svc_model, svc_kind: a mixer of the model driven, running its firmware, the only state
+   with the audio interfaces, or in its firmware updater, and with another bcdDevice, or none, neither, SVC_UNKNOWN, and
+   left alone; a mixer of another model, one mixer at a time; or not a mixer, SVC_NONE: an SL box or any other device on
+   the Mac), the USB matching (usb_match_pid: -1, as the four models' product IDs can't share one matching dictionary,
+   so usb_matching, which usbmatchtest checks, gives every USB device and svc_kind picks out the mixers), the model
+   driven (box_model, box_adopt), and the log's names for a device (svc_name, note_other_device,
+   note_bootloader_device). */
+#define MODEL_EXTRA const SixtyModel *sixty;   /* the model's row in plugin/SixtyModels.h */
+#define SIXTY_LOADER_LOG "is in its firmware updater (bcdDevice 0x9900): no audio until its firmware is written " \
+                         "again (tools/firmware/sixtyflash)."
+#define SIXTY_ROW(i) { kSixtyModels[i].pid, kSixtyModels[i].product, BCD_UPDATER, BCD_AUDIO, false, 0, SIXTY_LOADER_LOG, \
+                       &kSixtyModels[i] }
+#define MODEL_ROWS SIXTY_ROW(0), SIXTY_ROW(1), SIXTY_ROW(2), SIXTY_ROW(3)
+#include "engine/models.inc.m"
+_Static_assert(NMODELS == SIXTY_NMODELS, "the box table has a row for each model in plugin/SixtyModels.h");
+
+static const SixtyModel *sixty_model(void) { return box_model()->sixty; }
+
+/* Model m is the one attached, as box_adopt makes a mixer arriving: for the simulator and the tests, so a release build
+   of the driver has no caller (unused). */
+__attribute__((unused)) static void usb_set_model(const SixtyModel *m) {
+    atomic_store_explicit(&g_model, &kModels[m - kSixtyModels], memory_order_relaxed);
 }
+
+/* box_stand_in: the simulator, while it stands in for a mixer (a debug build only). */
 static bool box_stand_in(void) {
 #if ENGINE_DEBUG
     return sim_on();
@@ -2377,13 +2362,9 @@ static bool box_stand_in(void) {
  * update is in progress (0x17 starts one) and whenever a section of the firmware fails its checksum at
  * power-up (an update that didn't finish), and the mixer then enumerates with bcdDevice 0x9900 and
  * passes no audio until the firmware is written again (tools/firmware/sixtyflash). The driver reports
- * this — in the log and via a boot_mode flag in the 'sixs' status — and leaves that mixer to the
- * firmware tools.
+ * this — in the log (note_bootloader_device, with the box table's SIXTY_LOADER_LOG) and via a boot_mode flag in
+ * the 'sixs' status — and leaves that mixer to the firmware tools.
  * ---------------------------------------------------------------------------- */
-static void note_bootloader_device(void) {
-    LOG("%{public}s is in its firmware updater (bcdDevice 0x9900): no audio until its firmware is "
-        "written again (tools/firmware/sixtyflash).", sixty_model()->product);
-}
 
 static dispatch_queue_t g_hotplug_q;
 
@@ -2392,12 +2373,9 @@ static dispatch_queue_t g_hotplug_q;
 #include "engine/lifecycle.inc.m"
 
 /* The mixer's own part of it. box_arrivals_held: while the simulator stands in for a mixer, a real one arriving is left
-   alone until it goes off (sim_holds_usb, a debug build only). box_adopt: with no mixer attached, the first to arrive
-   sets the model. note_other_device: a mixer of another model arriving while one is attached is left alone.
-   box_before_open, box_connected, box_leaving, box_left: the decks' part on the SL boxes (their engine/deck.inc.m); the
-   mixers have no decks, so box_connected only sets the rate at connect (none to set), and the others have nothing to
-   set or remember. relist_other_way: none.
-   svc_name: what the start's log calls a device it sees. */
+   alone until it goes off (sim_holds_usb, a debug build only). box_before_open, box_connected, box_leaving, box_left:
+   the decks' part on the SL boxes (their engine/deck.inc.m); the mixers have no decks, so box_connected only sets the
+   rate at connect (none to set), and the others have nothing to set or remember. */
 static bool box_arrivals_held(io_iterator_t iter) {
 #if ENGINE_DEBUG
     return sim_holds_usb(iter);
@@ -2405,25 +2383,10 @@ static bool box_arrivals_held(io_iterator_t iter) {
     return false;
 #endif
 }
-static void box_adopt(io_service_t s, bool first) {
-    const SixtyModel *m = svc_model(s);
-    if (m && first && !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode)) usb_set_model(m);
-}
-static void note_other_device(io_service_t s) {
-    /* (Read again: a device gone meanwhile has no model.) */
-    const SixtyModel *m = svc_model(s);
-    if (m) LOG("Rane %{public}s connected while a %{public}s is attached: only one mixer is used at a time",
-               m->product, sixty_model()->name);
-}
 static void box_before_open(void) { }
 static void box_connected(bool routed) { rate_at_connect(); }
 static void box_leaving(void) { }
 static void box_left(void) { }
-static bool relist_other_way(void) { return false; }
-static const char *svc_name(io_service_t s) {
-    const SixtyModel *m = svc_model(s);
-    return m ? m->product : "a Rane USB device that isn't a Sixty-series mixer";
-}
 
 /* The settle check on the mixers: the reports can be off again after connect_box has enabled them [inferred] (c.f.
    the SL 4, which loses what the driver set at connect at both [measured on an SL 4]), so they are enabled again,
@@ -2959,6 +2922,9 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 ST_LOCK();
                 g_st.connected = atomic_load(&g_hw_connected) ? 1 : 0;
                 g_st.streaming = atomic_load(&g_io_running) ? 1 : 0;
+                g_st.model_pid = sixty_model()->pid;
+                g_st.nch_out = sixty_model()->nch_out;
+                g_st.nch_in = sixty_model()->nch_in;
                 g_st.sample_rate = (uint32_t)g_sr;
                 g_st.cap_frames = atomic_load(&g_total_cap_frames);
                 g_st.play_frames = atomic_load(&g_total_play_frames);

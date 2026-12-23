@@ -350,6 +350,22 @@ int main(void) { @autoreleasepool {
           "a mixer with another bcdDevice, or none, is in a state the driver doesn't know; another model is another; an SL 2 is nothing", "");
     check(left_alone, "  an arrival of a mixer in a state the driver doesn't know is logged once and left alone", "");
     check(sl2_silent, "  an arrival of an SL 2 beside it is left alone, and not logged", "");
+
+    // The box table (engine/models.inc.m): a row for each model in plugin/SixtyModels.h, in its order, with that row's
+    // product ID and name, the updater's bcdDevice (0x9900) and the firmware's (0x0100), no bootstrap, and the row
+    // itself; the log's name for a mixer is its product, for anything else the shared phrase; no version of a mixer is
+    // a loader's (1.02 is the SL 2's bootstrap, a running firmware here); and the USB matching takes every device.
+    bool rows = NMODELS == SIXTY_NMODELS;
+    for (size_t i = 0; i < NMODELS; i++)
+        rows = rows && kModels[i].sixty == &kSixtyModels[i] && kModels[i].pid == kSixtyModels[i].pid &&
+               !strcmp(kModels[i].product, kSixtyModels[i].product) && kModels[i].loader_bcd == 0x9900 &&
+               kModels[i].audio_bcd == 0x0100 && !kModels[i].loader_if_no_strings && kModels[i].bootstrap_version == 0;
+    services_pid = 0x0004; bool named = !strcmp(svc_name((io_service_t)1), "Rane SIXTY-EIGHT");
+    services_pid = 0x0013; bool other = !strcmp(svc_name((io_service_t)1), "a Rane USB device this driver doesn't drive");
+    services_pid = 0x0017;
+    bool no_loader = !version_is_loader(1, 2) && !version_is_loader(1, 11) && !version_is_loader(2, 53);
+    check(rows && named && other && no_loader && usb_match_pid() == -1,
+          "the box table: SixtyModels.h's rows, each mixer named by its product, no loader version, every USB device matched", "");
     atomic_store(&g_box_present, true);
 
     // The offset the HAL read is forgotten when the device leaves its list: after a replug, nothing is compared with it.

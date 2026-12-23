@@ -20,31 +20,41 @@ The engine's sections that are the same in the four Rane drivers are files in `p
 - `hw-status.inc.m`: what the driver reads from a mixer it has just opened: the version first (`hw_read_version`:
   0x01), then `refresh_hw_status`: the USB link (0x0a), the serial string, the USB ports (0x45: `port_a` this Mac's,
   1 = A or 2 = B; `port_b` the other computer's, or 0), and the reports turned on (0x36, `reports_on`), followed in
-  the driver by the Sixty's own part of it (`version_is_loader`: never; `box_read_state`: nothing, as the driver asks
-  a mixer for no state dump);
+  the driver by the Sixty's own part of it (`box_read_state`: nothing, as the driver asks a mixer for no state dump,
+  `STATE_BY_DUMP 0`); whether the version is a loader's is the box table's (`version_is_loader`: never);
 - `lifecycle.inc.m`: the mixer arriving and leaving, the settle check after connecting and after a wake, and setting
   the device up again for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`,
   `on_power`, `relist_device`), and watching for it (`start_hotplug_monitor`, `start_power_monitor`, and the start's
   device log, `usb_log_visible`), followed in the driver by the Sixty's own part of it (`box_arrivals_held`,
-  `box_adopt`, `note_other_device`, `box_before_open`, `box_connected`, `box_leaving`, `box_left`,
-  `settle_box`, `relist_other_way`, `svc_name`). A removal knows the device the driver has open by its registry entry
+  `box_before_open`, `box_connected`, `box_leaving`, `box_left`, `settle_box`). A removal knows the device the driver has open by its registry entry
   ID (`g_dev_regid`, set when the device is opened and cleared when it closes), which a terminated service still has,
   so it needs no lock. A box attached but not running its firmware is one state in the shared code: listed in boot
   mode, never routed, settle-checked or streamed from. It is recognised from USB before the box is opened (`svc_kind`
   answers `SVC_LOADER`), or from its version once it is open (`g_loader_open`, for a box whose loader enumerates like
   its firmware). A Sixty-series mixer has only the first: its firmware updater (bcdDevice 0x9900) is never opened, so
   `g_loader_open` stays false;
+- `models.inc.m`: the box table, a row per model (`BoxModel`: the product ID and name, the loader's and the firmware's
+  bcdDevice, the loader's log line), and what the driver works out from a USB device with it: which model it is
+  (`svc_model`), what it is to the driver (`svc_kind`), the log's name for it (`svc_name`, `note_other_device`,
+  `note_bootloader_device`), the USB matching (`usb_match_pid`: -1, every USB device, as the four models' product IDs
+  can't share one matching dictionary), whether the open box runs a loader (`version_is_loader`), and the model driven
+  (`box_model`, `box_adopt`). The rows are `plugin/SixtyModels.h`'s, in its order: each takes that row's product ID and
+  name and points at the row itself (`MODEL_EXTRA`: `sixty`), which holds every other fact; the firmware updater is
+  bcdDevice 0x9900 and the firmware 0x0100. `sixty_model()` is the driven row's `sixty`, and the status gives its
+  product ID and channel counts as it is read;
 - `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`);
 - `rate.inc.m`: the device's sample rate and the box's, made to agree, under one of three modes. The mixers have one
   rate and no command for it (`RATE_FIXED 1`): nothing writes `g_sr` (const, 48 kHz), so the hot paths read a
   constant; `rate_at_connect`, `rate_at_stream_start` and the settle check's `rate_reconcile` do nothing, so nothing is
   sent to the mixer and nothing opens it; `request_sample_rate` takes 48 kHz and refuses any other rate, with a log
-  line; and `config_change`, the HAL's configuration change, takes only the debug build's safety-offset trial;
+  line; and `config_change`, the HAL's configuration change, takes only the debug build's safety-offset trial, which
+  `relist_other_way` asks for when `dbg_cfg_safety` is set (0xF2 on the SL drivers; no debug command sets it here, so a
+  new input safety offset always takes the device out of the list);
 - `usb-close.inc.m`: closing the mixer and telling the HAL the device list changed (`usb_release_hid` to
   `notify_device_list_changed`), the search for the mixer to open (`find_box_service`: the first device `svc_kind`
   calls the mixer running its firmware), and the one USB matching the hot-plug notifications, the scan of what is
   attached, that search and the rescans use (`usb_matching`), followed in the driver by the Sixty's own
-  part of it (`usb_match_pid`, `svc_kind`, `box_stand_in`). A mixer running its firmware is
+  part of it (`box_stand_in`). A mixer running its firmware is
   listed (in the plug-in's device list, owned objects and UID lookup) once its first open has settled: once
   `connect_box` has opened it, or tried every time and failed (it is still listed, and its status says it isn't
   connected), so the HAL sets the device up with what the open learnt, such as the controller's input safety offset;

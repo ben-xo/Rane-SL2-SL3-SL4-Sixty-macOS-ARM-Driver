@@ -631,7 +631,7 @@ static bool sim_holds_usb(io_iterator_t iter) {
     if (!sim_on()) return false;
     io_service_t s;
     while ((s = IOIteratorNext(iter))) {
-        const SixtyModel *m = svc_model(s);
+        const BoxModel *m = svc_model(s);
         if (m) LOG("%{public}s connected while the simulator is on: left alone until sixtysim off", m->product);
         IOObjectRelease(s);
     }
