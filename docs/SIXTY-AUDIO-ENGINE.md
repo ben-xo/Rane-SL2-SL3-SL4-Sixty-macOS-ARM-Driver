@@ -425,3 +425,12 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    nothing is open; the close clears it (on the code before, both FAIL). On a mixer: unplug while streaming and while idle, the
    log says "disconnected" and the mixer reopens on replug. From the SL 2's `401a128` (its entry 110). Not yet shown on a
    Sixty-series mixer.
+30. **An open that failed after its HID pipes left the mixer looking open, and mute to commands.** Symptom: [read; no case seen
+   on a mixer] after a HID buffer allocation failed, every later open returned at once, so no buffer was allocated, no read
+   queued and no status read: every command failed, and the MIDI driver never took the mixer, until it was unplugged. Cause:
+   `usb_ensure_hid_do` took the mixer for open when the device, the HID interface and both pipes were there; the buffers, the
+   read and the status come after the pipes. Fix: the mixer is open only once the open has got to the end (`g_hw_connected`);
+   an open that failed part way is finished by the next call, which keeps what it has and does the rest. The simulator opens
+   nothing, as before. Test: `make faulttest`: the stand-in's first buffer allocation fails (nil); the open fails with its
+   pipes there and no input buffer, and the next allocates both, queues the read and marks the mixer connected (on the code
+   before, FAIL). From the SL 2's `a88a09f` (its entry 111). Not yet shown on a Sixty-series mixer.

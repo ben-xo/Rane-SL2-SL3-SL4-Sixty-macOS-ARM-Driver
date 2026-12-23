@@ -1999,7 +1999,9 @@ static bool usb_ensure_hid_do(void) {
     /* The simulator has no USB device to open: its commands go to sim_hid_cmd. */
     if (sim_on()) return true;
 #endif
-    if (g_dev && g_hid && g_hpipe_in && g_hpipe_out) return true;
+    /* Open only once it has got to the end (g_hw_connected): an open that failed part way, after the pipes say, is
+       finished by the next call, not taken for open. */
+    if (atomic_load(&g_hw_connected)) return true;
     NSError *e = nil;
     /* The USB queue and hid_cmd's reply semaphore, created once and kept. */
     if (!g_q) g_q = usb_queue_create();
