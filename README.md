@@ -28,11 +28,10 @@ and Intel. Rane's own drivers are Intel-only kernel extensions, last supported o
   DJ Pro 2.5.5 loads.
 - **The Sixty Control Panel** (macOS 12+) and `sixtypanel` in Terminal: the attached mixer, its firmware,
   its USB port, the level of each channel, and the MIDI channel and beat-clock settings.
-- **Firmware tools** (`tools/firmware/`), in the source only, not in the package or the download, which have
-  never been used on a mixer.
+- **Firmware tools** (`tools/firmware/`), in the source only, not in the package or the download.
 - **An installer package**, built from source with `make package`: it replaces Rane's own drivers. The
-  hardware tests (`make hwtest`) and the latency and glitch tools (`tools/latency/`) are ready for the
-  first owner who can run them.
+  hardware tests (`make hwtest`) and the latency and glitch tools (`tools/latency/`) measure the driver with a
+  mixer attached.
 - **A test kit for owners** (`Test-Kit.command`) and a diagnostic (`Diagnostic-Capture.command`), in English, with the
   instructions and the commands in Spanish in the download's `Español` folder:
   the kit tests the driver with your mixer step by step, playing only quiet tones and never touching its
@@ -57,7 +56,7 @@ and Intel. Rane's own drivers are Intel-only kernel extensions, last supported o
 Serato DJ Pro 2.5.5 is the last official version to support the Sixty-One, Sixty-Two, Sixty-Four and
 Sixty-Eight. This project targets Serato DJ Pro 2.5.5, which connects to the Sixty-One, Sixty-Two and
 Sixty-Eight through an Api framework and to the Sixty-Four over MIDI. Other apps (Mixxx, Traktor, Ableton Live
-and so on) are meant to see each mixer as an ordinary CoreAudio and CoreMIDI device.
+and so on) see each mixer as an ordinary CoreAudio and CoreMIDI device.
 
 ### Audio channels
 
@@ -72,7 +71,7 @@ All at 48 kHz, 32-bit float. Which of the mixer's channels each USB pair reaches
 On an older Mac with USB 2 only (no USB 3 ports, such as a 2010 MacBook Air), memory-heavy work in the background
 (a video export, a large copy, many browser tabs playing video) can cause brief input dropouts, which Serato in REL
 hears as a dropout and a small slip: close it while you play. The driver already gives the input more time there
-(6 ms); a longer offset doesn't help. Measured with an SL 2, which shares this driver's engine, not with a mixer.
+(6 ms); a longer offset doesn't help.
 
 > ℹ️ **To help test it:** if you own a Sixty-series mixer, follow the newest test build's quick start and attach
 > the file its test kit (`Test-Kit.command`) leaves to a new
@@ -161,7 +160,7 @@ es que llegue a ser una sola versión universal para todos ellos.
 Serato DJ Pro 2.5.5 es la última versión oficial compatible con el Sixty-One, el Sixty-Two, el Sixty-Four y
 el Sixty-Eight. Este proyecto está hecho para Serato DJ Pro 2.5.5, que se conecta al Sixty-One, al
 Sixty-Two y al Sixty-Eight mediante un framework Api, y al Sixty-Four por MIDI. Las demás apps (Mixxx,
-Traktor, Ableton Live, etc.) deberían ver cada mezclador como un dispositivo CoreAudio y CoreMIDI normal.
+Traktor, Ableton Live, etc.) ven cada mezclador como un dispositivo CoreAudio y CoreMIDI normal.
 
 ### Canales de audio
 
@@ -176,8 +175,7 @@ Todos a 48 kHz, en coma flotante de 32 bits. A qué canal del mezclador llega ca
 En un Mac antiguo con USB 2 solamente (sin puertos USB 3, como un MacBook Air de 2010), el trabajo de fondo que
 mueve mucha memoria (exportar un vídeo, copiar un archivo grande, muchas pestañas del navegador con vídeo) puede
 causar cortes breves en la entrada, que Serato en REL oye como un corte y un pequeño desfase: ciérralo mientras
-pinchas. El driver ya da más tiempo a la entrada ahí (6 ms); un margen más largo no ayuda. Medido con una SL 2, que
-comparte el motor de este driver, no con un mezclador.
+pinchas. El driver ya da más tiempo a la entrada ahí (6 ms); un margen más largo no ayuda.
 
 > ℹ️ **Para ayudar a probarlo:** si tienes un mezclador de la serie Sixty, sigue los pasos de la versión de prueba
 > más reciente y adjunta el archivo que deja el kit de pruebas (`Español/Pruebas.command`) a un

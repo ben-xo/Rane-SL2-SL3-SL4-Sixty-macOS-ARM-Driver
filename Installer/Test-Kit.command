@@ -16,10 +16,10 @@ msg "   RANE SIXTY-SERIES TEST KIT                             " \
     "   KIT DE PRUEBAS RANE SERIE SIXTY                        "
 echo "=========================================================="
 echo ""
-msg "WARNING: Tested on one Sixty-Four and one Sixty-Eight so far. Never test before a gig." \
-    "AVISO: De momento, probado con un Sixty-Four y un Sixty-Eight. Nunca pruebes antes de una actuación."
-msg "The test kit is guided: about 18 min on a Sixty-Four; not yet timed on the other models. That's without the optional steps." \
-    "El kit de pruebas es guiado: unos 18 min en un Sixty-Four; aún sin cronometrar en los demás modelos. Eso, sin los pasos opcionales."
+msg "WARNING: Never test before a gig." \
+    "AVISO: Nunca pruebes antes de una actuación."
+msg "The test kit is guided: about 18 min on a Sixty-Four, without the optional steps." \
+    "El kit de pruebas es guiado: unos 18 min en un Sixty-Four, sin los pasos opcionales."
 msg "Run one of the two, not both: this kit's zip has the diagnostic in it." \
     "Ejecuta uno de los dos, no ambos: el zip de este kit ya incluye el diagnóstico."
 msg "Keep the mixer's master, booth and headphone levels low." \

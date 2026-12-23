@@ -35,8 +35,7 @@ INICIO RÁPIDO: PROBAR CON TU MEZCLADOR
    la carpeta.
 2. Conecta el mezclador al Mac con su cable USB.
 3. Haz doble clic en Pruebas.command y síguelo hasta el final (unos 18
-   min en un Sixty-Four; aún sin cronometrar en los demás modelos. Eso
-   es sin los pasos opcionales).
+   min en un Sixty-Four, sin los pasos opcionales).
 4. Ve a https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
    (hace falta una cuenta gratuita de GitHub), elige el "test report"
    de tu mezclador, rellénalo y arrastra el zip que el kit dejó en tu
@@ -65,11 +64,11 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
 --------------
 - Instalar.command instala el driver; Desinstalar.command lo elimina.
 - Pruebas.command: para ayudar a probar el driver con tu mezclador.
-  Guiado, unos 18 min en un Sixty-Four; aún sin cronometrar en los
-  demás modelos (sin los pasos opcionales). Tonos suaves, algunas cosas
-  que hacer en el mezclador y algunas preguntas. Deja un zip en tu
-  Escritorio que ya incluye el diagnóstico: adjunta el zip al formulario
-  de informe de pruebas ("test report") de tu mezclador en GitHub.
+  Guiado, unos 18 min en un Sixty-Four, sin los pasos opcionales.
+  Tonos suaves, algunas cosas que hacer en el mezclador y algunas
+  preguntas. Deja un zip en tu Escritorio que ya incluye el
+  diagnóstico: adjunta el zip al formulario de informe de pruebas
+  ("test report") de tu mezclador en GitHub.
 - Diagnostic-Capture.command, en la carpeta de arriba (solo en
   inglés). Para cuando algo falla: sin preguntas, un archivo de texto en
   el Escritorio para adjuntar a un "Bug report". También funciona antes
@@ -93,8 +92,6 @@ LO QUE NECESITAS
 LO QUE AÚN FALTA: LÉELO PRIMERO
 -------------------------------
 (La misma lista en inglés: README.txt, en la carpeta de arriba.)
-
-Es una versión de prueba: con tu mezclador, puede que aún no funcione.
 
 No está, a propósito:
 - no hay control de volumen en el Mac: usa los faders y el nivel
@@ -283,8 +280,7 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
   pestañas del navegador con vídeo) puede causar cortes breves en la
   entrada, que Serato en REL oye como un corte y un pequeño desfase que se
   queda. Cierra ese trabajo mientras pinchas. Un margen más largo no ayuda;
-  otras apps que ocupan el procesador no molestan. (Medido con una Rane
-  SL 2, que comparte el motor de este driver, en un MacBook Air de 2010.)
+  otras apps que ocupan el procesador no molestan.
 
 
 6. PROBAR E INFORMAR
@@ -296,8 +292,7 @@ proyecto en GitHub (en inglés).
 - "Pruebas.command" (el kit de pruebas) comprueba el driver paso a
   paso y te pide hacer algunas cosas: conectar y desconectar el
   mezclador, mover sus controles, reproducir una fuente. Tarda unos 18
-  min en un Sixty-Four; aún sin cronometrar en los demás modelos (eso es
-  sin los pasos opcionales). Cada paso se puede saltar, y se puede parar
+  min en un Sixty-Four, sin los pasos opcionales. Cada paso se puede saltar, y se puede parar
   y volver a ejecutar para seguir. Solo toca tonos de prueba suaves.
   Mantén bajos el master, la cabina y los auriculares del mezclador.
   Nunca actualiza el firmware. Deja

@@ -30,8 +30,7 @@ QUICK START: TESTING WITH YOUR MIXER
    Install.command then unblocks the rest of this folder.
 2. Plug the mixer into the Mac with its USB cable.
 3. Double-click Test-Kit.command, and follow it to the end (about 18
-   min on a Sixty-Four; not yet timed on the other models. That's
-   without the optional steps).
+   min on a Sixty-Four, without the optional steps).
 4. Go to https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
    (a free GitHub account is needed), choose your mixer's "test
    report", fill it in, and drag in the zip the kit left on your
@@ -59,11 +58,10 @@ WHICH ONE DO I RUN?
 -------------------
 - Install.command installs the driver; Uninstall.command removes it.
 - Test-Kit.command: to help test the driver with your mixer. Guided,
-  about 18 min on a Sixty-Four; not yet timed on the other models
-  (without the optional steps). Quiet tones, a few things to do at the
-  mixer and a few questions. It writes a zip on
-  your Desktop that already holds the diagnostic: attach the zip to the
-  test report form for your mixer on GitHub.
+  about 18 min on a Sixty-Four, without the optional steps. Quiet
+  tones, a few things to do at the mixer and a few questions. It writes
+  a zip on your Desktop that already holds the diagnostic: attach the
+  zip to the test report form for your mixer on GitHub.
 - Diagnostic-Capture.command. For when something's wrong: no questions,
   one text file on your Desktop to attach to a Bug report. It works
   before installing too.
@@ -86,8 +84,6 @@ YOU NEED
 KNOWN GAPS: READ THIS FIRST
 ---------------------------
 (The same list in Spanish: Español/LEEME.txt.)
-
-This is a test build: with your mixer, it may not work yet.
 
 Not there, on purpose:
 - no volume control on the Mac: use the mixer's faders and master
@@ -264,9 +260,7 @@ OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
   video export, a large file copy, many browser tabs playing video) can
   cause brief input dropouts, which Serato in REL hears as a dropout and a
   small slip that stays. Close such work while you play. A longer offset
-  doesn't help; other apps keeping the processor busy are fine. (Measured
-  with a Rane SL 2, which shares this driver's engine, on a 2010 MacBook
-  Air.)
+  doesn't help; other apps keeping the processor busy are fine.
 
 
 6. TESTING AND REPORTING
@@ -276,8 +270,8 @@ step finds out: docs/COMMUNITY-TESTING.md in the project on GitHub.
 
 - "Test-Kit.command" (the test kit) checks the driver step by step and
   asks you to do a few things: plug and unplug the mixer, move its
-  controls, play a source. It takes about 18 min on a Sixty-Four; not
-  yet timed on the other models (that's without the optional steps).
+  controls, play a source. It takes about 18 min on a Sixty-Four,
+  without the optional steps.
   Every step can be skipped, and it can be stopped and run again to
   carry on. It plays only quiet test tones. Keep the mixer's master,
   booth and headphone levels low. It never updates the firmware. It

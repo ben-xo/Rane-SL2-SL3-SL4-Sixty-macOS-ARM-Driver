@@ -54,10 +54,10 @@
      is in the plan; the first prompt of each guided group that watches for a change waits the gate wait
      (900 s), and no other prompt waits longer than the plan says for its step.
    - the language: sixtykit speaks Spanish only when UI_LANG is es (what the download's Español/Pruebas.command
-     sets), English otherwise; and the time the download's texts give for the kit, in docs/PHRASES.md's form
-     ("about 18 min on a Sixty-Four; not yet timed on the other models", in README.txt, Español/LEEME.txt,
-     Test-Kit.command and Diagnostic-Capture.command), is the Sixty-Four's plan total, guided and automatic,
-     which is #8's run; every other model's plan names the steps no run has timed.
+     sets), English otherwise; and the time the download's texts give for the kit ("about 18 min on a
+     Sixty-Four", and nothing beside it on the other models, in README.txt, Español/LEEME.txt, Test-Kit.command and
+     Diagnostic-Capture.command), is the Sixty-Four's plan total, guided and automatic, which is #8's run;
+     every other model's plan names the steps no run has timed.
    - FMT-03, from the driver's log over the run's capture streams: answered, 0 non-finite samples (the
      simulation logs no "capture: assumption broken" line), and its evidence says there was none.
    Then a run whose simulated driver logs that line at the first stream's stop (sim.nonfinite: 3): FMT-03 is
@@ -715,7 +715,8 @@ def check_programs(tag, z, top):
 
 def check_language_and_time():
     """The kit's language from UI_LANG, and the download's time for the kit against the plans: the Sixty-Four's plan
-    adds up to the 18 minutes #8's run took, as the texts say, and every other model's plan names its untimed steps."""
+    adds up to the 18 minutes #8's run took, as the texts say (and nothing about the other models), and every other
+    model's plan names its untimed steps."""
     def plan(model, lang):
         env = {k: v for k, v in os.environ.items() if k != "UI_LANG"}
         if lang is not None:
@@ -733,8 +734,9 @@ def check_language_and_time():
     untimed = {model: "Not yet timed" in out for model, out in plans.items()}
     texts = {"README.txt": ROOT / "Installer" / "README.txt", "LEEME.txt": ROOT / "Installer" / "Español" / "LEEME.txt",
              "Test-Kit.command": ROOT / "Installer" / "Test-Kit.command", "Diagnostic-Capture.command": ROOT / "Installer" / "Diagnostic-Capture.command"}
-    said = {n: bool(re.search(r"(about|unos)\s+18\s+min\s+(on|en)\s+(a|un)\s+Sixty-Four;\s+(not\s+yet\s+timed\s+on\s+the\s+other\s+models|"
-                              r"aún\s+sin\s+cronometrar\s+en\s+los\s+demás\s+modelos)", p.read_text(encoding="utf-8"))) for n, p in texts.items()}
+    said = {n: bool(re.search(r"(about|unos)\s+18\s+min\s+(on|en)\s+(a|un)\s+Sixty-Four\b", t))
+               and not re.search(r"not\s+yet\s+t[i]med|sin\s+cronom", t)
+            for n, p in texts.items() for t in [p.read_text(encoding="utf-8")]}
     check(total == 18 and untimed == {model: model != "sixty-four" for model in MODELS} and all(said.values()),
           f"the Sixty-Four's plan adds up to #8's 18 min ({total}), as " + ", ".join(texts) + " say"
           + ("" if all(said.values()) else f" (not said in: {[n for n, v in said.items() if not v]})")

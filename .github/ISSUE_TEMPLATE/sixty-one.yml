@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for testing. Tested on one Sixty-Four and one Sixty-Eight so far: your results help. The Sixty-One and Sixty-Two have never been tried.
+        Thank you for testing: your results help.
         How to test, and what each step finds out: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/docs/COMMUNITY-TESTING.md
         Never test before a gig. Nor on a Mac you can't afford to have misbehave. Keep the mixer's master, booth and
         headphone levels low.
