@@ -13,7 +13,10 @@ The engine's sections that are the same in the four Rane drivers are files in `p
 - `clock.inc.m`: the timeline clock (`clk_*`);
 - `clock-track.inc.m`: following the mixer's clock (`clk_first_capture`, `clk_track`);
 - `frame-clock.inc.m`: the USB frame clock (`dp_ref_*`);
-- `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`).
+- `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`);
+- `usb-close.inc.m`: closing the mixer and telling the HAL the device list changed (`usb_release_hid` to
+  `notify_device_list_changed`), followed in the driver by the Sixty's own part of it (`usb_forget_box`,
+  `usb_match_pid`, `svc_kind`, `box_stand_in`, `device_list_changing`).
 
 Facts are marked [read] (from Rane's drivers, Api frameworks or firmware, or Serato DJ Pro 2.5.5, with the binary
 and address), [measured] (with the report and its test configuration), [inferred] or [unknown]. What has been

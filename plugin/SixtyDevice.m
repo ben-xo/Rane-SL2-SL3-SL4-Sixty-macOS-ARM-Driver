@@ -2409,106 +2409,31 @@ static void usb_stop_streaming(bool box_attached) {
     if (!usb_guard("stopping the stream", ^{ usb_stop_streaming_do(box_attached); })) usb_fault();
 }
 
-/* Release the HID side: its pipes, its interface and the device. */
-static void usb_release_hid(void) {
-    /* Abort the HID pipes, so the pending read completes and is not queued again. */
-    if (g_hpipe_in)  [g_hpipe_in abortWithError:nil];
-    if (g_hpipe_out) [g_hpipe_out abortWithError:nil];
-    /* Release them and their buffers on g_q (where the read's completion runs), and not while hid_cmd
-       is sending on the OUT pipe. */
-    if (g_q) dispatch_sync(g_q, ^{
-        pthread_mutex_lock(&g_hout_mtx);
-        g_hpipe_in = nil; g_hpipe_out = nil;
-        g_hbuf_in = nil; g_hbuf_out = nil;
-        pthread_mutex_unlock(&g_hout_mtx);
-    });
-    /* Then the HID interface and the device itself; the next box is opened from scratch. */
-    if (g_hid)  { [g_hid destroy]; g_hid = nil; }
-    if (g_dev)  { [g_dev destroy]; g_dev = nil; }
-    atomic_store(&g_hw_connected, false);
-}
+/* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed), shared with the other drivers. */
+#include "engine/usb-close.inc.m"
 
-/* After an exception (usb_guard): end the stream, if any, and close the mixer, each step whatever the one before it
-   did; then let go of every USB object still held, so the next use opens it from scratch. */
-static void usb_fault(void) {
-    dp_stop();
-    atomic_store(&g_io_running, false);
-    atomic_fetch_add(&g_stream_gen, 1);
-    usb_guard("closing the audio interfaces", ^{ usb_release_audio(); });
-    usb_guard("closing the HID interface", ^{ usb_release_hid(); });
-    /* What a step that threw left: on g_q, as in the two functions above. */
-    if (g_q) dispatch_sync(g_q, ^{
-        dp_release();
-        cap_release();
-        g_cpipe = nil; g_ppipe = nil;
-        pthread_mutex_lock(&g_hout_mtx);
-        g_hpipe_in = nil; g_hpipe_out = nil;
-        g_hbuf_in = nil; g_hbuf_out = nil;
-        pthread_mutex_unlock(&g_hout_mtx);
-    });
-    g_cap = nil; g_play = nil; g_hid = nil; g_dev = nil;
-    atomic_store(&g_hw_connected, false);
+/* The mixer's own part of closing it, and of finding it: what the shared code above calls.
+   usb_forget_box: nothing to reset as the mixer closes. usb_match_pid: -1, as the four models' product IDs can't share
+   one matching dictionary (usb_matching), so the scan looks at every USB device and svc_kind picks out the mixers; the
+   scan builds that dictionary itself, the same as usb_matching's, which usbmatchtest checks. svc_kind: a mixer of the
+   device's model, running its firmware or in its firmware updater (bcdDevice 0x9900); a mixer of another model (one
+   mixer at a time: usb_set_model); or not a mixer. box_stand_in: the simulator, while it stands in for a mixer (a debug
+   build only). device_list_changing: nothing to note. */
+static void usb_forget_box(void) { }
+static int usb_match_pid(void) { return -1; }
+static SvcKind svc_kind(io_service_t s) {
+    const SixtyModel *sm = svc_model(s);
+    if (sm == sixty_model()) return svc_bcd(s) == BCD_UPDATER ? SVC_LOADER : SVC_AUDIO;
+    return sm ? SVC_OTHER : SVC_NONE;
 }
-
-/* The mixer is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
-static void usb_close_all(void) {
-    usb_stop_streaming(false);
-    if (!usb_guard("closing the box", ^{ usb_release_hid(); })) usb_fault();
-}
-
-/* The device is published (in the plug-in's device list, so it shows in the system's device
-   lists) only while a box is attached. A box in its firmware updater keeps it published so clients
-   can read boot_mode from the 'sixs' status. */
-static _Atomic bool g_unlisted;   /* briefly out of the list, to be set up again (relist_device) */
-static bool device_published(void) {
-    if (atomic_load(&g_unlisted)) return false;
+static bool box_stand_in(void) {
 #if ENGINE_DEBUG
-    /* The simulator's device, while it stands in for a mixer. */
-    if (sim_on()) return true;
+    return sim_on();
+#else
+    return false;
 #endif
-    return atomic_load(&g_box_present) || atomic_load(&g_boot_mode);
 }
-
-/* Which mixers of the device's model are attached now: running firmware and/or firmware updater; and
-   whether a mixer of another model is. */
-static void scan_attached(bool *audio, bool *bootloader, bool *other) {
-    *audio = *bootloader = *other = false;
-    /* Every USB device; svc_model picks out the mixers. */
-    CFMutableDictionaryRef m = usb_matching();
-    if (!m) return;
-    io_iterator_t it = 0;
-    if (IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) != KERN_SUCCESS) return;
-    /* Tell them apart by model, then by bcdDevice. */
-    io_service_t s;
-    while ((s = IOIteratorNext(it))) {
-        const SixtyModel *sm = svc_model(s);
-        if (sm == sixty_model()) {
-            if (svc_bcd(s) == BCD_UPDATER) *bootloader = true;
-            else                           *audio = true;
-        } else if (sm) {
-            *other = true;
-        }
-        IOObjectRelease(s);
-    }
-    IOObjectRelease(it);
-}
-
-/* Tell the HAL the device list changed (the device appeared or went away), and that the device's
-   IsAlive did. */
-static void notify_device_list_changed(void) {
-    if (!g_host) return;
-    AudioObjectPropertyAddress plug[2] = {
-        { kAudioPlugInPropertyDeviceList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain },
-        { kAudioObjectPropertyOwnedObjects, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain },
-    };
-    AudioObjectPropertyAddress alive = {
-        kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain
-    };
-    /* The device's own change only when it goes: while it is being added the HAL doesn't know it yet, and
-       logs "PropertiesChanged: the object is not valid" [measured: macOS 27.0.1]. */
-    if (!device_published()) g_host->PropertiesChanged(g_host, kObjDevice, 1, &alive);
-    g_host->PropertiesChanged(g_host, kObjPlugIn, 2, plug);
-}
+static void device_list_changing(void) { }
 
 /* ----------------------------------------------------------------------------
  * Boot mode detection. The mixers keep their firmware in their main processor's flash, behind a

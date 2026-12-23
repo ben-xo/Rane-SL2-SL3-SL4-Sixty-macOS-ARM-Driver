@@ -1,0 +1,134 @@
+/* plugin/engine/usb-close.inc.m: closing the box after a disconnect or a fault, and telling the HAL the device list
+   changed (usb_release_hid, usb_fault, usb_close_all, device_published, scan_attached, notify_device_list_changed),
+   the same in the four drivers (tools/shared.txt). The driver's plugin/<BOX>Device.m includes it after the
+   globals it uses (g_boot_mode, g_box_present, g_cap, g_cpipe, g_dev, g_hbuf_in, g_hbuf_out, g_hid, g_host,
+   g_hout_mtx, g_hpipe_in, g_hpipe_out, g_hw_connected, g_io_running, g_play, g_ppipe, g_q, g_stream_gen) and the
+   box's own part, declared below and defined by the driver just after the include: usb_forget_box (reset as the box
+   closes), usb_match_pid (the box's product ID, or -1 when the driver drives several), svc_kind (what a USB device is),
+   box_stand_in (a stand-in for a box is on) and device_list_changing (just before the HAL is told). It isn't
+   built on its own: it is part of the driver's one translation unit, so its functions stay static and are inlined as
+   the compiler sees fit. The driver's engine doc describes this code, and its bug catalogue has its history. */
+
+#ifndef ENGINE_DEBUG
+#error "the driver defines ENGINE_DEBUG (0 or 1) before it includes an engine file"
+#endif
+
+/* What a USB device is to the driver (svc_kind): not a box; the box, running its firmware; the box in its bootloader
+   or firmware updater; or a box the driver doesn't drive now (another model, while one is attached). */
+typedef enum { SVC_NONE, SVC_AUDIO, SVC_LOADER, SVC_OTHER } SvcKind;
+static void usb_forget_box(void);
+static int usb_match_pid(void);
+static SvcKind svc_kind(io_service_t s);
+static bool box_stand_in(void);
+static void device_list_changing(void);
+
+/* Release the HID side: its pipes, its interface and the device. */
+static void usb_release_hid(void) {
+    /* Abort the HID pipes, so the pending read completes and is not queued again. */
+    if (g_hpipe_in)  [g_hpipe_in abortWithError:nil];
+    if (g_hpipe_out) [g_hpipe_out abortWithError:nil];
+    /* Release them and their buffers on g_q (where the read's completion runs), and not while hid_cmd
+       is sending on the OUT pipe. */
+    if (g_q) dispatch_sync(g_q, ^{
+        pthread_mutex_lock(&g_hout_mtx);
+        g_hpipe_in = nil; g_hpipe_out = nil;
+        g_hbuf_in = nil; g_hbuf_out = nil;
+        pthread_mutex_unlock(&g_hout_mtx);
+    });
+    /* Then the HID interface and the device itself; the next box is opened from scratch. */
+    if (g_hid)  { [g_hid destroy]; g_hid = nil; }
+    if (g_dev)  { [g_dev destroy]; g_dev = nil; }
+    /* The box's identity first, then the connection: on_usb_removed, on another queue, must never take a device for the
+       open one once this one is closing. */
+    usb_forget_box();
+    atomic_store(&g_hw_connected, false);
+}
+
+/* After an exception (usb_guard): end the stream, if any, and close the box, each step whatever the one before it
+   did; then let go of every USB object still held, so the next use opens the box from scratch. */
+static void usb_fault(void) {
+    dp_stop();
+    atomic_store(&g_io_running, false);
+    atomic_fetch_add(&g_stream_gen, 1);
+    usb_guard("closing the audio interfaces", ^{ usb_release_audio(); });
+    usb_guard("closing the HID interface", ^{ usb_release_hid(); });
+    /* What a step that threw left: on g_q, as in the two functions above. */
+    if (g_q) dispatch_sync(g_q, ^{
+        dp_release();
+        cap_release();
+        g_cpipe = nil; g_ppipe = nil;
+        pthread_mutex_lock(&g_hout_mtx);
+        g_hpipe_in = nil; g_hpipe_out = nil;
+        g_hbuf_in = nil; g_hbuf_out = nil;
+        pthread_mutex_unlock(&g_hout_mtx);
+    });
+    g_cap = nil; g_play = nil; g_hid = nil; g_dev = nil;
+    /* The box's identity first, then the connection: on_usb_removed, on another queue, must never take a device for the
+       open one once this one is closing. */
+    usb_forget_box();
+    atomic_store(&g_hw_connected, false);
+}
+
+/* The box is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
+static void usb_close_all(void) {
+    usb_stop_streaming(false);
+    if (!usb_guard("closing the box", ^{ usb_release_hid(); })) usb_fault();
+}
+
+/* The device is published (in the plug-in's device list, so it shows in the system's device
+   lists) only while a box is attached. A box in its bootloader or firmware updater keeps it published so
+   clients can read boot_mode from the driver's status property. */
+static _Atomic bool g_unlisted;   /* briefly out of the list, to be set up again (relist_device) */
+static bool device_published(void) {
+    if (atomic_load(&g_unlisted)) return false;
+    if (box_stand_in()) return true;
+    return atomic_load(&g_box_present) || atomic_load(&g_boot_mode);
+}
+
+/* Which boxes are attached now: running firmware and/or bootloader; and whether a box the driver doesn't drive now is
+   (only where svc_kind can answer SVC_OTHER: several models). */
+static void scan_attached(bool *audio, bool *bootloader, bool *other) {
+    *audio = *bootloader = *other = false;
+    /* Every USB device with the driver's vendor and product IDs (VID, usb_match_pid), or every USB device when the
+       driver drives several product IDs (svc_kind picks out the boxes). */
+    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
+    if (!m) return;
+    int v = VID, p = usb_match_pid();
+    if (p >= 0) {
+        CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
+        CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
+        CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
+        CFDictionarySetValue(m, CFSTR(kUSBProductID), pn);
+        CFRelease(vn); CFRelease(pn);
+    }
+    io_iterator_t it = 0;
+    if (IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) != KERN_SUCCESS) return;
+    /* Tell them apart (svc_kind). */
+    io_service_t s;
+    while ((s = IOIteratorNext(it))) {
+        SvcKind k = svc_kind(s);
+        if (k == SVC_LOADER)     *bootloader = true;
+        else if (k == SVC_AUDIO) *audio = true;
+        else if (k == SVC_OTHER) *other = true;
+        IOObjectRelease(s);
+    }
+    IOObjectRelease(it);
+}
+
+/* Tell the HAL the device list changed (the device appeared or went away), and that the device's
+   IsAlive did. */
+static void notify_device_list_changed(void) {
+    if (!g_host) return;
+    AudioObjectPropertyAddress plug[2] = {
+        { kAudioPlugInPropertyDeviceList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain },
+        { kAudioObjectPropertyOwnedObjects, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain },
+    };
+    AudioObjectPropertyAddress alive = {
+        kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain
+    };
+    device_list_changing();
+    /* The device's own change only when it goes: while it is being added the HAL doesn't know it yet, and
+       logs "PropertiesChanged: the object is not valid" [measured on one of the Rane drivers: macOS 27.0.1]. */
+    if (!device_published()) g_host->PropertiesChanged(g_host, kObjDevice, 1, &alive);
+    g_host->PropertiesChanged(g_host, kObjPlugIn, 2, plug);
+}
