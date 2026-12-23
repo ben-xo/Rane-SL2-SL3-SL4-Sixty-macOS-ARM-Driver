@@ -17,16 +17,20 @@ The engine's sections that are the same in the four Rane drivers are files in `p
   the device up again for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`,
   `on_power`, `relist_device`), and watching for it (`start_hotplug_monitor`, `start_power_monitor`, and the start's
   device log, `usb_log_visible`), followed in the driver by the Sixty's own part of it (`box_arrivals_held`,
-  `box_adopt`, `note_other_device`, `box_loader_open`, `box_before_open`, `box_connected`, `box_leaving`, `box_left`,
+  `box_adopt`, `note_other_device`, `box_before_open`, `box_connected`, `box_leaving`, `box_left`,
   `settle_box`, `relist_other_way`, `svc_name`). A removal knows the device the driver has open by its registry entry
   ID (`g_dev_regid`, set when the device is opened and cleared when it closes), which a terminated service still has,
-  so it needs no lock;
+  so it needs no lock. A box attached but not running its firmware is one state in the shared code: listed in boot
+  mode, never routed, settle-checked or streamed from. It is recognised from USB before the box is opened (`svc_kind`
+  answers `SVC_LOADER`), or from its version once it is open (`g_loader_open`, for a box whose loader enumerates like
+  its firmware). A Sixty-series mixer has only the first: its firmware updater (bcdDevice 0x9900) is never opened, so
+  `g_loader_open` stays false;
 - `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`);
 - `usb-close.inc.m`: closing the mixer and telling the HAL the device list changed (`usb_release_hid` to
   `notify_device_list_changed`), the search for the mixer to open (`find_box_service`: the first device `svc_kind`
   calls the mixer running its firmware), and the one USB matching the hot-plug notifications, the scan of what is
   attached, that search and the rescans use (`usb_matching`), followed in the driver by the Sixty's own
-  part of it (`usb_forget_box`, `usb_match_pid`, `svc_kind`, `box_stand_in`). A mixer running its firmware is
+  part of it (`usb_match_pid`, `svc_kind`, `box_stand_in`). A mixer running its firmware is
   listed (in the plug-in's device list, owned objects and UID lookup) once its first open has settled: once
   `connect_box` has opened it, or tried every time and failed (it is still listed, and its status says it isn't
   connected), so the HAL sets the device up with what the open learnt, such as the controller's input safety offset;

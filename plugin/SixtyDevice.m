@@ -273,6 +273,8 @@ static _Atomic bool g_hw_connected = false;
 static _Atomic bool g_boot_mode = false;     /* a box in its firmware updater is attached: no audio */
 static _Atomic bool g_box_present = false;   /* a box with running firmware is attached */
 static _Atomic uint64_t g_dev_regid;         /* registry entry ID of the device g_dev opened, 0 if none */
+static _Atomic bool g_loader_open = false;   /* the box the driver has open isn't running its firmware (never on a
+                                                Sixty-series mixer: its updater, bcdDevice 0x9900, is never opened) */
 static uint64_t g_box_arrived;               /* host time the box last appeared (on_usb_added) */
 /* The attached mixer's model (SixtyModels.h). The first mixer to arrive with none attached sets it
    (usb_set_model), and it stays until a mixer of another model arrives with none attached: one mixer
@@ -2366,14 +2368,13 @@ static void usb_stop_streaming(bool box_attached) {
 /* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed), shared with the other drivers. */
 #include "engine/usb-close.inc.m"
 
-/* The mixer's own part of closing it, and of finding it: what the shared code above calls.
-   usb_forget_box: nothing to reset as the mixer closes. usb_match_pid: -1, as the four models' product IDs can't share
-   one matching dictionary, so usb_matching, which usbmatchtest checks, gives every USB device and svc_kind picks out
-   the mixers. svc_kind: a mixer of the device's model, running its firmware (bcdDevice 0x0100, the only one with the
-   audio interfaces) or in its firmware updater (0x9900), and with another bcdDevice, or none, neither (SVC_UNKNOWN),
-   and left alone; a mixer of another model (one mixer at a time: usb_set_model); or not a mixer (SVC_NONE: an SL box or
-   any other device on the Mac). box_stand_in: the simulator, while it stands in for a mixer (a debug build only). */
-static void usb_forget_box(void) { }
+/* The mixer's own part of closing it, and of finding it: what the shared code above calls. usb_match_pid: -1, as the
+   four models' product IDs can't share one matching dictionary, so usb_matching, which usbmatchtest checks, gives every
+   USB device and svc_kind picks out the mixers. svc_kind: a mixer of the device's model, running its firmware
+   (bcdDevice 0x0100, the only one with the audio interfaces) or in its firmware updater (0x9900), and with another
+   bcdDevice, or none, neither (SVC_UNKNOWN), and left alone; a mixer of another model (one mixer at a time:
+   usb_set_model); or not a mixer (SVC_NONE: an SL box or any other device on the Mac). box_stand_in: the simulator,
+   while it stands in for a mixer (a debug build only). */
 static int usb_match_pid(void) { return -1; }
 static SvcKind svc_kind(io_service_t s) {
     const SixtyModel *sm = svc_model(s);
@@ -2418,9 +2419,8 @@ static dispatch_queue_t g_hotplug_q;
 /* The mixer's own part of it. box_arrivals_held: while the simulator stands in for a mixer, a real one arriving is left
    alone until it goes off (sim_holds_usb, a debug build only). box_adopt: with no mixer attached, the first to arrive
    sets the model. note_other_device: a mixer of another model arriving while one is attached is left alone.
-   box_loader_open: the driver opens a mixer only running its firmware (find_box_service). box_before_open,
-   box_connected, box_leaving, box_left: nothing to set or remember. relist_other_way: none. svc_name: what the start's
-   log calls a device it sees. */
+   box_before_open, box_connected, box_leaving, box_left: nothing to set or remember. relist_other_way: none.
+   svc_name: what the start's log calls a device it sees. */
 static bool box_arrivals_held(io_iterator_t iter) {
 #if ENGINE_DEBUG
     return sim_holds_usb(iter);
@@ -2438,7 +2438,6 @@ static void note_other_device(io_service_t s) {
     if (m) LOG("Rane %{public}s connected while a %{public}s is attached: only one mixer is used at a time",
                m->product, sixty_model()->name);
 }
-static bool box_loader_open(void) { return false; }
 static void box_before_open(void) { }
 static void box_connected(bool routed) { }
 static void box_leaving(void) { }
