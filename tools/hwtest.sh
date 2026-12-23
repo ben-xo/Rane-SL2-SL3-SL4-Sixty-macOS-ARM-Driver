@@ -230,6 +230,9 @@ midi_one() {
 }
 dev_loop_tests() { :; }
 dev_phys_tests() { :; }
+# dev_thru_skip: where the driver leaves the decks' thru alone for now, say why and succeed, and "thru switching" is SKIP
+# with it. The mixers have no analogue thru (NDECKS_THRU=0), so "thru switching" is SKIP before this is asked.
+dev_thru_skip() { return 1; }
 # "settings survive a replug": the model's first MIDI setting, set to another value before the idle unplug
 # (settings_set) and read after the replug, then put back (settings_check: "PASS|<detail>", "FAIL|<detail>" or
 # "SKIP|<why>"; settings_restore puts it back where that didn't run: the unplug or the replug not done).
@@ -911,6 +914,8 @@ if asked basics; then
     # the panel's usb command can put them on USB audio.
     if [ "$NDECKS_THRU" = 0 ]; then
         record SKIP "thru switching" "the $DEV has no analogue thru"
+    elif why=$(dev_thru_skip); then
+        record SKIP "thru switching" "$why"
     else
         WAIT_S=3 wait_until "the thru restore after the previous test's stream" restore_done
         if ! WAIT_S=5 wait_until "every deck with thru on thru before the test" both_thru; then
