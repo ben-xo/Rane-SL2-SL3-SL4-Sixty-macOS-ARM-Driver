@@ -78,7 +78,7 @@ Working on the code: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 - The SL drivers this project builds on: original idea and project by **pepelee (PPLEE)**
   ([@pepeleedj](https://www.instagram.com/pepeleedj/)), with the audio engine and CoreAudio architecture by
-  **Ben XO** ([@ben-xo](https://github.com/ben-xo)).
+  **Ben XO** ([@ben-xo](https://github.com/ben-xo); Instagram [@benxo](https://www.instagram.com/benxo/)).
 - Licence: [GPL-3.0-or-later](LICENSE), as the SL drivers.
 - Rane, Serato and the mixers' names are their owners' trademarks. This project is not affiliated with
   Rane or Serato, and it contains no Rane firmware or software.
@@ -134,7 +134,7 @@ Para trabajar en el código: [`CONTRIBUTING.md`](CONTRIBUTING.md) (en inglés).
 
 - Los drivers SL en los que se basa este proyecto: idea y proyecto original de **pepelee (PPLEE)**
   ([@pepeleedj](https://www.instagram.com/pepeleedj/)), con el motor de audio y la arquitectura CoreAudio de
-  **Ben XO** ([@ben-xo](https://github.com/ben-xo)).
+  **Ben XO** ([@ben-xo](https://github.com/ben-xo); Instagram [@benxo](https://www.instagram.com/benxo/)).
 - Licencia: [GPL-3.0-or-later](LICENSE), como los drivers SL.
 - Rane, Serato y los nombres de los mezcladores son marcas de sus dueños. Este proyecto no está afiliado a
   Rane ni a Serato, y no contiene firmware ni software de Rane.

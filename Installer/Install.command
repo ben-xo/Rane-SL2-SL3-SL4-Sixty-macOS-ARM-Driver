@@ -22,10 +22,12 @@ msg "   Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight       " \
     "   Sixty-One, Sixty-Two, Sixty-Four y Sixty-Eight         "
 msg "   (Apple Silicon and Intel)                              " \
     "   (Apple Silicon e Intel)                                "
-msg "   Built on the Rane SL drivers by pepelee (PPLEE)        " \
-    "   Basado en los drivers Rane SL de pepelee (PPLEE)       "
+msg "   Built on the Rane SL drivers by pepelee and Ben XO     " \
+    "   Basado en los drivers Rane SL de pepelee y Ben XO      "
 msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
     "   Instagram: https://www.instagram.com/pepeleedj/        "
+msg "   Instagram: https://www.instagram.com/benxo/            " \
+    "   Instagram: https://www.instagram.com/benxo/            "
 echo "=========================================================="
 echo ""
 msg "This is a test build: with your mixer, it may not work yet. If it doesn't work," \

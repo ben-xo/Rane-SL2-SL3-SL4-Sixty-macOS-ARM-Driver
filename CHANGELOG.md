@@ -6,6 +6,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Changed
 - The instructions in the download (README.txt, LEEME.txt), the installer's pages and Install.command say it is a test build and how to help, without a count of the mixers it has been tested on or a list of what has never been tried, which go out of date; the test kit, docs/TESTING-STATUS.md and the release notes keep those.
+- The credits in the download, the installer's pages, the commands and the README name both authors of the SL drivers this one is built on, pepelee and Ben XO, with Instagram @benxo beside @pepeleedj.
 
 ### Fixed
 - On a Mac with a USB 2 controller, the driver keeps 256 ms of capture and playback queued, as on USB 3, so a busy moment up to about 250 ms no longer breaks the mixer's output there either (bug catalogue entry 23). Seen on an SL 2, not on a mixer.

@@ -1,7 +1,8 @@
 ========================================================================
   DRIVER DE MACOS PARA LA SERIE SIXTY DE RANE (APPLE SILICON E INTEL)
           Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four, Sixty-Eight
-       Basado en los drivers Rane SL de pepelee (PPLEE), @pepeleedj
+       Basado en los drivers Rane SL de pepelee (PPLEE), @pepeleedj,
+                         y Ben XO, @benxo
 ========================================================================
 
 English: README.txt, in the folder above.
@@ -302,5 +303,6 @@ proyecto en GitHub (en inglés).
 ========================================================================
   Basado en los drivers Rane SL: idea original y proyecto por
   pepelee (PPLEE), Instagram https://www.instagram.com/pepeleedj/
-  (@pepeleedj); motor de audio y arquitectura CoreAudio por Ben XO.
+  (@pepeleedj); motor de audio y arquitectura CoreAudio por Ben XO,
+  Instagram https://www.instagram.com/benxo/ (@benxo).
 ========================================================================

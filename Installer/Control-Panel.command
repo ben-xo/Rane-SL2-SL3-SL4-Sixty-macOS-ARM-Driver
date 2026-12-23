@@ -16,10 +16,12 @@ msg "   RANE SIXTY-SERIES CONTROL PANEL                        " \
     "   PANEL DE CONTROL RANE SERIE SIXTY                      "
 msg "   Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight       " \
     "   Sixty-One, Sixty-Two, Sixty-Four y Sixty-Eight         "
-msg "   Built on the Rane SL drivers by pepelee (PPLEE)        " \
-    "   Basado en los drivers Rane SL de pepelee (PPLEE)       "
+msg "   Built on the Rane SL drivers by pepelee and Ben XO     " \
+    "   Basado en los drivers Rane SL de pepelee y Ben XO      "
 msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
     "   Instagram: https://www.instagram.com/pepeleedj/        "
+msg "   Instagram: https://www.instagram.com/benxo/            " \
+    "   Instagram: https://www.instagram.com/benxo/            "
 echo "=========================================================="
 echo ""
 # The Sixty Control Panel app if it is installed; if not, the status in Terminal.

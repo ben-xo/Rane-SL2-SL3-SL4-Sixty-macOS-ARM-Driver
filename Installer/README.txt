@@ -1,7 +1,8 @@
 ========================================================================
         RANE SIXTY-SERIES MACOS DRIVER (APPLE SILICON AND INTEL)
           Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four, Sixty-Eight
-       Built on the Rane SL drivers by pepelee (PPLEE), @pepeleedj
+       Built on the Rane SL drivers by pepelee (PPLEE), @pepeleedj,
+                       and Ben XO, @benxo
 ========================================================================
 
 En español: la carpeta Español tiene estas instrucciones (LEEME.txt) y
@@ -280,5 +281,6 @@ step finds out: docs/COMMUNITY-TESTING.md in the project on GitHub.
 ========================================================================
   Built on the Rane SL drivers: original idea and project by
   pepelee (PPLEE), Instagram https://www.instagram.com/pepeleedj/
-  (@pepeleedj); audio engine and CoreAudio architecture by Ben XO.
+  (@pepeleedj); audio engine and CoreAudio architecture by Ben XO,
+  Instagram https://www.instagram.com/benxo/ (@benxo).
 ========================================================================
