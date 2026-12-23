@@ -2394,8 +2394,9 @@ static dispatch_queue_t g_hotplug_q;
 /* The mixer's own part of it. box_arrivals_held: while the simulator stands in for a mixer, a real one arriving is left
    alone until it goes off (sim_holds_usb, a debug build only). box_adopt: with no mixer attached, the first to arrive
    sets the model. note_other_device: a mixer of another model arriving while one is attached is left alone.
-   box_connected: the rate at connect (none to set). box_before_open, box_leaving, box_left: nothing to set or remember.
-   relist_other_way: none.
+   box_before_open, box_connected, box_leaving, box_left: the decks' part on the SL boxes (their engine/deck.inc.m); the
+   mixers have no decks, so box_connected only sets the rate at connect (none to set), and the others have nothing to
+   set or remember. relist_other_way: none.
    svc_name: what the start's log calls a device it sees. */
 static bool box_arrivals_held(io_iterator_t iter) {
 #if ENGINE_DEBUG
