@@ -1,31 +1,31 @@
 #!/bin/bash
-# Install a freshly built driver (SixtyDevice) into the installed HAL plug-in bundle and restart
-# CoreAudio; with --api, also install the freshly built Api frameworks (SixtyOneApi, SixtyTwoApi,
-# SIXTY-EIGHTApi: what Serato loads) into the installed ones; --restore-api puts back the framework
-# binaries that were there before the first --api install. With --midi, also install the freshly built
-# MIDI driver (SixtyMidiDriver.plugin) into the installed one and restart MIDIServer.
+# Install a freshly built driver (tools/device.sh's DRIVER) into the installed HAL plug-in bundle and restart
+# CoreAudio; with --api, also install the freshly built Api frameworks (API_FRAMEWORKS: what Serato loads) into
+# the installed ones; --restore-api puts back the framework binaries that were there before the first --api
+# install. With --midi, where the device has a MIDI driver (MIDI_DRIVER), also install the freshly built one into
+# the installed one and restart MIDIServer.
 #
 # Prerequisite: the driver, framework and MIDI driver bundles must already be installed, by the release
-# package (RaneSixty-macOS-Universal.pkg). This script only replaces the binaries inside them, and the
-# driver's Info.plist (plugin/Device-Info.plist, with the version from VERSION stamped in, as the package
-# has it), so the bundle's version, which the control panel shows, is the installed binary's.
+# package (PKG_FILE). This script only replaces the binaries inside them, and the driver's Info.plist
+# (plugin/Device-Info.plist, with the version from VERSION stamped in, as the package has it), so the bundle's
+# version, which the control panel shows, is the installed binary's.
 #
 # Restarting coreaudiod stops every audio device on the Mac for a moment, and restarting MIDIServer stops
 # MIDI in every open app.
 #
-# usage: sudo tools/install-sixty.sh [--api] [--midi] [driver-binary]
-#        sudo tools/install-sixty.sh --restore-api
-#   default driver: SixtyDevice built by `make plugin` in this checkout; --api: the three frameworks built
-#   by `make api`; --midi: SixtyMidiDriver.plugin built by `make midi`
+# usage: sudo tools/install-<SLUG>.sh [--api] [--midi] [driver-binary]
+#        sudo tools/install-<SLUG>.sh --restore-api
+#   default driver: DRIVER built by `make plugin` in this checkout; --api: the frameworks built by `make api`;
+#   --midi: <MIDI_DRIVER>.plugin built by `make midi`
+# The same in every Rane driver (tools/shared.txt).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-# The device's facts: the driver's binary and where it is installed, and the package's file.
+# The device's facts: the driver's binary and where it is installed, the frameworks, the MIDI driver, the package.
 . "$ROOT/tools/device.sh"
 DRV=$DRIVER_PATH
-MIDI="/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
-FRAMEWORKS="SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi"
+ME=${0##*/}
 VERSION=$(tr -d '[:space:]' 2>/dev/null < "$ROOT/VERSION" || true)   # the one place it is kept
-[ -n "$VERSION" ] || { echo "install-sixty.sh: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
+[ -n "$VERSION" ] || { echo "$ME: no version: $ROOT/VERSION is missing or empty" >&2; exit 1; }
 
 # Write beside the old binary and rename over it: a process that has it loaded keeps its mapped
 # (old) file, instead of having its code pages rewritten under it (which gets it killed: Code
@@ -52,7 +52,7 @@ fw_backup() { echo "/Library/Frameworks/$1.before-install"; }
 # --restore-api: the framework binaries saved by the first --api install go back.
 if [ "${1:-}" = "--restore-api" ]; then
     restored=0
-    for NAME in $FRAMEWORKS; do
+    for NAME in $API_FRAMEWORKS; do
         FW=$(fw_bundle "$NAME"); BACKUP=$(fw_backup "$NAME")
         [ -f "$BACKUP" ] || continue
         need_bundle "$FW"
@@ -69,7 +69,9 @@ API=0; MIDIDRV=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --api) API=1; shift ;;
-        --midi) MIDIDRV=1; shift ;;
+        --midi)
+            [ -n "$MIDI_DRIVER" ] || { echo "$ME: --midi: this driver has no MIDI driver" >&2; exit 2; }
+            MIDIDRV=1; shift ;;
         *) break ;;
     esac
 done
@@ -77,7 +79,7 @@ SRC=${1:-$ROOT/$DRIVER}
 
 # --api: save each framework binary the first time, then install the built one.
 if [ "$API" = 1 ]; then
-    for NAME in $FRAMEWORKS; do
+    for NAME in $API_FRAMEWORKS; do
         FW=$(fw_bundle "$NAME"); BACKUP=$(fw_backup "$NAME")
         need_bundle "$FW"
         [ -f "$ROOT/$NAME" ] || { echo "$ROOT/$NAME is not built: run make api" >&2; exit 1; }
@@ -94,13 +96,14 @@ fi
 
 # --midi: the MIDI driver's binary and Info.plist, as make midi built them.
 if [ "$MIDIDRV" = 1 ]; then
+    MIDI="/Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin"
     need_bundle "$MIDI"
-    BUILT="$ROOT/SixtyMidiDriver.plugin/Contents"
-    [ -f "$BUILT/MacOS/SixtyMidiDriver" ] || { echo "$BUILT/MacOS/SixtyMidiDriver is not built: run make midi" >&2; exit 1; }
-    echo "installing $ROOT/SixtyMidiDriver.plugin"
+    BUILT="$ROOT/$MIDI_DRIVER.plugin/Contents"
+    [ -f "$BUILT/MacOS/$MIDI_DRIVER" ] || { echo "$BUILT/MacOS/$MIDI_DRIVER is not built: run make midi" >&2; exit 1; }
+    echo "installing $ROOT/$MIDI_DRIVER.plugin"
     cp "$BUILT/Info.plist" "$MIDI/Contents/Info.plist.new"
     mv -f "$MIDI/Contents/Info.plist.new" "$MIDI/Contents/Info.plist"
-    install_binary "$BUILT/MacOS/SixtyMidiDriver" "$MIDI" Contents/MacOS/SixtyMidiDriver
+    install_binary "$BUILT/MacOS/$MIDI_DRIVER" "$MIDI" "Contents/MacOS/$MIDI_DRIVER"
 fi
 
 # The driver, then restart CoreAudio and the processes that go stale when it restarts.
@@ -113,7 +116,7 @@ mv -f "$DRV/Contents/Info.plist.new" "$DRV/Contents/Info.plist"
 install_binary "$SRC" "$DRV" "Contents/MacOS/$DRIVER"
 killall coreaudiod || true
 killall -9 AirPlayXPCHelper 2>/dev/null || true   # can loop re-registering with the new coreaudiod; ignores SIGTERM
-# Apps holding the old coreaudiod's device list drop the mixer and don't re-add it: refresh them.
+# Apps holding the old coreaudiod's device list drop the device and don't re-add it: refresh them.
 sleep 2
 killall ControlCenter 2>/dev/null || true
 killall -9 QuickLookUIService 2>/dev/null || true   # ignores SIGTERM
