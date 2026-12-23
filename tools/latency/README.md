@@ -51,7 +51,7 @@ SL_DEVICE=mixer SL_LOG_SUBSYSTEM=com.rane.sixty SL_LOOP_OUT="Deck 1 Out L" SL_LO
   and nothing has been seen on the other models. A tester names a channel by its place from the left and
   its labels as printed, never by a Serato deck number alone.
 
-## The loopback, through the mixer
+### The loopback, through the mixer
 
 The tools need the audio they play to come back to them. On the SL boxes a cable from a deck's output jack
 to its input jack does that. On a Sixty-series mixer the loopback goes **through the mixer** instead, with
