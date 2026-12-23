@@ -18,10 +18,6 @@ A user-space CoreAudio and CoreMIDI driver for Rane's Sixty-series mixers on cur
 and Intel. Rane's own drivers are Intel-only kernel extensions, last supported on macOS 10.14 Mojave or
 10.15 Catalina, depending on the mixer.
 
-The Sixty-series mixers are built on the same platform as the Rane SL 4, so this driver follows the layout
-and architecture of the Rane SL 2, SL 3 and SL 4 drivers and shares their code. The aim is for it to
-become one universal build for all of them.
-
 ### What is here
 
 - **A CoreAudio driver** for all four mixers: each appears as an audio device at 48 kHz, with Rane's name,
@@ -98,6 +94,18 @@ Working on the code: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to work on the code; [`AGENTS.md`](AGENTS.md): its rules.
   [`CHANGELOG.md`](CHANGELOG.md), [`docs/RELEASING.md`](docs/RELEASING.md), [`docs/UPSTREAM.md`](docs/UPSTREAM.md):
   changes, releases, and where the code comes from.
+
+### Where it comes from
+
+The Sixty-series mixers are built on the same platform as the Rane SL 4, so this driver follows the layout
+and architecture of the Rane SL 2, SL 3 and SL 4 drivers and shares their code. The aim is for it to
+become one universal build for all of them.
+
+- 🎛️ **Rane SL 2:** [pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver)
+- 🎛️ **Rane SL 3:** [pepeleedj/Rane-SL3-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver)
+- 🎛️ **Rane SL 4:** [pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)
+
+Working on the code: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ---
 
