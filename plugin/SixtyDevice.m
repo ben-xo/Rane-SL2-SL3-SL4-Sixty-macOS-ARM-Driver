@@ -3185,8 +3185,8 @@ static OSStatus SIXTY_Initialize(AudioServerPlugInDriverRef inDriver, AudioServe
     g_host = inHost;
     g_unsol_notify_q = dispatch_queue_create("com.rane.sixty.notify", DISPATCH_QUEUE_SERIAL);
     in_safety_load();
-    in_safety_apply();
     midi_settings_load();
+    in_safety_apply();
     mach_timebase_info(&g_tb);
     clk_reset();
     start_hotplug_monitor();
