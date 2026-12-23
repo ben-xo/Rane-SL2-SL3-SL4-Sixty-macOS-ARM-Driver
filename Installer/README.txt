@@ -16,7 +16,9 @@ BEFORE YOU START
 - Keep the mixer's master, booth and headphone levels low.
 - If Rane's original driver is installed, the installer removes it: this
   driver replaces it. To uninstall, double-click "Uninstall.command", in
-  this folder.
+  this folder. macOS keeps the driver's settings (the input safety
+  offset, the MIDI channels and the beat clock), so a later install
+  starts with them.
 
 
 QUICK START: TESTING WITH YOUR MIXER

@@ -20,7 +20,9 @@ ANTES DE EMPEZAR
 - Mantén bajos el master, la cabina y los auriculares del mezclador.
 - Si el driver original de Rane está instalado, el instalador lo quita:
   este driver lo sustituye. Para desinstalar, haz doble clic en
-  "Desinstalar.command", en esta carpeta.
+  "Desinstalar.command", en esta carpeta. macOS guarda los ajustes del
+  driver (el margen de seguridad de entrada, los canales MIDI y el beat
+  clock), así que una instalación posterior empieza con ellos.
 
 
 INICIO RÁPIDO: PROBAR CON TU MEZCLADOR
