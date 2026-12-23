@@ -198,6 +198,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `plugin/SixtyDevice.m`, `docs/SIXTY-AUDIO-ENGINE.md` | the SL 2's `fix/meters-1.5.1`: `0aa9279` | `relist_if_hal_stale` logs, while a stream runs, the input offset the HAL read and the driver's, and that the device is set up again once nothing has streamed for a second | none but the names; entry 19, this driver's copy of the SL 2's 98, says so |
 | `tools/tests/reporttest.m` | the SL 2's `fix/meters-1.5.1`: `5bfaf88` | the test checks that the driver's custom property list fits its 16 entries, and reads it into no more than that | none but the names (the SL 2's `tools/test-reports.m`); this driver declares 6 |
 | `tools/check-macos-calls.sh` | the SL 2's `fix/meters-1.5.1`: `7290b14` | its header says a method is checked by its name only, and what that catches | none |
+| `tools/check-macos-calls.sh`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `c90bf0d` (md5 `c8358573`) | the catalogue reference by what the entry is (on macOS 12 to 15 no stream started), not its number, so the file is the same in all four drivers and shared whole | none: byte for byte; this driver's entry is 11 |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and
