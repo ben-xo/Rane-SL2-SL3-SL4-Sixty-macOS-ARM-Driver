@@ -731,7 +731,7 @@ def check_language_and_time():
     plans = {model: plan(model, None) for model in MODELS}
     m = re.search(r"about (\d+) (min|s) of your time; about (\d+) (min|s) of automatic", plans["sixty-four"])
     total = round((secs(m.group(1), m.group(2)) + secs(m.group(3), m.group(4))) / 60) if m else None
-    untimed = {model: "Not yet timed" in out for model, out in plans.items()}
+    untimed = {model: "With no time of their own" in out for model, out in plans.items()}
     texts = {"README.txt": ROOT / "Installer" / "README.txt", "LEEME.txt": ROOT / "Installer" / "Español" / "LEEME.txt",
              "Test-Kit.command": ROOT / "Installer" / "Test-Kit.command", "Diagnostic-Capture.command": ROOT / "Installer" / "Diagnostic-Capture.command"}
     said = {n: bool(re.search(r"(about|unos)\s+18\s+min\s+(on|en)\s+(a|un)\s+Sixty-Four\b", t))

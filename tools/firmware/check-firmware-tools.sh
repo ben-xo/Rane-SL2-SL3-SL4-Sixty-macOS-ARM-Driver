@@ -129,7 +129,7 @@ fi
 
 # 4. --help and usage errors (each returns before anything looks for a mixer).
 rc=0; out=$("$FLASH" --help 2>&1) || rc=$?
-if [ "$rc" = 0 ] && grep -qF "IT HAS NEVER BEEN USED ON A MIXER" <<< "$out"; then pass "--help (exit 0): IT HAS NEVER BEEN USED ON A MIXER"; else fail "--help: exit $rc"; fi
+if [ "$rc" = 0 ] && grep -qF "IT WRITES THE MIXER'S FLASH" <<< "$out"; then pass "--help (exit 0): IT WRITES THE MIXER'S FLASH"; else fail "--help: exit $rc, or no \"IT WRITES THE MIXER'S FLASH\""; fi
 if [ -n "$SRC" ]; then
     rc=0; "$FLASH" "$SRC" >/dev/null 2>&1 || rc=$?
     [ "$rc" = 2 ] && pass "an IMAGE with no action is a usage error (exit 2)" || fail "an IMAGE with no action: exit $rc, not 2"

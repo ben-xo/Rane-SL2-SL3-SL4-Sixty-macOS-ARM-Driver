@@ -88,7 +88,7 @@ static int step_secs(const KitStep *s) { return s->est == KIT_UNTIMED ? 0 : s->e
 
 /* The intro, before the first step: what to expect, what is needed, what to do. The time, as docs/PHRASES.md
    section 2 gives it, is the steps' times for the model as sixtykit --plan adds them up, on the model the run timed;
-   any other model's is not yet timed, and the intro gives the timed model's beside it. Against the driver's
+   for any other model the intro gives the timed model's, naming it. Against the driver's
    simulator the time is the one run-through that timed it; nothing is needed. */
 void kit_print_intro(const KitModelName *m, BOOL simulated) {
     int guided = 0, automatic = 0, timedTotal = 0;
@@ -119,10 +119,10 @@ void kit_print_intro(const KitModelName *m, BOOL simulated) {
                                                          "para ti, en el Mac, en el mezclador y con su cable. Los últimos son opcionales; ese tiempo "
                                                          "es el de saltarlos."),
                                               minutes(automatic + guided), minutes(automatic), minutes(guided)]
-                      : [NSString stringWithFormat:kit_l(@"What to expect: how long it takes is not yet timed on this model (about %@ on a %s). "
+                      : [NSString stringWithFormat:kit_l(@"What to expect: about %@ on a %s. "
                                                          "The automatic checks come first, then steps for you, at the Mac, at the mixer and with "
                                                          "its cable. The last ones are optional.",
-                                                         @"Qué esperar: cuánto tarda: aún sin cronometrar en este modelo (unos %@ en un %s). "
+                                                         @"Qué esperar: unos %@ en un %s. "
                                                          "Primero las pruebas automáticas, después pasos para ti, en el Mac, en el mezclador y con "
                                                          "su cable. Los últimos son opcionales."),
                                               minutes(timedTotal), tm ? tm->title : "Sixty-Four"]).UTF8String,
@@ -927,7 +927,7 @@ void kit_print_plan(const KitModelName *m) {
                                 guided, minutes(guidedSecs), minutes(autoSecs), longest].UTF8String);
     NSMutableArray<NSString *> *untimed = [NSMutableArray array];
     for (size_t i = 0; i < kKitNSteps; i++) if (applies(&kKitSteps[i], m) && kKitSteps[i].est == KIT_UNTIMED) [untimed addObject:@(kKitSteps[i].key)];
-    if (untimed.count) printf("   %s\n", [NSString stringWithFormat:kit_l(@"Not yet timed, so left out of those times: %@.", @"Aún sin cronometrar, así que fuera de esos tiempos: %@."),
+    if (untimed.count) printf("   %s\n", [NSString stringWithFormat:kit_l(@"With no time of their own, so left out of those times: %@.", @"Sin tiempo propio, así que fuera de esos tiempos: %@."),
                                                                    [untimed componentsJoinedByString:@", "]].UTF8String);
     printf("== [plan] end\n");
     fflush(stdout);

@@ -237,7 +237,7 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.
 # Sixty's), on the installed driver with a mixer attached (install a debug build first, make install DEBUG=1, to
 # also run the debug-only tests). With no mixer, one in its firmware updater, or the simulated mixer on, it
 # stops (exit 2). It builds sixtydump for its live reads and sixtyflash for its read-only firmware checks
-# (--check, which changes nothing). Never run on a mixer yet:
+# (--check, which changes nothing):
 #   make hwtest ARGS="--loopback"   with the loopback set up through the mixer (tools/latency/README.md);
 #                                   add --no-physical to leave out the steps that need someone at the mixer
 #                                   (sleep, unplug and replug)
@@ -247,10 +247,10 @@ hwtest: panel dump apitest latency flash
 # a whole validation pass in one window (tools/validate.sh, the SL drivers' shared script; docs/TEST-DESIGN.md
 # goal 1a): it installs the debug build and then the release package itself (administrator approval once),
 # captures the driver's log, runs every automatic check, the steps at the mixer last, and prints one summary. It
-# opens with the setup and when you're needed (measured times: not yet timed on this model), and checks the setup
+# opens with the setup and when you're needed (the times its device block gives), and checks the setup
 # before the long automatic part; the package installed once before. ARGS="--package <pkg>" tests a given package.
 # "--only-<section>" or "--no-<section>" runs a part of it, which then isn't a full validation; "--help" lists the
-# sections. Never run on a mixer.
+# sections.
 validate: panel dump apitest latency
 	tools/validate.sh $(ARGS)
 

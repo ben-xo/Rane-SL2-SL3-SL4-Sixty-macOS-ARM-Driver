@@ -6,8 +6,9 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Changed
 - Diagnostic-Capture opens a Finder window with its file selected, as the test kit does with its zip, not the file in TextEdit; it no longer says to read the file before attaching it; it, the test kit and the instructions say to run one of the two, not both, as the kit's zip has the diagnostic in it.
-- README.md, README.txt and LEEME.txt advise users of older USB 2 Macs: memory-heavy background work (a video export, a large copy) can cause brief input dropouts, so close it while playing; the driver's 6 ms stays, as a longer offset doesn't help. Measured with an SL 2, not with a mixer.
-- The instructions in the download (README.txt, LEEME.txt), the installer's pages and Install.command say it is a test build and how to help, without a count of the mixers it has been tested on or a list of what has never been tried, which go out of date; the test kit, docs/TESTING-STATUS.md and the release notes keep those.
+- README.md, README.txt and LEEME.txt advise users of older USB 2 Macs: memory-heavy background work (a video export, a large copy) can cause brief input dropouts, so close it while playing; the driver's 6 ms stays, as a longer offset doesn't help.
+- The instructions in the download (README.txt, LEEME.txt), the installer's pages and Install.command say it is a test build and how to help, without a count of the mixers it has been tested on or a list of what has never been tried, which go out of date.
+- The instructions, the installer, the test kit, the issue forms and the tools no longer say what hasn't been tested yet, and the user texts give no evidence tags or where a measurement was made; docs/TO-TEST.md lists what's left to test, by model.
 - The credits in the download, the installer's pages, the commands and the README name both authors of the SL drivers this one is built on, pepelee and Ben XO, with Instagram @benxo beside @pepeleedj.
 
 ### Fixed
@@ -15,10 +16,10 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - The test kit says how to skip each step that waits for something to change, such as connecting the mixer (x and Return), and, when it can't find a mixer, that it is taking the diagnostic instead, which takes up to about 2 minutes, where it was silent.
 - On macOS 12, the Sixty Control Panel's meters line up in one column, as on macOS 13: each started where its channel's name ended.
 - On a Mac with a USB 2 controller, the Sixty Control Panel warns when the input safety offset is under the driver's own (a setting kept from 0.1.x, say), and `sixtypanel status` marks an offset that is a setting and no longer says it allows for the missing early read when it doesn't (bug catalogue entry 27).
-- On a Mac with a USB 2 controller, the driver keeps 256 ms of capture and playback queued, as on USB 3, so a busy moment up to about 250 ms no longer breaks the mixer's output there either (bug catalogue entry 23). Seen on an SL 2, not on a mixer.
-- On a Mac with a USB 2 controller, the driver no longer logs "Capture enqueue refused" as a stream stops: it was the stop's own abort, not a limit of the controller, and hwtest's restarts failed on it (bug catalogue entry 22). Seen on an SL 2, not on a mixer.
-- On a Mac with a USB 3 controller, a busy moment up to about 250 ms no longer breaks the mixer's output either: the driver keeps 256 ms of playback queued, not 128. On an SL 2, a longer one had left Serato in REL playing late for the rest of the set (bug catalogue entry 21). Seen on an SL 2, not on a mixer.
-- On a Mac with a USB 3 controller, a busy moment no longer loses the mixer's input ("N ms not captured"): the driver keeps 256 ms of capture requests queued, not 64, so a stall in the Mac's USB completions up to about 250 ms loses nothing (bug catalogue entry 20). Seen on an SL 2, not on a mixer.
+- On a Mac with a USB 2 controller, the driver keeps 256 ms of capture and playback queued, as on USB 3, so a busy moment up to about 250 ms no longer breaks the mixer's output there either (bug catalogue entry 23).
+- On a Mac with a USB 2 controller, the driver no longer logs "Capture enqueue refused" as a stream stops: it was the stop's own abort, not a limit of the controller, and hwtest's restarts failed on it (bug catalogue entry 22).
+- On a Mac with a USB 3 controller, a busy moment up to about 250 ms no longer breaks the mixer's output either: the driver keeps 256 ms of playback queued, not 128. On an SL 2, a longer one had left Serato in REL playing late for the rest of the set (bug catalogue entry 21).
+- On a Mac with a USB 3 controller, a busy moment no longer loses the mixer's input ("N ms not captured"): the driver keeps 256 ms of capture requests queued, not 64, so a stall in the Mac's USB completions up to about 250 ms loses nothing (bug catalogue entry 20).
 
 ### Changed and fixed, for people working on the driver
 - `make faulttest` builds and runs its test twice, release and debug: the debug build also checks that `sixtydbg`'s capture depth, playback depth and playback reserve take effect from the next stream, and the release build that it refuses them.

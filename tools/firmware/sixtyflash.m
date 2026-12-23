@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * sixtyflash — write a Rane Sixty-series mixer's firmware into its ARM's flash over USB, with Rane's own
- * update sequence. It has never been used on a mixer: everything below comes from Rane's driver code
- * and firmware.
+ * update sequence. Everything below comes from Rane's driver code and firmware.
  *
  *   sixtyflash --update | --check | --backup-only | --leave-updater [options]
  *   sixtyflash --check [--model MODEL] IMAGE
@@ -19,7 +18,7 @@
  *                      This platform has no bootstrap stage to load first (c.f. the SL 2 and SL 3). A
  *                      running mixer's table can be read only in its updater, which only 0x17 starts
  *                      (and 0x17 changes the mixer), so a running mixer is refused. Needs no image
- *     --leave-updater  UNTESTED. For a mixer left in its updater by 0x17 alone (an update that
+ *     --leave-updater  for a mixer left in its updater by 0x17 alone (an update that
  *                      stopped before writing anything): repair the summary table's own CRC and
  *                      restart the mixer into the firmware it already holds, without a reflash
  *   Options, with any action:
@@ -88,7 +87,7 @@
  * unplugged, power lost), leaves the mixer in its updater, where it can be reflashed over USB: the
  * boot program and its own USB firmware are below 0x4000, which the updater refuses to write. That
  * recovery depends on the updater staying intact, which is read from Rane's code and the SL 4's
- * firmware and has never been tried on a Sixty-series mixer.
+ * firmware [inferred].
  *
  * Transport. A running mixer is reached through the HAL driver's 'sixh' passthrough
  * (tools/SixtyPassthrough.h), so the driver must be installed and no other 'sixh' client (sixtypanel,
@@ -862,7 +861,8 @@ static bool finish_and_check(const flash_model_t *m, uint64_t updater_id, const 
     return true;
 }
 
-/* --leave-updater: write back the box's own table with 0x17's mark undone, then 0x16. Untested. */
+/* --leave-updater: write back the box's own table with 0x17's mark undone, then 0x16. That the boot program then
+   starts the firmware is [inferred] from the SL 4's (docs/SIXTY-COMMANDS.md, "The boot program and the updater"). */
 static int leave_updater(const flash_model_t *m, uint64_t updater_id, const devtable_t *dev, bool check, bool yes) {
     uint8_t fixed[PAGE];
     if (dev->valid_crc) {
@@ -881,7 +881,7 @@ static int leave_updater(const flash_model_t *m, uint64_t updater_id, const devt
         if (rest[i] != 0xFF) { printf("the table sector holds data after the table (at 0x%05zx), which rewriting the table would erase; not doing it\n", TABLE_FLASH + PAGE + i); return 1; }
 
     printf("the mixer's table differs from a valid one only by the mark 0x17 leaves (byte 0x0A one higher).\n"
-           "UNTESTED: sixtyflash can rewrite the table page with that byte put back (erasing and writing flash\n"
+           "sixtyflash can rewrite the table page with that byte put back (erasing and writing flash\n"
            "sector 4, 0x4000-0x4FFF) and restart the mixer (0x16). If its other sections are intact it then runs\n"
            "the firmware it already has; if not, it stays in its updater, as now.\n");
     if (check) return EXIT_WOULD_WRITE;
@@ -906,7 +906,7 @@ static void usage(FILE *out, const char *argv0) {
                     "  --check          say what --update would do; change nothing (--dry-run is the same)\n"
                     "  --backup-only    save the table of a mixer already in its updater (a read, 0x15); never writes\n"
                     "                   the flash; a running mixer is refused (its table is read only in the updater)\n"
-                    "  --leave-updater  UNTESTED: restart a mixer that 0x17 alone left in its updater\n"
+                    "  --leave-updater  restart a mixer that 0x17 alone left in its updater\n"
                     "options, with any action: --model MODEL, --firmware PATH, --wait SECONDS\n"
                     "options for the actions that change the mixer: --force, --yes with --update; --yes with\n"
                     "--leave-updater (--check and --backup-only change nothing, and take neither)\n", argv0, argv0);
@@ -918,15 +918,15 @@ static int usage_error(const char *argv0, const char *why) {
     return 2;
 }
 
-/* --help: what it does, and that it is untried. */
+/* --help: what it does, and that it writes the mixer's flash. */
 static void help(const char *argv0) {
     printf("sixtyflash: write a Rane Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight's firmware over USB, with\n"
            "Rane's own update sequence (0x17, 0x15, 0x14, 0x16).\n"
            "\n"
-           "IT HAS NEVER BEEN USED ON A MIXER. No Sixty-series mixer has been available to try it on. What it\n"
-           "does comes from Rane's driver code and firmware. If an update stops part way, the mixer should stay\n"
-           "in its firmware updater, which sixtyflash can write again: that recovery depends on the updater\n"
-           "staying intact, which is read from Rane's code but has never been tried on a Sixty-series mixer.\n"
+           "IT WRITES THE MIXER'S FLASH. Run it only as a step in a run plan a maintainer approves. What it does\n"
+           "comes from Rane's driver code and firmware. If an update stops part way, the mixer should stay in its\n"
+           "firmware updater, which sixtyflash can write again: that recovery depends on the updater staying\n"
+           "intact, which is read from Rane's code.\n"
            "\n");
     usage(stdout, argv0);
     printf("\n"
@@ -948,7 +948,7 @@ static void help(const char *argv0) {
            "                   runs, or that isn't Rane's known build for the model (it must pass every other check)\n"
            "  --yes            with --update or --leave-updater: don't ask before changing the mixer\n"
            "  --wait SECONDS   wait up to this long for the mixer to be connected\n"
-           "  --leave-updater  UNTESTED: restart a mixer that 0x17 alone left in its updater, without a reflash\n"
+           "  --leave-updater  restart a mixer that 0x17 alone left in its updater, without a reflash\n"
            "  --help           this\n"
            "\n"
            "Images come from your own copy of Rane's drivers: tools/firmware/extract-sixty-firmware.py. Exit status:\n"
@@ -1137,7 +1137,7 @@ int main(int argc, char **argv) {
                "     and check the mixer comes back running %u.%02u.\n"
                "If anything fails after step 1 (or the cable is pulled), the mixer stays in its updater and sixtyflash\n"
                "can be run again: the updater itself can't be overwritten. This is from the analysis of Rane's\n"
-               "code and has never been tried on a Sixty-series mixer.\n", im.maj, im.min);
+               "code.\n", im.maj, im.min);
         if (check) { printf("check: would update %u.%02u -> %u.%02u\n", r.maj, r.min, im.maj, im.min); return EXIT_WOULD_WRITE; }
         if (!confirm(yes)) { printf("nothing changed\n"); return 1; }
 
@@ -1200,7 +1200,7 @@ int main(int argc, char **argv) {
         printf("check: would write the firmware %u.%02u (every section) and restart the mixer\n", im.maj, im.min);
         uint8_t fixed[PAGE];
         if (have_dev && table_only_marked_by_0x17(&dev, fixed))
-            printf("(its table carries only 0x17's mark: --leave-updater, untested, could restart it without writing the firmware)\n");
+            printf("(its table carries only 0x17's mark: --leave-updater could restart it without writing the firmware)\n");
         updater_close();
         return EXIT_WOULD_WRITE;
     }
@@ -1208,7 +1208,7 @@ int main(int argc, char **argv) {
     if (was_updater) {
         printf("\nsixtyflash will write every section of %u.%02u, table first, read the table back, send 0x16 and check the\n"
                "mixer comes back running it. If anything fails it stays in its updater and sixtyflash --update can be run again.\n"
-               "This is from the analysis of Rane's code and has never been tried on a Sixty-series mixer.\n", im.maj, im.min);
+               "This is from the analysis of Rane's code.\n", im.maj, im.min);
         if (!confirm(yes)) { updater_close(); printf("nothing changed\n"); return 1; }
     }
 

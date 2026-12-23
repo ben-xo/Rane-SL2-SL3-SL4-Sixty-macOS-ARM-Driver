@@ -6,8 +6,8 @@
 # The images go to /Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware, next to the HAL driver: a plain
 # folder that coreaudiod ignores and that survives reinstalling the driver (Uninstall.command
 # removes it). The driver itself never reads it — it only reports a mixer in its firmware updater;
-# writing firmware is done by sixtyflash (`sixtyflash --update --firmware PATH` reads from elsewhere), which has
-# never been used on a mixer.
+# writing firmware is done by sixtyflash (`sixtyflash --update --firmware PATH` reads from elsewhere), only as
+# a step in a run plan a maintainer approves.
 #
 # The images are taken from your own copy of Rane's official drivers (see
 # tools/firmware/extract-sixty-firmware.py); they are not distributed with this project.

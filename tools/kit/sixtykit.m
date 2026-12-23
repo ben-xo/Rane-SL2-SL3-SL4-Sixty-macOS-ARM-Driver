@@ -20,9 +20,8 @@
  * It sends the mixer only the read-only queries sixtydump and sixtypanel make (0x01, 0x0a, 0x13, 0x45) and the
  * MIDI Serato DJ Pro 2.5.5 sends on every connect (the model's init_midi_string; on the Sixty-Four the
  * handshake request, with a random challenge): kit.m checks every send, and stops the kit on any other. It
- * plays test tones at -30 dBFS unless told lower or a little higher (--level, -60 to -20 dBFS). It has never
- * been run on a mixer. What the tester reads is in English or Spanish, by the Mac's language; the results stay
- * English.
+ * plays test tones at -30 dBFS unless told lower or a little higher (--level, -60 to -20 dBFS). What the tester
+ * reads is in English or Spanish, by the Mac's language; the results stay English.
  */
 #import "kit.h"
 #include <dlfcn.h>
@@ -34,7 +33,6 @@
 static void help(FILE *f) {
     fprintf(f,
         "sixtykit %s: the Rane Sixty-series community test kit (docs/COMMUNITY-TESTING.md)\n"
-        "Tested on one Sixty-Four (#8) and one Sixty-Eight (#11) so far; the Sixty-One and Sixty-Two have never been tried.\n"
         "\n"
         "usage: sixtykit [--out DIR] [--level DBFS] [--fresh]\n"
         "       sixtykit --simulate MODEL [--answers FILE] [--out DIR] [--fresh]\n"
@@ -434,8 +432,8 @@ int main(int argc, char **argv) {
 
     /* A real run: say what it is, then find the mixer, asking the tester to connect it if it isn't; if it never comes
        right, the diagnostic is saved instead, to attach to an issue. */
-    printf("%s\n", kit_l(@"Rane Sixty-series test kit: tested on one Sixty-Four and one Sixty-Eight so far. Thank you for trying it.",
-                         @"Kit de pruebas Rane serie Sixty: de momento probado con un Sixty-Four y un Sixty-Eight. Gracias por probarlo.").UTF8String);
+    printf("%s\n", kit_l(@"Rane Sixty-series test kit. Thank you for testing: your results help.",
+                         @"Kit de pruebas Rane serie Sixty. Gracias por probarlo: tus resultados ayudan.").UTF8String);
     id<KitBackend> be = kit_real_backend();
     NSString *dir = out ? @(out) : [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop"];
     const SixtyModel *sm = sixty_model_for_pid(kit_preflight(be, dir));

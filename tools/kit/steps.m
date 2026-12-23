@@ -2473,11 +2473,11 @@ const size_t kKitNQuestions = sizeof kKitQuestions / sizeof kKitQuestions[0];
 #define TWO_PORTS (KM62S | KM64 | KM68)
 
 /* What runs when: a phase, guided or automatic, and for the plan its time and the longest wait. A step's time is
-   what it took in the one run timed so far, #8's [measured: a Sixty-Four, kit 0.1.1, macOS 27.2.1, Apple silicon;
+   what it took in #8's run [measured: a Sixty-Four, kit 0.1.1, macOS 27.2.1, Apple silicon;
    its results' steps[].seconds, rounded], whose whole run took 18 min (1079 s from its first report to its last). An
-   optional step's time is what declining it took there, as #8 did; doing one hasn't been timed. (phys.changeover came
+   optional step's time is what declining it took there, as #8 did (doing one: docs/TO-TEST.md, "Timings"). (phys.changeover came
    later: declining it is one answer, taken as 3 s.) KIT_UNTIMED marks a
-   step no run has timed yet (the Sixty-Four doesn't run it), which the kit's times leave out and say so. */
+   step with no measured time (the Sixty-Four doesn't run it), which the kit's times leave out and say so. */
 #define START(t)           .phase = KitPhaseStart, .kind = 'g', .est = (t)
 #define AUTO(t)            .phase = KitPhaseAuto, .kind = 'a', .est = (t)
 #define GUIDED(ph, t, w)   .phase = (ph), .kind = 'g', .est = (t), .wait = (w)

@@ -24,7 +24,6 @@
 #   --simulate MODEL  canned answers in place of every probe (sixty-one, sixty-two, sixty-four, sixty-eight):
 #                     nothing on this Mac is read but the names it must keep out. For make kittest.
 #
-# Not yet run with a mixer: no Sixty-series mixer has been available.
 set -uo pipefail
 
 # >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
