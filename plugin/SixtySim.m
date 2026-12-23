@@ -367,7 +367,7 @@ static bool sim_hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *re
     bool accepted = true;
     if (sim_answer(q, r)) {
         usleep((useconds_t)((sim_rp(SIM_RP_REPLY) ? g_sim_rpf.reply_ms : SIMDATA_REPLY_MS) * 1000));
-        accepted = !reply_refused(r[0]);
+        accepted = !reply_refused(r);
     }
     if (reply_out) {
         memcpy(reply_out, r, HID_REPORT_LEN);

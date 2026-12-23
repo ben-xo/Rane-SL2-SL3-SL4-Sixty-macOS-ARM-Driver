@@ -594,10 +594,6 @@ static uint64_t *unsol_cursor(pid_t pid) {
     return &g_unsol_readers[oldest].cursor;
 }
 
-/* A reply that says the box did not do the command: 0xFF it doesn't have it, 0xFE its main processor
-   refused the arguments, 0xFD its firmware updater is busy with the other USB port's update. */
-static bool reply_refused(uint8_t op) { return op >= 0xFD; }
-
 /* ============================================================================
  * USB & HID Engine
  * ============================================================================ */
@@ -613,6 +609,13 @@ static bool first_seen(uint32_t seen[8], uint8_t v) {
     return !(was & bit);
 }
 
+/* How the driver reads what comes back on the HID IN pipe (reply_refused, reply_is_awaited, report_is_boxs), shared
+   with the other drivers; under the name it uses for the EEPROM write. The mixers have no EEPROM write
+   (docs/SIXTY-COMMANDS.md lists none): 0x02, the SL boxes', names it, so the shared rule takes a rejection with a stale
+   tag for an answer only while a client's 0x02 is awaited. */
+#define CMD_EEPROM_WRITE 0x02
+#include "engine/hid-rules.inc.m"
+
 /* An unsolicited report from the box: note what it says about the box, and queue it for clients. */
 static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
     if (b[0] == SIXTY_REPORT_HIDI) {
@@ -626,8 +629,8 @@ static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
     } else if (b[0] == SIXTY_REPORT_BRIDGE) {
         /* A packet from the computer on the other port, for this computer's clients. */
         unsol_push(b);
-    } else if (b[1] == 0x1C && b[2] == 0xC5 && b[3] == 0x00) {
-        /* A report of the mixer's own (1C C5 00 where a reply has its tag) of a type not known here: not for clients. */
+    } else if (report_is_boxs(b)) {
+        /* A report of the mixer's own (report_is_boxs) of a type not known here: not for clients. */
         if (first_seen(g_unknown_reports, b[0]))
             LOG("The mixer sent a report of a type the driver doesn't know: 0x%02x (%02x %02x %02x %02x %02x %02x "
                 "%02x %02x, not passed on; logged once a connection)",
@@ -660,12 +663,11 @@ static void hid_read(void) {
             uint32_t rseq = 0;
             memcpy(&rseq, b + 1, 4);
 
-            /* The awaited reply: its command (or a refusal) with its tag. (The mixer's own reports carry
-               1C C5 00 and a product ID in place of a tag, whatever the model, and the driver's tags count
-               up from 1, so a report can't look like a reply.) */
+            /* The awaited reply: its command (or a refusal) with its tag (reply_is_awaited). (The mixer's own reports
+               carry 1C C5 00 and a product ID in place of a tag, whatever the model, and the driver's tags count up
+               from 1, so a report can't look like a reply.) */
             pthread_mutex_lock(&g_reply_mtx);
-            bool reply = atomic_load(&g_waiting) && rseq == g_wait_seq &&
-                         (b[0] == g_wait_cmd || reply_refused(b[0]));
+            bool reply = atomic_load(&g_waiting) && reply_is_awaited(b, rseq, g_wait_cmd, g_wait_seq);
             if (reply) {
                 /* Hand it to hid_cmd and wake it. */
                 memcpy(g_reply_buf, b, HID_REPORT_LEN);
@@ -760,7 +762,7 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
         }
         if (got) {
             if (reply_out) memcpy(reply_out, g_reply_buf, HID_REPORT_LEN);
-            accepted = !reply_refused(g_reply_buf[0]);
+            accepted = !reply_refused(g_reply_buf);
         } else {
             accepted = false;
             if (reply_out) memset(reply_out, 0, HID_REPORT_LEN);
@@ -3223,7 +3225,7 @@ static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
             pthread_mutex_lock(&g_mutex);
             answered = usb_ensure_hid() && hid_cmd(req[0], req + 5, HID_MAX_ARGS, reply, req + 1);
             pthread_mutex_unlock(&g_mutex);
-            if (reply_refused(reply[0])) answered = true;
+            if (reply_refused(reply)) answered = true;
 
             /* Keep the reply for this client's next read of 'sixh', in its own slot or else the
                slot used least recently. */

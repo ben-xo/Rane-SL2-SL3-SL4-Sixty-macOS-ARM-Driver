@@ -23,6 +23,7 @@ static void keep(const char *fmt, ...) {
 
 typedef void (^Done)(IOReturn, NSUInteger);
 static bool mixer_answers;
+static uint8_t mixer_refuses;   // the mixer answers with this refusal (0: with the command)
 static uint8_t last_cmd[HID_REPORT_LEN];
 static Done pending;       // the read the driver keeps queued
 static NSMutableData *pending_buf;
@@ -54,6 +55,7 @@ static void mixer_sends(uint8_t type, uint8_t first) {
     if (mixer_answers) {
         uint8_t r[HID_REPORT_LEN] = {0};
         memcpy(r, last_cmd, 5);
+        if (mixer_refuses) r[0] = mixer_refuses;
         NSData *d = [NSData dataWithBytes:r length:sizeof r];
         dispatch_async(g_q, ^{ from_mixer(d.bytes); });
     }
@@ -114,6 +116,12 @@ int main(void) { @autoreleasepool {
     mixer_sends(0x3A, 0x55); mixer_sends(0x3A, 0x55);
     check("the same type is logged again, once", lines == 3 && strstr(line, "0x3a ("));
     check("and a command is still answered", hid_cmd(SIXTY_CMD_VERSION, NULL, 0, reply, NULL));
+    mixer_refuses = 0xFE;
+    check("a refusal of 0xFD to 0xFF, with the command's tag, refuses it", !hid_cmd(SIXTY_CMD_VERSION, NULL, 0, reply, NULL) && reply[0] == 0xFE);
+    mixer_refuses = 0;
+    static uint8_t zero_tag[HID_REPORT_LEN] = { 0x47 };   // a report type no mixer sends, its tag bytes zero
+    dispatch_sync(g_q, ^{ from_mixer(zero_tag); });
+    check("a report with a zero tag is the mixer's own: logged once as one", lines == 4);
 
     // Each of the driver's own properties is in the list the HAL reads: one left out can't be read or set by any client.
     AudioObjectPropertyAddress pa = { kAudioObjectPropertyCustomPropertyInfoList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
