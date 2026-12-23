@@ -315,3 +315,13 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    with a stand-in refusing playback more than 150 frames ahead, 143 taken and 113 left out once, the frames and their positions
    in a row; 128 on EHCI; on the code before, 128 are taken and it fails. From the SL 2's `8c3c0af` (its entry 100). Not yet
    shown on a Sixty-series mixer.
+22. **On a USB 2 controller, a stream's stop could log "Capture enqueue refused … 63 ahead".** Symptom: none reported on a mixer; on an
+   SL 2 on a 2010 MacBook Air (EHCI, macOS 12.7.6), 7 such lines in 143 streams, and hwtest's "restarts" failed when one fell in
+   its streams [measured there]. Cause: the stop turns the stream off (`g_io_running`, the generation), then aborts the pipes; a
+   capture completion already running re-queued its request into that window, and the abort refused it. Every refusal came in
+   the last 0.06 to 0.11 s of its stream; "63 ahead" was just a steady-state request's distance [measured there]. Not a limit of
+   the controller: with the debug hooks 0xFA to 0xFC (`sixtydbg capdepth`, `caplead`, `playdepth` here) it took capture 96 and
+   256 deep and playback 256 deep, refusing nothing [measured there]. This driver's stop is the same [read]. Fix: a request
+   refused once the stream has stopped is the stop's own: capture (`cap_submit_for`) and playback (`dp_submit`) return without a
+   word. Test: none here can make the abort race on demand; on the SL 2's Mac, hwtest's restarts with no such line. From the SL
+   2's `65a5379` (its entry 101). Not yet shown on a Sixty-series mixer.
