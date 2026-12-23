@@ -9,7 +9,9 @@
 //   - the meters: 20 updates a second, falling 180 dB a second, one colour for the level; drawn outside SwiftUI, a meter's bar
 //     covers its level's share of its width, a move under a pixel changes no layer, and 100 ticks of 22 meters cost under
 //     100 ms of CPU;
-//   - the Sound Settings link, for this macOS (the macOS 12 one only on macOS 12).
+//   - the Sound Settings link, for this macOS (the macOS 12 one only on macOS 12);
+//   - the macOS 12 views (Legacy), which a newer Mac doesn't otherwise run: System Preferences' Sound pane, and a Sixty-Four's
+//     window drawn with their own layout.
 
 import AppKit
 import Combine
@@ -121,6 +123,26 @@ enum ControlPanelTest {
         let pane: String
         if #available(macOS 13, *) { pane = "x-apple.systempreferences:com.apple.Sound-Settings.extension" } else { pane = "x-apple.systempreferences:com.apple.preference.sound" }
         check("the Sound Settings link on this macOS", SixtyDriver.soundSettings?.absoluteString ?? "none", pane)
+        // The macOS 12 views (Legacy), which a newer Mac doesn't otherwise run: System Preferences' Sound pane, and the window
+        // drawn with its own layout (the sections a plain stack, each row an HStack), as tall as the macOS 13 one or taller.
+        let drawn13 = render(connected(0))
+        Legacy.views = true
+        check("macOS 12: the Sound pane's link", SixtyDriver.soundSettings?.absoluteString ?? "none", "x-apple.systempreferences:com.apple.preference.sound")
+        let drawn12 = render(connected(0))
+        check("macOS 12: the window drawn with its own layout",
+              drawn12.map { $0.pixelsWide > 200 && $0.pixelsHigh > 200 && $0.pixelsHigh != drawn13?.pixelsHigh ? "drawn" : "\($0.pixelsWide) x \($0.pixelsHigh)" } ?? "not drawn", "drawn")
+        Legacy.views = false
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
+    }
+    /// The window's content for a state, drawn without showing it. The model's own refresh doesn't run meanwhile (no run loop),
+    /// so the state stays the one given.
+    @MainActor static func render(_ state: PanelState) -> NSBitmapImageRep? {
+        let model = PanelModel(); model.state = state
+        let view = NSHostingView(rootView: PanelView(model: model).background(Color(nsColor: .windowBackgroundColor)))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
+        window.title = "Sixty Control Panel"; window.contentView = view; window.setContentSize(view.fittingSize); view.layoutSubtreeIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return rep
     }
 }
