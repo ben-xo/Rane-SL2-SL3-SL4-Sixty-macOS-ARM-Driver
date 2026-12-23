@@ -197,6 +197,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `plugin/SixtyDevice.m`, `tools/tests/usbfaulttest.m`, `docs/SIXTY-AUDIO-ENGINE.md` | the SL 2's `fix/meters-1.5.1`: `81a0445` | `hid_read`'s completion checks that it wasn't aborted and that its pipe is the open one before it reads the buffer; the test's stand-in keeps the HID read's completion and runs it after an unplug whose abort or destroy throws | none but the names; catalogue entry 26 |
 | `plugin/SixtyDevice.m`, `docs/SIXTY-AUDIO-ENGINE.md` | the SL 2's `fix/meters-1.5.1`: `0aa9279` | `relist_if_hal_stale` logs, while a stream runs, the input offset the HAL read and the driver's, and that the device is set up again once nothing has streamed for a second | none but the names; entry 19, this driver's copy of the SL 2's 98, says so |
 | `tools/tests/reporttest.m` | the SL 2's `fix/meters-1.5.1`: `5bfaf88` | the test checks that the driver's custom property list fits its 16 entries, and reads it into no more than that | none but the names (the SL 2's `tools/test-reports.m`); this driver declares 6 |
+| `tools/check-macos-calls.sh` | the SL 2's `fix/meters-1.5.1`: `7290b14` | its header says a method is checked by its name only, and what that catches | none |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and
