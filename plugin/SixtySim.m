@@ -589,7 +589,7 @@ static void sim_turn_on(const SixtyModel *m, bool z, int port, SimRpLoad *rp) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, SETTLE_CHECK_MS * NSEC_PER_MSEC), g_hotplug_q, ^{
         if (!sim_on() || atomic_load(&g_sim_session) != session) return;
         pthread_mutex_lock(&g_mutex);
-        request_state();
+        reports_on();
         pthread_mutex_unlock(&g_mutex);
         if (sim_rp(SIM_RP_REPORTS)) dispatch_async(g_sim_q, ^{ sim_rp_start(session); });
     });

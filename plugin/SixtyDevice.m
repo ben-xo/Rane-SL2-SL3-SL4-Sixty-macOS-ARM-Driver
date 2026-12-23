@@ -848,8 +848,9 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
 
 /* The mixer's reports (Hidi 0x40, port 0x46/0x49 and bridge 0x43, queued for clients by hid_read) come
    only once 0x36 has enabled them. The box clears the enable at every connect, and drops reports
-   raised while it is off. */
-static void request_state(void) {
+   raised while it is off. Enable them, and only that: no state dump is asked for (c.f. the SL 4's
+   request_state, which also asks for one, for its decks' thru, which the mixers don't have). */
+static void reports_on(void) {
     uint8_t enable[1] = { 1 };   /* exactly 1: the box takes any other value as "off" */
     hid_cmd(SIXTY_CMD_REPORTS, enable, 1, NULL, NULL);
 }
@@ -897,7 +898,7 @@ static void refresh_hw_status(void) {
         ST_LOCK(); g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0; ST_UNLOCK();
     }
     /* The reports. */
-    request_state();
+    reports_on();
 }
 
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {
@@ -2969,7 +2970,7 @@ static void relist_if_safety_changed(void) {
 static void settle_check(void) {
     if (!atomic_load(&g_box_present)) return;   /* unplugged meanwhile */
     pthread_mutex_lock(&g_mutex);
-    if (usb_ensure_hid()) request_state();
+    if (usb_ensure_hid()) reports_on();
     pthread_mutex_unlock(&g_mutex);
 }
 
