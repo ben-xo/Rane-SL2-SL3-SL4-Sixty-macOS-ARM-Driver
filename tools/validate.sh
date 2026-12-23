@@ -30,7 +30,7 @@
 # Everything goes to build/validate-<date>-<time>/ too: this run's output, each step's (numbered, for sorting),
 # the driver's log, and timings.txt: each phase, the steps at the box, the Serato step and the whole run (with
 # hwtest's own, hwtest-timings.txt), which the summary's last block sets against the times above
-# (tools/timings.sh --compare), with lines for the maintainers where they are not yet timed or off by
+# (tools/timings.sh --compare), with lines for the maintainers where there is none or it is off by
 # a quarter. The summary, which people paste, gives the home folder as ~.
 # Exit status: 0 = nothing failed, 1 = something failed, 2 = not run (no box or no driver when it starts).
 set -u
@@ -56,15 +56,15 @@ LOOP_CABLE=""
 LOOP_AT="Set the leftmost channel's selector to USB 1-2, with its fader up and every other channel down (each model's positions: tools/latency/README.md)"
 [ -n "${SL_LOOP_OUT:-}${SL_LOOP_IN:-}" ] &&
     LOOP_AT="Set the mixer to bring the Mac's USB output ${SL_LOOP_OUT:-1} back on its USB input ${SL_LOOP_IN:-11}, with every other channel down"
-# When the person is needed: not yet timed. No validate run on a Sixty-series mixer exists (#8 was a test kit
-# run, not a validate run), so the prologue says so instead of giving times.
+# When the person is needed, and how long the run takes ("" = no measured time: the prologue gives none;
+# docs/TO-TEST.md, "Timings").
 AT_BOX_AFTER_MIN=""
 AT_BOX_FOR_MIN=""
 RUN_MIN=""
 RTLAT_ARGS=("${SL_LOOP_OUT:-Deck 1 Out L}" "${SL_LOOP_IN:-Record In L}" 20 64)   # rtlat's out channel, in channel (the loop's),
                                                                                  # clicks and IO buffer
 RTLAT_REF=""                                 # the round trip measured before at that buffer, at each rate
-                                             # ("<Hz>:<ms> ..."): none, as no validate has run on a mixer
+                                             # ("<Hz>:<ms> ..."; "" = none to compare with)
 PRE_CHECKS=('! ./sixtypanel status 2>/dev/null | grep -q "SIMULATED MIXER" || { echo "not run: the debug driver'"'"'s simulated mixer is on (sixtysim off first)"; exit 2; }')
                                              # commands run first; any failure stops the run: not against the simulator
 EXTRA_CHECKS=()                              # commands, after the debug hwtest: none (hwtest runs the stop stress)
@@ -581,8 +581,7 @@ elif [ -n "$RUN_MIN" ]; then
     echo "phase $(phase_letter $K) (hwtest on the release package), and take $(about_min "$AT_BOX_FOR_MIN"). The whole run takes $(about_min "$RUN_MIN")."
 else
     echo "When you're needed: after Return below, it asks for administrator approval once, checks the setup, and then"
-    echo "works by itself until the steps at the box, in phase $(phase_letter $K) (hwtest on the release package). How long it takes is"
-    echo "not yet timed on this model."
+    echo "works by itself until the steps at the box, in phase $(phase_letter $K) (hwtest on the release package)."
 fi
 ! asked serato || echo "Then, last, the $SERATO step: it opens by itself; quit it when asked."
 together || say_awake
@@ -739,7 +738,7 @@ nt=$( { for r in "${RESULTS[@]}"; do IFS=$US read -r s name detail <<< "$r"; [ "
 [ -n "$nt" ] && { echo "Not tested:"; echo "$nt" | grep -v '^$' | no_home | wrap; }
 [ -z "$(not_asked_for)" ] || echo "Not asked for: $(not_asked_for)"
 cat "$RUN/configuration.txt" 2>/dev/null || echo "Configuration: $DEV (no hwtest ran)"
-# The run's times against the device block's, with lines for the maintainers where they're not yet timed or off.
+# The run's times against the device block's, with lines for the maintainers where there is none or it is off.
 if together; then
     echo "Run $([ -z "$RANE_TOGETHER_WITH" ] || echo "at the same time as the $RANE_TOGETHER_WITH ")by tools/validate-together.sh, so its times aren't compared."
 elif [ -n "$(not_asked_for)" ]; then
