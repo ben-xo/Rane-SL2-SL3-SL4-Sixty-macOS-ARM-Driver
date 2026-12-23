@@ -11,6 +11,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - The credits in the download, the installer's pages, the commands and the README name both authors of the SL drivers this one is built on, pepelee and Ben XO, with Instagram @benxo beside @pepeleedj.
 
 ### Fixed
+- The Sixty Control Panel's level meters are green up to -12 dB, yellow up to -3 dB and red above, each part in its own colour, as in 0.1.x; in 0.2.0 the whole bar took the colour of its level.
 - The test kit says how to skip each step that waits for something to change, such as connecting the mixer (x and Return), and, when it can't find a mixer, that it is taking the diagnostic instead, which takes up to about 2 minutes, where it was silent.
 - On macOS 12, the Sixty Control Panel's meters line up in one column, as on macOS 13: each started where its channel's name ended.
 - On a Mac with a USB 2 controller, the Sixty Control Panel warns when the input safety offset is under the driver's own (a setting kept from 0.1.x, say), and `sixtypanel status` marks an offset that is a setting and no longer says it allows for the missing early read when it doesn't (bug catalogue entry 27).
