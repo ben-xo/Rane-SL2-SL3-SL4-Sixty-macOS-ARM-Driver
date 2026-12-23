@@ -17,7 +17,8 @@ don't copy changes to another one or suggest it.
   or Spanish, the same way in all four drivers.
 - `docs/COMMUNITY-TESTING.md` is how owners test: the diagnostic, the issue forms, the test script and the
   test kit; `docs/OPEN-QUESTIONS.md` is every open fact, by ID, and the kit's specification; `docs/KIT-RESULTS.md`
-  the kit's results file; `docs/FIELD-FIRMWARE.md` the firmware each test report's mixer runs.
+  the kit's results file; `docs/FIELD-FIRMWARE.md` the firmware each test report's mixer runs; `docs/TO-TEST.md`
+  what is still to be tested on a mixer, by model, and the only place for it.
 - `docs/SIMULATOR.md` is the simulated mixer: a debug build's stand-in for a mixer, for running the driver and
   its clients with no mixer, its facts file, what it can't show, and a run-through walkthrough.
 - `docs/TESTING-STATUS.md` is the text of the pinned "Sixty testing: status" issue testers subscribe to, and
@@ -52,6 +53,8 @@ docs when it has, with the test configuration.
 | `tools/sixtydump.m`, `tools/firmware/` | Read-only status and flash-table dump (in the package), the firmware extractor and the flasher (in the repository only: no firmware tool is in the package or the download, `PLAN.md` decision 5, check-package check 6) |
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
+| `tools/validate.sh` | A whole validation pass in one run (`make validate`): builds, installs, hwtest, one summary |
+| `tools/device.sh` | The device's facts, one name each (its CoreAudio name, log subsystem, tools, package), for the scripts that source it |
 | `tools/sixtyapitest.c` | An Api framework checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/tests/` | Host-side tests that need no mixer (`make captest`, `reporttest`, `faulttest`, `sixctest`, `apisettest`, `miditest`, `midipushtest`, `sixstest`, `simtest`, `mixtest`, `usbmatchtest`); `make hosttests` runs them all, with the kit's, the control panel's and the flasher's, and `make package` runs it first |
 | `tools/kit/` | The community test kit, `sixtykit` (`make kit`): its steps, its safety gate on what it sends, the real backend and the simulation; `kittest.py` (`make kittest`), `ingest.py` for maintainers, and the results schema (`docs/COMMUNITY-TESTING.md`, `docs/KIT-RESULTS.md`) |
@@ -88,7 +91,7 @@ target in the `Makefile` says what it builds.
 - **The test kit and `sixtydiag` never run `sixtyflash`, not even `--check`**, and run `sixtydump` only read-only:
   testers are never asked to run a flasher. `make kittest` checks their sources, and every program each simulated
   run of the kit started (`captures/programs.txt`).
-- **Recovery from an interrupted update is [inferred], never tried:** the updater lives in flash it refuses
+- **Recovery from an interrupted update is [inferred]:** the updater lives in flash it refuses
   to write and checks every section at each reset, so an interrupted update should leave the mixer in the
   updater, where `sixtyflash` can write it again. `sixtyflash` keeps Rane's sequence and every check the SL
   flashers have; keep them in any change to it.
@@ -227,7 +230,8 @@ that shape the design:
 **Tools**
 - Test scripts print a clear PASS or FAIL. Match log lines on text that can't also appear in a counter line.
 - Tools that only read the mixer go through the driver's passthrough, so they work while the driver runs.
-- A tool that has never run on a mixer says so in its `--help` and its docs.
+- What is still to test goes in `docs/TO-TEST.md`, never in a tool's `--help`, output or docs (`docs/PHRASES.md`,
+  "What is still to be tested").
 
 ## Rules shared with the SL 2, SL 3 and SL 4 drivers
 
@@ -290,10 +294,9 @@ and 6. Which tests each kind of change needs:
   `tools/sim/simdata.json`, with its evidence tag.
 - `make hwtest` runs the hardware tests in one go; read `tools/latency/README.md` for the setup. With no mixer
   it runs only the checks that need none and stops.
-- `make validate` (`CONTRIBUTING.md`, section 6; the SL drivers' script, with the Sixty's device block) has
-  never run on a mixer, as none has been available. It is not the testers' route (the test kit is), it doesn't
-  check an install and uninstall on a Mac with no mixer (`make runthrough` does), and it doesn't run against
-  the simulated mixer (hwtest refuses it).
+- `make validate` (`CONTRIBUTING.md`, section 6; the SL drivers' script, with the Sixty's device block) is not
+  the testers' route (the test kit is), it doesn't check an install and uninstall on a Mac with no mixer (`make
+  runthrough` does), and it doesn't run against the simulated mixer (hwtest refuses it).
 - Audio changes: the loopback through the mixer (USB out to a channel, the channel to the record bus, the
   record bus back to USB in: `tools/latency/README.md`; measured on a Sixty-Four, [inferred] on the others). Then
   `tools/latency/dptest.sh` and `tools/latency/restartcheck.sh`, both PASS, and `rtlat` if latency could have
