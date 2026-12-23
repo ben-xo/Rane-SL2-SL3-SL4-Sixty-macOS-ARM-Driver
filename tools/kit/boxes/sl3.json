@@ -1,0 +1,637 @@
+{
+  "comment": "The SL 3's table for the shared test kit (tools/kit/gen-boxes.py), from the SL 3 driver's own kit (tools/kit/sl3kit.sh, its device block) and its docs/OPEN-QUESTIONS.md, whose rows the questions are, in order, with the step that answers each as its \"Kit step\" column gives it. The rows are that kit's steps with its keys (auto.*, guided.*, special.*), in the shared kit's phases: the automatic checks; Serato at the Mac; at the mixer the box is cabled to, the tone and the power supply; the special setups, optional; the diagnostic. Times: the SL 3's kit gives three: the silent stream is 10 s, as sl3panel stream is told; Serato's track is about a minute (a step with prompts around it, so untimed); its diagnostic took 8.1 s with no SL 3 attached (its docs/COMMUNITY-TESTING.md, \"Timings\"). Every other step is untimed. The SL 3 has no record bus: guided.tone is the listening step, a tester at the mixer saying whether they hear it; with the loopback cable in (the SL 3 driver's tools/validate.sh, whose leave-out file says \"listening\"), the same row measures the tone on the cable's input instead (capture: cable), and Serato's track is judged on screen. auto.stream records the inputs' peaks the panel prints, which macOS turns to silence when it refuses the microphone (the step says so in their place); auto.padbyte reads the driver's own count, which it doesn't. The panel's labels are as the SL 3 driver's sources give them as printed.",
+  "box": "sl3",
+  "slug": "sl3",
+  "repo": "pepeleedj/Rane-SL3-Macos-ARM-Driver",
+  "timed_model": null,
+  "driver": {
+    "bundle": "SL3Device.driver",
+    "subsystem": "com.rane.sl3",
+    "plist": "/Library/Audio/Plug-Ins/HAL/SL3Device.driver/Contents/Info.plist",
+    "panel": "/usr/local/bin/sl3panel",
+    "diag": "/usr/local/bin/sl3diag"
+  },
+  "usb": {
+    "vendor": 7365,
+    "alternate_ids": [],
+    "updater_bcd": 0,
+    "firmware": "name",
+    "serial_all": "SL3.01.00"
+  },
+  "models": [
+    {
+      "key": "sl3",
+      "title": "SL 3",
+      "pid": 1,
+      "api": null,
+      "prefix": null
+    }
+  ],
+  "panel": [
+    {
+      "id": "left",
+      "label": "LEFT (3-4)",
+      "en": "'LEFT (3-4)'",
+      "es": "'LEFT (3-4)'",
+      "source": "the SL 3 driver's tools/hwtest.sh, SWITCHES: \"each deck's switch and sockets, as printed on the box\" [read]"
+    },
+    {
+      "id": "right",
+      "label": "RIGHT (5-6)",
+      "en": "'RIGHT (5-6)'",
+      "es": "'RIGHT (5-6)'",
+      "source": "the SL 3 driver's tools/hwtest.sh, SWITCHES [read]"
+    },
+    {
+      "id": "aux",
+      "label": "AUX (1-2)",
+      "en": "'AUX (1-2)'",
+      "es": "'AUX (1-2)'",
+      "source": "the SL 3 driver's tools/hwtest.sh, SWITCHES [read]"
+    }
+  ],
+  "phases": {
+    "start": {
+      "en": "At the start, at the Mac",
+      "es": "Al empezar, en el Mac"
+    },
+    "auto": {
+      "en": "Automatic checks: nothing to do yet",
+      "es": "Pruebas automáticas: aún no hay nada que hacer"
+    },
+    "mac": {
+      "en": "1. At the Mac: Serato DJ Pro 2.5.5",
+      "es": "1. En el Mac: Serato DJ Pro 2.5.5"
+    },
+    "mixer": {
+      "en": "2. At your mixer: a quiet tone, and the power supply",
+      "es": "2. En tu mezclador: un tono suave, y la fuente de alimentación"
+    },
+    "phys": {
+      "en": "3. Optional: special setups",
+      "es": "3. Opcional: montajes especiales"
+    },
+    "finish": {
+      "en": "To finish, at the Mac",
+      "es": "Para terminar, en el Mac"
+    }
+  },
+  "texts": {
+    "welcome": {
+      "en": "Rane SL 3 test kit. Thank you for testing: your results help.",
+      "es": "Kit de pruebas Rane SL 3. Gracias por probarlo: tus resultados ayudan."
+    },
+    "sim_header": {
+      "en": "SIMULATED {model} (no box, no driver, no device opened)",
+      "es": "SIMULATED {model} (no box, no driver, no device opened)"
+    },
+    "summary_title": {
+      "en": "Rane SL 3 test kit results",
+      "es": "Rane SL 3 test kit results"
+    },
+    "simulated_note": {
+      "en": "SIMULATED: no box",
+      "es": "SIMULATED: no box"
+    },
+    "check_mixer": {
+      "en": "an SL 3, running its firmware, alone on USB",
+      "es": "an SL 3, running its firmware, alone on USB"
+    },
+    "check_driver": {
+      "en": "the driver has a device for the SL 3",
+      "es": "the driver has a device for the SL 3"
+    },
+    "reminder_default": {
+      "en": "Keep your mixer's levels down; raise a channel only when a step asks.",
+      "es": "Deja bajos los niveles de tu mezclador; sube un canal solo cuando un paso lo pida."
+    },
+    "reminder": {
+      "en": "Keep your mixer's levels down; raise a channel only when a step asks.",
+      "es": "Deja bajos los niveles de tu mezclador; sube un canal solo cuando un paso lo pida."
+    },
+    "intro_timed": {
+      "en": "What to expect: about {total}.",
+      "es": "Qué esperar: unos {total}."
+    },
+    "intro_untimed": {
+      "en": "What to expect: automatic checks first, then a few steps for you: a quiet tone to listen for, whether the power supply is plugged in, and (if you use it) what Serato DJ Pro 2.5.5's decks show as it opens, and a track for about a minute. The optional steps come last, and only ask what your setup allows.",
+      "es": "Qué esperar: primero pruebas automáticas, después unos pasos para ti: escuchar un tono suave, decir si la fuente de alimentación está enchufada y (si lo usas) lo que muestran los decks de Serato DJ Pro 2.5.5 al abrirse, y una pista durante un minuto. Los pasos opcionales van al final, y solo piden lo que tu montaje permite."
+    },
+    "intro_need": {
+      "en": "What you need: the SL 3 connected, its outputs cabled to your mixer as you play; for Serato, Serato DJ Pro 2.5.5.",
+      "es": "Qué necesitas: la SL 3 conectada, con sus salidas cableadas a tu mezclador como cuando pinchas; para Serato, Serato DJ Pro 2.5.5."
+    },
+    "intro_simulated": {
+      "en": "What to expect: the SL 3's steps, simulated.",
+      "es": "Qué esperar: los pasos de la SL 3, simulados."
+    },
+    "plan_legend": {
+      "en": "Each line: the step, its time where the SL 3's kit gives one (untimed: not timed yet), how long it waits for you (none: until you answer), what you do.",
+      "es": "Cada línea: el paso, su tiempo donde el kit de la SL 3 da uno (sin medir: aún sin medir), cuánto te espera (none: hasta que respondas), lo que haces."
+    },
+    "usb_none": {
+      "en": "No SL 3 is connected.",
+      "es": "No hay ninguna SL 3 conectada."
+    },
+    "usb_many": {
+      "en": "More than one SL 3 is connected: connect only one.",
+      "es": "Hay más de una SL 3 conectada: conecta solo una."
+    },
+    "usb_alternate": {
+      "en": "The SL 3 is connected under another USB identity: unplug it and plug it back in.",
+      "es": "La SL 3 está conectada con otra identidad USB: desconéctala y vuelve a conectarla."
+    },
+    "usb_updater": {
+      "en": "The SL 3 has no firmware running (it shows no USB product name), so the kit can't test it.",
+      "es": "La SL 3 no tiene firmware en marcha (no muestra nombre de producto USB), así que el kit no puede probarla."
+    },
+    "plug": {
+      "en": "Connect the SL 3 to this Mac with its USB cable.",
+      "es": "Conecta la SL 3 a este Mac con su cable USB."
+    },
+    "one": {
+      "en": "Leave only one SL 3 connected to this Mac.",
+      "es": "Deja conectada a este Mac una sola SL 3."
+    },
+    "power": {
+      "en": "Unplug the SL 3's USB cable, then plug it back in.",
+      "es": "Desconecta el cable USB de la SL 3 y vuelve a conectarlo."
+    },
+    "diag_saved": {
+      "en": "The kit can't test the SL 3, so it has saved the diagnostic instead.\nWhat to do now: attach {path} to a new issue at https://github.com/{repo}/issues (the \"SL 3 test report\" form), and say what you see.\nA Finder window opens with the file selected.",
+      "es": "El kit no puede probar la SL 3, así que ha guardado el diagnóstico.\nQué hacer ahora: adjunta {path} a un issue nuevo en https://github.com/{repo}/issues (el formulario \"SL 3 test report\"), y cuenta lo que ves.\nSe abre una ventana del Finder con el archivo seleccionado."
+    },
+    "wait_driver": {
+      "en": "The driver hasn't picked up the SL 3 yet: waiting up to a minute for it.",
+      "es": "El driver aún no ha detectado la SL 3: se espera hasta un minuto."
+    },
+    "no_driver": {
+      "en": "The driver hasn't picked up the SL 3. The kit carries on with only the steps that don't need it, and saves what they find.",
+      "es": "El driver no ha detectado la SL 3. El kit sigue solo con los pasos que no lo necesitan, y guarda lo que encuentran."
+    },
+    "no_driver_why": {
+      "en": "not run: the driver had no device for the SL 3",
+      "es": "not run: the driver had no device for the SL 3"
+    },
+    "no_driver_detail": {
+      "en": "none within {seconds} s of the SL 3 showing in the USB registry; only the steps that need no driver ran",
+      "es": "none within {seconds} s of the SL 3 showing in the USB registry; only the steps that need no driver ran"
+    },
+    "nobody": {
+      "en": "not run: nobody at the box: nothing seen within {seconds} s of the {group} steps' first prompt ({key})",
+      "es": "not run: nobody at the box: nothing seen within {seconds} s of the {group} steps' first prompt ({key})"
+    },
+    "done_no_driver": {
+      "en": "Done, without the driver: it didn't pick up the SL 3, so the kit ran only the steps that don't need it. The zip holds what they found, the diagnostic and the driver's log.",
+      "es": "Terminado, sin el driver: no detectó la SL 3, así que el kit hizo solo los pasos que no lo necesitan. El zip tiene lo que encontraron, el diagnóstico y el registro del driver."
+    },
+    "what_now": {
+      "en": "{how}\nWhat to do now: read summary.txt in {dir}, then attach {zip} to a new issue (the \"SL 3 test report\" form) at https://github.com/{repo}/issues{again}\nA Finder window opens with the zip selected.",
+      "es": "{how}\nQué hacer ahora: lee summary.txt en {dir}, y adjunta {zip} a un issue nuevo (el formulario \"SL 3 test report\") en https://github.com/{repo}/issues{again}\nSe abre una ventana del Finder con el zip seleccionado."
+    }
+  },
+  "sections": {
+    "A": "Automatic checks",
+    "G": "Steps for the tester",
+    "S": "Special setups"
+  },
+  "questions": [
+    [
+      "USB-01",
+      "u",
+      "all",
+      "it needs a box left with no firmware"
+    ],
+    [
+      "USB-02",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "USB-03",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "BOX-01",
+      "g",
+      "all",
+      null
+    ],
+    [
+      "BOX-02",
+      "n",
+      "all",
+      "the driver sets the rate at every connect, before anything else can read it; a maintainer's build that reads 0x30 first. No behaviour depends on it"
+    ],
+    [
+      "BOX-03",
+      "s",
+      "all",
+      "special setup (loopback cable): a deck's output looped to its input, with that deck on thru, sets the flag of the input looped; one input at a time"
+    ],
+    [
+      "BOX-04",
+      "n",
+      "all",
+      "it is the state with no driver; a tester's run has the driver loaded"
+    ],
+    [
+      "BOX-05",
+      "s",
+      "all",
+      "special setup (loopback cable): the cable on each deck's Out R to In R. The kit's tone plays on both channels of a pair, so a tester's ear can't tell the right one alone"
+    ],
+    [
+      "BOX-06",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "CTL-01",
+      "n",
+      "all",
+      "the DSP program isn't decoded; a maintainer's experiment"
+    ],
+    [
+      "HID-01",
+      "n",
+      "all",
+      "static analysis. The box ignores 0x37 either way (answered below)"
+    ],
+    [
+      "FMT-01",
+      "n",
+      "all",
+      "an analysis of a capture by the maintainers"
+    ],
+    [
+      "FW-01",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "FW-02",
+      "u",
+      "all",
+      "it needs a box with no firmware"
+    ],
+    [
+      "FW-03",
+      "s",
+      "all",
+      "special setup (firmware update): the maintainers only, on a box running 2.31"
+    ],
+    [
+      "FW-04",
+      "n",
+      "all",
+      "static analysis; Rane's kext doesn't load on this Mac"
+    ],
+    [
+      "FW-05",
+      "n",
+      "all",
+      "the chip's marking means opening the box, which isn't asked"
+    ],
+    [
+      "LDR-01",
+      "u",
+      "all",
+      "the second box must have no firmware"
+    ],
+    [
+      "LDR-02",
+      "u",
+      "all",
+      "it needs the loader running on a box with no firmware"
+    ],
+    [
+      "LDR-03",
+      "u",
+      "all",
+      "as LDR-01 and LDR-02"
+    ],
+    [
+      "SERATO-01",
+      "g",
+      "all",
+      null
+    ],
+    [
+      "ENG-01",
+      "s",
+      "all",
+      "special setup (loopback cable): hwtest's glitch tests on many setups, each with its configuration; the kit has no loopback step"
+    ],
+    [
+      "ENG-02",
+      "s",
+      "all",
+      "special setup (firmware 2.31): the driver's \"had lost the decks' routing: put back\" line after a connect"
+    ],
+    [
+      "ENG-03",
+      "n",
+      "all",
+      "a maintainer's build"
+    ],
+    [
+      "ENG-04",
+      "n",
+      "all",
+      "none: the box's docs/OPEN-QUESTIONS.md gives no way a run answers it"
+    ],
+    [
+      "SYS-01",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "SYS-02",
+      "s",
+      "all",
+      "special setup (Intel Mac): a whole run"
+    ],
+    [
+      "SYS-03",
+      "a",
+      "all",
+      null
+    ]
+  ],
+  "steps": [
+    {
+      "key": "start",
+      "section": "A",
+      "ids": "",
+      "models": "all",
+      "run": "step_box_start",
+      "en": "Start: the SL 3 and the Mac",
+      "es": "Inicio: la SL 3 y el Mac",
+      "phase": "start",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true
+    },
+    {
+      "key": "auto.mac",
+      "section": "A",
+      "ids": "SYS-01",
+      "models": "all",
+      "run": "step_box_mac",
+      "en": "The Mac",
+      "es": "El Mac",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true
+    },
+    {
+      "key": "auto.driver",
+      "section": "A",
+      "ids": "",
+      "models": "all",
+      "run": "step_box_driver",
+      "en": "The driver and its panel",
+      "es": "El driver y su panel",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true,
+      "args": {
+        "needs": "1.4.4"
+      }
+    },
+    {
+      "key": "auto.host",
+      "section": "A",
+      "ids": "SYS-03",
+      "models": "all",
+      "run": "step_box_host",
+      "en": "The driver's host process",
+      "es": "El proceso que aloja el driver",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true
+    },
+    {
+      "key": "auto.usb",
+      "section": "A",
+      "ids": "USB-02,USB-03",
+      "models": "all",
+      "run": "step_box_usb",
+      "en": "The SL 3 on USB",
+      "es": "La SL 3 en USB",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0
+    },
+    {
+      "key": "auto.status",
+      "section": "A",
+      "ids": "FW-01,BOX-01",
+      "models": "all",
+      "run": "step_box_status",
+      "en": "The SL 3's status",
+      "es": "El estado de la SL 3",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "args": {
+        "fields": [
+          [
+            "Firmware Ver",
+            "firmware"
+          ],
+          [
+            "Ext. Power",
+            "Ext. Power (input PD4 low)"
+          ],
+          [
+            "Box Rate",
+            "rate"
+          ],
+          [
+            "USB Hubs",
+            "usb_hubs"
+          ]
+        ]
+      }
+    },
+    {
+      "key": "auto.stream",
+      "section": "A",
+      "ids": "SYS-01",
+      "models": "all",
+      "run": "step_box_stream",
+      "en": "10 s of silence through the driver",
+      "es": "10 s de silencio a través del driver",
+      "phase": "auto",
+      "kind": "a",
+      "est": 10,
+      "args": {
+        "seconds": 10,
+        "pairs": [
+          "AUX",
+          "LEFT",
+          "RIGHT"
+        ]
+      }
+    },
+    {
+      "key": "guided.serato",
+      "section": "G",
+      "ids": "SERATO-01",
+      "models": "all",
+      "run": "step_box_serato",
+      "en": "Serato DJ Pro 2.5.5 with the SL 3",
+      "es": "Serato DJ Pro 2.5.5 con la SL 3",
+      "phase": "mac",
+      "kind": "g",
+      "est": "untimed",
+      "plan_en": "If you use Serato DJ Pro 2.5.5 (x if not): the kit opens it; type what each deck shows as it opens, then play a track through the SL 3 for about a minute and say if it played cleanly; last, what Deck 3 showed.",
+      "plan_es": "Si usas Serato DJ Pro 2.5.5 (x si no): el kit lo abre; escribe lo que muestra cada deck al abrirse, después pon una pista por la SL 3 durante un minuto y di si sonó bien; por último, lo que mostraba el Deck 3.",
+      "args": {
+        "decks": {
+          "en": "When Serato's decks appear, type what each shows, Deck 1 (the SL 3's {left}) then Deck 2 ({right}): REL, ABS, INT or THRU (for example: rel thru).",
+          "es": "Cuando aparezcan los decks de Serato, escribe lo que muestra cada uno, el Deck 1 ({left} de la SL 3) y luego el Deck 2 ({right}): REL, ABS, INT o THRU (por ejemplo: rel thru)."
+        },
+        "play": {
+          "en": "Play any track through the SL 3 for about a minute. Did it play cleanly?",
+          "es": "Pon cualquier pista por la SL 3 durante un minuto más o menos. ¿Sonó bien?"
+        },
+        "play_cable": {
+          "en": "Play any track on a deck in INT for about a minute. Did it keep moving on screen?",
+          "es": "Pon cualquier pista en un deck en INT durante un minuto más o menos. ¿Siguió moviéndose en la pantalla?"
+        },
+        "more": [
+          {
+            "key": "guided.serato.aux",
+            "en": "Type what Deck 3 ({aux}) showed when Serato opened: REL, ABS, INT or THRU.",
+            "es": "Escribe lo que mostraba el Deck 3 ({aux}) cuando se abrió Serato: REL, ABS, INT o THRU.",
+            "as": "Deck 3 (AUX) at launch"
+          }
+        ]
+      }
+    },
+    {
+      "key": "guided.tone",
+      "section": "G",
+      "ids": "SYS-01",
+      "models": "all",
+      "run": "step_box_tone",
+      "en": "A quiet tone",
+      "es": "Un tono suave",
+      "phase": "mixer",
+      "kind": "g",
+      "est": "untimed",
+      "plan_en": "Bring up your mixer's channel for the output the kit names, a little: say if you hear a quiet tone (with the loopback cable in, the kit measures it itself).",
+      "plan_es": "Sube un poco el canal de tu mezclador de la salida que nombra el kit: di si oyes un tono suave (con el cable de bucle puesto, el kit lo mide él mismo).",
+      "capture": "cable",
+      "args": {
+        "pair": "left",
+        "cable_in": "LEFT",
+        "listen": {
+          "en": "Find your mixer channel for the SL 3's {left} output. Turn it all the way down, then up a little: the kit is playing a quiet tone there. Do you hear it?",
+          "es": "Busca el canal de tu mezclador para la salida {left} de la SL 3. Bájalo del todo y después súbelo un poco: ahí suena un tono suave. ¿Lo oyes?"
+        }
+      }
+    },
+    {
+      "key": "guided.power",
+      "section": "G",
+      "ids": "BOX-01",
+      "models": "all",
+      "run": "step_box_ask",
+      "en": "The power supply",
+      "es": "La fuente de alimentación",
+      "phase": "mixer",
+      "kind": "g",
+      "est": "untimed",
+      "plan_en": "Say whether the SL 3's power supply is plugged in.",
+      "plan_es": "Di si la fuente de alimentación de la SL 3 está enchufada.",
+      "args": {
+        "key": "guided.power",
+        "ask": {
+          "en": "Is the SL 3's power supply plugged in?",
+          "es": "¿Está enchufada la fuente de alimentación de la SL 3?"
+        },
+        "kind": "yesno",
+        "field": "Ext. Power",
+        "not_with_cable": true
+      }
+    },
+    {
+      "key": "special.intel",
+      "section": "S",
+      "ids": "SYS-02",
+      "models": "all",
+      "run": "step_box_intel",
+      "en": "On an Intel Mac, the whole run",
+      "es": "En un Mac Intel, toda la prueba",
+      "phase": "finish",
+      "kind": "a",
+      "est": 0,
+      "plan_en": "Automatic: on an Intel Mac, the whole run answers it. Nothing to do.",
+      "plan_es": "Automático: en un Mac Intel, toda la prueba lo responde. Nada que hacer.",
+      "no_driver": true,
+      "args": {
+        "whole_run": true
+      }
+    },
+    {
+      "key": "end.diagnostic",
+      "section": "A",
+      "ids": "BOX-06",
+      "models": "all",
+      "run": "step_diagnostic",
+      "en": "The diagnostic, in the results",
+      "es": "El diagnóstico, en los resultados",
+      "phase": "finish",
+      "kind": "a",
+      "est": 8,
+      "plan_en": "Automatic: the SL 3's diagnostic, saved in the results. Nothing to do.",
+      "plan_es": "Automático: el diagnóstico de la SL 3, guardado en los resultados. Nada que hacer.",
+      "no_driver": true
+    }
+  ],
+  "sim": {
+    "driver_version": "1.5.1",
+    "panel_version": "1.5.1",
+    "status": {
+      "USB Connected": "YES",
+      "Driver Build": "release",
+      "Streaming I/O": "IDLE",
+      "Sample Rate": "48000 Hz",
+      "Box Rate": "48000 Hz",
+      "USB Link": "high speed",
+      "USB Hubs": "0 (connected directly)",
+      "Firmware Ver": "2.50",
+      "Serial Number": "SL3.01.00",
+      "Ext. Power": "yes"
+    },
+    "usb": {
+      "product": "SL 3",
+      "bcd": 0,
+      "serial": "SL3.01.00",
+      "speed": 2
+    },
+    "pairs": {
+      "aux": "AUX",
+      "left": "LEFT",
+      "right": "RIGHT"
+    },
+    "answers": {
+      "guided.serato": "rel thru",
+      "guided.serato.aux": "thru"
+    },
+    "acts": {}
+  }
+}

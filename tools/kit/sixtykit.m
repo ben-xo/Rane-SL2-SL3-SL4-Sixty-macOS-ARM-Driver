@@ -34,8 +34,8 @@ static void help(FILE *f) {
     fprintf(f,
         "sixtykit %s: the Rane Sixty-series community test kit (docs/COMMUNITY-TESTING.md)\n"
         "\n"
-        "usage: sixtykit [--out DIR] [--level DBFS] [--fresh]\n"
-        "       sixtykit --simulate MODEL [--answers FILE] [--out DIR] [--fresh]\n"
+        "usage: sixtykit [--out DIR] [--level DBFS] [--fresh] [--leave-out FILE]\n"
+        "       sixtykit --simulate MODEL [--answers FILE] [--out DIR] [--fresh] [--leave-out FILE]\n"
         "       sixtykit --plan MODEL | --list-ids | --self-test | --probe | --help | --version\n"
         "\n"
         "With a mixer attached, it checks the driver step by step and asks you to do a few things (plug and unplug,\n"
@@ -57,7 +57,10 @@ static void help(FILE *f) {
         "  --level DBFS     the test tone level, -60 to -20 (default -30)\n"
         "  --fresh          start a new run even if an unfinished one is in the folder\n"
         "  --simulate MODEL simulate the mixer (sixty-one, sixty-two, sixty-two-z, sixty-four, sixty-eight), the\n"
-        "                   driver, CoreAudio, CoreMIDI and the tester; opens no device\n"
+        "                   driver, CoreAudio, CoreMIDI and the tester; opens no device. The SL boxes' tables (sl2, sl3,\n"
+        "                   sl4) simulate the same way, for make kittest\n"
+        "  --leave-out FILE what a maintainer's validation does itself, one word a line: listening (the loopback\n"
+        "                   cable is in, so a step that listens measures through it instead), serato\n"
         "  --answers FILE   with --simulate: a JSON object of prompt keys and answers (\"x\" = can't do this;\n"
         "                   \"nobody\" on a prompt that watches for a change = nobody comes)\n"
         "  --driver-simulator\n"
@@ -424,6 +427,15 @@ int main(int argc, char **argv) {
             if (!end || *end || level < -60 || level > -20) { fprintf(stderr, "sixtykit: --level takes -60 to -20 (dBFS)\n"); return 2; }
         }
         else if (!strcmp(a, "--fresh")) fresh = YES;
+        else if (!strcmp(a, "--leave-out") && more) {
+            /* The parts of the run a maintainer's validation does itself: one word a line (listening: the loopback cable is
+               in; serato). */
+            NSString *t = [NSString stringWithContentsOfFile:@(argv[++i]) encoding:NSUTF8StringEncoding error:nil];
+            if (!t) { fprintf(stderr, "sixtykit: --leave-out takes a file it can read\n"); return 2; }
+            NSMutableArray *w = [NSMutableArray array];
+            for (NSString *x in [t componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) if (x.length) [w addObject:x];
+            kit_set_leave_out(w);
+        }
         else if (!strcmp(a, "--driver-simulator")) driverSim = SIXTY_SIMULATED;
         else if (!strcmp(a, "--driver-replay")) driverSim = SIXTY_SIMULATED_REPLAY;
         else { help(stderr); return 2; }

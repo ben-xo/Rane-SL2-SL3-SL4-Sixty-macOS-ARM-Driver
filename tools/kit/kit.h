@@ -46,6 +46,7 @@ NSString *kit_serato_from(NSString *path, BOOL es);
    included at the end of steps.m), with its models, its questions, its steps as rows, its facts and the texts that
    name it. The engine reads the run's box (KitRun.box, a model's box) and never names one. */
 typedef struct KitBox KitBox;
+typedef struct KitStep KitStep;   /* a step: a row of a box's table (below) */
 
 /* The models a question or step applies to: a bit per model, in the order of its box's table. The Sixty-series' bits
    have names, as its steps (steps.m) test them; tools/kit/gen-boxes.py checks the table's order matches. The
@@ -283,6 +284,13 @@ double kit_gate_wait(void);
    reader), in the given architecture: {loaded, opened, port_callback, port_status, hidimsg_reports, error}.
    Only calls that send the allowed queries are made: open, get_usb_port_status, get_all_controls. */
 - (NSDictionary *)apiProbe:(const KitModelName *)m arch:(NSString *)arch;
+/* A box with a command-line panel of its own (the SL boxes' slNpanel, the table's driver.panel): the panel run with
+   these arguments and its output, or nil if it failed; started in the background, then stopped (Ctrl-C's signal) and
+   its output and exit status taken. KitRun's panel: allows only the panel's read-only commands. A Sixty-series backend
+   has no such panel: nil and NO. */
+- (NSString *)panelRun:(NSArray<NSString *> *)args;
+- (BOOL)panelStart:(NSArray<NSString *> *)args;
+- (NSString *)panelStop:(int *)status;
 /* The text of each diagnostic file (rane-sixty-diagnostic-*.txt) on the Desktop, newest first. */
 - (NSArray<NSString *> *)diagnostics;
 /* A diagnostic taken now (sixtydiag --stdout: read-only, scrubbed), or nil if it couldn't be. */
@@ -297,6 +305,9 @@ id<KitBackend> kit_real_backend(const KitBox *box);
    check of the stamping): the status's simulated it gives, 0 for none, SIXTY_SIMULATED (its names carry
    " (SIMULATED)") or SIXTY_SIMULATED_REPLAY (" (SIMULATED REPLAY)"). */
 id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers, uint32_t driverSim);
+/* The simulation of a box whose table gives its own (its sim, backend_sim_box.m); kit_sim_backend returns it for such a
+   box. */
+id<KitBackend> kit_sim_box_backend(const KitModelName *model, NSDictionary *answers);
 /* The USB registry's view of a simulated mixer of model sm on port (0 = A), marked simulated: the kit's
    simulation's, and the real backend's for a debug driver's simulator, which has no USB device. */
 NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, NSString *serial);
@@ -346,6 +357,7 @@ void kit_say_no_answer(double limit);
 @property NSString *micRefused;            /* set once macOS is seen to refuse the kit the microphone (the backend's
                                               microphoneRefusal): why every step that measures the capture is skipped */
 @property NSMutableArray *stepCheckNames;  /* the names of the checks the running step has made */
+@property const KitStep *step;             /* the running step's row: a step that serves several boxes reads its facts */
 
 /* Record one part of a question's answer. status: answered, partial, skipped, not-asked, failed. */
 - (void)part:(NSString *)qid name:(NSString *)part status:(NSString *)status value:(id)value
@@ -373,6 +385,14 @@ void kit_say_no_answer(double limit);
    tester's language. Nothing is sent: the driver is a separate question (driverDevice:). */
 - (NSString *)usbProblem;
 - (BOOL)statusNow:(SixtyStatusPacket *)st;
+
+/* A box's own panel (the backend's panelRun:), read only: status, stream, watch and --version, and nothing else (a
+   safety stop otherwise), each recorded in sent.txt. boxStatus is its status's fields ("Firmware Ver" -> "2.00"), empty
+   if it couldn't be read. */
+- (NSString *)panel:(NSArray<NSString *> *)args;
+- (BOOL)panelStart:(NSArray<NSString *> *)args;
+- (NSString *)panelStop:(int *)status;
+- (NSDictionary<NSString *, NSString *> *)boxStatus;
 
 /* The tester, through the backend (kit_prompt_ask, kit_prompt_wait). */
 - (NSString *)ask:(NSString *)key en:(NSString *)en es:(NSString *)es kind:(KitAskKind)kind;
@@ -448,7 +468,7 @@ typedef enum {
                             the tester listens */
 } KitCapture_t;
 
-typedef struct {
+struct KitStep {
     const char *key;
     const char *section;  /* its section of the box's test script (docs/COMMUNITY-TESTING.md), for the results */
     const char *ids;     /* the questions it answers, comma-separated */
@@ -467,7 +487,7 @@ typedef struct {
     BOOL noDriver;       /* it needs no driver: it reads the Mac, the USB registry or the system log only */
     const char *simSkip; /* against a debug driver's simulated mixer: why it isn't run there, or NULL if it is */
     const char *args;    /* its row's own facts, as JSON (a step that serves several boxes reads them: kit_step_args) */
-} KitStep;
+};
 
 /* A control or socket as printed on a box whose prompts name it from its table (the SL boxes; the Sixty-series' come
    from tools/sim/simdata.json's panel, labels.m): {<id>} in a prompt is en or es, {q:<id>} the label alone, quoted. */

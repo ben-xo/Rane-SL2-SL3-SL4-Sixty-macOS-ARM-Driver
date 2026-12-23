@@ -55,8 +55,10 @@
     BOOL _clockToHost;              /* the answer sim.beat_clock_send: on: the MIDI driver's beat-clock send setting, off by
                                        default, so the clock reaches CoreMIDI too */
     NSString *_mic;                 /* the answer sim.mic: refused, macOS has refused the kit the microphone from the start;
-                                       refused_at_prompt, it refuses at the first capture, as a tester's "Don't Allow" does.
-                                       Either way every capture is silence */
+                                       refused_at_prompt, it refuses at the first capture, as a tester's "Don't Allow" does;
+                                       refused_at_answer:<key>, once the prompt <key> is answered, as a "Don't Allow" left
+                                       until then. Every capture is silence either way */
+    BOOL _micAnswered;              /* refused_at_answer's prompt has been answered */
     NSMutableArray<SimEvent *> *_due;
     void (^_reports)(double, NSData *);
     void (^_midi)(double, NSData *);
@@ -351,6 +353,7 @@
 
 - (NSString *)ask:(NSString *)key text:(NSString *)text kind:(KitAskKind)kind {
     kit_prompt_ask(key, text, kind);
+    if ([_mic isEqual:[@"refused_at_answer:" stringByAppendingString:key]]) _micAnswered = YES;
     /* "nobody" in the answers: nobody types, and the terminal is read as the real backend reads it, so a limit
        (kit_ask_wait) runs out, and with none the run waits there (make kittest checks both). */
     if ([_answers[key] isEqual:@"nobody"]) {
@@ -526,9 +529,14 @@
 
 /* ---- Audio ---- */
 
+/* The Sixty-series has no panel of its own for the kit to run (the driver's passthrough is how it reads the mixer). */
+- (NSString *)panelRun:(NSArray<NSString *> *)args { return nil; }
+- (BOOL)panelStart:(NSArray<NSString *> *)args { return NO; }
+- (NSString *)panelStop:(int *)status { return nil; }
+
 /* As the real backend gives it: refused from the start, or once the first capture has asked (sim.mic). */
 - (NSString *)microphoneRefusal {
-    if ([_mic isEqual:@"refused"] || ([_mic isEqual:@"refused_at_prompt"] && _streams + (_spec != nil) > 0))
+    if ([_mic isEqual:@"refused"] || ([_mic isEqual:@"refused_at_prompt"] && _streams + (_spec != nil) > 0) || _micAnswered)
         return @"macOS has refused the microphone to the app running the kit (System Settings > Privacy & Security > Microphone), so every capture is silence";
     return nil;
 }
@@ -684,6 +692,8 @@
 @end
 
 id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers, uint32_t driverSim) {
+    /* A box whose table gives its own simulation (the SL boxes). */
+    if (model->box->sim) return kit_sim_box_backend(model, answers);
     return [[KitSim alloc] initWithModel:model answers:answers driverSim:driverSim];
 }
 

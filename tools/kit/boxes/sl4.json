@@ -1,0 +1,914 @@
+{
+  "comment": "The SL 4's table for the shared test kit (tools/kit/gen-boxes.py), from the SL 4 driver's own kit (tools/kit/sl4kit.sh, its device block) and its docs/OPEN-QUESTIONS.md, whose rows the questions are, in order, with the step that answers each as its \"Kit step\" column gives it. The rows are that kit's steps with its keys (auto.*, guided.*, special.*), in the shared kit's phases: the automatic checks; Serato at the Mac; at the mixer the box is cabled to, the tone, the PHONO / CD switch, the USB socket and the power supply; the special setups, optional; the diagnostic. Times: the SL 4's kit gives three: the silent stream is 10 s, as sl4panel stream is told; Serato's track is about a minute (a step with prompts around it, so untimed); its diagnostic took 9.5 s with no SL 4 attached (its docs/COMMUNITY-TESTING.md, \"Timings\"). Every other step is untimed. The SL 4 has no record bus: guided.tone is the listening step, a tester at the mixer saying whether they hear it; with the loopback cable in (the SL 4 driver's tools/validate.sh, whose leave-out file says \"listening\"), the same row measures the tone on the cable's input instead (capture: cable), and Serato's track is judged on screen. auto.stream records the inputs' peaks the panel prints, which macOS turns to silence when it refuses the microphone (the step says so in their place); auto.padbyte reads the driver's own count, which it doesn't. The panel's labels are as the SL 4 driver's sources give them as printed. USB-01 is answered in the SL 4's docs/OPEN-QUESTIONS.md; the SL 4's kit records it all the same (auto.status, guided.socket, special.usb_a), so it is in the questions here, first.",
+  "box": "sl4",
+  "slug": "sl4",
+  "repo": "pepeleedj/Rane-SL4-macOS-ARM-Driver",
+  "timed_model": null,
+  "driver": {
+    "bundle": "SL4Device.driver",
+    "subsystem": "com.rane.sl4",
+    "plist": "/Library/Audio/Plug-Ins/HAL/SL4Device.driver/Contents/Info.plist",
+    "panel": "/usr/local/bin/sl4panel",
+    "diag": "/usr/local/bin/sl4diag"
+  },
+  "usb": {
+    "vendor": 7365,
+    "alternate_ids": [
+      16
+    ],
+    "updater_bcd": 39168,
+    "firmware": "bcdDevice",
+    "serial_all": "RH.01.00"
+  },
+  "models": [
+    {
+      "key": "sl4",
+      "title": "SL 4",
+      "pid": 15,
+      "api": null,
+      "prefix": null
+    }
+  ],
+  "panel": [
+    {
+      "id": "deck1",
+      "label": "Deck 1",
+      "en": "'Deck 1'",
+      "es": "'Deck 1'",
+      "source": "the SL 4 driver's tools/kit/sl4kit.sh, TONE_EN, and tools/hwtest.sh, LOOP_NAME (\"that deck as printed on the box\") [read]"
+    },
+    {
+      "id": "phono_cd",
+      "label": "PHONO / CD",
+      "en": "the 'PHONO / CD' switch of 'Deck 1'",
+      "es": "el interruptor 'PHONO / CD' de 'Deck 1'",
+      "source": "the SL 4 driver's tools/hwtest.sh, the PHONO / CD switches [read]"
+    },
+    {
+      "id": "sample_rate",
+      "label": "SAMPLE RATE",
+      "en": "the 'SAMPLE RATE' switch on the back of the SL 4",
+      "es": "el interruptor 'SAMPLE RATE' de la parte trasera de la SL 4",
+      "source": "the SL 4 driver's tools/hwtest.sh, RATE_SWITCH and RATE_SWITCH_WHERE [read]"
+    },
+    {
+      "id": "usb_a",
+      "label": "USB A",
+      "en": "the socket printed 'USB A'",
+      "es": "el conector con 'USB A' impreso",
+      "source": "the SL 4 driver's docs/SL4-COMMANDS.md, \"USB ports A and B\": the box's two sockets are printed \"USB A\" and \"USB B\" [measured]"
+    },
+    {
+      "id": "usb_b",
+      "label": "USB B",
+      "en": "the socket printed 'USB B'",
+      "es": "el conector con 'USB B' impreso",
+      "source": "the SL 4 driver's docs/SL4-COMMANDS.md, \"USB ports A and B\" [measured]"
+    }
+  ],
+  "phases": {
+    "start": {
+      "en": "At the start, at the Mac",
+      "es": "Al empezar, en el Mac"
+    },
+    "auto": {
+      "en": "Automatic checks: nothing to do yet",
+      "es": "Pruebas automáticas: aún no hay nada que hacer"
+    },
+    "mac": {
+      "en": "1. At the Mac: Serato DJ Pro 2.5.5",
+      "es": "1. En el Mac: Serato DJ Pro 2.5.5"
+    },
+    "mixer": {
+      "en": "2. At your mixer and the SL 4: the tone, the PHONO / CD switch, the USB socket, the power supply",
+      "es": "2. En tu mezclador y la SL 4: el tono, el interruptor PHONO / CD, el conector USB, la fuente de alimentación"
+    },
+    "phys": {
+      "en": "3. Optional: special setups",
+      "es": "3. Opcional: montajes especiales"
+    },
+    "finish": {
+      "en": "To finish, at the Mac",
+      "es": "Para terminar, en el Mac"
+    }
+  },
+  "texts": {
+    "welcome": {
+      "en": "Rane SL 4 test kit. Thank you for testing: your results help.",
+      "es": "Kit de pruebas Rane SL 4. Gracias por probarlo: tus resultados ayudan."
+    },
+    "sim_header": {
+      "en": "SIMULATED {model} (no box, no driver, no device opened)",
+      "es": "SIMULATED {model} (no box, no driver, no device opened)"
+    },
+    "summary_title": {
+      "en": "Rane SL 4 test kit results",
+      "es": "Rane SL 4 test kit results"
+    },
+    "simulated_note": {
+      "en": "SIMULATED: no box",
+      "es": "SIMULATED: no box"
+    },
+    "check_mixer": {
+      "en": "an SL 4, running its firmware, alone on USB",
+      "es": "an SL 4, running its firmware, alone on USB"
+    },
+    "check_driver": {
+      "en": "the driver has a device for the SL 4",
+      "es": "the driver has a device for the SL 4"
+    },
+    "reminder_default": {
+      "en": "Keep your mixer's levels down; raise a channel only when a step asks.",
+      "es": "Deja bajos los niveles de tu mezclador; sube un canal solo cuando un paso lo pida."
+    },
+    "reminder": {
+      "en": "Keep your mixer's levels down; raise a channel only when a step asks.",
+      "es": "Deja bajos los niveles de tu mezclador; sube un canal solo cuando un paso lo pida."
+    },
+    "intro_timed": {
+      "en": "What to expect: about {total}.",
+      "es": "Qué esperar: unos {total}."
+    },
+    "intro_untimed": {
+      "en": "What to expect: automatic checks first, then a few steps for you: a quiet tone to listen for, the PHONO / CD switch flipped, which USB socket and whether a power supply is plugged in, and (if you use it) what Serato DJ Pro 2.5.5's decks show as it opens, a track for about a minute and the SAMPLE RATE switch moved while it plays. The optional steps come last, and only ask what your setup allows.",
+      "es": "Qué esperar: primero pruebas automáticas, después unos pasos para ti: escuchar un tono suave, mover el interruptor PHONO / CD, decir qué conector USB y si hay una fuente de alimentación enchufada y (si lo usas) lo que muestran los decks de Serato DJ Pro 2.5.5 al abrirse, una pista durante un minuto y el interruptor SAMPLE RATE movido mientras suena. Los pasos opcionales van al final, y solo piden lo que tu montaje permite."
+    },
+    "intro_need": {
+      "en": "What you need: the SL 4 connected, its outputs cabled to your mixer as you play; for Serato, Serato DJ Pro 2.5.5.",
+      "es": "Qué necesitas: la SL 4 conectada, con sus salidas cableadas a tu mezclador como cuando pinchas; para Serato, Serato DJ Pro 2.5.5."
+    },
+    "intro_simulated": {
+      "en": "What to expect: the SL 4's steps, simulated.",
+      "es": "Qué esperar: los pasos de la SL 4, simulados."
+    },
+    "plan_legend": {
+      "en": "Each line: the step, its time where the SL 4's kit gives one (untimed: not timed yet), how long it waits for you (none: until you answer), what you do.",
+      "es": "Cada línea: el paso, su tiempo donde el kit de la SL 4 da uno (sin medir: aún sin medir), cuánto te espera (none: hasta que respondas), lo que haces."
+    },
+    "usb_none": {
+      "en": "No SL 4 is connected.",
+      "es": "No hay ninguna SL 4 conectada."
+    },
+    "usb_many": {
+      "en": "More than one SL 4 is connected: connect only one.",
+      "es": "Hay más de una SL 4 conectada: conecta solo una."
+    },
+    "usb_alternate": {
+      "en": "The SL 4 is connected under its alternate USB identity (product ID 0010): power it off and on again.",
+      "es": "La SL 4 está conectada con su identidad USB alternativa (ID de producto 0010): apágala y vuelve a encenderla."
+    },
+    "usb_updater": {
+      "en": "The SL 4 is in its firmware updater (bcdDevice 0x9900): it has no firmware running, so the kit can't test it.",
+      "es": "La SL 4 está en su actualizador de firmware (bcdDevice 0x9900): no tiene firmware en marcha, así que el kit no puede probarla."
+    },
+    "plug": {
+      "en": "Connect the SL 4 to this Mac with its USB cable.",
+      "es": "Conecta la SL 4 a este Mac con su cable USB."
+    },
+    "one": {
+      "en": "Leave only one SL 4 connected to this Mac.",
+      "es": "Deja conectada a este Mac una sola SL 4."
+    },
+    "power": {
+      "en": "Unplug the SL 4's USB cable, then plug it back in.",
+      "es": "Desconecta el cable USB de la SL 4 y vuelve a conectarlo."
+    },
+    "diag_saved": {
+      "en": "The kit can't test the SL 4, so it has saved the diagnostic instead.\nWhat to do now: attach {path} to a new issue at https://github.com/{repo}/issues (the \"SL 4 test report\" form), and say what you see.\nA Finder window opens with the file selected.",
+      "es": "El kit no puede probar la SL 4, así que ha guardado el diagnóstico.\nQué hacer ahora: adjunta {path} a un issue nuevo en https://github.com/{repo}/issues (el formulario \"SL 4 test report\"), y cuenta lo que ves.\nSe abre una ventana del Finder con el archivo seleccionado."
+    },
+    "wait_driver": {
+      "en": "The driver hasn't picked up the SL 4 yet: waiting up to a minute for it.",
+      "es": "El driver aún no ha detectado la SL 4: se espera hasta un minuto."
+    },
+    "no_driver": {
+      "en": "The driver hasn't picked up the SL 4. The kit carries on with only the steps that don't need it, and saves what they find.",
+      "es": "El driver no ha detectado la SL 4. El kit sigue solo con los pasos que no lo necesitan, y guarda lo que encuentran."
+    },
+    "no_driver_why": {
+      "en": "not run: the driver had no device for the SL 4",
+      "es": "not run: the driver had no device for the SL 4"
+    },
+    "no_driver_detail": {
+      "en": "none within {seconds} s of the SL 4 showing in the USB registry; only the steps that need no driver ran",
+      "es": "none within {seconds} s of the SL 4 showing in the USB registry; only the steps that need no driver ran"
+    },
+    "nobody": {
+      "en": "not run: nobody at the box: nothing seen within {seconds} s of the {group} steps' first prompt ({key})",
+      "es": "not run: nobody at the box: nothing seen within {seconds} s of the {group} steps' first prompt ({key})"
+    },
+    "done_no_driver": {
+      "en": "Done, without the driver: it didn't pick up the SL 4, so the kit ran only the steps that don't need it. The zip holds what they found, the diagnostic and the driver's log.",
+      "es": "Terminado, sin el driver: no detectó la SL 4, así que el kit hizo solo los pasos que no lo necesitan. El zip tiene lo que encontraron, el diagnóstico y el registro del driver."
+    },
+    "what_now": {
+      "en": "{how}\nWhat to do now: read summary.txt in {dir}, then attach {zip} to a new issue (the \"SL 4 test report\" form) at https://github.com/{repo}/issues{again}\nA Finder window opens with the zip selected.",
+      "es": "{how}\nQué hacer ahora: lee summary.txt en {dir}, y adjunta {zip} a un issue nuevo (el formulario \"SL 4 test report\") en https://github.com/{repo}/issues{again}\nSe abre una ventana del Finder con el zip seleccionado."
+    }
+  },
+  "sections": {
+    "A": "Automatic checks",
+    "G": "Steps for the tester",
+    "S": "Special setups"
+  },
+  "questions": [
+    [
+      "USB-01",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "USB-02",
+      "s",
+      "all",
+      "special setup (USB A): the kit's whole run with the cable in USB A"
+    ],
+    [
+      "USB-03",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "USB-04",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "BOX-01",
+      "g",
+      "all",
+      null
+    ],
+    [
+      "BOX-02",
+      "g",
+      "all",
+      null
+    ],
+    [
+      "HID-01",
+      "n",
+      "all",
+      "a maintainer's test build that skips 0x36"
+    ],
+    [
+      "HID-02",
+      "n",
+      "all",
+      "a maintainer's test build. The driver sends it at every connect either way"
+    ],
+    [
+      "HID-03",
+      "n",
+      "all",
+      "a maintainer's timing run. Every kit run would show a timed-out command in the driver's log"
+    ],
+    [
+      "FMT-01",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "FMT-02",
+      "n",
+      "all",
+      "the FPGA's bitstream isn't decoded"
+    ],
+    [
+      "PORT-01",
+      "s",
+      "all",
+      "special setup (two computers): a thru change on one, sl4panel on the other"
+    ],
+    [
+      "PORT-02",
+      "s",
+      "all",
+      "special setup (two computers): play on one, start and stop on the other, watch the THRU lamps"
+    ],
+    [
+      "PORT-03",
+      "s",
+      "all",
+      "special setup (two computers): sl4panel's \"Other Port\" as the other computer's cable goes in and out"
+    ],
+    [
+      "PORT-04",
+      "s",
+      "all",
+      "special setup: the kit's optional DJ changeover, with a second Mac on the other USB port, both with Serato DJ Pro 2.5.5"
+    ],
+    [
+      "FW-01",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "FW-02",
+      "s",
+      "all",
+      "special setup (firmware update): the maintainers only"
+    ],
+    [
+      "FW-03",
+      "s",
+      "all",
+      "special setup (firmware update): seen while the firmware tool --update runs"
+    ],
+    [
+      "FW-04",
+      "s",
+      "all",
+      "special setup (firmware update)"
+    ],
+    [
+      "FW-05",
+      "s",
+      "all",
+      "special setup (firmware update): only on a box already in its updater"
+    ],
+    [
+      "FW-06",
+      "u",
+      "all",
+      "it needs an interrupted update"
+    ],
+    [
+      "FW-07",
+      "n",
+      "all",
+      "no command reads below 0x4000; the chip's marking means opening the box, which isn't asked"
+    ],
+    [
+      "FW-08",
+      "n",
+      "all",
+      "static analysis. The kit sends only the queries the driver itself sends"
+    ],
+    [
+      "SERATO-01",
+      "g",
+      "all",
+      null
+    ],
+    [
+      "SYS-01",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "SYS-02",
+      "s",
+      "all",
+      "special setup (Intel Mac): the kit's whole run"
+    ],
+    [
+      "SYS-03",
+      "s",
+      "all",
+      "special setup (Intel Mac): \"open Rane's control panel: does it show the SL 4, and do its THRU switches work?\""
+    ],
+    [
+      "SYS-04",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "SYS-06",
+      "n",
+      "all",
+      "those tools are in the source, not the package; a maintainer's run"
+    ],
+    [
+      "SYS-07",
+      "n",
+      "all",
+      "none: the box's docs/OPEN-QUESTIONS.md gives no way a run answers it"
+    ]
+  ],
+  "steps": [
+    {
+      "key": "start",
+      "section": "A",
+      "ids": "",
+      "models": "all",
+      "run": "step_box_start",
+      "en": "Start: the SL 4 and the Mac",
+      "es": "Inicio: la SL 4 y el Mac",
+      "phase": "start",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true
+    },
+    {
+      "key": "auto.mac",
+      "section": "A",
+      "ids": "SYS-01",
+      "models": "all",
+      "run": "step_box_mac",
+      "en": "The Mac",
+      "es": "El Mac",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true
+    },
+    {
+      "key": "auto.driver",
+      "section": "A",
+      "ids": "",
+      "models": "all",
+      "run": "step_box_driver",
+      "en": "The driver and its panel",
+      "es": "El driver y su panel",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true,
+      "args": {
+        "needs": "1.4.2"
+      }
+    },
+    {
+      "key": "auto.host",
+      "section": "A",
+      "ids": "SYS-04",
+      "models": "all",
+      "run": "step_box_host",
+      "en": "The driver's host process",
+      "es": "El proceso que aloja el driver",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true
+    },
+    {
+      "key": "auto.usb",
+      "section": "A",
+      "ids": "USB-03,USB-04",
+      "models": "all",
+      "run": "step_box_usb",
+      "en": "The SL 4 on USB",
+      "es": "La SL 4 en USB",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0
+    },
+    {
+      "key": "auto.status",
+      "section": "A",
+      "ids": "FW-01,USB-01,BOX-01",
+      "models": "all",
+      "run": "step_box_status",
+      "en": "The SL 4's status",
+      "es": "El estado de la SL 4",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "args": {
+        "fields": [
+          [
+            "Firmware Ver",
+            "firmware"
+          ],
+          [
+            "USB Port",
+            "usb_port"
+          ],
+          [
+            "Ext. Power",
+            "on external power",
+            [
+              "Note 0x60",
+              {
+                "on": "yes",
+                "off": "no"
+              }
+            ]
+          ],
+          [
+            "Box Rate",
+            "rate"
+          ]
+        ]
+      }
+    },
+    {
+      "key": "auto.stream",
+      "section": "A",
+      "ids": "FMT-01",
+      "models": "all",
+      "run": "step_box_stream",
+      "en": "10 s of silence through the driver",
+      "es": "10 s de silencio a través del driver",
+      "phase": "auto",
+      "kind": "a",
+      "est": 10,
+      "args": {
+        "seconds": 10,
+        "pairs": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "AUX"
+        ]
+      }
+    },
+    {
+      "key": "auto.padbyte",
+      "section": "A",
+      "ids": "FMT-01",
+      "models": "all",
+      "run": "step_box_log",
+      "en": "The capture's pad byte",
+      "es": "El byte de relleno de la captura",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "args": {
+        "pattern": "non-zero pad byte",
+        "since": "auto.stream",
+        "none": "no capture sample had a non-zero pad byte"
+      }
+    },
+    {
+      "key": "guided.serato",
+      "section": "G",
+      "ids": "SERATO-01",
+      "models": "all",
+      "run": "step_box_serato",
+      "en": "Serato DJ Pro 2.5.5 with the SL 4",
+      "es": "Serato DJ Pro 2.5.5 con la SL 4",
+      "phase": "mac",
+      "kind": "g",
+      "est": "untimed",
+      "wait": 300,
+      "plan_en": "If you use Serato DJ Pro 2.5.5 (x if not): the kit opens it; type what each deck shows as it opens, then play a track through the SL 4 for about a minute and say if it played cleanly; then what Decks 3 and 4 showed; then, with a track playing, move the 'SAMPLE RATE' switch on the back and back again.",
+      "plan_es": "Si usas Serato DJ Pro 2.5.5 (x si no): el kit lo abre; escribe lo que muestra cada deck al abrirse, después pon una pista por la SL 4 durante un minuto y di si sonó bien; después lo que mostraban los Decks 3 y 4; después, con una pista sonando, mueve el interruptor 'SAMPLE RATE' de atrás y vuelve a ponerlo.",
+      "args": {
+        "decks": {
+          "en": "When Serato's decks appear, type what each shows, Deck 1 then Deck 2: REL, ABS, INT or THRU (for example: rel thru).",
+          "es": "Cuando aparezcan los decks de Serato, escribe lo que muestra cada uno, el Deck 1 y luego el Deck 2: REL, ABS, INT o THRU (por ejemplo: rel thru)."
+        },
+        "play": {
+          "en": "Play any track through the SL 4 for about a minute. Did it play cleanly?",
+          "es": "Pon cualquier pista por la SL 4 durante un minuto más o menos. ¿Sonó bien?"
+        },
+        "play_cable": {
+          "en": "Play any track on a deck in INT for about a minute. Did it keep moving on screen?",
+          "es": "Pon cualquier pista en un deck en INT durante un minuto más o menos. ¿Siguió moviéndose en la pantalla?"
+        },
+        "more": [
+          {
+            "key": "guided.serato.decks34",
+            "en": "Type what Decks 3 and 4 showed when Serato opened, Deck 3 then Deck 4: REL, ABS, INT or THRU (for example: int thru).",
+            "es": "Escribe lo que mostraban los Decks 3 y 4 cuando se abrió Serato, el Deck 3 y luego el Deck 4: REL, ABS, INT o THRU (por ejemplo: int thru).",
+            "as": "Decks 3 and 4 at launch"
+          },
+          {
+            "rate_flip": {
+              "playing": {
+                "en": "Keep a track playing through the SL 4. Is it playing?",
+                "es": "Deja sonando una pista por la SL 4. ¿Está sonando?"
+              },
+              "playing_cable": {
+                "en": "Keep a track playing on a deck in INT. Is it moving on screen?",
+                "es": "Deja sonando una pista en un deck en INT. ¿Se mueve en la pantalla?"
+              },
+              "flip": {
+                "en": "Move the {q:sample_rate} switch, on the back of the SL 4, to the other side.",
+                "es": "Mueve el interruptor {q:sample_rate}, en la parte trasera de la SL 4, al otro lado."
+              },
+              "back": {
+                "en": "Wait 10 seconds, then move the {q:sample_rate} switch back.",
+                "es": "Espera 10 segundos y vuelve a poner el interruptor {q:sample_rate} como estaba."
+              },
+              "seen": {
+                "en": "Did Serato show its sample-rate message each time, and carry on playing cleanly?",
+                "es": "¿Mostró Serato su mensaje de frecuencia de muestreo cada vez, y siguió sonando bien?"
+              },
+              "seen_cable": {
+                "en": "Did Serato show its sample-rate message each time, and did the track keep moving?",
+                "es": "¿Mostró Serato su mensaje de frecuencia de muestreo cada vez, y siguió moviéndose la pista?"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "key": "guided.tone",
+      "section": "G",
+      "ids": "USB-02,SYS-01",
+      "models": "all",
+      "run": "step_box_tone",
+      "en": "A quiet tone",
+      "es": "Un tono suave",
+      "phase": "mixer",
+      "kind": "g",
+      "est": "untimed",
+      "plan_en": "Bring up your mixer's channel for the output the kit names: say if you hear a quiet tone (with the loopback cable in, the kit measures it itself).",
+      "plan_es": "Sube el canal de tu mezclador de la salida que nombra el kit: di si oyes un tono suave (con el cable de bucle puesto, el kit lo mide él mismo).",
+      "capture": "cable",
+      "args": {
+        "pair": "1",
+        "cable_in": "1",
+        "listen": {
+          "en": "Bring up the mixer channel for the SL 4's {deck1} output: a quiet tone is playing there. Do you hear it?",
+          "es": "Sube el canal del mezclador de la salida {deck1} de la SL 4: ahí suena un tono suave. ¿Lo oyes?"
+        }
+      }
+    },
+    {
+      "key": "guided.phonocd",
+      "section": "G",
+      "ids": "BOX-02",
+      "models": "all",
+      "run": "step_box_flip",
+      "en": "The PHONO / CD switch",
+      "es": "El interruptor PHONO / CD",
+      "phase": "mixer",
+      "kind": "g",
+      "est": "untimed",
+      "plan_en": "Turn that channel down, then flip the 'PHONO / CD' switch of 'Deck 1' and back.",
+      "plan_es": "Baja ese canal, y mueve el interruptor 'PHONO / CD' de 'Deck 1' y vuelve a ponerlo.",
+      "args": {
+        "key": "guided.phonocd",
+        "ask": {
+          "en": "Turn that mixer channel down, then flip {phono_cd} and back. Press Return when you have.",
+          "es": "Baja ese canal del mezclador y mueve {phono_cd} y vuelve a ponerlo. Pulsa Retorno cuando lo hayas hecho."
+        },
+        "pattern": "the driver doesn't know: "
+      }
+    },
+    {
+      "key": "guided.socket",
+      "section": "G",
+      "ids": "USB-01",
+      "models": "all",
+      "run": "step_box_ask",
+      "en": "Which USB socket",
+      "es": "Qué conector USB",
+      "phase": "mixer",
+      "kind": "g",
+      "est": "untimed",
+      "plan_en": "Type which socket the USB cable is in, 'USB A' or 'USB B'.",
+      "plan_es": "Escribe en qué conector está el cable USB, 'USB A' o 'USB B'.",
+      "args": {
+        "key": "guided.socket",
+        "ask": {
+          "en": "Which socket is the USB cable in: {usb_a} or {usb_b}? Type A or B.",
+          "es": "¿En qué conector está el cable USB: {usb_a} o {usb_b}? Escribe A o B."
+        },
+        "kind": "choice",
+        "choices": [
+          "A",
+          "B"
+        ],
+        "field": "USB Port"
+      }
+    },
+    {
+      "key": "guided.power",
+      "section": "G",
+      "ids": "BOX-01",
+      "models": "all",
+      "run": "step_box_ask",
+      "en": "The power supply",
+      "es": "La fuente de alimentación",
+      "phase": "mixer",
+      "kind": "g",
+      "est": "untimed",
+      "plan_en": "Say whether a power supply is plugged into the SL 4.",
+      "plan_es": "Di si hay una fuente de alimentación enchufada a la SL 4.",
+      "args": {
+        "key": "guided.power",
+        "ask": {
+          "en": "Is a power supply plugged into the SL 4?",
+          "es": "¿Hay una fuente de alimentación enchufada a la SL 4?"
+        },
+        "kind": "yesno",
+        "field": "Ext. Power",
+        "not_with_cable": true
+      }
+    },
+    {
+      "key": "special.usb_a",
+      "section": "S",
+      "ids": "USB-01,USB-02",
+      "models": "all",
+      "run": "step_box_socket",
+      "en": "Optional: the socket printed USB A",
+      "es": "Opcional: el conector con USB A impreso",
+      "phase": "phys",
+      "kind": "g",
+      "est": "untimed",
+      "wait": 300,
+      "plan_en": "Optional, if the cable is in 'USB B' (x if not): move it to 'USB A', then say again if you hear the tone.",
+      "plan_es": "Opcional, si el cable está en 'USB B' (x si no): pásalo a 'USB A', y di otra vez si oyes el tono.",
+      "args": {
+        "key": "special.usb_a",
+        "socket": "A",
+        "move": {
+          "en": "Optional: move the USB cable from {usb_b} to {usb_a}.",
+          "es": "Opcional: pasa el cable USB de {usb_b} a {usb_a}."
+        },
+        "tone": {
+          "pair": "1",
+          "cable_in": "1",
+          "listen": {
+            "en": "Bring up the mixer channel for the SL 4's {deck1} output: a quiet tone is playing there. Do you hear it?",
+            "es": "Sube el canal del mezclador de la salida {deck1} de la SL 4: ahí suena un tono suave. ¿Lo oyes?"
+          }
+        }
+      }
+    },
+    {
+      "key": "special.intel_panel",
+      "section": "S",
+      "ids": "SYS-03",
+      "models": "all",
+      "run": "step_box_intel",
+      "en": "Optional: Rane's own control panel, on an Intel Mac",
+      "es": "Opcional: el panel de control de Rane, en un Mac Intel",
+      "phase": "phys",
+      "kind": "g",
+      "est": "untimed",
+      "plan_en": "Optional, on an Intel Mac with Rane's own SL 4 control panel (x if not): does it work with this driver?",
+      "plan_es": "Opcional, en un Mac Intel con el panel de control de Rane para la SL 4 (x si no): ¿funciona con este driver?",
+      "args": {
+        "key": "special.intel_panel",
+        "ask": {
+          "en": "Optional, if you have Rane's own SL 4 control panel: open it. Does it show the SL 4, and do its THRU switches work?",
+          "es": "Opcional, si tienes el panel de control de Rane para la SL 4: ábrelo. ¿Muestra la SL 4, y funcionan sus interruptores THRU?"
+        }
+      }
+    },
+    {
+      "key": "special.changeover",
+      "section": "S",
+      "ids": "PORT-04",
+      "models": "all",
+      "run": "step_box_changeover",
+      "en": "Optional: a DJ changeover",
+      "es": "Opcional: un cambio de DJ",
+      "phase": "phys",
+      "kind": "g",
+      "est": "untimed",
+      "wait": 300,
+      "plan_en": "Optional, with a second Mac with this driver and Serato DJ Pro 2.5.5 (x if not): a track on each Mac, Deck 2 handed to the second, then this Mac unplugged and plugged back in.",
+      "plan_es": "Opcional, con un segundo Mac con este driver y Serato DJ Pro 2.5.5 (x si no): una pista en cada Mac, el Deck 2 cedido al segundo, y este Mac desconectado y vuelto a conectar.",
+      "args": {
+        "ready": {
+          "en": "Optional: test a DJ changeover. You need an SL 4 with both USB ports working, and a second Mac with this driver and Serato DJ Pro 2.5.5. Keep the volume low. Are you ready?",
+          "es": "Opcional: prueba un cambio de DJ. Necesitas una SL 4 con los dos puertos USB en buen estado y un segundo Mac con este driver y Serato DJ Pro 2.5.5. Mantén el volumen bajo. ¿Lo tienes todo listo?"
+        },
+        "sockets": {
+          "A": {
+            "this_en": "{usb_a}",
+            "other_en": "{usb_b}",
+            "this_es": "{usb_a}",
+            "other_es": "{usb_b}"
+          },
+          "B": {
+            "this_en": "{usb_b}",
+            "other_en": "{usb_a}",
+            "this_es": "{usb_b}",
+            "other_es": "{usb_a}"
+          },
+          "?": {
+            "this_en": "the USB socket it was on",
+            "other_en": "the SL 4's other USB socket",
+            "this_es": "la toma USB en la que estaba",
+            "other_es": "la otra toma USB de la SL 4"
+          }
+        },
+        "steps": [
+          {
+            "id": "playing",
+            "needs_yes": true,
+            "en": "Open Serato on this Mac. Set Deck 1 to INT and play a track on it. Do you hear it?",
+            "es": "Abre Serato en este Mac. Pon el Deck 1 en INT y reproduce una pista. ¿La oyes?"
+          },
+          {
+            "id": "plugged",
+            "en": "Connect the second Mac to {other}. Don't open Serato on it yet. Does the track keep playing, with no click or gap?",
+            "es": "Conecta el segundo Mac a {other}. No abras Serato en él todavía. ¿Sigue sonando la pista, sin clics ni cortes?"
+          },
+          {
+            "id": "opened",
+            "en": "Open Serato on the second Mac. Does the track still play, with no click or gap?",
+            "es": "Abre Serato en el segundo Mac. ¿Sigue sonando la pista, sin clics ni cortes?"
+          },
+          {
+            "id": "menu",
+            "en": "On this Mac, open the menu on Deck 2 where you choose ABS, REL or INT. Is there a choice called \"OFF (Changeover)\"?",
+            "es": "En este Mac, abre el menú del Deck 2 donde se elige ABS, REL o INT. ¿Aparece la opción \"OFF (Changeover)\"?"
+          },
+          {
+            "id": "both",
+            "when": {
+              "menu": "no"
+            },
+            "en": "On the second Mac, set Deck 2 to INT and play a track on it. Not Deck 1: that would take it from this Mac. Do you hear both tracks?",
+            "es": "En el segundo Mac, pon el Deck 2 en INT y reproduce una pista. No uses el Deck 1: se lo quitarías a este Mac. ¿Oyes las dos pistas?"
+          },
+          {
+            "id": "both",
+            "when": {
+              "menu": "yes"
+            },
+            "en": "Choose \"OFF (Changeover)\" there. Then on the second Mac, set Deck 2 to INT and play a track on it. Not Deck 1: that would take it from this Mac. Do you hear both tracks?",
+            "es": "Elige \"OFF (Changeover)\" ahí. Después, en el segundo Mac, pon el Deck 2 en INT y reproduce una pista. No uses el Deck 1: se lo quitarías a este Mac. ¿Oyes las dos pistas?"
+          },
+          {
+            "id": "handover",
+            "en": "Fade out Deck 1, and unplug this Mac's USB cable from the SL 4. Does the second Mac's track keep playing, with no click or gap?",
+            "es": "Baja el Deck 1 y desconecta de la SL 4 el cable USB de este Mac. ¿Sigue sonando la pista del segundo Mac, sin clics ni cortes?"
+          }
+        ],
+        "back": {
+          "en": "Quit Serato on both Macs. Then plug this Mac back in, to {this}.",
+          "es": "Cierra Serato en los dos Macs. Después vuelve a conectar este Mac a {this}."
+        }
+      }
+    },
+    {
+      "key": "end.diagnostic",
+      "section": "A",
+      "ids": "",
+      "models": "all",
+      "run": "step_diagnostic",
+      "en": "The diagnostic, in the results",
+      "es": "El diagnóstico, en los resultados",
+      "phase": "finish",
+      "kind": "a",
+      "est": 10,
+      "plan_en": "Automatic: the SL 4's diagnostic, saved in the results. Nothing to do.",
+      "plan_es": "Automático: el diagnóstico de la SL 4, guardado en los resultados. Nada que hacer.",
+      "no_driver": true
+    }
+  ],
+  "sim": {
+    "driver_version": "1.5.1",
+    "panel_version": "1.5.1",
+    "status": {
+      "USB Connected": "YES",
+      "Driver Build": "release",
+      "Streaming I/O": "IDLE",
+      "Sample Rate": "48000 Hz",
+      "Box Rate": "48000 Hz",
+      "USB Link": "high speed",
+      "USB Hubs": "0 (connected directly)",
+      "Firmware Ver": "1.02",
+      "Serial Number": "RH.01.00",
+      "USB Port": "B",
+      "Ext. Power": "yes"
+    },
+    "usb": {
+      "product": "Rane SL 4",
+      "bcd": 256,
+      "serial": "RH.01.00",
+      "speed": 2
+    },
+    "pairs": {
+      "1": "1",
+      "2": "2",
+      "3": "3",
+      "4": "4",
+      "aux": "AUX"
+    },
+    "answers": {
+      "guided.serato": "int thru",
+      "guided.serato.decks34": "int int",
+      "guided.socket": "B"
+    },
+    "acts": {
+      "guided.serato.flip": {
+        "Box Rate": "44100 Hz"
+      },
+      "guided.serato.back": {
+        "Box Rate": "48000 Hz"
+      },
+      "special.usb_a": {
+        "USB Port": "A"
+      }
+    },
+    "log_acts": {
+      "guided.serato.flip": [
+        "Stream start held 350 ms"
+      ],
+      "guided.serato.back": [
+        "Stream start held 350 ms"
+      ]
+    }
+  }
+}

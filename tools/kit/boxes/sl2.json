@@ -1,0 +1,591 @@
+{
+  "comment": "The SL 2's table for the shared test kit (tools/kit/gen-boxes.py), from the SL 2 driver's own kit (tools/kit/sl2kit.sh, its device block) and its docs/OPEN-QUESTIONS.md, whose rows the questions are, in order, with the step that answers each as its \"Kit step\" column gives it. The rows are that kit's steps with its keys (auto.*, guided.*, special.*), in the shared kit's phases: the automatic checks; Serato at the Mac; at the mixer the box is cabled to, the tone; the special setups, optional; the diagnostic. Times: the SL 2's kit gives three: the silent stream is 10 s, as sl2panel stream is told; Serato's track is about a minute (a step with prompts around it, so untimed); its diagnostic took 9.7 s with an SL 2 attached (its docs/COMMUNITY-TESTING.md, \"Timings\"). Every other step is untimed. The SL 2 has no record bus: guided.tone is the listening step, a tester at the mixer saying whether they hear it; with the loopback cable in (the SL 2 driver's tools/validate.sh, whose leave-out file says \"listening\"), the same row measures the tone on the cable's input instead (capture: cable), and Serato's track is judged on screen. auto.stream records the inputs' peaks the panel prints, which macOS turns to silence when it refuses the microphone (the step says so in their place); auto.padbyte reads the driver's own count, which it doesn't. The panel's labels are as the SL 2 driver's sources give them as printed.",
+  "box": "sl2",
+  "slug": "sl2",
+  "repo": "pepeleedj/Rane-SL2-Macos-ARM-Driver",
+  "timed_model": null,
+  "driver": {
+    "bundle": "SL2Device.driver",
+    "subsystem": "com.rane.sl2",
+    "plist": "/Library/Audio/Plug-Ins/HAL/SL2Device.driver/Contents/Info.plist",
+    "panel": "/usr/local/bin/sl2panel",
+    "diag": "/usr/local/bin/sl2diag"
+  },
+  "usb": {
+    "vendor": 7365,
+    "alternate_ids": [],
+    "updater_bcd": 0,
+    "firmware": "bcdDevice",
+    "serial_all": "SL2.01.00"
+  },
+  "models": [
+    {
+      "key": "sl2",
+      "title": "SL 2",
+      "pid": 19,
+      "api": null,
+      "prefix": null
+    }
+  ],
+  "panel": [
+    {
+      "id": "left_deck",
+      "label": "LEFT DECK",
+      "en": "'LEFT DECK'",
+      "es": "'LEFT DECK'",
+      "source": "the SL 2 driver's tools/sl2panel.m, pair_name: \"The pair's printed name: LEFT DECK (channels 1-2), RIGHT DECK (channels 3-4)\" [read]"
+    }
+  ],
+  "phases": {
+    "start": {
+      "en": "At the start, at the Mac",
+      "es": "Al empezar, en el Mac"
+    },
+    "auto": {
+      "en": "Automatic checks: nothing to do yet",
+      "es": "Pruebas automáticas: aún no hay nada que hacer"
+    },
+    "mac": {
+      "en": "1. At the Mac: Serato DJ Pro 2.5.5",
+      "es": "1. En el Mac: Serato DJ Pro 2.5.5"
+    },
+    "mixer": {
+      "en": "2. At your mixer: a quiet tone",
+      "es": "2. En tu mezclador: un tono suave"
+    },
+    "phys": {
+      "en": "3. Optional: special setups",
+      "es": "3. Opcional: montajes especiales"
+    },
+    "finish": {
+      "en": "To finish, at the Mac",
+      "es": "Para terminar, en el Mac"
+    }
+  },
+  "texts": {
+    "welcome": {
+      "en": "Rane SL 2 test kit. Thank you for testing: your results help.",
+      "es": "Kit de pruebas Rane SL 2. Gracias por probarlo: tus resultados ayudan."
+    },
+    "sim_header": {
+      "en": "SIMULATED {model} (no box, no driver, no device opened)",
+      "es": "SIMULATED {model} (no box, no driver, no device opened)"
+    },
+    "summary_title": {
+      "en": "Rane SL 2 test kit results",
+      "es": "Rane SL 2 test kit results"
+    },
+    "simulated_note": {
+      "en": "SIMULATED: no box",
+      "es": "SIMULATED: no box"
+    },
+    "check_mixer": {
+      "en": "an SL 2, running its firmware, alone on USB",
+      "es": "an SL 2, running its firmware, alone on USB"
+    },
+    "check_driver": {
+      "en": "the driver has a device for the SL 2",
+      "es": "the driver has a device for the SL 2"
+    },
+    "reminder_default": {
+      "en": "Keep your mixer's levels down; raise a channel only when a step asks.",
+      "es": "Deja bajos los niveles de tu mezclador; sube un canal solo cuando un paso lo pida."
+    },
+    "reminder": {
+      "en": "Keep your mixer's levels down; raise a channel only when a step asks.",
+      "es": "Deja bajos los niveles de tu mezclador; sube un canal solo cuando un paso lo pida."
+    },
+    "intro_timed": {
+      "en": "What to expect: about {total}.",
+      "es": "Qué esperar: unos {total}."
+    },
+    "intro_untimed": {
+      "en": "What to expect: automatic checks first, then a few steps for you: a quiet tone to listen for, and (if you use it) what Serato DJ Pro 2.5.5's decks show as it opens, and a track for about a minute. The optional steps come last, and only ask what your setup allows.",
+      "es": "Qué esperar: primero pruebas automáticas, después unos pasos para ti: escuchar un tono suave y (si lo usas) lo que muestran los decks de Serato DJ Pro 2.5.5 al abrirse, y una pista durante un minuto. Los pasos opcionales van al final, y solo piden lo que tu montaje permite."
+    },
+    "intro_need": {
+      "en": "What you need: the SL 2 connected, its outputs cabled to your mixer as you play; for Serato, Serato DJ Pro 2.5.5.",
+      "es": "Qué necesitas: la SL 2 conectada, con sus salidas cableadas a tu mezclador como cuando pinchas; para Serato, Serato DJ Pro 2.5.5."
+    },
+    "intro_simulated": {
+      "en": "What to expect: the SL 2's steps, simulated.",
+      "es": "Qué esperar: los pasos de la SL 2, simulados."
+    },
+    "plan_legend": {
+      "en": "Each line: the step, its time where the SL 2's kit gives one (untimed: not timed yet), how long it waits for you (none: until you answer), what you do.",
+      "es": "Cada línea: el paso, su tiempo donde el kit de la SL 2 da uno (sin medir: aún sin medir), cuánto te espera (none: hasta que respondas), lo que haces."
+    },
+    "usb_none": {
+      "en": "No SL 2 is connected.",
+      "es": "No hay ninguna SL 2 conectada."
+    },
+    "usb_many": {
+      "en": "More than one SL 2 is connected: connect only one.",
+      "es": "Hay más de una SL 2 conectada: conecta solo una."
+    },
+    "usb_alternate": {
+      "en": "The SL 2 is connected under another USB identity: unplug it and plug it back in.",
+      "es": "La SL 2 está conectada con otra identidad USB: desconéctala y vuelve a conectarla."
+    },
+    "usb_updater": {
+      "en": "The SL 2 is in its bootloader (bcdDevice 0): it has no firmware running, so the kit can't test it.",
+      "es": "La SL 2 está en su cargador de arranque (bcdDevice 0): no tiene firmware en marcha, así que el kit no puede probarla."
+    },
+    "plug": {
+      "en": "Connect the SL 2 to this Mac with its USB cable.",
+      "es": "Conecta la SL 2 a este Mac con su cable USB."
+    },
+    "one": {
+      "en": "Leave only one SL 2 connected to this Mac.",
+      "es": "Deja conectada a este Mac una sola SL 2."
+    },
+    "power": {
+      "en": "Unplug the SL 2's USB cable, then plug it back in.",
+      "es": "Desconecta el cable USB de la SL 2 y vuelve a conectarlo."
+    },
+    "diag_saved": {
+      "en": "The kit can't test the SL 2, so it has saved the diagnostic instead.\nWhat to do now: attach {path} to a new issue at https://github.com/{repo}/issues (the \"SL 2 test report\" form), and say what you see.\nA Finder window opens with the file selected.",
+      "es": "El kit no puede probar la SL 2, así que ha guardado el diagnóstico.\nQué hacer ahora: adjunta {path} a un issue nuevo en https://github.com/{repo}/issues (el formulario \"SL 2 test report\"), y cuenta lo que ves.\nSe abre una ventana del Finder con el archivo seleccionado."
+    },
+    "wait_driver": {
+      "en": "The driver hasn't picked up the SL 2 yet: waiting up to a minute for it.",
+      "es": "El driver aún no ha detectado la SL 2: se espera hasta un minuto."
+    },
+    "no_driver": {
+      "en": "The driver hasn't picked up the SL 2. The kit carries on with only the steps that don't need it, and saves what they find.",
+      "es": "El driver no ha detectado la SL 2. El kit sigue solo con los pasos que no lo necesitan, y guarda lo que encuentran."
+    },
+    "no_driver_why": {
+      "en": "not run: the driver had no device for the SL 2",
+      "es": "not run: the driver had no device for the SL 2"
+    },
+    "no_driver_detail": {
+      "en": "none within {seconds} s of the SL 2 showing in the USB registry; only the steps that need no driver ran",
+      "es": "none within {seconds} s of the SL 2 showing in the USB registry; only the steps that need no driver ran"
+    },
+    "nobody": {
+      "en": "not run: nobody at the box: nothing seen within {seconds} s of the {group} steps' first prompt ({key})",
+      "es": "not run: nobody at the box: nothing seen within {seconds} s of the {group} steps' first prompt ({key})"
+    },
+    "done_no_driver": {
+      "en": "Done, without the driver: it didn't pick up the SL 2, so the kit ran only the steps that don't need it. The zip holds what they found, the diagnostic and the driver's log.",
+      "es": "Terminado, sin el driver: no detectó la SL 2, así que el kit hizo solo los pasos que no lo necesitan. El zip tiene lo que encontraron, el diagnóstico y el registro del driver."
+    },
+    "what_now": {
+      "en": "{how}\nWhat to do now: read summary.txt in {dir}, then attach {zip} to a new issue (the \"SL 2 test report\" form) at https://github.com/{repo}/issues{again}\nA Finder window opens with the zip selected.",
+      "es": "{how}\nQué hacer ahora: lee summary.txt en {dir}, y adjunta {zip} a un issue nuevo (el formulario \"SL 2 test report\") en https://github.com/{repo}/issues{again}\nSe abre una ventana del Finder con el zip seleccionado."
+    }
+  },
+  "sections": {
+    "A": "Automatic checks",
+    "G": "Steps for the tester",
+    "S": "Special setups"
+  },
+  "questions": [
+    [
+      "USB-01",
+      "s",
+      "all",
+      "special setup (USB 1.1 hub): sl2panel's \"USB Link\" and the driver's log through such a hub"
+    ],
+    [
+      "USB-02",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "USB-03",
+      "n",
+      "all",
+      "no test sends 0x1a, which takes the box off USB and back as another device"
+    ],
+    [
+      "BOX-01",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "BOX-02",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "FX2-01",
+      "n",
+      "all",
+      "static analysis"
+    ],
+    [
+      "FX2-02",
+      "n",
+      "all",
+      "the FPGA's bitstream isn't decoded"
+    ],
+    [
+      "FX2-03",
+      "n",
+      "all",
+      "0x16 restarts the box, and is sent only by the firmware tool"
+    ],
+    [
+      "FMT-01",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "FMT-02",
+      "n",
+      "all",
+      "the FPGA's bitstream isn't decoded"
+    ],
+    [
+      "FMT-03",
+      "n",
+      "all",
+      "the driver discards each stream's first millisecond either way (docs/SL2-COMMANDS.md, \"Audio streaming\", \"it discards a stream's first millisecond of capture\")"
+    ],
+    [
+      "LAT-01",
+      "g",
+      "all",
+      "not in the kit: it needs the loopback cable (the SL 2's docs/OPEN-QUESTIONS.md, LAT-01)"
+    ],
+    [
+      "LAT-02",
+      "n",
+      "all",
+      "a maintainer's experiment with a changed build"
+    ],
+    [
+      "FW-01",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "FW-02",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "FW-03",
+      "u",
+      "all",
+      "it needs a blanked EEPROM"
+    ],
+    [
+      "FW-04",
+      "s",
+      "all",
+      "special setup (a box in its bootloader): the maintainers only, with a box already there"
+    ],
+    [
+      "FW-05",
+      "s",
+      "all",
+      "special setup (a box in its bootloader): the maintainers only, with a box already there"
+    ],
+    [
+      "FW-06",
+      "s",
+      "all",
+      "special setup (a box in its bootloader): the driver's log while the firmware tool runs stage 1"
+    ],
+    [
+      "FW-07",
+      "s",
+      "all",
+      "special setup (two SL 2s, one in its bootloader)"
+    ],
+    [
+      "SERATO-01",
+      "g",
+      "all",
+      null
+    ],
+    [
+      "SYS-01",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "SYS-02",
+      "s",
+      "all",
+      "special setup (an Intel Mac): the whole run"
+    ],
+    [
+      "SYS-03",
+      "a",
+      "all",
+      null
+    ],
+    [
+      "SYS-05",
+      "n",
+      "all",
+      "none: the box's docs/OPEN-QUESTIONS.md gives no way a run answers it"
+    ]
+  ],
+  "steps": [
+    {
+      "key": "start",
+      "section": "A",
+      "ids": "",
+      "models": "all",
+      "run": "step_box_start",
+      "en": "Start: the SL 2 and the Mac",
+      "es": "Inicio: la SL 2 y el Mac",
+      "phase": "start",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true
+    },
+    {
+      "key": "auto.mac",
+      "section": "A",
+      "ids": "SYS-01",
+      "models": "all",
+      "run": "step_box_mac",
+      "en": "The Mac",
+      "es": "El Mac",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true
+    },
+    {
+      "key": "auto.driver",
+      "section": "A",
+      "ids": "",
+      "models": "all",
+      "run": "step_box_driver",
+      "en": "The driver and its panel",
+      "es": "El driver y su panel",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true,
+      "args": {
+        "needs": "1.4.6"
+      }
+    },
+    {
+      "key": "auto.host",
+      "section": "A",
+      "ids": "SYS-03",
+      "models": "all",
+      "run": "step_box_host",
+      "en": "The driver's host process",
+      "es": "El proceso que aloja el driver",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true
+    },
+    {
+      "key": "auto.usb",
+      "section": "A",
+      "ids": "USB-02",
+      "models": "all",
+      "run": "step_box_usb",
+      "en": "The SL 2 on USB",
+      "es": "La SL 2 en USB",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0
+    },
+    {
+      "key": "auto.status",
+      "section": "A",
+      "ids": "FW-01,FW-02,BOX-01",
+      "models": "all",
+      "run": "step_box_status",
+      "en": "The SL 2's status",
+      "es": "El estado de la SL 2",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "args": {
+        "fields": [
+          [
+            "Firmware Ver",
+            "firmware"
+          ],
+          [
+            "Box Rate",
+            "rate"
+          ],
+          [
+            "USB Hubs",
+            "usb_hubs"
+          ]
+        ],
+        "watch_note": {
+          "note": "60",
+          "as": "note 0x60 (input PC7)"
+        }
+      }
+    },
+    {
+      "key": "auto.stream",
+      "section": "A",
+      "ids": "SYS-01,FMT-01",
+      "models": "all",
+      "run": "step_box_stream",
+      "en": "10 s of silence through the driver",
+      "es": "10 s de silencio a través del driver",
+      "phase": "auto",
+      "kind": "a",
+      "est": 10,
+      "args": {
+        "seconds": 10,
+        "pairs": [
+          "LEFT DECK",
+          "RIGHT DECK"
+        ]
+      }
+    },
+    {
+      "key": "auto.padbyte",
+      "section": "A",
+      "ids": "FMT-01",
+      "models": "all",
+      "run": "step_box_log",
+      "en": "The capture's pad byte",
+      "es": "El byte de relleno de la captura",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "args": {
+        "pattern": "non-zero pad byte",
+        "since": "auto.stream",
+        "none": "no capture sample had a non-zero pad byte"
+      }
+    },
+    {
+      "key": "guided.serato",
+      "section": "G",
+      "ids": "SERATO-01",
+      "models": "all",
+      "run": "step_box_serato",
+      "en": "Serato DJ Pro 2.5.5 with the SL 2",
+      "es": "Serato DJ Pro 2.5.5 con la SL 2",
+      "phase": "mac",
+      "kind": "g",
+      "est": "untimed",
+      "plan_en": "If you use Serato DJ Pro 2.5.5 (x if not): the kit opens it; type what each deck shows as it opens, then play a track through the SL 2 for about a minute and say if it played cleanly.",
+      "plan_es": "Si usas Serato DJ Pro 2.5.5 (x si no): el kit lo abre; escribe lo que muestra cada deck al abrirse, después pon una pista por la SL 2 durante un minuto y di si sonó bien.",
+      "args": {
+        "decks": {
+          "en": "When Serato's decks appear, type what each shows, the left deck then the right: REL, ABS, INT or THRU (for example: rel thru).",
+          "es": "Cuando aparezcan los decks de Serato, escribe lo que muestra cada uno, el izquierdo y luego el derecho: REL, ABS, INT o THRU (por ejemplo: rel thru)."
+        },
+        "play": {
+          "en": "Play any track through the SL 2 for about a minute. Did it play cleanly?",
+          "es": "Pon cualquier pista por la SL 2 durante un minuto más o menos. ¿Sonó bien?"
+        },
+        "play_cable": {
+          "en": "Play any track on a deck in INT for about a minute. Did it keep moving on screen?",
+          "es": "Pon cualquier pista en un deck en INT durante un minuto más o menos. ¿Siguió moviéndose en la pantalla?"
+        }
+      }
+    },
+    {
+      "key": "guided.tone",
+      "section": "G",
+      "ids": "SYS-01",
+      "models": "all",
+      "run": "step_box_tone",
+      "en": "A quiet tone",
+      "es": "Un tono suave",
+      "phase": "mixer",
+      "kind": "g",
+      "est": "untimed",
+      "plan_en": "Bring up your mixer's channel for the output the kit names, a little: say if you hear a quiet tone (with the loopback cable in, the kit measures it itself).",
+      "plan_es": "Sube un poco el canal de tu mezclador de la salida que nombra el kit: di si oyes un tono suave (con el cable de bucle puesto, el kit lo mide él mismo).",
+      "capture": "cable",
+      "args": {
+        "pair": "left",
+        "cable_in": "LEFT DECK",
+        "listen": {
+          "en": "Find your mixer channel for the SL 2's {left_deck} output. Turn it all the way down, then up a little: the kit is playing a quiet tone there. Do you hear it?",
+          "es": "Busca el canal de tu mezclador para la salida {left_deck} de la SL 2. Bájalo del todo y después súbelo un poco: ahí suena un tono suave. ¿Lo oyes?"
+        }
+      }
+    },
+    {
+      "key": "special.intel_panel",
+      "section": "S",
+      "ids": "SYS-02",
+      "models": "all",
+      "run": "step_box_intel",
+      "en": "Optional: Rane's own control panel, on an Intel Mac",
+      "es": "Opcional: el panel de control de Rane, en un Mac Intel",
+      "phase": "phys",
+      "kind": "g",
+      "est": "untimed",
+      "plan_en": "Optional, on an Intel Mac with Rane's own SL 2 control panel (x if not): does it work with this driver?",
+      "plan_es": "Opcional, en un Mac Intel con el panel de control de Rane para la SL 2 (x si no): ¿funciona con este driver?",
+      "args": {
+        "key": "special.intel_panel",
+        "ask": {
+          "en": "Optional, if you have Rane's own SL 2 control panel: open it. Does it show the SL 2, and does a deck's THRU work from it?",
+          "es": "Opcional, si tienes el panel de control de Rane para la SL 2: ábrelo. ¿Muestra la SL 2, y funciona desde ahí el THRU de un deck?"
+        }
+      }
+    },
+    {
+      "key": "end.diagnostic",
+      "section": "A",
+      "ids": "BOX-02",
+      "models": "all",
+      "run": "step_diagnostic",
+      "en": "The diagnostic, in the results",
+      "es": "El diagnóstico, en los resultados",
+      "phase": "finish",
+      "kind": "a",
+      "est": 10,
+      "plan_en": "Automatic: the SL 2's diagnostic, saved in the results. Nothing to do.",
+      "plan_es": "Automático: el diagnóstico de la SL 2, guardado en los resultados. Nada que hacer.",
+      "no_driver": true
+    }
+  ],
+  "sim": {
+    "driver_version": "1.5.1",
+    "panel_version": "1.5.1",
+    "status": {
+      "USB Connected": "YES",
+      "Driver Build": "release",
+      "Streaming I/O": "IDLE",
+      "Sample Rate": "48000 Hz",
+      "Box Rate": "48000 Hz",
+      "USB Link": "high speed",
+      "USB Hubs": "0 (connected directly)",
+      "Firmware Ver": "2.00",
+      "Serial Number": "SL2.01.00",
+      "Ext. Power": "yes"
+    },
+    "usb": {
+      "product": "SL 2",
+      "bcd": 256,
+      "serial": "SL2.01.00",
+      "speed": 2
+    },
+    "watch": "note 60 on (power supply in)",
+    "pairs": {
+      "left": "LEFT DECK",
+      "right": "RIGHT DECK"
+    },
+    "answers": {
+      "guided.serato": "rel thru"
+    },
+    "acts": {}
+  }
+}

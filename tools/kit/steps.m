@@ -1363,6 +1363,9 @@ static void step_loop_setup(KitRun *k) {
             [k check:@"the loopback through the mixer carries the tone" result:@"pass" detail:[NSString stringWithFormat:@"%.1f dB", gain]];
             return;
         }
+        /* macOS refused the microphone as it captured: the set-up isn't what's wrong, so the tester isn't asked to check it,
+           and kit_run_all sets what this step recorded aside. */
+        if (kit_mic_refused(k)) return;
     }
     [k check:@"the loopback through the mixer carries the tone" result:@"fail" detail:@"not found on Record In"];
     [k part:@"CH-06" name:@"setup" status:SKP value:nil evidence:nil notes:@"the loopback wasn't set up or didn't work"];
@@ -2419,15 +2422,23 @@ static void step_uninstall(KitRun *k) {
 static void step_diagnostic(KitRun *k) {
     NSString *d = [k.be diagnosticNow];
     if (!d.length) {
-        [k check:@"the diagnostic, in the results" result:@"fail" detail:@"sixtydiag --stdout gave nothing"];
+        [k check:@"the diagnostic, in the results" result:@"fail"
+          detail:[NSString stringWithFormat:@"%@ --stdout gave nothing", @(k.box->diag).lastPathComponent]];
         return;
     }
-    [k check:@"the diagnostic, in the results" result:@"pass" detail:[k writeText:d name:@"diagnostic.txt"]];
+    NSString *file = [k writeText:d name:@"diagnostic.txt"];
+    [k check:@"the diagnostic, in the results" result:@"pass" detail:file];
+    /* A question its row says the diagnostic answers (an SL box's reports the driver doesn't know, which its log holds). */
+    for (NSString *q in k.step ? [@(k.step->ids) componentsSeparatedByString:@","] : @[])
+        if (q.length) [k part:q name:@"diagnostic" status:ANS value:nil evidence:@[ file ] notes:@"in diagnostic.txt: the driver's log of what the box sent that it doesn't know"];
 }
 
 /* ============================================================================
  * The tables
  * ============================================================================ */
+
+/* The steps a box's rows run with their facts in the row (the SL boxes'). */
+#include "steps_box.inc.m"
 
 /* Every box's table (tools/kit/boxes/<box>.json, made a header by tools/kit/gen-boxes.py): its models, questions and
    steps, each step a row naming the function above that runs it. */

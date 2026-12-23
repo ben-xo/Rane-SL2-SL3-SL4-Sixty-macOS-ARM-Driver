@@ -405,7 +405,9 @@ def parse_run(out):
     return steps, loose, banners
 
 
-def check_phases(tag, out, plan_out):
+def check_phases(tag, out, plan_out, gated=True):
+    """The run's phases and steps against its plan. gated: the run has a guided group whose first prompt watches for a
+    change (an SL 2's or SL 3's run has none: every prompt of theirs is a typed answer)."""
     plan = parse_plan(plan_out)
     steps, loose, banners = parse_run(out)
     check(plan and "== [plan]" not in out and not any(k.endswith(".gate") for k, _ in loose + [p for _, _, pr in steps for p in pr]),
@@ -434,7 +436,7 @@ def check_phases(tag, out, plan_out):
                     longer.append(f"{pk}: the {ph} group's first prompt waits {w} s, not {GATE_WAIT}")
             elif k in plan and w is not None and (plan[k][2] is None or w > plan[k][2]):
                 longer.append(f"{k}: {pk} {w} s, plan {plan[k][2]}")
-    check(gates and not longer, f"{tag} each guided group's first prompt that watches for a change waits {GATE_WAIT} s ({', '.join(gates)}), "
+    check((gates or not gated) and not longer, f"{tag} each guided group's first prompt that watches for a change waits {GATE_WAIT} s ({', '.join(gates) or 'none watches'}), "
           "and no other waits longer than the plan says for its step" + (f" (not: {longer[:3]})" if longer else ""))
     return plan, steps
 
@@ -872,10 +874,15 @@ def check_one_file(date):
             print(r.stdout[-2000:], r.stderr[-2000:])
 
 
-def capture_steps(box):
-    """The steps of a box's table whose results come from the capture: {key: its question IDs}."""
-    t = json.loads((ROOT / "tools" / "kit" / "boxes" / f"{box}.json").read_text())
-    return {s["key"]: [q for q in s["ids"].split(",") if q] for s in t["steps"] if s.get("capture") == "always"}
+def box_table(box):
+    return json.loads((ROOT / "tools" / "kit" / "boxes" / f"{box}.json").read_text())
+
+
+def capture_steps(box, cable=False):
+    """The steps of a box's table whose results come from the capture: {key: its question IDs}; with the loopback cable
+    in, those that measure through it too."""
+    return {s["key"]: [q for q in s["ids"].split(",") if q] for s in box_table(box)["steps"]
+            if s.get("capture") == "always" or (cable and s.get("capture") == "cable")}
 
 
 def step_blocks(out):
@@ -898,17 +905,22 @@ def step_blocks(out):
 MIC_WHY = "macOS has refused the microphone"
 
 
-def check_mic_refused(model, date, box="sixty", extra=None):
+def check_mic_refused(model, date, box="sixty", extra=None, cable=False):
     """A run in which macOS has refused the kit the microphone (sim.mic, refused or refused_at_prompt): each step that
     measures the capture ends SKIP with the reason, none of its questions' parts is answered from silence, no check it
-    makes passes, the config and a check say so, and the tester is told how to put it right."""
-    want = capture_steps(box)
+    makes passes, the config and a check say so, and the tester is told how to put it right. cable: with the loopback
+    cable in (--leave-out listening), so the steps that measure through it count too."""
+    want = capture_steps(box, cable)
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"
         ans.write_text(json.dumps(dict({"sim.mic": "refused"}, **(extra or {}))))
         args = [str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp]
+        if cable:
+            (pathlib.Path(tmp) / "leave-out").write_text("listening\n")
+            args += ["--leave-out", str(pathlib.Path(tmp) / "leave-out")]
         r = subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
-        tag = f"{model}, the microphone refused{' (' + ', '.join(f'{k}: {v}' for k, v in extra.items()) + ')' if extra else ''}:"
+        tag = (f"{model}, the microphone refused{' (' + ', '.join(f'{k}: {v}' for k, v in extra.items()) + ')' if extra else ''}"
+               f"{', the loopback cable in' if cable else ''}:")
         zips = list(pathlib.Path(tmp).glob("*.zip"))
         if not check(r.returncode == 0 and zips, f"{tag} the run finishes, its zip written"):
             print(r.stdout[-2000:], r.stderr[-2000:])
@@ -924,16 +936,119 @@ def check_mic_refused(model, date, box="sixty", extra=None):
               + (f" (not: {unskipped[:4]}; not seen: {sorted(set(want) - set(ran))[:4]})" if unskipped or set(ran) != set(want) else ""))
         check(not passed, f"{tag} no check a step that measures the capture makes passes" + (f" (passed: {passed[:3]})" if passed else ""))
         recs = res["records"]
-        silent = [f"{q} {k_}" for k_, qs in want.items() for q in qs if recs[q]["parts"].get(k_) != "skipped"]
+        # A skipped step's part is named for it; a step set aside keeps its own parts' names, each skipped with the reason.
+        silent = [f"{q} {k_}" for k_, qs in want.items() for q in qs
+                  if recs[q]["parts"].get(k_) != "skipped" and not (k_ not in recs[q]["parts"] and MIC_WHY in recs[q]["notes"]
+                                                                     and "answered" not in recs[q]["parts"].values())]
         check(not silent, f"{tag} no question is answered from the silent capture: each such step's part is skipped, named for it"
               + (f" (not: {silent[:4]})" if silent else ""))
         mic = [c for c in res["validation"] if "microphone" in c["name"].lower()]
         check(res["config"].get("microphone") == "refused" and len(mic) == 1 and mic[0]["result"] == "fail" and MIC_WHY in mic[0]["detail"],
               f"{tag} the config says the microphone was refused, and one check names it" + (f" ({mic})" if len(mic) != 1 else ""))
+        again = [k_ for k_ in re.findall(r"; ([a-z0-9._-]+\.again)\)$", r.stdout, re.M)]
+        check(not again, f"{tag} the tester isn't asked to check a set-up again for a capture macOS silenced" + (f" (asked: {again})" if again else ""))
         told = [l for l in r.stdout.splitlines() if "Privacy & Security > Microphone" in l and not l.startswith("    ")]
         check(len(told) == 1, f"{tag} the tester is told once how to allow it ({len(told)} times)")
         check_prompts(tag, r.stdout)
         check_results(tag, r.stdout)
+
+
+# The SL boxes' tables: their models, and the words their prompts may use in capitals outside a label (Serato's deck
+# modes, the SL 4's thru).
+SL_BOXES = ["sl2", "sl3", "sl4"]
+SL_CAPS_OK = CAPS_OK | {"REL", "ABS", "INT", "THRU", "OFF", "PHONO"}
+# What an SL box's run may run of its panel: its read-only commands (KitRun's panel:).
+SL_PANEL_OK = {"status", "stream", "watch", "--version"}
+
+
+def check_box_run(box, r, zpath, schema, private, tag, cable=False, es=False):
+    """An SL box's simulated run: its zip and results against the schema and its table, nothing failed, every prompt in
+    the shared format with its result lines, the phases as its plan gives them, each control a prompt names quoted as its
+    table's panel prints it, only its panel's read-only commands run, no flasher among the programs, nothing private."""
+    if not check(r.returncode == 0 and zpath.exists(), f"{tag} the simulated run finishes and writes {zpath.name}"):
+        print(r.stdout[-2000:], r.stderr[-2000:])
+        return None
+    t = box_table(box)
+    validate = load("kitschema").validate
+    z, top = zipfile.ZipFile(zpath), zpath.stem
+    names = z.namelist()
+    res = json.loads(z.read(f"{top}/results.json"))
+    errors = validate(res, schema)
+    check(not errors, f"{tag} results.json matches the schema" + (f" ({'; '.join(errors[:5])})" if errors else ""))
+    check(sorted(n[len(top) + 1:] for n in names if not n.endswith("/")) == sorted(res["files"]), f"{tag} the results' file list is the zip's")
+    check(res["simulated"] is True and res["config"]["model_key"] == box and res["config"].get("loopback_cable") is cable
+          and res["config"].get("tester_language") == ("es" if es else "en"),
+          f"{tag} the results say simulated, for this box, with the loopback cable {'in' if cable else 'out'}, in {'Spanish' if es else 'English'}")
+    recs = res["records"]
+    qs = {q[0]: q for q in t["questions"]}
+    check(set(recs) == set(qs), f"{tag} a record for every question in its table ({len(recs)})")
+    bad = [q for q, row in qs.items() if (row[1] in "un" or (row[1] == "s" and not recs[q]["steps"]))
+           and not (recs[q]["status"] == "not-asked" and len(recs[q]["notes"]) > len("not asked: "))]
+    check(not bad, f"{tag} unsafe, none and unasked special questions are not-asked, with their reason" + (f" (not: {bad})" if bad else ""))
+    na = [q for q, row in qs.items() if row[1] in "ag" and recs[q]["steps"] and recs[q]["status"] == "not-asked"]
+    check(not na, f"{tag} every auto and guided question a step answers is asked" + (f" (not: {na})" if na else ""))
+    failed = [q for q in recs if recs[q]["status"] == "failed"] + [c["name"] for c in res["validation"] if c["result"] == "fail"]
+    check(not failed, f"{tag} nothing failed in the simulation" + (f" ({failed[:3]})" if failed else ""))
+    missing = [e for rec in recs.values() for e in rec["evidence"] if f"{top}/{e}" not in names]
+    check(not missing, f"{tag} every record's evidence is in the zip" + (f" (missing: {sorted(set(missing))[:5]})" if missing else ""))
+    diag = [n for n in names if re.fullmatch(re.escape(top) + r"/diagnostic\.txt", n)]
+    check(diag and re.search(r"\n== Run time\n\d+\.\d\d s\n\n== end\n$", z.read(diag[0]).decode()), f"{tag} the diagnostic is in the results, ending with its run time")
+    # Only the panel's read-only commands, and nothing sent to the box any other way.
+    sent = [line for line in z.read(f"{top}/captures/sent.txt").decode().splitlines() if line.startswith("t=")]
+    wrong = [line for line in sent if line.split()[1] != "panel" or line.split()[2] not in SL_PANEL_OK]
+    check(sent and not wrong, f"{tag} the kit ran only the panel's read-only commands ({len(sent)}: "
+          + ", ".join(sorted({line.split()[2] for line in sent})) + ")" + (f"; not: {wrong[:3]}" if wrong else ""))
+    check_programs(tag, z, top)
+    home, users, serials = private
+    text = "\n".join(z.read(n).decode("utf-8", "replace") for n in names if n.endswith((".txt", ".json")))
+    leaks = [s for s in [home, "/Users/"] if s in text] + [u for u in users if re.search(r"(?<![A-Za-z0-9])" + re.escape(u) + r"(?![A-Za-z0-9])", text)]
+    check(not leaks, f"{tag} nothing private in the results" + (f" (found {len(leaks)})" if leaks else ""))
+    check_prompts(tag, r.stdout)
+    check_results(tag, r.stdout)
+    env = dict(os.environ, UI_LANG="es") if es else {k: v for k, v in os.environ.items() if k != "UI_LANG"}
+    plan_out = subprocess.run([str(KIT), "--plan", box], capture_output=True, text=True, check=True, env=env).stdout
+    check_phases(tag, r.stdout, plan_out, gated=box == "sl4" and not cable)
+    # Each control a prompt or the plan names: quoted, as its table's panel prints it; no placeholder left unfilled.
+    printed = {p["label"] for p in t["panel"]}
+    texts = tester_texts(plan_out + r.stdout)
+    unknown = sorted({f"{w}: '{q}'" for w, s in texts for q in QUOTED_RE.findall(s) if q not in printed})
+    caps = sorted({f"{w}: {c}" for w, s in texts for c in re.findall(r"\b[A-Z]{2,}\b", QUOTED_RE.sub("", s)) if c not in SL_CAPS_OK})
+    holes = [w for w, s in texts if re.search(r"\{[a-z_:]+(: none on the [^}]*)?\}", s)]
+    check(not unknown and not caps and not holes, f"{tag} every control a prompt names is quoted as its panel prints it ("
+          + ", ".join(sorted(printed)) + ")" + (f" (not: {(unknown + caps + holes)[:4]})" if unknown or caps or holes else ""))
+    return res
+
+
+def check_boxes(date):
+    """The SL boxes' tables, each simulated: in English, in Spanish, with the loopback cable in, and with the microphone
+    refused at the first capture (so the step during which it comes has what it recorded set aside) and the cable in."""
+    schema = json.loads((ROOT / "tools" / "kit" / "results.schema.json").read_text())
+    private = private_strings()
+    for box in SL_BOXES:
+        for variant in ("en", "es", "cable"):
+            with tempfile.TemporaryDirectory() as tmp:
+                args = [str(KIT), "--simulate", box, "--out", tmp]
+                if variant == "cable":
+                    (pathlib.Path(tmp) / "leave-out").write_text("listening\n")
+                    args += ["--leave-out", str(pathlib.Path(tmp) / "leave-out")]
+                env = dict(os.environ, UI_LANG="es") if variant == "es" else {k: v for k, v in os.environ.items() if k != "UI_LANG"}
+                r = subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300, env=env)
+                zpath = results_zip(pathlib.Path(tmp), f"rane-{box}-results-{box}")
+                res = check_box_run(box, r, zpath, schema, private, f"{box} ({variant}):", cable=variant == "cable", es=variant == "es")
+                if res and variant == "cable":
+                    tone = res["records"]["SYS-01"]["parts"].get("guided.tone")
+                    check(tone == "answered" and "the tone comes back through the loopback cable" in [c["name"] for c in res["validation"] if c["result"] == "pass"],
+                          f"{box} (cable): with the loopback cable in, the tone is measured through it, not listened for ({tone})")
+                if res and variant == "en":
+                    st = {}
+                    for rec in res["records"].values():
+                        st[rec["status"]] = st.get(rec["status"], 0) + 1
+                    print(f"      {box}: " + ", ".join(f"{n} {s}" for s, n in sorted(st.items())))
+        check_mic_refused(box, date, box=box, extra={"sim.mic": "refused_at_prompt"}, cable=True)
+    # The steps the SL rows run reach the box only through its panel's read-only commands.
+    src = (ROOT / "tools" / "kit" / "steps_box.inc.m").read_text()
+    cmds = set(re.findall(r'panel(?:Start)?:@\[ @"([^"]+)"', src))
+    check(cmds and cmds <= SL_PANEL_OK, f"tools/kit/steps_box.inc.m runs only the panel's read-only commands ({', '.join(sorted(cmds))})")
 
 
 def main():
@@ -1059,6 +1174,11 @@ def main():
     # 3b2. macOS refuses the kit the microphone (sim.mic: refused): every capture is silence, so no step that measures one
     # may pass a check or record an answer; each skips, saying why, and the run goes on.
     check_mic_refused("sixty-eight", date)
+    # ... and refused only as the loopback's set-up captures (a "Don't Allow" left until then): that step's results are set
+    # aside, and the tester isn't asked to check the set-up again.
+    check_mic_refused("sixty-four", date, extra={"sim.mic": "refused_at_answer:loop.setup"})
+    # 3b3. The SL boxes' tables, simulated.
+    check_boxes(date)
     # 3c. FMT-03 with the driver's line: the simulation logs it at the first stream's stop (sim.nonfinite).
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"

@@ -561,6 +561,58 @@ static NSString *usb_why(const KitBox *b, KitUSBState u) {
     return [self.be status:st];
 }
 
+/* ---- A box's own panel ---- */
+
+/* The panel's read-only commands, as each SL driver's panel has them: its status, a stream (silence, or a quiet tone on
+   one output pair) printing the inputs' peaks, its watch of the box's reports, and its version. Every other command of
+   the panel (its thru, MIDI, debug and firmware commands) is refused with a safety stop, as a command the gate refuses
+   is (kit_hid_allowed). */
+static void panel_allowed(NSArray<NSString *> *args) {
+    static NSSet *ok;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ ok = [NSSet setWithObjects:@"status", @"stream", @"watch", @"--version", nil]; });
+    if (!args.count || ![ok containsObject:args[0]])
+        kit_safety_abort([NSString stringWithFormat:@"the box's panel, with %@: only its status, stream, watch and --version are allowed",
+                          args.count ? args[0] : @"no command"]);
+    for (NSString *a in [args subarrayWithRange:NSMakeRange(1, args.count - 1)])
+        if ([a hasPrefix:@"-"]) kit_safety_abort([NSString stringWithFormat:@"the box's panel, with the option %@", a]);
+}
+
+- (void)logPanel:(NSArray<NSString *> *)args {
+    NSString *line = [NSString stringWithFormat:@"t=%.6f panel %@\n", [self.be now], [args componentsJoinedByString:@" "]];
+    [_lock lock];
+    [_sentLog writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
+    [_lock unlock];
+}
+
+- (NSString *)panel:(NSArray<NSString *> *)args {
+    panel_allowed(args);
+    [self logPanel:args];
+    return [self.be panelRun:args];
+}
+
+- (BOOL)panelStart:(NSArray<NSString *> *)args {
+    panel_allowed(args);
+    [self logPanel:args];
+    return [self.be panelStart:args];
+}
+
+- (NSString *)panelStop:(int *)status { return [self.be panelStop:status]; }
+
+/* The panel's status: each "  Field : value" line. */
+- (NSDictionary<NSString *, NSString *> *)boxStatus {
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    for (NSString *line in [[self panel:@[ @"status" ]] ?: @"" componentsSeparatedByString:@"\n"]) {
+        NSRange c = [line rangeOfString:@" : "];
+        if (c.location == NSNotFound) c = [line rangeOfString:@": "];
+        if (c.location == NSNotFound) continue;
+        NSString *f = [[line substringToIndex:c.location] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        NSString *v = [[line substringFromIndex:NSMaxRange(c)] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        if (f.length && !d[f]) d[f] = v;
+    }
+    return d;
+}
+
 /* ---- The tester ---- */
 
 /* The first prompt of a guided group is its gate (docs/TEST-DESIGN.md, goal 2): an answer, or a change seen,
@@ -740,8 +792,9 @@ NSDictionary *kit_records(KitRun *k) {
         NSString *steps = steps_for(k.box, q->id);
         r[@"steps"] = steps.length ? [steps componentsSeparatedByString:@","] : @[];
         NSDictionary *parts = k.parts[qid];
-        /* Unsafe and none questions are never asked; nor a special one no step asks (a setup the kit doesn't ask for). */
-        if (q->kind == 'u' || q->kind == 'n' || (q->kind == 's' && !steps.length)) {
+        /* Unsafe and none questions are never asked; nor a special one no step asks (a setup the kit doesn't ask for), nor
+           one no step asks whose row says why (an SL box's guided question that needs the loopback cable). */
+        if (q->kind == 'u' || q->kind == 'n' || (!steps.length && (q->kind == 's' || q->reason))) {
             r[@"status"] = @"not-asked";
             r[@"notes"] = [NSString stringWithFormat:@"not asked: %s", q->reason ?: "a special setup the kit doesn't ask for"];
         } else if (!(q->models & k.model->bit)) {
@@ -910,16 +963,23 @@ void kit_print_plan(const KitModelName *m) {
                    minutes(a).UTF8String);
             continue;
         }
+        /* A phase with no step for the model isn't listed. */
+        BOOL any = NO;
+        for (size_t i = 0; i < b->nSteps; i++) any |= b->steps[i].phase == ph && applies(&b->steps[i], m);
+        if (!any) continue;
         printf("   [%s] %s%s\n", kPhaseTags[ph], phase_title(b, ph).UTF8String,
                phase_guided(ph) ? [NSString stringWithFormat:kit_l(@" (its first step that watches for a change waits up to %.0f s)",
                                                                   @" (su primer paso que espera un cambio espera hasta %.0f s)"), kit_gate_wait()].UTF8String : "");
         print_phase_plan(m, 0, ph, &guided, &guidedSecs, &autoSecs, &longest);
     }
-    printf("   %s\n", [NSString stringWithFormat:kit_l(@"In all: %d guided steps, about %@ of your time; about %@ of automatic checks, all before the first guided "
+    /* Your time: none to give where no guided step has been timed yet (a box no run has timed). */
+    NSString *yours = guided && !guidedSecs ? kit_l(@"none of them timed yet", @"ninguno medido aún")
+                                            : [NSString stringWithFormat:kit_l(@"about %@ of your time", @"unos %@ de tu tiempo"), minutes(guidedSecs)];
+    printf("   %s\n", [NSString stringWithFormat:kit_l(@"In all: %d guided steps, %@; about %@ of automatic checks, all before the first guided "
                                                       "group except the measurements named above. The longest wait for you: %d s; a typed answer waits until you give it.",
-                                                      @"En total: %d pasos guiados, unos %@ de tu tiempo; unos %@ de pruebas automáticas, todas antes del primer grupo "
+                                                      @"En total: %d pasos guiados, %@; unos %@ de pruebas automáticas, todas antes del primer grupo "
                                                       "guiado salvo las medidas indicadas arriba. La espera más larga: %d s; una respuesta escrita espera hasta que la des."),
-                                guided, minutes(guidedSecs), minutes(autoSecs), longest].UTF8String);
+                                guided, yours, minutes(autoSecs), longest].UTF8String);
     NSMutableArray<NSString *> *untimed = [NSMutableArray array];
     for (size_t i = 0; i < b->nSteps; i++) if (applies(&b->steps[i], m) && b->steps[i].est == KIT_UNTIMED) [untimed addObject:@(b->steps[i].key)];
     if (untimed.count) printf("   %s\n", [NSString stringWithFormat:kit_l(@"With no time of their own, so left out of those times: %@.", @"Sin tiempo propio, así que fuera de esos tiempos: %@."),
@@ -1167,6 +1227,7 @@ NSString *kit_run_all(KitRun *k) {
             k.stepCheckNames = [NSMutableArray array];
             g_lastWasResult = NO;
             @try {
+                k.step = s;
                 s->run(k);
             } @catch (NSException *e) {
                 status = @"failed";
@@ -1175,12 +1236,14 @@ NSString *kit_run_all(KitRun *k) {
                                       notes:[NSString stringWithFormat:@"%@ failed: %@", key, e.reason]];
                 [k resultLine:@"FAIL" text:[NSString stringWithFormat:kit_l(@"the step failed (%@); going on", @"el paso fallo (%@); se sigue"), e.reason]];
             }
-            if (!g_lastWasResult) print_step_result(k.stepParts, k.stepChecks);
-            /* macOS refused the microphone while it ran (its prompt, at the first capture): its results are set aside. */
+            /* macOS refused the microphone while it ran (its prompt, at the first capture): its results are set aside,
+               saying so as its result line. */
             if (measures_capture(s) && kit_mic_refused(k)) set_aside(k, k.stepParts, k.stepCheckNames);
+            else if (!g_lastWasResult) print_step_result(k.stepParts, k.stepChecks);
             k.stepParts = nil;
             k.stepChecks = nil;
             k.stepCheckNames = nil;
+            k.step = NULL;
             k.stepState[key] = @{ @"status": status, @"seconds": @(round(([k.be now] - t0) * 10) / 10) };
             k.forTester = NO;
             if (forTester && k.scratch[@"at_box_start"]) k.scratch[@"at_box_end"] = @([k.be now] - k.runStart);

@@ -184,7 +184,13 @@ static NSString *strprop(AudioObjectID d, AudioObjectPropertySelector sel) {
     BOOL _simMixer;                 /* the driver's status has said simulated (simulatedMixer) */
     BOOL _replayMixer;              /* ... and SIXTY_SIMULATED_REPLAY (replayMixer) */
     const KitBox *_box;             /* the box the run tests: its driver's log, host and diagnostic */
+    NSTask *_panelTask;             /* the box's panel, run in the background (panelStart:), and its output's file */
+    NSString *_panelOut;
 }
+
+/* Whether the box is the Sixty-series, whose driver the kit reads through its passthrough ('sixs', 'sixh'). Another box
+   (the SL boxes) is read through its own panel, read only (KitRun's panel:). */
+- (BOOL)sixty { return !strcmp(_box->key, "sixty"); }
 
 - (instancetype)initWithBox:(const KitBox *)box {
     if ((self = [super init])) {
@@ -292,8 +298,16 @@ static NSArray *kit_payload_paths(void) {
 - (NSDictionary *)installed {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSMutableDictionary *paths = [NSMutableDictionary dictionary];
+    NSDictionary *drv = [NSDictionary dictionaryWithContentsOfFile:@(_box->driverPlist)];
+    /* Another box: its driver's version, and its panel's (the first word of --version's output after the name). */
+    if (![self sixty]) {
+        NSArray *w = [[[self panelRun:@[ @"--version" ]] ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+                      componentsSeparatedByString:@" "];
+        for (NSString *p in @[ @(_box->driverPlist), @(_box->panel), @(_box->diag) ]) paths[p] = @([fm fileExistsAtPath:p]);
+        return @{ @"driver_version": drv[@"CFBundleVersion"] ?: @"not installed", @"panel_version": w.count > 1 ? w[1] : @"",
+                  @"kit_paths": paths, @"serato_version": kit_serato_versions([self seratoCopies]) };
+    }
     for (NSString *p in kit_payload_paths()) paths[p] = @([fm fileExistsAtPath:p]);
-    NSDictionary *drv = [NSDictionary dictionaryWithContentsOfFile:@"/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/Info.plist"];
     NSMutableDictionary *rane = [NSMutableDictionary dictionary];
     for (NSString *n in @[ @"SixtyOneMidiDriver", @"SixtyTwoMidiDriver", @"SixtyFourMidiDriver", @"SixtyEightMidiDriver" ]) {
         NSBundle *b = [NSBundle bundleWithPath:[NSString stringWithFormat:@"/Library/Audio/MIDI Drivers/%@.plugin", n]];
@@ -320,15 +334,17 @@ static NSArray *kit_payload_paths(void) {
 
 /* ---- The USB registry: read only ---- */
 
-static BOOL sixty_pid(int pid) {
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) if (kSixtyModels[i].pid == pid || (kSixtyModels[i].alt_pid && kSixtyModels[i].alt_pid == pid)) return YES;
+/* One of the box's product IDs: a model's, or an alternate identity's (the box's table). */
+static BOOL box_pid(const KitBox *b, int pid) {
+    for (size_t i = 0; i < b->nModels; i++) if (b->models[i].pid == pid) return YES;
+    for (size_t i = 0; i < b->nAltPids; i++) if (b->altPids[i] == pid) return YES;
     return NO;
 }
 
 - (NSArray<NSDictionary *> *)usbDevices {
     /* The driver's simulator has no USB device: the registry's view of the model it simulates, marked so. */
     SixtyStatusPacket st;
-    const SixtyModel *sim = [self status:&st] && st.simulated ? sixty_model_for_pid((int)st.model_pid) : NULL;
+    const SixtyModel *sim = [self sixty] && [self status:&st] && st.simulated ? sixty_model_for_pid((int)st.model_pid) : NULL;
     if (sim) return @[ kit_sim_usb_entry(sim, st.port_a == 2, st.streaming, @((const char *)st.serial)) ];
     NSMutableArray *out = [NSMutableArray array];
     /* Every USB device, the mixers picked out below by vendor and product ID: a dictionary with the vendor ID
@@ -341,7 +357,7 @@ static BOOL sixty_pid(int pid) {
     io_service_t dev;
     while ((dev = IOIteratorNext(it))) {
         NSDictionary *props = entry_props(dev);
-        if ([props[@"idVendor"] intValue] == SIXTY_VENDOR && sixty_pid([props[@"idProduct"] intValue])) {
+        if ([props[@"idVendor"] intValue] == _box->vendor && box_pid(_box, [props[@"idProduct"] intValue])) {
             /* Its interfaces, and whatever the registry has under them. */
             NSMutableArray *ifs = [NSMutableArray array];
             io_iterator_t kids = 0;
@@ -406,6 +422,15 @@ static BOOL sixty_pid(int pid) {
 /* ---- The driver ---- */
 
 - (BOOL)driverDevice:(uint16_t *)pid {
+    /* Another box: its panel's status says whether the driver has it ("USB Connected : YES"). */
+    if (![self sixty]) {
+        NSString *st = [self panelRun:@[ @"status" ]];
+        NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@"USB Connected\\s*:\\s*YES" options:0 error:nil];
+        if (!st || ![re firstMatchInString:st options:0 range:NSMakeRange(0, st.length)]) return NO;
+        NSArray *usb = [self usbDevices];
+        if (pid && usb.count) *pid = (uint16_t)[usb[0][@"props"][@"idProduct"] intValue];
+        return YES;
+    }
     const SixtyModel *m = NULL;
     if (sixh_find_device(&m) == kAudioObjectUnknown) return NO;
     if (pid && m) *pid = m->pid;
@@ -414,6 +439,7 @@ static BOOL sixty_pid(int pid) {
 
 - (BOOL)status:(SixtyStatusPacket *)st {
     memset(st, 0, sizeof *st);
+    if (![self sixty]) return NO;
     AudioObjectID dev = sixh_find_device(NULL);
     if (dev == kAudioObjectUnknown) return NO;
     AudioObjectPropertyAddress a = { kSixtyPropStatus, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
@@ -921,6 +947,32 @@ static NSDictionary *serato_copy(NSString *app) {
 }
 
 - (NSString *)diagnosticNow { return run(@(_box->diag), @[ @"--stdout" ]); }
+
+/* ---- A box's own panel (another box than the Sixty-series) ---- */
+
+- (NSString *)panelRun:(NSArray<NSString *> *)args { return [self sixty] ? nil : run(@(_box->panel), args); }
+
+/* In the background, its output to a file in the temporary folder, read once it is stopped. */
+- (BOOL)panelStart:(NSArray<NSString *> *)args {
+    if ([self sixty] || _panelTask) return NO;
+    _panelOut = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"sixtykit-panel-%d.txt", getpid()]];
+    [[NSFileManager defaultManager] createFileAtPath:_panelOut contents:nil attributes:nil];
+    _panelTask = kit_start_program(@(_box->panel), args, [NSFileHandle fileHandleForWritingAtPath:_panelOut]);
+    return _panelTask != nil;
+}
+
+/* Stopped as Ctrl-C stops it (SIGINT: the panel stops its stream and prints its last line), then its output. */
+- (NSString *)panelStop:(int *)status {
+    if (!_panelTask) return nil;
+    if (_panelTask.isRunning) [_panelTask interrupt];
+    [_panelTask waitUntilExit];
+    if (status) *status = _panelTask.terminationReason == NSTaskTerminationReasonUncaughtSignal ? 128 + _panelTask.terminationStatus
+                                                                                                : _panelTask.terminationStatus;
+    _panelTask = nil;
+    NSString *out = [NSString stringWithContentsOfFile:_panelOut encoding:NSUTF8StringEncoding error:nil];
+    [[NSFileManager defaultManager] removeItemAtPath:_panelOut error:nil];
+    return out ?: @"";
+}
 
 /* A Finder window on the file's folder, with the file selected. */
 - (void)reveal:(NSString *)path { run(@"/usr/bin/open", @[ @"-R", path ]); }

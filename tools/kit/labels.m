@@ -300,7 +300,36 @@ static NSString *fill(const KitModelName *m, int port, int ch, NSString *t, BOOL
     return out;
 }
 
-NSString *kit_fill(const KitModelName *m, int port, int ch, NSString *tmpl, BOOL es) { return fill(m, port, ch, tmpl, es, 0); }
+/* A box whose table has its panel's labels (the SL boxes): {id}, the control as its table words it; {q:id}, its label
+   alone, quoted. A placeholder its table hasn't stays visible, as fill leaves one. */
+static NSString *fill_box(const KitModelName *m, NSString *t, BOOL es) {
+    NSMutableString *out = [NSMutableString string];
+    NSScanner *sc = [NSScanner scannerWithString:t];
+    sc.charactersToBeSkipped = nil;
+    while (!sc.isAtEnd) {
+        NSString *run = nil, *ph = nil;
+        if ([sc scanUpToString:@"{" intoString:&run]) [out appendString:run];
+        if (sc.isAtEnd) break;
+        sc.scanLocation++;
+        if (![sc scanUpToString:@"}" intoString:&ph] || sc.isAtEnd) { [out appendFormat:@"{%@", ph ?: @""]; break; }
+        sc.scanLocation++;
+        BOOL q = [ph hasPrefix:@"q:"];
+        NSString *id = q ? [ph substringFromIndex:2] : ph, *text = nil;
+        for (size_t i = 0; i < m->box->nPanel && !text; i++) {
+            const KitPanelLabel *l = &m->box->panelLabels[i];
+            if ([id isEqual:@(l->id)]) text = q ? quoted(l->label, es) : @(es ? l->es : l->en);
+        }
+        [out appendString:text ?: [NSString stringWithFormat:@"{%@: none on the %s}", ph, m->title]];
+    }
+    if (out.length && islower([out characterAtIndex:0]))
+        [out replaceCharactersInRange:NSMakeRange(0, 1) withString:[[out substringToIndex:1] uppercaseString]];
+    return out;
+}
+
+NSString *kit_fill(const KitModelName *m, int port, int ch, NSString *tmpl, BOOL es) {
+    if (m && m->box->panelLabels) return fill_box(m, tmpl, es);
+    return fill(m, port, ch, tmpl, es, 0);
+}
 
 NSArray<NSDictionary *> *kit_unconfirmed(const KitModelName *m) {
     NSMutableArray *out = [NSMutableArray array];

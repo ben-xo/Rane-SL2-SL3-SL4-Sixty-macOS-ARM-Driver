@@ -186,7 +186,7 @@ def gen_box(box, n):
     for ph in PHASES:
         if ph not in box["phases"]:
             err(where, f"no title for the phase {ph}")
-    tx = ",\n".join(f"        [KT_{t}] = {{ {c_str(texts.get(t.lower(), {}).get('en'))}, {c_str(texts.get(t.lower(), {}).get('es'))} }}"
+    tx = ",\n".join(f"        [KT_{t}] = {{ {c_str((texts.get(t.lower()) or {}).get('en'))}, {c_str((texts.get(t.lower()) or {}).get('es'))} }}"
                     for t in ids)
     phs = ",\n".join(f"        [{PHASE_C[p]}] = {{ {c_str(box['phases'].get(p, {}).get('en'))}, {c_str(box['phases'].get(p, {}).get('es'))} }}"
                      for p in PHASES)
