@@ -182,10 +182,12 @@ static NSString *strprop(AudioObjectID d, AudioObjectPropertySelector sel) {
     io_object_t _pmNotifier;
     BOOL _simMixer;                 /* the driver's status has said simulated (simulatedMixer) */
     BOOL _replayMixer;              /* ... and SIXTY_SIMULATED_REPLAY (replayMixer) */
+    const KitBox *_box;             /* the box the run tests: its driver's log, host and diagnostic */
 }
 
-- (instancetype)init {
+- (instancetype)initWithBox:(const KitBox *)box {
     if ((self = [super init])) {
+        _box = box;
         _t0 = mach_absolute_time();
         _wall0 = [NSDate date];
         _q = dispatch_queue_create("sixtykit.reports", DISPATCH_QUEUE_SERIAL);
@@ -732,7 +734,8 @@ static NSString *log_time(NSDate *d) {
     if (![[NSFileManager defaultManager] fileExistsAtPath:path]) [[NSData data] writeToFile:path atomically:NO];
     NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:path];
     [h seekToEndOfFile];
-    _logTask = kit_start_program(@"/usr/bin/log", @[ @"stream", @"--style", @"compact", @"--predicate", @"subsystem == \"com.rane.sixty\"" ], h);
+    _logTask = kit_start_program(@"/usr/bin/log", @[ @"stream", @"--style", @"compact", @"--predicate",
+                                                      [NSString stringWithFormat:@"subsystem == \"%s\"", _box->subsystem] ], h);
     if (!_logTask) return;
     _logPath = path;
     _logFrom = [NSDate date];
@@ -750,7 +753,8 @@ static NSString *log_time(NSDate *d) {
     NSMutableString *log = [NSMutableString string];
     /* Before the stream began (or with none), the system log. */
     if (!_logPath || [from compare:_logFrom] == NSOrderedAscending) {
-        NSMutableArray *a = [@[ @"show", @"--style", @"compact", @"--start", log_time(from), @"--predicate", @"subsystem == \"com.rane.sixty\"" ] mutableCopy];
+        NSMutableArray *a = [@[ @"show", @"--style", @"compact", @"--start", log_time(from), @"--predicate",
+                                [NSString stringWithFormat:@"subsystem == \"%s\"", _box->subsystem] ] mutableCopy];
         if (_logPath) [a addObjectsFromArray:@[ @"--end", log_time(_logFrom) ]];
         [log appendString:run(@"/usr/bin/log", a) ?: KIT_LOG_UNREAD @"\n"];
         if (!_logPath) return log;
@@ -858,22 +862,18 @@ static NSDictionary *serato_copy(NSString *app) {
     return nil;
 }
 
-/* The driver's bundle, which CoreAudio names its host process after: "Core Audio Driver (<bundle>)". (A host
-   test may supply another driver's, to see the lookup find a host.) */
-#ifndef KIT_DRIVER_BUNDLE
-#define KIT_DRIVER_BUNDLE "SixtyDevice.driver"
-#endif
 /* The executable every driver host runs: CoreAudio's driver service helper [measured: macOS 27.0.1, the same
    processes pgrep finds as "Core Audio Driver (...)"]. */
 #define KIT_HOST_HELPER "com.apple.audio.Core-Audio-Driver-Service.helper"
 
+/* The driver's bundle (its box's table) is what CoreAudio names its host process after: "Core Audio Driver (<bundle>)". */
 - (NSDictionary *)driverHost {
-    NSString *name = @"Core Audio Driver (" KIT_DRIVER_BUNDLE ")";
+    NSString *name = [NSString stringWithFormat:@"Core Audio Driver (%s)", _box->driverBundle];
     /* Its own host, by its exact name. The name is the host's argv[0], which only an entitled or setuid tool reads
        for another user's process (proc_name and KERN_PROCARGS2 can't [measured: macOS 27.0.1]), so pgrep, part of
        macOS, matches it, as driver-host.sh does. */
     NSString *pat = [NSString stringWithFormat:@"^Core Audio Driver \\(%@\\)$",
-                     [@KIT_DRIVER_BUNDLE stringByReplacingOccurrencesOfString:@"." withString:@"\\."]];
+                     [@(_box->driverBundle) stringByReplacingOccurrencesOfString:@"." withString:@"\\."]];
     int pid = [[run(@"/usr/bin/pgrep", @[ @"-f", pat ]) componentsSeparatedByString:@"\n"].firstObject intValue];
     if (pid > 0) return @{ @"case": @"own", @"pid": @(pid), @"name": name };
     /* No host of its own: coreaudiod, if this macOS runs no driver hosts at all. */
@@ -897,7 +897,7 @@ static NSDictionary *serato_copy(NSString *app) {
     NSString *desk = [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop"];
     NSMutableArray *files = [NSMutableArray array];
     for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:desk error:nil])
-        if ([f hasPrefix:@"rane-sixty-diagnostic-"] && [f hasSuffix:@".txt"]) [files addObject:f];
+        if ([f hasPrefix:[NSString stringWithFormat:@"rane-%s-diagnostic-", _box->slug]] && [f hasSuffix:@".txt"]) [files addObject:f];
     [files sortUsingSelector:@selector(compare:)];
     NSMutableArray *out = [NSMutableArray array];
     for (NSString *f in files.reverseObjectEnumerator) {
@@ -907,11 +907,11 @@ static NSDictionary *serato_copy(NSString *app) {
     return out;
 }
 
-- (NSString *)diagnosticNow { return run(@"/usr/local/bin/sixtydiag", @[ @"--stdout" ]); }
+- (NSString *)diagnosticNow { return run(@(_box->diag), @[ @"--stdout" ]); }
 
 /* A Finder window on the file's folder, with the file selected. */
 - (void)reveal:(NSString *)path { run(@"/usr/bin/open", @[ @"-R", path ]); }
 
 @end
 
-id<KitBackend> kit_real_backend(void) { return [KitReal new]; }
+id<KitBackend> kit_real_backend(const KitBox *box) { return [[KitReal alloc] initWithBox:box]; }

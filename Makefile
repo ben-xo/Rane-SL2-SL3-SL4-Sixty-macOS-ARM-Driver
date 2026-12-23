@@ -178,11 +178,19 @@ controlpaneltest:
 sixtysim: $(SIMDATA_H) $(SCHEMA_H)
 	$(CC) $(ARCH) $(CFLAGS) -Wall -Wextra -Iplugin $(SIMDATA_INC) -framework Foundation -framework CoreAudio tools/sim/sixtysim.m tools/sim/replay.m -o sixtysim
 
+# the test kit's box tables (tools/kit/boxes/*.json: each box's models, questions, steps and texts) as one C header,
+# included at the end of tools/kit/steps.m; KIT_DEFAULT_BOX is the box a real run tests, this driver's
+KIT_DEFAULT_BOX = sixty
+KITBOXES_H = build/gen/KitBoxes.h
+$(KITBOXES_H): $(wildcard tools/kit/boxes/*.json) tools/kit/gen-boxes.py tools/kit/kit.h
+	@mkdir -p build/gen
+	python3 -I tools/kit/gen-boxes.py $@ $(KIT_DEFAULT_BOX) $(wildcard tools/kit/boxes/*.json)
+
 # sixtykit: the community test kit (docs/COMMUNITY-TESTING.md, tools/kit/), both slices. It reuses the
 # passthrough client, the latency tools' device helpers and the MIDI driver's Hidi and UMP conversion.
 KIT_SRC = tools/kit/sixtykit.m tools/kit/kit.m tools/kit/steps.m tools/kit/labels.m tools/kit/backend_real.m tools/kit/backend_sim.m \
           tools/SixtyPassthrough.m midi/hidi.c midi/ump.c
-kit: $(SIMDATA_H)
+kit: $(SIMDATA_H) $(KITBOXES_H)
 	$(CC) $(ARCH) $(CFLAGS) -Wall -Wextra -Wno-unused-parameter -Itools -Iplugin -Imidi -Itools/latency $(SIMDATA_INC) -framework Foundation \
 	    -framework CoreAudio -framework CoreMIDI -framework IOKit -framework SystemConfiguration $(KIT_SRC) -o sixtykit
 

@@ -1,0 +1,1060 @@
+{
+  "comment": "The Sixty-series mixers' table for the test kit (tools/kit/gen-boxes.py; docs/COMMUNITY-TESTING.md, \"The kit's tables\"). Questions: every one in docs/OPEN-QUESTIONS.md, in its order, as it classes them; kittest checks this against the document; the reasons are why the unsafe and none rows stay open. Steps: in the order a run takes them (review lens 36): the start; every automatic step; then the guided groups, at the Mac, at the mixer, the physical steps; and to finish. The loopback's measurements need its set-up (the leftmost channel on its USB input, its fader up), so the set-up is the first step at the mixer and they follow it at once. The whole run's analysis needs every report of the run, so it runs last but one. A step's est is what it took in #8's run [measured: a Sixty-Four, kit 0.1.1, macOS 27.2.1, Apple silicon; its results' steps[].seconds, rounded], whose whole run took 18 min (1079 s from its first report to its last). An optional step's est is what declining it took there, as #8 did (doing one: docs/TO-TEST.md, \"Timings\"). (phys.changeover came later: declining it is one answer, taken as 3 s.) untimed marks a step with no measured time (the Sixty-Four doesn't run it), which the kit's times leave out and say so. against_simulator: against a debug driver's simulated mixer, none of the physical steps can test anything (the kit sees the mixer in the USB registry, and the simulated mixer has no USB device, docs/SIMULATOR.md; Ben, 2026-12-04); nor the optional reinstall and the uninstall, either of which would replace or remove the debug driver the simulated mixer runs in (a run-through installs and uninstalls it itself: tools/runthrough.sh); nor, at the mixer, any guided step but the loopback's (the simulator models it) and the controls' (sixtysim sends their MIDI). no_driver: the steps that read only the Mac, the USB registry and the system log, and the diagnostic.",
+  "box": "sixty",
+  "slug": "sixty",
+  "repo": "ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver",
+  "timed_model": "sixty-four",
+  "driver": {
+    "bundle": "SixtyDevice.driver",
+    "subsystem": "com.rane.sixty",
+    "plist": "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/Info.plist",
+    "panel": "/usr/local/bin/sixtypanel",
+    "diag": "/usr/local/bin/sixtydiag"
+  },
+  "usb": {
+    "vendor": 7365,
+    "alternate_ids": [
+      18,
+      10,
+      5
+    ],
+    "updater_bcd": 39168,
+    "firmware": "bcdDevice",
+    "serial_all": "RH.01.00"
+  },
+  "models": [
+    {
+      "key": "sixty-one",
+      "title": "Sixty-One",
+      "pid": 17,
+      "api": "SixtyOneApi",
+      "prefix": "RH61_"
+    },
+    {
+      "key": "sixty-two",
+      "title": "Sixty-Two",
+      "pid": 9,
+      "api": "SixtyTwoApi",
+      "prefix": "RH62_"
+    },
+    {
+      "key": "sixty-two-z",
+      "title": "Sixty-Two Z",
+      "pid": 9,
+      "api": "SixtyTwoApi",
+      "prefix": "RH62_",
+      "ask": {
+        "en": "Is your mixer a Sixty-Two Z?",
+        "es": "¿Tu mezclador es un Sixty-Two Z?"
+      }
+    },
+    {
+      "key": "sixty-four",
+      "title": "Sixty-Four",
+      "pid": 23,
+      "api": null,
+      "prefix": null
+    },
+    {
+      "key": "sixty-eight",
+      "title": "Sixty-Eight",
+      "pid": 4,
+      "api": "SIXTY-EIGHTApi",
+      "prefix": "RH_"
+    }
+  ],
+  "panel": null,
+  "phases": {
+    "start": {
+      "en": "At the start, at the Mac",
+      "es": "Al empezar, en el Mac"
+    },
+    "auto": {
+      "en": "Automatic checks: nothing to do yet",
+      "es": "Pruebas automáticas: aún no hay nada que hacer"
+    },
+    "mac": {
+      "en": "1. At the Mac: typed answers and Serato DJ Pro",
+      "es": "1. En el Mac: respuestas escritas y Serato DJ Pro"
+    },
+    "mixer": {
+      "en": "2. At the mixer: controls, faders and tones",
+      "es": "2. En el mezclador: controles, faders y tonos"
+    },
+    "phys": {
+      "en": "3. Physical steps: unplug and replug, the jacks, sleep, and the optional ones",
+      "es": "3. Pasos físicos: desconectar y reconectar, los conectores, el reposo y los opcionales"
+    },
+    "finish": {
+      "en": "To finish, at the Mac",
+      "es": "Para terminar, en el Mac"
+    }
+  },
+  "texts": {
+    "welcome": {
+      "en": "Rane Sixty-series test kit. Thank you for testing: your results help.",
+      "es": "Kit de pruebas Rane serie Sixty. Gracias por probarlo: tus resultados ayudan."
+    },
+    "sim_header": {
+      "en": "SIMULATED {model} (no mixer, no driver, no device opened)",
+      "es": "SIMULATED {model} (no mixer, no driver, no device opened)"
+    },
+    "summary_title": {
+      "en": "Rane Sixty-series test kit results",
+      "es": "Rane Sixty-series test kit results"
+    },
+    "simulated_note": {
+      "en": "SIMULATED: no mixer",
+      "es": "SIMULATED: no mixer"
+    },
+    "check_mixer": {
+      "en": "a Sixty-series mixer, running its firmware, alone on USB",
+      "es": "a Sixty-series mixer, running its firmware, alone on USB"
+    },
+    "check_driver": {
+      "en": "the driver has a device for the mixer",
+      "es": "the driver has a device for the mixer"
+    },
+    "reminder_default": {
+      "en": "Keep the mixer's main and headphone levels down; raise a fader only when a step asks.",
+      "es": "Deja al mínimo los niveles principal y de auriculares del mezclador; sube un fader solo cuando un paso lo pida."
+    },
+    "reminder": {
+      "en": "Keep {main.level} and {phones.level} down; raise a fader only when a step asks.",
+      "es": "Deja {main.level} y {phones.level} al mínimo; sube un fader solo cuando un paso lo pida."
+    },
+    "intro_timed": {
+      "en": "What to expect: about {total}: about {auto} of automatic checks first, then about {guided} of steps for you, at the Mac, at the mixer and with its cable. The last ones are optional; that time is for skipping them.",
+      "es": "Qué esperar: unos {total}: primero unos {auto} de pruebas automáticas, después unos {guided} de pasos para ti, en el Mac, en el mezclador y con su cable. Los últimos son opcionales; ese tiempo es el de saltarlos."
+    },
+    "intro_untimed": {
+      "en": "What to expect: about {timed_total} on a {timed_model}. The automatic checks come first, then steps for you, at the Mac, at the mixer and with its cable. The last ones are optional.",
+      "es": "Qué esperar: unos {timed_total} en un {timed_model}. Primero las pruebas automáticas, después pasos para ti, en el Mac, en el mezclador y con su cable. Los últimos son opcionales."
+    },
+    "intro_need": {
+      "en": "What you need: the mixer connected; for Serato, a turntable or CD player with Serato timecode.",
+      "es": "Qué necesitas: el mezclador conectado; para Serato, un tocadiscos o un reproductor de CD con timecode de Serato."
+    },
+    "intro_simulated": {
+      "en": "What to expect: about 3 min against the simulated mixer (2 min 36 s for the Sixty-Eight in a run-through): the automatic checks, then the loopback and the controls, which the kit does itself. What needs a real mixer, Serato or a person at it is skipped, saying why.\nWhat to do: press Return at the first prompt. To stop: Ctrl-C.",
+      "es": "Qué esperar: unos 3 min con el mezclador simulado (2 min 36 s para el Sixty-Eight en una prueba completa): las pruebas automáticas, después el bucle y los controles, que el kit hace él mismo. Lo que necesita un mezclador de verdad, Serato o una persona se salta, diciendo por qué.\nQué hacer: pulsa Retorno en la primera pregunta. Para parar: Ctrl-C."
+    },
+    "plan_legend": {
+      "en": "Each line: the step, its time in one tester's run on a Sixty-Four (#8; untimed: not run there), how long it waits for you (none: until you answer), what you do.",
+      "es": "Cada línea: el paso, su tiempo en la prueba de un tester con un Sixty-Four (#8; sin medir: no se hizo allí), cuánto te espera (none: hasta que respondas), lo que haces."
+    },
+    "usb_none": {
+      "en": "No Sixty-series mixer is connected.",
+      "es": "No hay ningún mezclador de la serie Sixty conectado."
+    },
+    "usb_many": {
+      "en": "More than one Sixty-series USB device is connected (both of a mixer's USB ports, or two mixers): connect only one.",
+      "es": "Hay más de un dispositivo USB de la serie Sixty conectado (los dos puertos USB de un mezclador, o dos mezcladores): conecta solo uno."
+    },
+    "usb_alternate": {
+      "en": "The mixer is connected under its alternate USB identity: power it off and on again.",
+      "es": "El mezclador está conectado con su identidad USB alternativa: apágalo y vuelve a encenderlo."
+    },
+    "usb_updater": {
+      "en": "The mixer is in its firmware updater (bcdDevice 0x9900): it has no firmware running, so the kit can't test it.",
+      "es": "El mezclador está en su actualizador de firmware (bcdDevice 0x9900): no tiene firmware en marcha, así que el kit no puede probarlo."
+    },
+    "plug": {
+      "en": "Connect the mixer to this Mac with its USB cable, and switch it on.",
+      "es": "Conecta el mezclador a este Mac con su cable USB, y enciéndelo."
+    },
+    "one": {
+      "en": "Leave only one Sixty-series USB cable connected to this Mac: unplug the mixer's other USB cable, or the other mixer.",
+      "es": "Deja conectado a este Mac un solo cable USB de la serie Sixty: desconecta el otro cable USB del mezclador, o el otro mezclador."
+    },
+    "power": {
+      "en": "Switch the mixer off, then on again.",
+      "es": "Apaga el mezclador y vuelve a encenderlo."
+    },
+    "diag_saved": {
+      "en": "The kit can't test the mixer, so it has saved the diagnostic instead.\nWhat to do now: attach {path} to a new issue at https://github.com/{repo}/issues (your mixer's test report form), and say what you see.\nA Finder window opens with the file selected.",
+      "es": "El kit no puede probar el mezclador, así que ha guardado el diagnóstico.\nQué hacer ahora: adjunta {path} a un issue nuevo en https://github.com/{repo}/issues (el formulario de tu mezclador), y cuenta lo que ves.\nSe abre una ventana del Finder con el archivo seleccionado."
+    },
+    "wait_driver": {
+      "en": "The driver hasn't picked up the mixer yet: waiting up to a minute for it.",
+      "es": "El driver aún no ha detectado el mezclador: se espera hasta un minuto."
+    },
+    "no_driver": {
+      "en": "The driver hasn't picked up the mixer. The kit carries on with only the steps that don't need it, and saves what they find.",
+      "es": "El driver no ha detectado el mezclador. El kit sigue solo con los pasos que no lo necesitan, y guarda lo que encuentran."
+    },
+    "no_driver_why": {
+      "en": "not run: the driver had no device for the mixer",
+      "es": "not run: the driver had no device for the mixer"
+    },
+    "no_driver_detail": {
+      "en": "none within {seconds} s of the mixer showing in the USB registry; only the steps that need no driver ran",
+      "es": "none within {seconds} s of the mixer showing in the USB registry; only the steps that need no driver ran"
+    },
+    "nobody": {
+      "en": "not run: nobody at the mixer: nothing seen within {seconds} s of the {group} steps' first prompt ({key})",
+      "es": "not run: nobody at the mixer: nothing seen within {seconds} s of the {group} steps' first prompt ({key})"
+    },
+    "done_no_driver": {
+      "en": "Done, without the driver: it didn't pick up the mixer, so the kit ran only the steps that don't need it. The zip holds what they found, the diagnostic and the driver's log.",
+      "es": "Terminado, sin el driver: no detectó el mezclador, así que el kit hizo solo los pasos que no lo necesitan. El zip tiene lo que encontraron, el diagnóstico y el registro del driver."
+    },
+    "what_now": {
+      "en": "{how}\nWhat to do now: read summary.txt in {dir}, then attach {zip} to a new issue for your mixer at https://github.com/{repo}/issues{again}\nA Finder window opens with the zip selected.",
+      "es": "{how}\nQué hacer ahora: lee summary.txt en {dir}, y adjunta {zip} a un issue nuevo para tu mezclador en https://github.com/{repo}/issues{again}\nSe abre una ventana del Finder con el zip seleccionado."
+    }
+  },
+  "simulator_skips": {
+    "no_usb": "not run: a simulated mixer has no USB device: no cable to unplug or move, and nothing for the Mac's sleep to suspend",
+    "replaces_driver": "not run: against a simulated mixer, installing or uninstalling would replace the debug driver it runs in",
+    "panel": "not run: it asks you to read, watch, listen to or plug into the mixer itself, which a simulated mixer doesn't have"
+  },
+  "sections": {
+    "S0": "0. Start",
+    "S1": "1. Plugged in, nothing else cabled",
+    "S2": "2. MIDI, still no audio cables",
+    "S3": "3. Audio out",
+    "S4": "4. Audio in",
+    "S5": "5. The loopback through the mixer",
+    "S6": "6. Sleep, wake and replug",
+    "S7": "7. Serato DJ Pro 2.5.5",
+    "S8": "8. To finish"
+  },
+  "questions": [
+    ["USB-01", "a", "all", null],
+    ["USB-02", "a", "all", null],
+    ["USB-03", "a", "all", null],
+    ["USB-04", "a", ["sixty-two-z"], null],
+    ["USB-05", "a", "all", null],
+    ["HID-01", "a", "all", null],
+    ["HID-02", "a", "all", null],
+    ["HID-03", "a", "all", null],
+    ["HID-04", "a", "all", null],
+    ["HID-05", "u", ["sixty-eight"], "HID 0x44 is an opcode of unknown effect, with no sender to copy"],
+    ["FMT-01", "a", "all", null],
+    ["FMT-02", "a", "all", null],
+    ["FMT-03", "a", "all", null],
+    ["FMT-04", "a", "all", null],
+    ["FMT-05", "a", "all", null],
+    ["CH-01", "g", "all", null],
+    ["CH-02", "g", "all", null],
+    ["CH-03", "g", "all", null],
+    ["CH-04", "g", "all", null],
+    ["CH-05", "g", "all", null],
+    ["CH-06", "g", "all", null],
+    ["PANEL-01", "g", ["sixty-one", "sixty-two", "sixty-two-z", "sixty-eight"], null],
+    ["PANEL-02", "g", ["sixty-two", "sixty-two-z"], null],
+    ["PANEL-03", "g", ["sixty-eight"], null],
+    ["START-01", "a", "all", null],
+    ["START-02", "a", "all", null],
+    ["START-03", "a", "all", null],
+    ["START-04", "g", "all", null],
+    ["START-05", "a", "all", null],
+    ["START-06", "a", "all", null],
+    ["CAP-01", "u", "all", "only a debug build logs the capture packet sizes; the kit never asks for one"],
+    ["CAP-02", "a", "all", null],
+    ["PLAY-01", "a", "all", null],
+    ["LAT-01", "a", "all", null],
+    ["LAT-02", "a", "all", null],
+    ["LAT-03", "a", "all", null],
+    ["MIDI-01", "g", "all", null],
+    ["MIDI-02", "a", ["sixty-one", "sixty-eight"], null],
+    ["MIDI-03", "g", ["sixty-eight"], null],
+    ["MIDI-04", "a", "all", null],
+    ["MIDI-05", "a", "all", null],
+    ["MIDI-06", "g", "all", null],
+    ["MIDI-07", "a", "all", null],
+    ["MIDI-08", "g", "all", null],
+    ["MIDI-09", "a", "all", null],
+    ["MIDI-10", "n", ["sixty-one", "sixty-eight"], "settled by static analysis of Rane's MIDI plug-ins; the mixer plays no part"],
+    ["HS-01", "a", ["sixty-four"], null],
+    ["HS-02", "a", ["sixty-four"], null],
+    ["HS-03", "a", ["sixty-four"], null],
+    ["HS-04", "g", ["sixty-four"], null],
+    ["HS-05", "a", ["sixty-four"], null],
+    ["HS-06", "g", ["sixty-four"], null],
+    ["HS-07", "g", ["sixty-four"], null],
+    ["PORT-01", "g", ["sixty-two", "sixty-two-z", "sixty-four", "sixty-eight"], null],
+    ["PORT-02", "a", ["sixty-one"], null],
+    ["PORT-03", "g", ["sixty-two", "sixty-two-z", "sixty-four", "sixty-eight"], null],
+    ["PORT-04", "a", ["sixty-two", "sixty-two-z", "sixty-four", "sixty-eight"], null],
+    ["PORT-05", "g", ["sixty-two", "sixty-two-z", "sixty-four", "sixty-eight"], null],
+    ["PORT-06", "a", ["sixty-eight"], null],
+    ["PORT-07", "u", ["sixty-eight"], "F0 17 52 <port> F7 is a message of unknown effect, with no sender to copy"],
+    ["FW-01", "a", "all", null],
+    ["FW-02", "a", "all", null],
+    ["FW-03", "u", "all", "needs 0x17, which puts the mixer in its firmware updater"],
+    ["FW-04", "u", "all", "needs a mixer in its updater, which only 0x17 or a failed update gives"],
+    ["FW-05", "u", "all", "needs a firmware write (0x14)"],
+    ["FW-06", "u", "all", "needs a firmware write, and its interruption"],
+    ["FW-07", "u", "all", "needs 0x17 and a flash write"],
+    ["FW-08", "u", "all", "only a flash write near the end of the flash would show it"],
+    ["FW-09", "u", "all", "needs 0x1a, which changes the mixer's USB identity"],
+    ["FW-10", "n", "all", "static analysis of the firmware images answers it; no run can"],
+    ["API-01", "a", "all", null],
+    ["API-02", "a", ["sixty-one", "sixty-two", "sixty-two-z", "sixty-eight"], null],
+    ["API-03", "a", ["sixty-one", "sixty-two", "sixty-two-z", "sixty-eight"], null],
+    ["SERATO-01", "g", "all", null],
+    ["SERATO-02", "g", ["sixty-one", "sixty-two", "sixty-two-z", "sixty-eight"], null],
+    ["SERATO-03", "g", ["sixty-four"], null],
+    ["SERATO-04", "g", "all", null],
+    ["SERATO-05", "g", ["sixty-two", "sixty-two-z"], null],
+    ["SERATO-06", "g", ["sixty-two", "sixty-two-z", "sixty-eight"], null],
+    ["SERATO-07", "g", ["sixty-two", "sixty-two-z", "sixty-four", "sixty-eight"], null],
+    ["SERATO-08", "g", ["sixty-two", "sixty-two-z", "sixty-four"], null],
+    ["SYS-01", "a", "all", null],
+    ["SYS-02", "a", "all", null],
+    ["SYS-03", "g", "all", null],
+    ["SYS-04", "g", "all", null],
+    ["SYS-05", "g", "all", null],
+    ["SYS-06", "g", "all", null],
+    ["SYS-07", "g", "all", null],
+    ["SYS-08", "a", "all", null],
+    ["SYS-09", "a", "all", null]
+  ],
+  "steps": [
+    {
+      "key": "start",
+      "section": "S0",
+      "ids": "SYS-09",
+      "models": "all",
+      "run": "step_start",
+      "en": "Start: the mixer and the Mac",
+      "es": "Inicio: el mezclador y el Mac",
+      "phase": "start",
+      "kind": "g",
+      "est": 2,
+      "plan_en": "Quit Serato DJ Pro and any other app using the mixer.",
+      "plan_es": "Cierra Serato DJ Pro y cualquier otra app que use el mezclador.",
+      "no_driver": true
+    },
+    {
+      "key": "nocable.status",
+      "section": "S1",
+      "ids": "",
+      "models": "all",
+      "run": "step_status",
+      "en": "The driver's status",
+      "es": "El estado del driver",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0
+    },
+    {
+      "key": "nocable.usb_registry",
+      "section": "S1",
+      "ids": "USB-01,USB-02,USB-04,USB-05",
+      "models": "all",
+      "run": "step_usb_registry",
+      "en": "The USB registry",
+      "es": "El registro USB",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true
+    },
+    {
+      "key": "nocable.name_match",
+      "section": "S1",
+      "ids": "USB-03",
+      "models": "all",
+      "run": "step_name_match",
+      "en": "The mixer by its product name",
+      "es": "El mezclador por su nombre de producto",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true
+    },
+    {
+      "key": "nocable.hid_queries",
+      "section": "S1",
+      "ids": "HID-01,FW-01,FW-02,USB-05,PORT-01,PORT-02",
+      "models": "all",
+      "run": "step_hid_queries",
+      "en": "The read-only queries",
+      "es": "Las consultas de solo lectura",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0
+    },
+    {
+      "key": "nocable.hid_timing",
+      "section": "S1",
+      "ids": "HID-02",
+      "models": "all",
+      "run": "step_hid_timing",
+      "en": "How fast the mixer answers",
+      "es": "Lo rápido que responde el mezclador",
+      "phase": "auto",
+      "kind": "a",
+      "est": 1
+    },
+    {
+      "key": "nocable.audio_device",
+      "section": "S1",
+      "ids": "FMT-05",
+      "models": "all",
+      "run": "step_audio_device",
+      "en": "The audio device",
+      "es": "El dispositivo de audio",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0
+    },
+    {
+      "key": "midi.device",
+      "section": "S2",
+      "ids": "SYS-01,SYS-02",
+      "models": "all",
+      "run": "step_midi_device",
+      "en": "The MIDI device",
+      "es": "El dispositivo MIDI",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0
+    },
+    {
+      "key": "midi.hidi_ack",
+      "section": "S2",
+      "ids": "HID-04,START-03,MIDI-01",
+      "models": "all",
+      "run": "step_hidi_ack",
+      "en": "The state request",
+      "es": "La petición de estado",
+      "phase": "auto",
+      "kind": "a",
+      "est": 3
+    },
+    {
+      "key": "midi.init_each",
+      "section": "S2",
+      "ids": "MIDI-05,PORT-06,HS-05",
+      "models": "all",
+      "run": "step_init_each",
+      "en": "Serato's connect MIDI, message by message",
+      "es": "El MIDI de conexión de Serato, mensaje a mensaje",
+      "phase": "auto",
+      "kind": "a",
+      "est": 4
+    },
+    {
+      "key": "midi.split_sysex",
+      "section": "S2",
+      "ids": "MIDI-07",
+      "models": "all",
+      "run": "step_split_sysex",
+      "en": "A sysex cut in two",
+      "es": "Un sysex partido en dos",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0
+    },
+    {
+      "key": "midi.coremidi",
+      "section": "S2",
+      "ids": "LAT-03,SYS-01",
+      "models": "all",
+      "run": "step_coremidi_latency",
+      "en": "MIDI through CoreMIDI",
+      "es": "MIDI a través de CoreMIDI",
+      "phase": "auto",
+      "kind": "a",
+      "est": 12
+    },
+    {
+      "key": "midi.api",
+      "section": "S2",
+      "ids": "API-02,API-03",
+      "models": [
+        "sixty-one",
+        "sixty-two",
+        "sixty-two-z",
+        "sixty-eight"
+      ],
+      "run": "step_api",
+      "en": "The Api framework Serato loads",
+      "es": "El framework Api que carga Serato",
+      "phase": "auto",
+      "kind": "a",
+      "est": "untimed"
+    },
+    {
+      "key": "midi.handshake",
+      "section": "S2",
+      "ids": "HS-01,HS-02,HS-03,HS-05",
+      "models": [
+        "sixty-four"
+      ],
+      "run": "step_handshake",
+      "en": "The Sixty-Four's handshake",
+      "es": "El handshake del Sixty-Four",
+      "phase": "auto",
+      "kind": "a",
+      "est": 5
+    },
+    {
+      "key": "loop.start",
+      "section": "S5",
+      "ids": "START-01,CAP-02",
+      "models": "all",
+      "run": "step_loop_start",
+      "en": "A stream starts",
+      "es": "Arranca un stream",
+      "phase": "auto",
+      "kind": "a",
+      "est": 5
+    },
+    {
+      "key": "end.pre_install",
+      "section": "S8",
+      "ids": "SYS-08",
+      "models": "all",
+      "run": "step_pre_install",
+      "en": "The diagnostic from before installing",
+      "es": "El diagnóstico de antes de instalar",
+      "phase": "auto",
+      "kind": "a",
+      "est": 0,
+      "no_driver": true
+    },
+    {
+      "key": "serato.open",
+      "section": "S7",
+      "ids": "SERATO-01,HS-07,SERATO-03",
+      "models": "all",
+      "run": "step_serato_open",
+      "en": "Serato finds the mixer",
+      "es": "Serato encuentra el mezclador",
+      "phase": "mac",
+      "kind": "g",
+      "est": 66,
+      "plan_en": "Open Serato DJ Pro 2.5.5 with the mixer connected (x if you don't use it); say if it offered a driver, and its deck numbering.",
+      "plan_es": "Abre Serato DJ Pro 2.5.5 con el mezclador conectado (x si no lo usas); di si ofreció un driver, y su numeración de decks."
+    },
+    {
+      "key": "serato.dvs",
+      "section": "S7",
+      "ids": "SERATO-02,API-01",
+      "models": [
+        "sixty-one",
+        "sixty-two",
+        "sixty-two-z",
+        "sixty-eight"
+      ],
+      "run": "step_serato_dvs",
+      "en": "Timecode on each deck",
+      "es": "Timecode en cada deck",
+      "phase": "mac",
+      "kind": "g",
+      "est": "untimed",
+      "plan_en": "Play timecode into each channel in turn, its selector on an input (on {ch1.place}, {ch1.source.analogue}): does the Serato deck it feeds follow?",
+      "plan_es": "Reproduce timecode en cada canal por turno, con su selector en una entrada (en {ch1.place}, {ch1.source.analogue}): ¿lo sigue el deck de Serato que alimenta?"
+    },
+    {
+      "key": "serato.controls",
+      "section": "S7",
+      "ids": "SERATO-04,SERATO-05,MIDI-08",
+      "models": "all",
+      "run": "step_serato_controls",
+      "en": "The mixer's controls in Serato",
+      "es": "Los controles del mezclador en Serato",
+      "phase": "mac",
+      "kind": "g",
+      "est": 28,
+      "wait": 300,
+      "wait_only": [
+        "sixty-two",
+        "sixty-two-z"
+      ],
+      "plan_en": "Move {ch1.fader} and {ch1.source}, and say which lamps follow Serato; on the Sixty-Two, then move the USB cable to its other jack.",
+      "plan_es": "Mueve {ch1.fader} y {ch1.source}, y di que pilotos siguen a Serato; en el Sixty-Two, pasa luego el cable USB a su otro conector."
+    },
+    {
+      "key": "serato.bpm",
+      "section": "S7",
+      "ids": "SERATO-07",
+      "models": [
+        "sixty-two",
+        "sixty-two-z",
+        "sixty-four",
+        "sixty-eight"
+      ],
+      "run": "step_serato_bpm",
+      "en": "The BPM both ways",
+      "es": "El BPM en los dos sentidos",
+      "phase": "mac",
+      "kind": "g",
+      "est": 54,
+      "plan_en": "Play a track in Serato: does the BPM on {fx.display} follow it?",
+      "plan_es": "Reproduce un tema en Serato: ¿lo sigue el BPM de {fx.display}?"
+    },
+    {
+      "key": "serato.quit",
+      "section": "S7",
+      "ids": "",
+      "models": "all",
+      "run": "step_serato_quit",
+      "en": "Serato quits",
+      "es": "Serato se cierra",
+      "phase": "mac",
+      "kind": "g",
+      "est": 17,
+      "plan_en": "Quit Serato DJ Pro.",
+      "plan_es": "Cierra Serato DJ Pro."
+    },
+    {
+      "key": "loop.setup",
+      "section": "S5",
+      "ids": "CH-06,CH-03",
+      "models": "all",
+      "run": "step_loop_setup",
+      "en": "Setting up the loopback",
+      "es": "Preparar el bucle",
+      "phase": "mixer",
+      "kind": "g",
+      "est": 44,
+      "plan_en": "Set up the loopback: {ch1.source} on {ch1.source.usb}, {ch1.fader} up, its knobs centred and {q:ch.flexfx} off; {proc.through}; every other fader down, {proc.mic_off}, {main.level} and {phones.level} down.",
+      "plan_es": "Prepara el bucle: {ch1.source} en {ch1.source.usb}, {ch1.fader} arriba, sus mandos centrados y {q:ch.flexfx} apagado; {proc.through}; el resto de faders abajo, {proc.mic_off}, {main.level} y {phones.level} abajo."
+    },
+    {
+      "key": "loop.levels",
+      "section": "S5",
+      "ids": "FMT-01,FMT-02,FMT-04",
+      "models": "all",
+      "run": "step_loop_levels",
+      "en": "Levels and the sample format",
+      "es": "Niveles y formato de muestra",
+      "phase": "mixer",
+      "kind": "a",
+      "est": 3,
+      "after": "loop.setup",
+      "plan_en": "Automatic, on loop.setup's loopback: two levels and the sample format. Nothing to do.",
+      "plan_es": "Automático, con el bucle de loop.setup: dos niveles y el formato de muestra. Nada que hacer."
+    },
+    {
+      "key": "loop.stale",
+      "section": "S5",
+      "ids": "START-05,START-06",
+      "models": "all",
+      "run": "step_loop_stale",
+      "en": "Stream starts: stale audio, and from cold",
+      "es": "Inicio de stream: audio viejo, y en frío",
+      "phase": "mixer",
+      "kind": "a",
+      "est": 6,
+      "after": "loop.setup",
+      "plan_en": "Automatic, on the loopback: stream starts, stale audio and from cold. Nothing to do.",
+      "plan_es": "Automático, con el bucle: inicios de stream, audio viejo y en frío. Nada que hacer."
+    },
+    {
+      "key": "loop.glitch",
+      "section": "S5",
+      "ids": "START-02,PLAY-01,LAT-02,FMT-05",
+      "models": "all",
+      "run": "step_loop_glitch",
+      "en": "A 30 s glitch test",
+      "es": "Prueba de cortes de 30 s",
+      "phase": "mixer",
+      "kind": "a",
+      "est": 30,
+      "after": "loop.setup",
+      "plan_en": "Automatic, on the loopback: a 30 s glitch test. Nothing to do.",
+      "plan_es": "Automático, con el bucle: una prueba de cortes de 30 s. Nada que hacer."
+    },
+    {
+      "key": "loop.latency",
+      "section": "S5",
+      "ids": "LAT-01",
+      "models": "all",
+      "run": "step_loop_latency",
+      "en": "Latency at each buffer size",
+      "es": "Latencia con cada tamaño de buffer",
+      "phase": "mixer",
+      "kind": "g",
+      "est": 36,
+      "after": "loop.setup",
+      "plan_en": "Automatic for about 35 s, on the loopback: latency at each buffer size; then turn {ch1.source} back to its usual position.",
+      "plan_es": "Automático unos 35 s, con el bucle: la latencia con cada tamaño de buffer; después vuelve a poner {ch1.source} en su posición habitual."
+    },
+    {
+      "key": "panel.labels",
+      "section": "S1",
+      "ids": "PANEL-01,PANEL-02,PANEL-03",
+      "models": [
+        "sixty-one",
+        "sixty-two",
+        "sixty-two-z",
+        "sixty-eight"
+      ],
+      "run": "step_panel_labels",
+      "en": "The labels no drawing shows",
+      "es": "Las etiquetas que ningún dibujo muestra",
+      "phase": "mixer",
+      "kind": "g",
+      "est": 7,
+      "plan_en": "Read off the mixer what is printed for {unconfirmed}, and type each as printed.",
+      "plan_es": "Lee en el mezclador lo que hay impreso para {unconfirmed}, y escribe cada uno tal como está impreso.",
+      "against_simulator": "panel"
+    },
+    {
+      "key": "midi.controls",
+      "section": "S2",
+      "ids": "MIDI-01,MIDI-03,CH-02",
+      "models": "all",
+      "run": "step_controls",
+      "en": "The mixer's controls",
+      "es": "Los controles del mezclador",
+      "phase": "mixer",
+      "kind": "g",
+      "est": 177,
+      "wait": 300,
+      "plan_en": "Move each control the kit names; each step ends once the control has been still for 3 s (the record source with Return): the crossfader, a fader, the {q:ch.eq_high} and {q:ch.filter} knobs, a cue button, {q:ch.flexfx}, {?proc.record_source|the record source in the mixer's menu ({q:shift} and a cue button), }each channel's selector (and on the Sixty-Eight each channel's {q:ch.flexfx}).",
+      "plan_es": "Mueve cada control que el kit nombra; cada paso termina cuando el control lleva 3 s quieto (la fuente de grabación con Retorno): el crossfader, un fader, los mandos {q:ch.eq_high} y {q:ch.filter}, un botón de cue, {q:ch.flexfx}, {?proc.record_source|la fuente de grabación en el menú del mezclador ({q:shift} y un botón de cue), }el selector de cada canal (y en el Sixty-Eight el {q:ch.flexfx} de cada canal)."
+    },
+    {
+      "key": "out.pairs",
+      "section": "S3",
+      "ids": "CH-01,CH-02",
+      "models": "all",
+      "run": "step_out_pairs",
+      "en": "Which channel each output pair reaches",
+      "es": "A que canal llega cada par de salida",
+      "phase": "mixer",
+      "kind": "g",
+      "est": 78,
+      "plan_en": "Each channel's selector on the position that plays from this Mac, every fader down; for each quiet tone, type which channel's meter moves (its place and label).",
+      "plan_es": "El selector de cada canal en la posición que toca desde este Mac, cada fader abajo; para cada tono suave, escribe que medidor de canal se mueve (posición y etiqueta).",
+      "against_simulator": "panel"
+    },
+    {
+      "key": "out.aux_insert",
+      "section": "S3",
+      "ids": "CH-05",
+      "models": "all",
+      "run": "step_aux_insert",
+      "en": "The USB aux and the FlexFX USB insert",
+      "es": "El aux USB y el USB insert de FlexFX",
+      "phase": "mixer",
+      "kind": "g",
+      "est": 90,
+      "plan_en": "{?aux.level|Turn {aux.level} up a little and say where the tone on the Mac's USB output channels 5-6 shows; }put {ch1.place} on the FlexFX bus ({q:ch.flexfx}) and turn on the bus's USB insert ({fx.usb_insert}{?fx.on|, then {fx.on}}), say what changed, turn it off.",
+      "plan_es": "{?aux.level|Sube un poco {aux.level} y di dónde aparece el tono de los canales de salida USB 5-6 del Mac; }pon {ch1.place} en el bus FlexFX ({q:ch.flexfx}) y activa el USB insert del bus ({fx.usb_insert}{?fx.on|, después {fx.on}}), di que cambio, desactívalo.",
+      "against_simulator": "panel"
+    },
+    {
+      "key": "in.channels",
+      "section": "S4",
+      "ids": "CH-03",
+      "models": "all",
+      "run": "step_in_channels",
+      "en": "Which input pair each channel feeds",
+      "es": "Qué par de entrada alimenta cada canal",
+      "phase": "mixer",
+      "kind": "g",
+      "est": 93,
+      "plan_en": "Play a source (a turntable, a CD player, a phone) into each channel in turn, its selector on that input, Return while it plays; then stop it.",
+      "plan_es": "Reproduce una fuente (un plato, un CD, un móvil) en cada canal por turno, con su selector en esa entrada, Retorno mientras suena; después parala.",
+      "against_simulator": "panel"
+    },
+    {
+      "key": "in.settings",
+      "section": "S4",
+      "ids": "CH-04",
+      "models": "all",
+      "run": "step_in_settings",
+      "en": "What the mixer's settings change",
+      "es": "Qué cambian los ajustes del mezclador",
+      "phase": "mixer",
+      "kind": "g",
+      "est": 124,
+      "plan_en": "A source into {ch1}: its fader up, then down; {q:ch.eq_low} down; its selector moved{?proc.record_source|; its record source changed in the mixer's menu}, Return after each; then put them back.",
+      "plan_es": "Una fuente en {ch1}: su fader arriba y abajo; {q:ch.eq_low} al mínimo; su selector cambiado{?proc.record_source|; su fuente de grabación cambiada en el menú del mezclador}, Retorno tras cada uno; después deshazlo.",
+      "against_simulator": "panel"
+    },
+    {
+      "key": "in.clip",
+      "section": "S4",
+      "ids": "FMT-02",
+      "models": "all",
+      "run": "step_clip",
+      "en": "An input at its loudest",
+      "es": "Una entrada al máximo",
+      "phase": "mixer",
+      "kind": "g",
+      "est": 47,
+      "plan_en": "Turn {q:ch.level} of {ch1} up until the top (red) lamp of its meter lights, Return while it does; then turn it down and stop the source.",
+      "plan_es": "Sube {q:ch.level} de {ch1} hasta que se encienda el piloto de arriba (rojo) de su medidor, Retorno mientras lo hace; después bájalo y para la fuente.",
+      "against_simulator": "panel"
+    },
+    {
+      "key": "phys.replug",
+      "section": "S6",
+      "ids": "SYS-05,START-03,START-04,SYS-02,MIDI-06",
+      "models": "all",
+      "run": "step_replug",
+      "en": "Unplug and replug, idle",
+      "es": "Desconectar y reconectar, en reposo",
+      "phase": "phys",
+      "kind": "g",
+      "est": 33,
+      "wait": 300,
+      "plan_en": "Unplug the mixer's USB cable; when asked, plug it back into the same jack; then say if the mixer changed as the kit sends Serato's connect messages.",
+      "plan_es": "Desconecta el cable USB del mezclador; cuando se pida, vuelve a conectarlo en el mismo conector; di si el mezclador cambia con los mensajes de conexión de Serato.",
+      "against_simulator": "no_usb"
+    },
+    {
+      "key": "phys.replug_stream",
+      "section": "S6",
+      "ids": "SYS-05",
+      "models": "all",
+      "run": "step_replug_stream",
+      "en": "Unplug and replug while streaming",
+      "es": "Desconectar y reconectar con audio",
+      "phase": "phys",
+      "kind": "g",
+      "est": 13,
+      "wait": 300,
+      "plan_en": "Again while a silent stream runs: unplug, then plug back into the same jack.",
+      "plan_es": "Otra vez con un stream en silencio: desconecta, y vuelve a conectar en el mismo conector.",
+      "against_simulator": "no_usb"
+    },
+    {
+      "key": "phys.replug_handshake",
+      "section": "S6",
+      "ids": "HS-04",
+      "models": [
+        "sixty-four"
+      ],
+      "run": "step_replug_handshake",
+      "en": "The handshake from a fresh connect",
+      "es": "El handshake desde una conexión nueva",
+      "phase": "phys",
+      "kind": "g",
+      "est": 10,
+      "wait": 300,
+      "plan_en": "Once more, for the handshake from a fresh connect: unplug, then plug back in.",
+      "plan_es": "Una vez más, para el handshake desde una conexión nueva: desconecta y vuelve a conectar.",
+      "against_simulator": "no_usb"
+    },
+    {
+      "key": "phys.sleep",
+      "section": "S6",
+      "ids": "SYS-04",
+      "models": "all",
+      "run": "step_sleep",
+      "en": "Sleep and wake",
+      "es": "Reposo y reactivación",
+      "phase": "phys",
+      "kind": "g",
+      "est": 19,
+      "wait": 300,
+      "plan_en": "Put the Mac to sleep (Apple menu > Sleep), wait about 15 s, then wake it.",
+      "plan_es": "Pon el Mac en reposo (menú Apple > Reposo), espera unos 15 s y despiértalo.",
+      "against_simulator": "no_usb"
+    },
+    {
+      "key": "phys.ports",
+      "section": "S6",
+      "ids": "PORT-01,HS-06",
+      "models": [
+        "sixty-two",
+        "sixty-two-z",
+        "sixty-four",
+        "sixty-eight"
+      ],
+      "run": "step_ports",
+      "en": "The USB jacks A and B",
+      "es": "Los conectores USB A y B",
+      "phase": "phys",
+      "kind": "g",
+      "est": 22,
+      "wait": 300,
+      "plan_en": "Unplug, then plug into {rear.usb_a}; then unplug, and plug into {rear.usb_b}.",
+      "plan_es": "Desconecta y conecta en {rear.usb_a}; después desconecta y conecta en {rear.usb_b}.",
+      "against_simulator": "no_usb"
+    },
+    {
+      "key": "phys.usb11",
+      "section": "S6",
+      "ids": "USB-05",
+      "models": "all",
+      "run": "step_usb11",
+      "en": "Optional: a USB 1.1 hub",
+      "es": "Opcional: un hub USB 1.1",
+      "phase": "phys",
+      "kind": "g",
+      "est": 8,
+      "wait": 600,
+      "plan_en": "Optional, with a USB 1.1 hub (x if not): unplug, connect through the hub; then unplug it from the hub and connect it as before.",
+      "plan_es": "Opcional, con un hub USB 1.1 (x si no): desconecta, conecta a través del hub; después desconéctalo del hub y conéctalo como antes.",
+      "against_simulator": "no_usb"
+    },
+    {
+      "key": "phys.other_computer",
+      "section": "S6",
+      "ids": "PORT-03,PORT-04,PORT-06",
+      "models": [
+        "sixty-two",
+        "sixty-two-z",
+        "sixty-four",
+        "sixty-eight"
+      ],
+      "run": "step_other_computer",
+      "en": "Optional: a computer on the other port",
+      "es": "Opcional: un ordenador en el otro puerto",
+      "phase": "phys",
+      "kind": "g",
+      "est": 6,
+      "wait": 600,
+      "plan_en": "Optional (x if not): connect a second computer, switched on, to the mixer's other USB port; then unplug it.",
+      "plan_es": "Opcional (x si no): conecta un segundo ordenador, encendido, al otro puerto USB del mezclador; después desconéctalo.",
+      "against_simulator": "no_usb"
+    },
+    {
+      "key": "phys.two_macs",
+      "section": "S6",
+      "ids": "PORT-05,SERATO-06",
+      "models": [
+        "sixty-two",
+        "sixty-two-z",
+        "sixty-four",
+        "sixty-eight"
+      ],
+      "run": "step_two_macs",
+      "en": "Optional: two Macs",
+      "es": "Opcional: dos Mac",
+      "phase": "phys",
+      "kind": "g",
+      "est": 6,
+      "plan_en": "Optional, with a second Mac with this driver on the other port (x if not): say which Mac you hear, and if Serato runs on both.",
+      "plan_es": "Opcional, con un segundo Mac con este driver en el otro puerto (x si no): di qué Mac oyes, y si Serato está abierto en los dos.",
+      "against_simulator": "no_usb"
+    },
+    {
+      "key": "phys.changeover",
+      "section": "S6",
+      "ids": "SERATO-08",
+      "models": [
+        "sixty-two",
+        "sixty-two-z",
+        "sixty-four"
+      ],
+      "run": "step_changeover",
+      "en": "Optional: two DJs changing over",
+      "es": "Opcional: un cambio de DJ",
+      "phase": "phys",
+      "kind": "g",
+      "est": 3,
+      "wait": 600,
+      "plan_en": "Optional, with a second Mac with this driver, and Serato DJ Pro 2.5.5 on both (x if not): a track from each Mac, one channel's selector turned to the other Mac, then this Mac's cable unplugged and plugged back in.",
+      "plan_es": "Opcional, con un segundo Mac con este driver, y Serato DJ Pro 2.5.5 en los dos (x si no): una pista desde cada Mac, el selector de un canal girado al otro Mac, y después el cable de este Mac desconectado y vuelto a conectar.",
+      "against_simulator": "no_usb"
+    },
+    {
+      "key": "phys.swap_models",
+      "section": "S6",
+      "ids": "SYS-06",
+      "models": "all",
+      "run": "step_swap_models",
+      "en": "Optional: another model in its place",
+      "es": "Opcional: otro modelo en su lugar",
+      "phase": "phys",
+      "kind": "g",
+      "est": 5,
+      "wait": 600,
+      "plan_en": "Optional, with a Sixty-series mixer of another model (x if not): swap it in while a tone plays; then put this one back.",
+      "plan_es": "Opcional, con un mezclador Sixty de otro modelo (x si no): cámbialo mientras suena un tono; después vuelve a poner este.",
+      "against_simulator": "no_usb"
+    },
+    {
+      "key": "phys.sl_box",
+      "section": "S6",
+      "ids": "SYS-07",
+      "models": "all",
+      "run": "step_sl_box",
+      "en": "Optional: an SL box beside it",
+      "es": "Opcional: un SL al lado",
+      "phase": "phys",
+      "kind": "g",
+      "est": 3,
+      "wait": 600,
+      "plan_en": "Optional, with a Rane SL 2, SL 3 or SL 4 and its driver (x if not): connect it too.",
+      "plan_es": "Opcional, con un Rane SL 2, SL 3 o SL 4 y su driver (x si no): conéctalo también.",
+      "against_simulator": "no_usb"
+    },
+    {
+      "key": "end.reinstall",
+      "section": "S8",
+      "ids": "SYS-03",
+      "models": "all",
+      "run": "step_reinstall",
+      "en": "Optional: install again",
+      "es": "Opcional: instalar otra vez",
+      "phase": "finish",
+      "kind": "g",
+      "est": 6,
+      "plan_en": "Optional (x if not): run Install.command again, which restarts the Mac's audio and MIDI; Return when it has finished.",
+      "plan_es": "Opcional (x si no): ejecuta otra vez Instalar.command, que reinicia el audio y el MIDI del Mac; Retorno cuando termine.",
+      "against_simulator": "replaces_driver"
+    },
+    {
+      "key": "end.nonfinite",
+      "section": "S8",
+      "ids": "FMT-03",
+      "models": "all",
+      "run": "step_nonfinite",
+      "en": "Non-finite samples in the whole run's capture",
+      "es": "Muestras no finitas en la captura de toda la prueba",
+      "phase": "finish",
+      "kind": "a",
+      "est": 1,
+      "plan_en": "Automatic: the driver's log for every capture stream of the run, so it comes at the end. Nothing to do.",
+      "plan_es": "Automático: el registro del driver de cada stream de captura de la prueba, así que va al final. Nada que hacer."
+    },
+    {
+      "key": "end.analysis",
+      "section": "S8",
+      "ids": "HID-03,MIDI-02,MIDI-04,MIDI-07,MIDI-09,HS-05,SYS-01",
+      "models": "all",
+      "run": "step_end_analysis",
+      "en": "What the whole run's MIDI says",
+      "es": "Lo que dice el MIDI de toda la prueba",
+      "phase": "finish",
+      "kind": "a",
+      "est": 2,
+      "plan_en": "Automatic: the whole run's MIDI, which needs every report of the run, so it comes last. Nothing to do.",
+      "plan_es": "Automático: el MIDI de toda la prueba, que necesita todos sus informes, así que va al final. Nada que hacer."
+    },
+    {
+      "key": "end.diagnostic",
+      "section": "S8",
+      "ids": "",
+      "models": "all",
+      "run": "step_diagnostic",
+      "en": "The diagnostic, in the results",
+      "es": "El diagnóstico, en los resultados",
+      "phase": "finish",
+      "kind": "a",
+      "est": 4,
+      "plan_en": "Automatic: the diagnostic, with the driver still installed, saved in the results. Nothing to do.",
+      "plan_es": "Automático: el diagnóstico, con el driver aún instalado, guardado en los resultados. Nada que hacer.",
+      "no_driver": true
+    },
+    {
+      "key": "end.uninstall",
+      "section": "S8",
+      "ids": "",
+      "models": "all",
+      "run": "step_uninstall",
+      "en": "Uninstall",
+      "es": "Desinstalar",
+      "phase": "finish",
+      "kind": "g",
+      "est": 6,
+      "plan_en": "Optional (x to keep the driver): run Uninstall.command; Return when it has finished.",
+      "plan_es": "Opcional (x para conservar el driver): ejecuta Desinstalar.command; Retorno cuando termine.",
+      "against_simulator": "replaces_driver"
+    }
+  ]
+}

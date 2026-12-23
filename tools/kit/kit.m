@@ -69,13 +69,55 @@ static NSString *one_line(NSString *s) {
     return [[s componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]] componentsJoinedByString:@" "];
 }
 
-/* The intro's reminder, in the model's words once kit_prompts_for has been told it. */
-static NSString *g_reminder_en = @"Keep the mixer's main and headphone levels down; raise a fader only when a step asks.";
-static NSString *g_reminder_es = @"Deja al mínimo los niveles principal y de auriculares del mezclador; sube un fader solo cuando un paso lo pida.";
+/* ---- The boxes' tables (KitBoxes.h, in steps.m) ---- */
+
+NSString *kit_subst(NSString *tmpl, NSDictionary<NSString *, NSString *> *vars) {
+    NSMutableString *s = [tmpl mutableCopy];
+    for (NSString *name in vars)
+        [s replaceOccurrencesOfString:[NSString stringWithFormat:@"{%@}", name] withString:vars[name] options:0 range:NSMakeRange(0, s.length)];
+    return s;
+}
+NSString *kit_text_en(const KitBox *b, KitTextId t) { return @(b->texts[t].en); }
+NSString *kit_text(const KitBox *b, KitTextId t) { return kit_l(@(b->texts[t].en), @(b->texts[t].es)); }
+
+NSDictionary *kit_step_args(const KitStep *s) {
+    if (!s->args) return @{};
+    NSDictionary *d = [NSJSONSerialization JSONObjectWithData:[@(s->args) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    return [d isKindOfClass:[NSDictionary class]] ? d : @{};
+}
+
+static NSArray<NSString *> *g_leave_out;
+void kit_set_leave_out(NSArray<NSString *> *what) { g_leave_out = what; }
+BOOL kit_leave_out(NSString *what) { return [g_leave_out containsObject:what]; }
+
+const KitBox *kit_default_box(void) { return &kKitBoxes[0]; }
+
+const KitModelName *kit_model_named(const char *key) {
+    for (size_t b = 0; b < kKitNBoxes; b++)
+        for (size_t i = 0; i < kKitBoxes[b].nModels; i++) if (!strcmp(kKitBoxes[b].models[i].key, key)) return &kKitBoxes[b].models[i];
+    return NULL;
+}
+
+const KitModelName *kit_model_for_pid(const KitBox *b, uint16_t pid) {
+    for (size_t i = 0; i < b->nModels; i++) if (b->models[i].pid == pid) return &b->models[i];
+    return NULL;
+}
+
+NSString *kit_models_text(const KitBox *b, KitModels m) {
+    NSMutableArray *names = [NSMutableArray array];
+    for (size_t i = 0; i < b->nModels; i++) if (m & b->models[i].bit) [names addObject:@(b->models[i].title)];
+    if (names.count == 1) return [NSString stringWithFormat:@"the %@", names[0]];
+    NSString *last = names.lastObject;
+    [names removeLastObject];
+    return [NSString stringWithFormat:@"the %@ and %@", [names componentsJoinedByString:@", "], last];
+}
+
+/* The intro's reminder, in the model's words once kit_prompts_for has been told it; before that, the default box's. */
+static NSString *g_reminder_en, *g_reminder_es;
 
 void kit_prompts_for(const KitModelName *m) {
-    g_reminder_en = kit_fill(m, 0, 1, @"Keep {main.level} and {phones.level} down; raise a fader only when a step asks.", NO);
-    g_reminder_es = kit_fill(m, 0, 1, @"Deja {main.level} y {phones.level} al mínimo; sube un fader solo cuando un paso lo pida.", YES);
+    g_reminder_en = kit_fill(m, 0, 1, @(m->box->texts[KT_REMINDER].en), NO);
+    g_reminder_es = kit_fill(m, 0, 1, @(m->box->texts[KT_REMINDER].es), YES);
 }
 
 static BOOL applies(const KitStep *s, const KitModelName *m);
@@ -83,51 +125,31 @@ static NSString *minutes(int secs);
 /* A step's time in seconds for the sums, 0 if no run has timed it (KIT_UNTIMED: the sums then say so). */
 static int step_secs(const KitStep *s) { return s->est == KIT_UNTIMED ? 0 : s->est; }
 
-/* The model the steps' times come from: #8's run, on a Sixty-Four (steps.m). */
-#define KIT_TIMED_MODEL "sixty-four"
-
 /* The intro, before the first step: what to expect, what is needed, what to do. The time, as docs/PHRASES.md
-   section 2 gives it, is the steps' times for the model as sixtykit --plan adds them up, on the model the run timed;
-   for any other model the intro gives the timed model's, naming it. Against the driver's
-   simulator the time is the one run-through that timed it; nothing is needed. */
+   section 2 gives it, is the steps' times for the model as sixtykit --plan adds them up, on the model the box's times
+   come from (its table's timed_model); for any other model the intro gives the timed model's, naming it. Against the
+   driver's simulator the time is the one run-through that timed it (the box's text); nothing is needed. */
 void kit_print_intro(const KitModelName *m, BOOL simulated) {
+    const KitBox *b = m->box;
     int guided = 0, automatic = 0, timedTotal = 0;
-    const KitModelName *tm = kit_model_named(KIT_TIMED_MODEL);
-    for (size_t i = 0; i < kKitNSteps; i++) {
-        if (applies(&kKitSteps[i], m)) {
-            if (kKitSteps[i].kind == 'g') guided += step_secs(&kKitSteps[i]); else automatic += step_secs(&kKitSteps[i]);
+    const KitModelName *tm = b->timedModel ? kit_model_named(b->timedModel) : NULL;
+    for (size_t i = 0; i < b->nSteps; i++) {
+        if (applies(&b->steps[i], m)) {
+            if (b->steps[i].kind == 'g') guided += step_secs(&b->steps[i]); else automatic += step_secs(&b->steps[i]);
         }
-        if (tm && applies(&kKitSteps[i], tm)) timedTotal += step_secs(&kKitSteps[i]);
+        if (tm && applies(&b->steps[i], tm)) timedTotal += step_secs(&b->steps[i]);
     }
     BOOL timed = tm && m && !strcmp(m->key, tm->key);
+    if (!g_reminder_en) { g_reminder_en = @(b->texts[KT_REMINDER_DEFAULT].en); g_reminder_es = @(b->texts[KT_REMINDER_DEFAULT].es); }
     if (simulated) {
-        /* [measured: the run-through of 2026-12-04, 08dfa78, the simulated Sixty-Eight: 2 min 36 s] */
-        printf("%s\n%s\n",
-               kit_l(@"What to expect: about 3 min against the simulated mixer (2 min 36 s for the Sixty-Eight in a run-through): the automatic "
-                     "checks, then the loopback and the controls, which the kit does itself. What needs a real mixer, Serato or a person at it is "
-                     "skipped, saying why.",
-                     @"Qué esperar: unos 3 min con el mezclador simulado (2 min 36 s para el Sixty-Eight en una prueba completa): las pruebas "
-                     "automáticas, después el bucle y los controles, que el kit hace él mismo. Lo que necesita un mezclador de verdad, Serato o una "
-                     "persona se salta, diciendo por qué.").UTF8String,
-               kit_l(@"What to do: press Return at the first prompt. To stop: Ctrl-C.", @"Qué hacer: pulsa Retorno en la primera pregunta. Para parar: Ctrl-C.").UTF8String);
+        printf("%s\n", kit_text(b, KT_INTRO_SIMULATED).UTF8String);
     } else {
         printf("%s\n%s\n%s %s %s\n",
-               (timed ? [NSString stringWithFormat:kit_l(@"What to expect: about %@: about %@ of automatic checks first, then about %@ of steps "
-                                                         "for you, at the Mac, at the mixer and with its cable. The last ones are optional; that "
-                                                         "time is for skipping them.",
-                                                         @"Qué esperar: unos %@: primero unos %@ de pruebas automáticas, después unos %@ de pasos "
-                                                         "para ti, en el Mac, en el mezclador y con su cable. Los últimos son opcionales; ese tiempo "
-                                                         "es el de saltarlos."),
-                                              minutes(automatic + guided), minutes(automatic), minutes(guided)]
-                      : [NSString stringWithFormat:kit_l(@"What to expect: about %@ on a %s. "
-                                                         "The automatic checks come first, then steps for you, at the Mac, at the mixer and with "
-                                                         "its cable. The last ones are optional.",
-                                                         @"Qué esperar: unos %@ en un %s. "
-                                                         "Primero las pruebas automáticas, después pasos para ti, en el Mac, en el mezclador y con "
-                                                         "su cable. Los últimos son opcionales."),
-                                              minutes(timedTotal), tm ? tm->title : "Sixty-Four"]).UTF8String,
-               kit_l(@"What you need: the mixer connected; for Serato, a turntable or CD player with Serato timecode.",
-                     @"Qué necesitas: el mezclador conectado; para Serato, un tocadiscos o un reproductor de CD con timecode de Serato.").UTF8String,
+               (timed ? kit_subst(kit_text(b, KT_INTRO_TIMED), @{ @"total": minutes(automatic + guided), @"auto": minutes(automatic),
+                                                                   @"guided": minutes(guided) })
+                      : kit_subst(kit_text(b, KT_INTRO_UNTIMED), @{ @"timed_total": minutes(timedTotal),
+                                                                     @"timed_model": tm ? @(tm->title) : @"" })).UTF8String,
+               kit_text(b, KT_INTRO_NEED).UTF8String,
                kit_l(@"What to do: follow each line that starts >>>.", @"Qué hacer: sigue cada línea que empieza por >>>.").UTF8String,
                kit_l(g_reminder_en, g_reminder_es).UTF8String,
                kit_l(@"To skip a step: x and Return. To stop: Ctrl-C; run the kit again to carry on.",
@@ -198,19 +220,6 @@ void kit_say_no_answer(double limit) {
     fflush(stdout);
 }
 
-const KitModelName kKitModels[5] = {
-    { "sixty-one",   "Sixty-One",   KM61,  0x0011, "SixtyOneApi",    "RH61_" },
-    { "sixty-two",   "Sixty-Two",   KM62,  0x0009, "SixtyTwoApi",    "RH62_" },
-    { "sixty-two-z", "Sixty-Two Z", KM62Z, 0x0009, "SixtyTwoApi",    "RH62_" },
-    { "sixty-four",  "Sixty-Four",  KM64,  0x0017, NULL,             NULL },
-    { "sixty-eight", "Sixty-Eight", KM68,  0x0004, "SIXTY-EIGHTApi", "RH_" },
-};
-
-const KitModelName *kit_model_named(const char *key) {
-    for (size_t i = 0; i < 5; i++) if (!strcmp(kKitModels[i].key, key)) return &kKitModels[i];
-    return NULL;
-}
-
 @implementation KitAudioSpec
 @end
 @implementation KitCapture
@@ -229,6 +238,8 @@ enum {
 
 BOOL kit_hid_allowed(const uint8_t req[KIT_REPORT_LEN], const SixtyModel *sm, NSString **why) {
     uint8_t op = req[0];
+    /* A box that isn't a Sixty-series mixer: its steps send it nothing through the driver. */
+    if (!sm) { if (why) *why = [NSString stringWithFormat:@"opcode 0x%02x to a box whose steps send nothing through the driver", op]; return NO; }
     /* A query: its opcode, and nothing after the tag. */
     if (op == KIT_OP_VERSION || op == KIT_OP_USB_STATE || op == KIT_OP_BOOT_DEV || op == KIT_OP_PORTS) {
         for (int i = 5; i < KIT_REPORT_LEN; i++)
@@ -254,6 +265,7 @@ static const uint8_t kHandshakeHead[8] = { 0xF0, 0x00, 0x20, 0x7F, 0x01, 0x02, 0
 #define KIT_HANDSHAKE_LEN 26
 
 BOOL kit_midi_allowed(const uint8_t *b, size_t n, const SixtyModel *sm, NSString **why) {
+    if (!sm) { if (why) *why = @"MIDI to a box whose steps send it none"; return NO; }
     const uint8_t *init = sm->init_midi;
     size_t ni = sm->init_midi_len;
     /* The model's whole init_midi_string, as Serato sends it. */
@@ -514,39 +526,34 @@ static NSArray *between(NSArray *list, NSLock *lock, double t0, double t1) {
 
 /* ---- The mixer's state ---- */
 
-/* What the USB registry shows of the mixer: nothing, more than one device, the alternate identity, the firmware
-   updater, or one mixer running its firmware. */
+/* What the USB registry shows of the box (the backend gives only the box's own vendor and product IDs): nothing, more
+   than one device, an alternate identity, the firmware updater or no firmware running, or one box running its
+   firmware. Running firmware is bcdDevice > 0 (not the updater's), or for a box whose table says so, a USB product
+   name (the SL 3 runs at bcdDevice 0). */
 typedef enum { KitUSBNone, KitUSBMany, KitUSBAlternate, KitUSBUpdater, KitUSBReady } KitUSBState;
-static KitUSBState usb_state(NSArray *devs, uint16_t *pid) {
+static KitUSBState usb_state(const KitBox *b, NSArray *devs, uint16_t *pid) {
     if (devs.count == 0) return KitUSBNone;
     if (devs.count > 1) return KitUSBMany;
     NSDictionary *p = devs[0][@"props"];
     int id = [p[@"idProduct"] intValue], bcd = [p[@"bcdDevice"] intValue];
-    if (!sixty_model_for_pid(id)) return KitUSBAlternate;
-    if (bcd == 0x9900) return KitUSBUpdater;
+    if (!kit_model_for_pid(b, (uint16_t)id)) return KitUSBAlternate;
+    if (b->updaterBcd && bcd == b->updaterBcd) return KitUSBUpdater;
+    if (b->firmwareByName ? ![p[@"kUSBProductString"] length] : bcd == 0) return KitUSBUpdater;
     if (pid) *pid = (uint16_t)id;
     return KitUSBReady;
 }
-static NSString *usb_why(KitUSBState u) {
+static NSString *usb_why(const KitBox *b, KitUSBState u) {
     switch (u) {
-    case KitUSBNone:
-        return kit_l(@"No Sixty-series mixer is connected.", @"No hay ningún mezclador de la serie Sixty conectado.");
-    case KitUSBMany:
-        return kit_l(@"More than one Sixty-series USB device is connected (both of a mixer's USB ports, or two mixers): connect only one.",
-                     @"Hay más de un dispositivo USB de la serie Sixty conectado (los dos puertos USB de un mezclador, o dos mezcladores): conecta solo uno.");
-    case KitUSBAlternate:
-        return kit_l(@"The mixer is connected under its alternate USB identity: power it off and on again.",
-                     @"El mezclador está conectado con su identidad USB alternativa: apágalo y vuelve a encenderlo.");
-    case KitUSBUpdater:
-        return kit_l(@"The mixer is in its firmware updater (bcdDevice 0x9900): it has no firmware running, so the kit can't test it.",
-                     @"El mezclador está en su actualizador de firmware (bcdDevice 0x9900): no tiene firmware en marcha, así que el kit no puede probarlo.");
-    case KitUSBReady:
-        return nil;
+    case KitUSBNone: return kit_text(b, KT_USB_NONE);
+    case KitUSBMany: return kit_text(b, KT_USB_MANY);
+    case KitUSBAlternate: return kit_text(b, KT_USB_ALTERNATE);
+    case KitUSBUpdater: return kit_text(b, KT_USB_UPDATER);
+    case KitUSBReady: return nil;
     }
     return nil;
 }
 
-- (NSString *)usbProblem { return usb_why(usb_state([self.be usbDevices], NULL)); }
+- (NSString *)usbProblem { return usb_why(self.box, usb_state(self.box, [self.be usbDevices], NULL)); }
 
 - (BOOL)statusNow:(SixtyStatusPacket *)st {
     memset(st, 0, sizeof *st);
@@ -580,7 +587,7 @@ static NSString *usb_why(KitUSBState u) {
     BOOL ok = [self.be waitFor:key text:kit_l(en, es) until:cond timeout:t];
     if (ok) [self markTester:@"at_box_start"];
     if (group && !ok && [self.be now] - t0 >= t - 1)
-        self.nobody = [NSString stringWithFormat:@"not run: nobody at the mixer: nothing seen within %.0f s of the %@ steps' first prompt (%@)", t, group, key];
+        self.nobody = kit_subst(kit_text_en(self.box, KT_NOBODY), @{ @"seconds": [NSString stringWithFormat:@"%.0f", t], @"group": group, @"key": key });
     self.awaitingTester = nil;
     return ok;
 }
@@ -713,40 +720,32 @@ static NSString *json_text(id obj) {
     return YES;
 }
 
-static NSString *models_text(KitModels m) {
-    NSMutableArray *names = [NSMutableArray array];
-    for (size_t i = 0; i < 5; i++) if (m & kKitModels[i].bit) [names addObject:@(kKitModels[i].title)];
-    if (names.count == 1) return [NSString stringWithFormat:@"the %@", names[0]];
-    NSString *last = names.lastObject;
-    [names removeLastObject];
-    return [NSString stringWithFormat:@"the %@ and %@", [names componentsJoinedByString:@", "], last];
-}
-
-static NSString *steps_for(const char *qid) {
+static NSString *steps_for(const KitBox *b, const char *qid) {
     NSMutableArray *keys = [NSMutableArray array];
-    for (size_t i = 0; i < kKitNSteps; i++) {
-        NSArray *ids = [@(kKitSteps[i].ids) componentsSeparatedByString:@","];
-        if ([ids containsObject:@(qid)]) [keys addObject:@(kKitSteps[i].key)];
+    for (size_t i = 0; i < b->nSteps; i++) {
+        NSArray *ids = [@(b->steps[i].ids) componentsSeparatedByString:@","];
+        if ([ids containsObject:@(qid)]) [keys addObject:@(b->steps[i].key)];
     }
     return [keys componentsJoinedByString:@","];
 }
 
 NSDictionary *kit_records(KitRun *k) {
     NSMutableDictionary *out = [NSMutableDictionary dictionary];
-    for (size_t i = 0; i < kKitNQuestions; i++) {
-        const KitQuestion *q = &kKitQuestions[i];
+    for (size_t i = 0; i < k.box->nQuestions; i++) {
+        const KitQuestion *q = &k.box->questions[i];
         NSString *qid = @(q->id);
         NSMutableDictionary *r = [@{ @"id": qid, @"kind": [NSString stringWithFormat:@"%c", q->kind],
                                      @"value": [NSNull null], @"evidence": @[], @"notes": @"", @"parts": @{} } mutableCopy];
-        NSString *steps = steps_for(q->id);
+        NSString *steps = steps_for(k.box, q->id);
         r[@"steps"] = steps.length ? [steps componentsSeparatedByString:@","] : @[];
         NSDictionary *parts = k.parts[qid];
-        if (q->kind == 'u' || q->kind == 'n') {
+        /* Unsafe and none questions are never asked; nor a special one no step asks (a setup the kit doesn't ask for). */
+        if (q->kind == 'u' || q->kind == 'n' || (q->kind == 's' && !steps.length)) {
             r[@"status"] = @"not-asked";
-            r[@"notes"] = [NSString stringWithFormat:@"not asked: %s", q->reason];
+            r[@"notes"] = [NSString stringWithFormat:@"not asked: %s", q->reason ?: "a special setup the kit doesn't ask for"];
         } else if (!(q->models & k.model->bit)) {
             r[@"status"] = @"not-asked";
-            r[@"notes"] = [NSString stringWithFormat:@"not asked: applies to %@ only", models_text(q->models)];
+            r[@"notes"] = [NSString stringWithFormat:@"not asked: applies to %@ only", kit_models_text(k.box, q->models)];
         } else if (!parts.count) {
             r[@"status"] = @"skipped";
             r[@"notes"] = @"not reached: the step that answers it didn't run";
@@ -807,11 +806,12 @@ static NSArray *folder_files(NSString *dir) {
     if (self.simulatedMixer) self.config[@"simulator"] = [self stamp];
     NSDictionary *records = kit_records(self);
     NSMutableArray *steps = [NSMutableArray array];
-    for (size_t i = 0; i < kKitNSteps; i++) {
-        NSString *key = @(kKitSteps[i].key);
+    for (size_t i = 0; i < self.box->nSteps; i++) {
+        const KitStep *st = &self.box->steps[i];
+        NSString *key = @(st->key);
         NSDictionary *s = self.stepState[key];
-        NSString *status = !(kKitSteps[i].models & self.model->bit) ? @"not-applicable" : s ? s[@"status"] : @"not-run";
-        [steps addObject:@{ @"key": key, @"section": @(kKitSteps[i].section), @"status": status,
+        NSString *status = !(st->models & self.model->bit) ? @"not-applicable" : s ? s[@"status"] : @"not-run";
+        [steps addObject:@{ @"key": key, @"section": @(st->section), @"status": status,
                             @"seconds": s[@"seconds"] ?: @0 }];
     }
     NSMutableDictionary *results = [@{
@@ -833,8 +833,8 @@ static NSArray *folder_files(NSString *dir) {
 
     /* summary.txt: the same, for a person to read before attaching the zip. */
     NSMutableString *t = [NSMutableString string];
-    [t appendFormat:@"Rane Sixty-series test kit results%@\n\n", self.simulatedMixer ? [NSString stringWithFormat:@" (%@)", [self stamp]] :
-                                                                  [self.be isSimulation] ? @" (SIMULATED: no mixer)" : @""];
+    [t appendFormat:@"%@%@\n\n", kit_text_en(self.box, KT_SUMMARY_TITLE), self.simulatedMixer ? [NSString stringWithFormat:@" (%@)", [self stamp]] :
+                                   [self.be isSimulation] ? [NSString stringWithFormat:@" (%@)", kit_text_en(self.box, KT_SIMULATED_NOTE)] : @""];
     for (NSString *key in [self.config.allKeys sortedArrayUsingSelector:@selector(compare:)])
         [t appendFormat:@"  %-16@ %@\n", key, self.config[key]];
     /* The Time line, in the tester's language (docs/PHRASES.md, section 2): the whole run, and the time with the mixer. */
@@ -848,10 +848,10 @@ static NSArray *folder_files(NSString *dir) {
     for (NSDictionary *v in self.validation)
         [t appendFormat:@"  %-4@  %@%@%@\n", [v[@"result"] uppercaseString], v[@"name"], [v[@"detail"] length] ? @"  — " : @"", v[@"detail"]];
     [t appendString:@"\nQuestions (docs/OPEN-QUESTIONS.md):\n"];
-    for (size_t i = 0; i < kKitNQuestions; i++) {
-        NSDictionary *r = records[@(kKitQuestions[i].id)];
+    for (size_t i = 0; i < self.box->nQuestions; i++) {
+        NSDictionary *r = records[@(self.box->questions[i].id)];
         NSString *note = [[r[@"notes"] componentsSeparatedByString:@"\n"] firstObject];
-        [t appendFormat:@"  %-10s %-9@ %@\n", kKitQuestions[i].id, r[@"status"], note ?: @""];
+        [t appendFormat:@"  %-10s %-9@ %@\n", self.box->questions[i].id, r[@"status"], note ?: @""];
     }
     [t appendString:@"\nEverything here is in results.json and the captures folder: read them before you attach the zip.\n"];
     [self writeText:t name:@"summary.txt"];
@@ -859,16 +859,12 @@ static NSArray *folder_files(NSString *dir) {
 
 /* ---- The phases and the plan ---- */
 
-/* Each phase: its tag (never translated: kittest and a watcher read it), and its title. */
-static const struct { const char *tag, *en, *es; } kPhases[KitNPhases] = {
-    [KitPhaseStart]    = { "start", "At the start, at the Mac", "Al empezar, en el Mac" },
-    [KitPhaseAuto]     = { "auto", "Automatic checks: nothing to do yet", "Pruebas automáticas: aún no hay nada que hacer" },
-    [KitPhaseMac]      = { "mac", "1. At the Mac: typed answers and Serato DJ Pro", "1. En el Mac: respuestas escritas y Serato DJ Pro" },
-    [KitPhaseMixer]    = { "mixer", "2. At the mixer: controls, faders and tones", "2. En el mezclador: controles, faders y tonos" },
-    [KitPhasePhysical] = { "phys", "3. Physical steps: unplug and replug, the jacks, sleep, and the optional ones",
-                           "3. Pasos físicos: desconectar y reconectar, los conectores, el reposo y los opcionales" },
-    [KitPhaseFinish]   = { "finish", "To finish, at the Mac", "Para terminar, en el Mac" },
+/* Each phase's tag (never translated: kittest and a watcher read it); its title is the box's (its table's phases). */
+static const char *const kPhaseTags[KitNPhases] = {
+    [KitPhaseStart] = "start", [KitPhaseAuto] = "auto", [KitPhaseMac] = "mac", [KitPhaseMixer] = "mixer",
+    [KitPhasePhysical] = "phys", [KitPhaseFinish] = "finish",
 };
+static NSString *phase_title(const KitBox *b, KitPhase ph) { return kit_l(@(b->phases[ph].en), @(b->phases[ph].es)); }
 
 static BOOL phase_guided(KitPhase p) { return p == KitPhaseMac || p == KitPhaseMixer || p == KitPhasePhysical; }
 static BOOL applies(const KitStep *s, const KitModelName *m) { return (s->models & m->bit) != 0; }
@@ -883,8 +879,8 @@ static NSString *minutes(int seconds) {
 /* A phase's steps for the model, as plan lines: "- <key> ~<time> wait=<n>s|none|auto <what the tester does>", each in the
    model's words (labels.m), for the USB port the Mac is on (0: not known yet). */
 static void print_phase_plan(const KitModelName *m, int port, KitPhase ph, int *guided, int *guidedSecs, int *autoSecs, int *longest) {
-    for (size_t i = 0; i < kKitNSteps; i++) {
-        const KitStep *s = &kKitSteps[i];
+    for (size_t i = 0; i < m->box->nSteps; i++) {
+        const KitStep *s = &m->box->steps[i];
         if (s->phase != ph || !applies(s, m)) continue;
         if (s->kind == 'a' && !s->after && ph != KitPhaseFinish) { if (autoSecs) *autoSecs += step_secs(s); continue; }
         int w = step_wait(s, m);
@@ -901,21 +897,19 @@ void kit_print_plan(const KitModelName *m) {
     int guided = 0, guidedSecs = 0, autoSecs = 0, longest = 0;
     printf("\n== [plan] %s\n", [NSString stringWithFormat:kit_l(@"The run, for the %s: what you will be asked to do, and when",
                                                                @"La prueba, para el %s: lo que se te pedirá, y cuando"), m->title].UTF8String);
-    printf("   %s\n", kit_l(@"Each line: the step, its time in one tester's run on a Sixty-Four (#8; untimed: not run there), how long it waits "
-                            "for you (none: until you answer), what you do.",
-                            @"Cada línea: el paso, su tiempo en la prueba de un tester con un Sixty-Four (#8; sin medir: no se hizo allí), cuánto "
-                            "te espera (none: hasta que respondas), lo que haces.").UTF8String);
+    const KitBox *b = m->box;
+    printf("   %s\n", kit_text(b, KT_PLAN_LEGEND).UTF8String);
     for (KitPhase ph = 0; ph < KitNPhases; ph++) {
         if (ph == KitPhaseAuto) {
             int a = 0;
-            for (size_t i = 0; i < kKitNSteps; i++)
-                if (kKitSteps[i].phase == KitPhaseAuto && applies(&kKitSteps[i], m)) a += step_secs(&kKitSteps[i]);
+            for (size_t i = 0; i < b->nSteps; i++)
+                if (b->steps[i].phase == KitPhaseAuto && applies(&b->steps[i], m)) a += step_secs(&b->steps[i]);
             autoSecs += a;
-            printf("   [auto] %s (%s %s)\n", kit_l(@(kPhases[ph].en), @(kPhases[ph].es)).UTF8String, kit_l(@"about", @"unos").UTF8String,
+            printf("   [auto] %s (%s %s)\n", phase_title(b, ph).UTF8String, kit_l(@"about", @"unos").UTF8String,
                    minutes(a).UTF8String);
             continue;
         }
-        printf("   [%s] %s%s\n", kPhases[ph].tag, kit_l(@(kPhases[ph].en), @(kPhases[ph].es)).UTF8String,
+        printf("   [%s] %s%s\n", kPhaseTags[ph], phase_title(b, ph).UTF8String,
                phase_guided(ph) ? [NSString stringWithFormat:kit_l(@" (its first step that watches for a change waits up to %.0f s)",
                                                                   @" (su primer paso que espera un cambio espera hasta %.0f s)"), kit_gate_wait()].UTF8String : "");
         print_phase_plan(m, 0, ph, &guided, &guidedSecs, &autoSecs, &longest);
@@ -926,7 +920,7 @@ void kit_print_plan(const KitModelName *m) {
                                                       "guiado salvo las medidas indicadas arriba. La espera más larga: %d s; una respuesta escrita espera hasta que la des."),
                                 guided, minutes(guidedSecs), minutes(autoSecs), longest].UTF8String);
     NSMutableArray<NSString *> *untimed = [NSMutableArray array];
-    for (size_t i = 0; i < kKitNSteps; i++) if (applies(&kKitSteps[i], m) && kKitSteps[i].est == KIT_UNTIMED) [untimed addObject:@(kKitSteps[i].key)];
+    for (size_t i = 0; i < b->nSteps; i++) if (applies(&b->steps[i], m) && b->steps[i].est == KIT_UNTIMED) [untimed addObject:@(b->steps[i].key)];
     if (untimed.count) printf("   %s\n", [NSString stringWithFormat:kit_l(@"With no time of their own, so left out of those times: %@.", @"Sin tiempo propio, así que fuera de esos tiempos: %@."),
                                                                    [untimed componentsJoinedByString:@", "]].UTF8String);
     printf("== [plan] end\n");
@@ -1003,21 +997,16 @@ static void note_skip(NSString *key, NSString *title, NSString *why) {
     g_skipTitle = title;
 }
 
-/* The steps that need no driver: what the Mac, the USB registry and the system log show, and the diagnostic. With no
-   driver device for the mixer (noDriver), only these run. After a safety stop, the closing ones among them (closes_run)
-   run: they need no mixer either. */
-static BOOL needs_no_driver(const KitStep *s) {
-    static const char *keys[] = { "start", "nocable.usb_registry", "nocable.name_match", "end.pre_install", "end.diagnostic" };
-    for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) if (!strcmp(s->key, keys[i])) return YES;
-    return NO;
-}
+/* The steps that need no driver (their rows' no_driver): what the Mac, the USB registry and the system log show, and the
+   diagnostic. With no driver device for the box (noDriver), only these run. After a safety stop, the closing ones among
+   them (closes_run) run: they need no box either. */
+static BOOL needs_no_driver(const KitStep *s) { return s->noDriver; }
 static BOOL closes_run(const KitStep *s) { return s->phase == KitPhaseFinish && needs_no_driver(s); }
 
 /* The driver's device for the mixer, waited for up to KIT_WAIT_DRIVER: YES once it is there. */
 static BOOL wait_driver(KitRun *k) {
     if ([k.be driverDevice:NULL]) return YES;
-    [k sayEn:@"The driver hasn't picked up the mixer yet: waiting up to a minute for it."
-          es:@"El driver aún no ha detectado el mezclador: se espera hasta un minuto."];
+    [k sayEn:@(k.box->texts[KT_WAIT_DRIVER].en) es:@(k.box->texts[KT_WAIT_DRIVER].es)];
     for (double t0 = [k.be now]; [k.be now] - t0 < KIT_WAIT_DRIVER; ) {
         [k.be sleep:1.0];
         if ([k.be driverDevice:NULL]) return YES;
@@ -1046,8 +1035,8 @@ NSString *kit_run_all(KitRun *k) {
        again at the end of this session, with everything it adds. */
     if (k.scratch[@"stopped"]) {
         [k.scratch removeObjectForKey:@"stopped"];
-        for (size_t i = 0; i < kKitNSteps; i++) if (closes_run(&kKitSteps[i])) [k.stepState removeObjectForKey:@(kKitSteps[i].key)];
-        [k.validation filterUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (name IN %@)", @[ KIT_CHECK_MIXER, KIT_CHECK_DRIVER ]]];
+        for (size_t i = 0; i < k.box->nSteps; i++) if (closes_run(&k.box->steps[i])) [k.stepState removeObjectForKey:@(k.box->steps[i].key)];
+        [k.validation filterUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (name IN %@)", @[ KIT_CHECK_MIXER(k), KIT_CHECK_DRIVER(k) ]]];
         [[NSFileManager defaultManager] removeItemAtPath:[k.outDir stringByAppendingPathComponent:@"driver-log.txt"] error:nil];
     }
     [k openLogs];
@@ -1057,44 +1046,31 @@ NSString *kit_run_all(KitRun *k) {
         /* This phase's steps for the model, not done in an earlier session of this run; after a safety stop, only the
            closing steps that need no mixer. */
         NSMutableArray<NSValue *> *todo = [NSMutableArray array];
-        for (size_t i = 0; i < kKitNSteps; i++) {
-            const KitStep *s = &kKitSteps[i];
+        for (size_t i = 0; i < k.box->nSteps; i++) {
+            const KitStep *s = &k.box->steps[i];
             if (s->phase == ph && applies(s, k.model) && !k.stepState[@(s->key)] && (!k.stopped || closes_run(s)))
                 [todo addObject:[NSValue valueWithPointer:s]];
         }
         if (!todo.count) continue;
         flush_skips();
-        NSString *title = kit_l(@(kPhases[ph].en), @(kPhases[ph].es));
+        NSString *title = phase_title(k.box, ph);
         if (ph == KitPhaseAuto) {
             int a = 0;
             for (NSValue *v in todo) a += step_secs(v.pointerValue);
             title = [NSString stringWithFormat:@"%@ (%@ %@)", title, kit_l(@"about", @"unos"), minutes(a)];
         }
-        printf("\n=== [%s] %s\n", kPhases[ph].tag, title.UTF8String);
+        printf("\n=== [%s] %s\n", kPhaseTags[ph], title.UTF8String);
         fflush(stdout);
         /* No gate and no list (docs/TEST-DESIGN.md, goal 2): the group's first prompt is its gate. */
-        if (phase_guided(ph) && !k.nobody) k.awaitingTester = @(kPhases[ph].tag);
+        if (phase_guided(ph) && !k.nobody) k.awaitingTester = @(kPhaseTags[ph]);
         for (NSValue *v in todo) {
             const KitStep *s = v.pointerValue;
             if (k.stopped && !closes_run(s)) continue;
             NSString *key = @(s->key);
-            /* Against a simulated mixer, none of the physical steps can test anything: the kit sees the mixer in the
-               USB registry, and the simulated mixer has no USB device (docs/SIMULATOR.md). There is no cable to
-               unplug or move, and nothing for the Mac's sleep to suspend: a real mixer is suspended over USB with
-               the Mac, and the simulator models none of that (Ben, 2026-12-04). */
-            NSString *simSkip = k.simulatedMixer && ph == KitPhasePhysical
-                ? @"not run: a simulated mixer has no USB device: no cable to unplug or move, and nothing for the Mac's sleep to suspend" : nil;
-            /* Nor, against one, the optional reinstall and the uninstall: either would replace or remove the debug
-               driver the simulated mixer runs in, in the middle of the run (a run-through installs and uninstalls
-               it itself: tools/runthrough.sh). */
-            if (!simSkip && k.simulatedMixer && (!strcmp(s->key, "end.reinstall") || !strcmp(s->key, "end.uninstall")))
-                simSkip = @"not run: against a simulated mixer, installing or uninstalling would replace the debug driver it runs in";
-            /* And at the mixer, every guided step but the loopback's (the simulator models it) and the controls'
-               (sixtysim sends their MIDI): the others ask the tester to read the panel, watch the meters, listen,
-               or play a source into a socket, and a simulated mixer has none of those. */
-            if (!simSkip && k.simulatedMixer && ph == KitPhaseMixer && s->kind == 'g' &&
-                strncmp(s->key, "loop.", 5) && strcmp(s->key, "midi.controls"))
-                simSkip = @"not run: it asks you to read, watch, listen to or plug into the mixer itself, which a simulated mixer doesn't have";
+            /* Against a debug driver's simulated mixer, a step its row says can't test anything there isn't run, saying
+               why (its row's against_simulator: no USB device to unplug, a driver an install would replace, a panel to
+               read). */
+            NSString *simSkip = k.simulatedMixer && s->simSkip ? @(s->simSkip) : nil;
             /* A safety stop: nothing more that needs the mixer runs without one running its firmware, alone. The closing
                steps that need no mixer still run, and the zip is made, so the tester has a file to attach. */
             NSString *why = k.stopped ? nil : [k usbProblem];
@@ -1105,18 +1081,16 @@ NSString *kit_run_all(KitRun *k) {
                       es:@"El kit se ha detenido. Guarda lo encontrado, con el diagnóstico y el registro del driver, en un zip para adjuntar a tu informe."];
                 k.stopped = YES;
                 k.scratch[@"stopped"] = [k scrub:why];
-                [k check:KIT_CHECK_MIXER result:@"fail" detail:[k scrub:why]];
+                [k check:KIT_CHECK_MIXER(k) result:@"fail" detail:[k scrub:why]];
                 [k save];
                 if (!closes_run(s)) continue;
             }
             /* No driver device for the mixer: waited for once, then every step that needs the driver is skipped. */
             if (!k.stopped && !k.noDriver && !wait_driver(k)) {
-                k.noDriver = @"not run: the driver had no device for the mixer";
-                [k sayEn:@"The driver hasn't picked up the mixer. The kit carries on with only the steps that don't need it, and saves what they find."
-                      es:@"El driver no ha detectado el mezclador. El kit sigue solo con los pasos que no lo necesitan, y guarda lo que encuentran."];
-                [k check:KIT_CHECK_DRIVER result:@"fail"
-                  detail:[NSString stringWithFormat:@"none within %.0f s of the mixer showing in the USB registry; only the steps that need no driver ran",
-                          KIT_WAIT_DRIVER]];
+                k.noDriver = kit_text_en(k.box, KT_NO_DRIVER_WHY);
+                [k sayEn:@(k.box->texts[KT_NO_DRIVER].en) es:@(k.box->texts[KT_NO_DRIVER].es)];
+                [k check:KIT_CHECK_DRIVER(k) result:@"fail"
+                  detail:kit_subst(kit_text_en(k.box, KT_NO_DRIVER_DETAIL), @{ @"seconds": [NSString stringWithFormat:@"%.0f", KIT_WAIT_DRIVER] })];
                 [k save];
             }
             /* Nobody at the mixer: a guided step, or one that measures a guided setup, is skipped; and with no driver,
@@ -1175,32 +1149,28 @@ NSString *kit_run_all(KitRun *k) {
 
 @end
 
-uint16_t kit_preflight(id<KitBackend> be, NSString *dir) {
+uint16_t kit_preflight(id<KitBackend> be, const KitBox *b, NSString *dir) {
     /* Up to four rounds: each asks the tester to put right what the registry shows, and waits for it to change. */
     KitUSBState u = KitUSBNone;
     uint16_t pid = 0;
     for (int round = 0; round < 4; round++) {
-        u = usb_state([be usbDevices], &pid);
+        u = usb_state(b, [be usbDevices], &pid);
         if (u == KitUSBReady) return pid;
         if (u == KitUSBUpdater) break;
         KitUSBState was = u;
-        BOOL (^changed)(void) = ^BOOL { return usb_state([be usbDevices], NULL) != was; };
+        BOOL (^changed)(void) = ^BOOL { return usb_state(b, [be usbDevices], NULL) != was; };
         if (u == KitUSBNone)
-            [be waitFor:@"start.plug" text:kit_l(@"Connect the mixer to this Mac with its USB cable, and switch it on.",
-                                                 @"Conecta el mezclador a este Mac con su cable USB, y enciéndelo.")
-                  until:changed timeout:KIT_WAIT_PERSON];
+            [be waitFor:@"start.plug" text:kit_text(b, KT_PLUG) until:changed timeout:KIT_WAIT_PERSON];
         else if (u == KitUSBMany)
-            [be waitFor:@"start.one" text:kit_l(@"Leave only one Sixty-series USB cable connected to this Mac: unplug the mixer's other USB cable, or the other mixer.",
-                                                @"Deja conectado a este Mac un solo cable USB de la serie Sixty: desconecta el otro cable USB del mezclador, o el otro mezclador.")
-                  until:changed timeout:KIT_WAIT_PERSON];
+            [be waitFor:@"start.one" text:kit_text(b, KT_ONE) until:changed timeout:KIT_WAIT_PERSON];
         else
-            [be waitFor:@"start.power" text:kit_l(@"Switch the mixer off, then on again.", @"Apaga el mezclador y vuelve a encenderlo.")
-                  until:^BOOL { return usb_state([be usbDevices], NULL) == KitUSBReady; } timeout:KIT_WAIT_PERSON];
+            [be waitFor:@"start.power" text:kit_text(b, KT_POWER)
+                  until:^BOOL { return usb_state(b, [be usbDevices], NULL) == KitUSBReady; } timeout:KIT_WAIT_PERSON];
         if (!changed()) break;
     }
     /* It never came right: the diagnostic, to attach to an issue, so the tester still has a file to send. */
-    u = usb_state([be usbDevices], NULL);
-    printf("\n%s\n", usb_why(u).UTF8String);
+    u = usb_state(b, [be usbDevices], NULL);
+    printf("\n%s\n", usb_why(b, u).UTF8String);
     /* Say what comes next: the diagnostic reads the Mac's log and USB, about 2 minutes on a 2010 MacBook Air [measured:
        121 and 122 s, 0.2.0]. */
     printf("%s\n", kit_l(@"Taking the diagnostic instead, to attach to an issue: up to about 2 minutes...",
@@ -1209,22 +1179,17 @@ uint16_t kit_preflight(id<KitBackend> be, NSString *dir) {
     NSDateFormatter *f = [NSDateFormatter new];
     f.dateFormat = @"yyyy-MM-dd-HHmmss";
     f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-    NSString *path = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"rane-sixty-diagnostic-%@%@.txt",
+    NSString *path = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"rane-%s-diagnostic-%@%@.txt", b->slug,
                                                           [be isSimulation] ? @"SIMULATED-" : @"", [f stringFromDate:[NSDate date]]]];
     NSString *d = [be diagnosticNow];
     if (!d.length || ![d writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]) {
-        printf("%s\n", kit_l(@"The diagnostic couldn't be taken: run Diagnostic-Capture.command, and attach the file it writes to your Desktop to a new issue at "
-                              "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues",
-                              @"No se ha podido tomar el diagnóstico: ejecuta Diagnostic-Capture.command, y adjunta el archivo que deja en tu Escritorio a un "
-                              "issue nuevo en https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues").UTF8String);
+        printf("%s\n", [NSString stringWithFormat:kit_l(@"The diagnostic couldn't be taken: run Diagnostic-Capture.command, and attach the file it writes to your Desktop to a new issue at "
+                                                         "https://github.com/%s/issues",
+                                                         @"No se ha podido tomar el diagnóstico: ejecuta Diagnostic-Capture.command, y adjunta el archivo que deja en tu Escritorio a un "
+                                                         "issue nuevo en https://github.com/%s/issues"), b->repo].UTF8String);
         return 0;
     }
-    printf("%s\n", kit_l([NSString stringWithFormat:@"The kit can't test the mixer, so it has saved the diagnostic instead.\nWhat to do now: attach %@ to a new "
-                           "issue at https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues (your mixer's test report form), and say what "
-                           "you see.\nA Finder window opens with the file selected.", path],
-                          [NSString stringWithFormat:@"El kit no puede probar el mezclador, así que ha guardado el diagnóstico.\nQué hacer ahora: adjunta %@ a "
-                           "un issue nuevo en https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues (el formulario de tu mezclador), y "
-                           "cuenta lo que ves.\nSe abre una ventana del Finder con el archivo seleccionado.", path]).UTF8String);
+    printf("%s\n", kit_subst(kit_text(b, KT_DIAG_SAVED), @{ @"path": path, @"repo": @(b->repo) }).UTF8String);
     fflush(stdout);
     [be reveal:path];
     return 0;

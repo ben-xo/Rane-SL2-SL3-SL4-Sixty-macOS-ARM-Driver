@@ -76,30 +76,43 @@ static void help(FILE *f) {
 
 /* ---- --list-ids ---- */
 
-/* Every question a step names is in the table: 0 if so, else 1 (each one said on stderr). */
-static int list_ids_quiet(void) {
+/* Every question a box's step names is in its table: 0 if so, else 1 (each one said on stderr). */
+static int list_ids_quiet(const KitBox *b) {
     int bad = 0;
-    for (size_t s = 0; s < kKitNSteps; s++)
-        for (NSString *id in [@(kKitSteps[s].ids) componentsSeparatedByString:@","]) {
+    for (size_t s = 0; s < b->nSteps; s++)
+        for (NSString *id in [@(b->steps[s].ids) componentsSeparatedByString:@","]) {
             if (!id.length) continue;
             BOOL known = NO;
-            for (size_t i = 0; i < kKitNQuestions; i++) if (!strcmp(kKitQuestions[i].id, id.UTF8String)) known = YES;
-            if (!known) { fprintf(stderr, "step %s names %s, which isn't in the question table\n", kKitSteps[s].key, id.UTF8String); bad = 1; }
+            for (size_t i = 0; i < b->nQuestions; i++) if (!strcmp(b->questions[i].id, id.UTF8String)) known = YES;
+            if (!known) { fprintf(stderr, "%s's step %s names %s, which isn't in the question table\n", b->key, b->steps[s].key, id.UTF8String); bad = 1; }
         }
     return bad;
 }
 
-static int list_ids(void) {
-    for (size_t i = 0; i < kKitNQuestions; i++) {
-        const KitQuestion *q = &kKitQuestions[i];
+/* The box with this key; NULL if none. */
+static const KitBox *box_named(const char *key) {
+    for (size_t i = 0; i < kKitNBoxes; i++) if (!strcmp(kKitBoxes[i].key, key)) return &kKitBoxes[i];
+    return NULL;
+}
+
+static int list_ids(const KitBox *b) {
+    for (size_t i = 0; i < b->nQuestions; i++) {
+        const KitQuestion *q = &b->questions[i];
         NSMutableArray *steps = [NSMutableArray array];
-        for (size_t s = 0; s < kKitNSteps; s++)
-            if ([[@(kKitSteps[s].ids) componentsSeparatedByString:@","] containsObject:@(q->id)]) [steps addObject:@(kKitSteps[s].key)];
+        for (size_t s = 0; s < b->nSteps; s++)
+            if ([[@(b->steps[s].ids) componentsSeparatedByString:@","] containsObject:@(q->id)]) [steps addObject:@(b->steps[s].key)];
         printf("%s\t%c\t%s\t%s\n", q->id, q->kind, steps.count ? [steps componentsJoinedByString:@","].UTF8String : "-",
                q->reason ? q->reason : "");
     }
     /* A step's ID the table doesn't have is a bug: say so. */
-    return list_ids_quiet();
+    return list_ids_quiet(b);
+}
+
+/* Every model key, for a message: "sixty-one, ..., sl4". */
+static NSString *model_keys(void) {
+    NSMutableArray *a = [NSMutableArray array];
+    for (size_t b = 0; b < kKitNBoxes; b++) for (size_t i = 0; i < kKitBoxes[b].nModels; i++) [a addObject:@(kKitBoxes[b].models[i].key)];
+    return [a componentsJoinedByString:@", "];
 }
 
 /* ---- --self-test: the safety gate ---- */
@@ -153,32 +166,40 @@ static int self_test(void) {
     EXPECT("a 0x41 report with bytes after its message allowed", !kit_hid_allowed(r, m61, NULL));
     memset(r, 0, sizeof r); r[0] = 0x41; r[5] = 59;
     EXPECT("a 0x41 report of 59 bytes allowed", !kit_hid_allowed(r, m61, NULL));
-    /* Every question the steps name is in the table. */
-    EXPECT("a step names a question the table hasn't", list_ids_quiet() == 0);
+    /* Every question the steps name is in their box's table. */
+    for (size_t b = 0; b < kKitNBoxes; b++) EXPECT("a step names a question its box's table hasn't", list_ids_quiet(&kKitBoxes[b]) == 0);
     /* The intro is printed for the Sixty-Two before the tester says whether it is a Z: the Z's must read the same,
        and so must its steps (sixtykit --plan for either gives the same list). */
     const KitModelName *k62 = kit_model_named("sixty-two"), *k62z = kit_model_named("sixty-two-z");
     NSString *lv = @"{main.level} {phones.level}";
     EXPECT("the Sixty-Two's intro names its levels differently from the Sixty-Two Z's",
            [kit_fill(k62, 0, 1, lv, NO) isEqual:kit_fill(k62z, 0, 1, lv, NO)] && [kit_fill(k62, 0, 1, lv, YES) isEqual:kit_fill(k62z, 0, 1, lv, YES)]);
+    const KitBox *sixty = k62->box;
     BOOL samePlan = YES;
-    for (size_t i = 0; i < kKitNSteps; i++) {
-        const KitStep *s = &kKitSteps[i];
+    for (size_t i = 0; i < sixty->nSteps; i++) {
+        const KitStep *s = &sixty->steps[i];
         if (!(s->models & KM62) != !(s->models & KM62Z) || !(s->waitOnly & KM62) != !(s->waitOnly & KM62Z)) samePlan = NO;
     }
     EXPECT("the Sixty-Two's plan differs from the Sixty-Two Z's", samePlan);
-    /* The phases: a guided step has its plan line; one that measures names a guided step before it. */
-    for (size_t i = 0; i < kKitNSteps; i++) {
-        const KitStep *s = &kKitSteps[i];
-        if ((s->kind == 'g' || s->after) && !(s->planEn && s->planEs)) { printf("FAIL: %s has no plan line\n", s->key); fails++; }
-        if (i && s->phase < kKitSteps[i - 1].phase) { printf("FAIL: %s is out of its phase's order\n", s->key); fails++; }
-        if (s->after) {
-            BOOL before = NO;
-            for (size_t j = 0; j < i; j++) if (!strcmp(kKitSteps[j].key, s->after) && kKitSteps[j].kind == 'g' && kKitSteps[j].phase == s->phase) before = YES;
-            if (!before) { printf("FAIL: %s measures %s, which isn't a guided step before it\n", s->key, s->after); fails++; }
+    /* Every box's phases: a guided step has its plan line; one that measures names a guided step before it. */
+    for (size_t b = 0; b < kKitNBoxes; b++) {
+        const KitStep *steps = kKitBoxes[b].steps;
+        for (size_t i = 0; i < kKitBoxes[b].nSteps; i++) {
+            const KitStep *s = &steps[i];
+            if ((s->kind == 'g' || s->after) && !(s->planEn && s->planEs)) { printf("FAIL: %s has no plan line\n", s->key); fails++; }
+            if (i && s->phase < steps[i - 1].phase) { printf("FAIL: %s is out of its phase's order\n", s->key); fails++; }
+            if (s->after) {
+                BOOL before = NO;
+                for (size_t j = 0; j < i; j++) if (!strcmp(steps[j].key, s->after) && steps[j].kind == 'g' && steps[j].phase == s->phase) before = YES;
+                if (!before) { printf("FAIL: %s measures %s, which isn't a guided step before it\n", s->key, s->after); fails++; }
+            }
+            if (s->wait && s->wait < KIT_WAIT_PERSON) { printf("FAIL: %s waits %d s, under %.0f\n", s->key, s->wait, KIT_WAIT_PERSON); fails++; }
         }
-        if (s->wait && s->wait < KIT_WAIT_PERSON) { printf("FAIL: %s waits %d s, under %.0f\n", s->key, s->wait, KIT_WAIT_PERSON); fails++; }
     }
+    /* A box that isn't a Sixty-series mixer (no driver model entry): its steps send it nothing through the driver. */
+    memset(r, 0, sizeof r);
+    for (int op = 0; op < 256; op++) { r[0] = (uint8_t)op; if (kit_hid_allowed(r, NULL, NULL)) { printf("FAIL: opcode 0x%02x allowed to a box with no model entry\n", op); fails++; } }
+    EXPECT("MIDI allowed to a box with no model entry", !kit_midi_allowed((const uint8_t[]){ 0xF0, 0x17, 0x04, 0xF7 }, 4, NULL, NULL));
     /* A beat clock is no message; one beside a message doesn't hide it. */
     EXPECT("a beat clock is taken for a message", !kit_has_message((const uint8_t[]){ 0xF8 }, 1) && !kit_has_message((const uint8_t[]){ 0xF8, 0xFE }, 2) &&
            !kit_has_message(NULL, 0));
@@ -269,7 +290,7 @@ static void print_dict(const char *head, NSDictionary *d) {
 }
 
 static int probe(void) {
-    id<KitBackend> be = kit_real_backend();
+    id<KitBackend> be = kit_real_backend(kit_default_box());
     uint16_t pid = 0;
     printf("driver_device: %s\n", [be driverDevice:&pid] ? [NSString stringWithFormat:@"yes (product ID 0x%04x)", pid].UTF8String : "none");
     print_dict("audio_device:", [be audioDeviceInfo]);
@@ -296,7 +317,7 @@ static BOOL stopped_run(NSString *p) {
 /* The folder for this model: an unfinished one to carry on with (unless fresh), or a new one. */
 static NSString *results_folder(NSString *dir, const KitModelName *m, BOOL fresh, id<KitBackend> be, BOOL *resume) {
     /* A run against a debug driver's simulator says so in its name; against a replay, both ways. */
-    NSString *base = [NSString stringWithFormat:@"rane-sixty-results-%s%s-",
+    NSString *base = [NSString stringWithFormat:@"rane-%s-results-%s%s-", m->box->slug,
                       [be replayMixer] ? "SIMULATED-REPLAY-" : [be simulatedMixer] ? "SIMULATED-" : "", m->key];
     NSFileManager *fm = [NSFileManager defaultManager];
     *resume = NO;
@@ -324,7 +345,8 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
     KitRun *k = [KitRun new];
     k.be = be;
     k.model = m;
-    k.sm = sixty_model_for_pid(m->pid);
+    k.box = m->box;
+    k.sm = !strcmp(m->box->key, "sixty") ? sixty_model_for_pid(m->pid) : NULL;
     k.level = pow(10.0, level / 20.0);
     BOOL resume = NO;
     k.outDir = results_folder(dir, m, fresh, be, &resume);
@@ -334,9 +356,9 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
     NSString *zip = kit_run_all(k);
     if (!zip) {
         printf("\n%s\n", kit_l([NSString stringWithFormat:@"The results zip couldn't be made. Attach the files in %@ to a new issue at "
-                                 "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues", k.outDir],
+                                 "https://github.com/%s/issues", k.outDir, k.box->repo],
                                 [NSString stringWithFormat:@"No se ha podido crear el zip de resultados. Adjunta los archivos de %@ a un issue nuevo en "
-                                 "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues", k.outDir]).UTF8String);
+                                 "https://github.com/%s/issues", k.outDir, k.box->repo]).UTF8String);
         return 1;
     }
     /* The last lines: what to do now. A run against the driver's simulator is for checking the kit, never for an issue
@@ -345,10 +367,7 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
        or that had no driver device, says so first: its zip is what the issue needs all the same. */
     NSString *how = k.stopped ? kit_l(@"Stopped early: the kit could test only part of the run. The zip holds what it found, the diagnostic and the driver's log.",
                                       @"Detenido antes de tiempo: el kit solo pudo probar parte de la prueba. El zip tiene lo encontrado, el diagnóstico y el registro del driver.")
-                  : k.noDriver ? kit_l(@"Done, without the driver: it didn't pick up the mixer, so the kit ran only the steps that don't need it. The zip holds what "
-                                       "they found, the diagnostic and the driver's log.",
-                                       @"Terminado, sin el driver: no detectó el mezclador, así que el kit hizo solo los pasos que no lo necesitan. El zip tiene lo "
-                                       "que encontraron, el diagnóstico y el registro del driver.")
+                  : k.noDriver ? kit_text(k.box, KT_DONE_NO_DRIVER)
                   : kit_l(@"Done.", @"Terminado.");
     NSString *again = k.stopped ? kit_l(@"\nTo carry on later from where it stopped, run Test-Kit.command again.",
                                         @"\nPara seguir más tarde desde donde se detuvo, ejecuta otra vez Pruebas.command.") : @"";
@@ -359,12 +378,8 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
                                 k.outDir, zip]).UTF8String);
         return 0;
     }
-    printf("\n%s\n", kit_l([NSString stringWithFormat:@"%@\nWhat to do now: read summary.txt in %@, then attach %@ to a new issue for your mixer at "
-                            "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues%@\n"
-                            "A Finder window opens with the zip selected.", how, k.outDir, zip, again],
-                           [NSString stringWithFormat:@"%@\nQué hacer ahora: lee summary.txt en %@, y adjunta %@ a un issue nuevo para tu "
-                            "mezclador en https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues%@\n"
-                            "Se abre una ventana del Finder con el zip seleccionado.", how, k.outDir, zip, again]).UTF8String);
+    printf("\n%s\n", kit_subst(kit_text(k.box, KT_WHAT_NOW), @{ @"how": how, @"dir": k.outDir, @"zip": zip, @"repo": @(k.box->repo),
+                                                              @"again": again }).UTF8String);
     fflush(stdout);
     [be reveal:zip];
     return k.stopped || k.noDriver ? 1 : 0;
@@ -385,10 +400,14 @@ int main(int argc, char **argv) {
         BOOL more = i + 1 < argc;
         if (!strcmp(a, "--help") || !strcmp(a, "-h")) { help(stdout); return 0; }
         else if (!strcmp(a, "--version")) { printf("sixtykit %s\n", SIXTY_VERSION); return 0; }
-        else if (!strcmp(a, "--list-ids")) return list_ids();
+        else if (!strcmp(a, "--list-ids")) {
+            const KitBox *b = more && argv[i + 1][0] != '-' ? box_named(argv[++i]) : kit_default_box();
+            if (!b) { fprintf(stderr, "sixtykit: --list-ids takes a box's key (sixty, sl2, sl3, sl4)\n"); return 2; }
+            return list_ids(b);
+        }
         else if (!strcmp(a, "--plan") && more) {
             const KitModelName *m = kit_model_named(argv[++i]);
-            if (!m) { fprintf(stderr, "sixtykit: --plan takes sixty-one, sixty-two, sixty-two-z, sixty-four or sixty-eight\n"); return 2; }
+            if (!m) { fprintf(stderr, "sixtykit: --plan takes %s\n", model_keys().UTF8String); return 2; }
             kit_prompts_for(m);
             kit_print_plan(m);
             return 0;
@@ -414,17 +433,17 @@ int main(int argc, char **argv) {
     /* A simulated run: everything stands in, nothing is opened. */
     if (simulate) {
         const KitModelName *m = kit_model_named(simulate);
-        if (!m) { fprintf(stderr, "sixtykit: --simulate takes sixty-one, sixty-two, sixty-two-z, sixty-four or sixty-eight\n"); return 2; }
+        if (!m) { fprintf(stderr, "sixtykit: --simulate takes %s\n", model_keys().UTF8String); return 2; }
         NSDictionary *ans = nil;
         if (answers) {
             NSData *d = [NSData dataWithContentsOfFile:@(answers)];
             ans = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
             if (![ans isKindOfClass:[NSDictionary class]]) { fprintf(stderr, "sixtykit: %s isn't a JSON object of answers\n", answers); return 2; }
         }
-        printf("sixtykit %s: SIMULATED %s (no mixer, no driver, no device opened)\n", SIXTY_VERSION, m->title);
+        printf("sixtykit %s: %s\n", SIXTY_VERSION, kit_subst(kit_text_en(m->box, KT_SIM_HEADER), @{ @"model": @(m->title) }).UTF8String);
         id<KitBackend> be = kit_sim_backend(m, ans, driverSim);
         NSString *dir = out ? @(out) : [[NSFileManager defaultManager] currentDirectoryPath];
-        if (!kit_preflight(be, dir)) return 1;
+        if (!kit_preflight(be, m->box, dir)) return 1;
         kit_prompts_for(m);
         kit_print_intro(m, driverSim != 0);
         return run_kit(be, m, dir, level, fresh);
@@ -432,21 +451,21 @@ int main(int argc, char **argv) {
 
     /* A real run: say what it is, then find the mixer, asking the tester to connect it if it isn't; if it never comes
        right, the diagnostic is saved instead, to attach to an issue. */
-    printf("%s\n", kit_l(@"Rane Sixty-series test kit. Thank you for testing: your results help.",
-                         @"Kit de pruebas Rane serie Sixty. Gracias por probarlo: tus resultados ayudan.").UTF8String);
-    id<KitBackend> be = kit_real_backend();
+    const KitBox *box = kit_default_box();
+    printf("%s\n", kit_text(box, KT_WELCOME).UTF8String);
+    id<KitBackend> be = kit_real_backend(box);
     NSString *dir = out ? @(out) : [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop"];
-    const SixtyModel *sm = sixty_model_for_pid(kit_preflight(be, dir));
-    if (!sm) return 1;
-    /* The model: from the product ID, but only the tester can say whether a Sixty-Two is a Z. */
-    const KitModelName *m = NULL;
-    for (size_t i = 0; i < 5; i++) if (kKitModels[i].pid == sm->pid) { m = &kKitModels[i]; break; }
+    /* The model: from the product ID, but only the tester can say which of two with the same one it is (a Sixty-Two
+       or a Sixty-Two Z: its table's ask). */
+    const KitModelName *m = kit_model_for_pid(box, kit_preflight(be, box, dir));
+    if (!m) return 1;
     /* What the tester will need, in the model's words (the Sixty-Two's are the Z's: --self-test checks it). */
     kit_prompts_for(m);
     kit_print_intro(m, [be simulatedMixer]);
-    if (sm->pid == 0x0009) {
-        NSString *z = [be ask:@"start.z" text:kit_l(@"Is your mixer a Sixty-Two Z?", @"¿Tu mezclador es un Sixty-Two Z?") kind:KitAskYesNo];
-        if ([z isEqual:@"y"]) m = kit_model_named("sixty-two-z");
+    for (const KitModelName *o = m + 1; o < box->models + box->nModels; o++) {
+        if (o->pid != m->pid || !o->askEn) continue;
+        NSString *a = [be ask:@"start.z" text:kit_l(@(o->askEn), @(o->askEs)) kind:KitAskYesNo];
+        if ([a isEqual:@"y"]) { m = o; break; }
     }
     return run_kit(be, m, dir, level, fresh);
   }

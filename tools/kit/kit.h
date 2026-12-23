@@ -39,10 +39,18 @@ NSDictionary *kit_serato_pick(NSArray<NSDictionary *> *copies, NSString *version
    folder>" (the home folder as ~); in Spanish "desde Aplicaciones", "desde <its folder>". */
 NSString *kit_serato_from(NSString *path, BOOL es);
 
-/* ---- Models ---- */
+/* ---- Boxes and models ---- */
 
-/* The models a question applies to. The Sixty-Two Z is its own bit: it reports the Sixty-Two's product ID
-   [inferred], so only the tester can say which it is. */
+/* The kit's engine is the same for every Rane box it tests (the Sixty-series mixers, the SL 2, SL 3 and SL 4): each
+   box is a table, tools/kit/boxes/<box>.json, made a C header at build time (tools/kit/gen-boxes.py, KitBoxes.h,
+   included at the end of steps.m), with its models, its questions, its steps as rows, its facts and the texts that
+   name it. The engine reads the run's box (KitRun.box, a model's box) and never names one. */
+typedef struct KitBox KitBox;
+
+/* The models a question or step applies to: a bit per model, in the order of its box's table. The Sixty-series' bits
+   have names, as its steps (steps.m) test them; tools/kit/gen-boxes.py checks the table's order matches. The
+   Sixty-Two Z is its own bit: it reports the Sixty-Two's product ID [inferred], so only the tester can say which it
+   is. */
 typedef enum { KM61 = 1, KM62 = 2, KM62Z = 4, KM64 = 8, KM68 = 16, KMALL = 31, KM62S = KM62 | KM62Z } KitModels;
 
 typedef struct {
@@ -50,11 +58,19 @@ typedef struct {
     const char *title;    /* "Sixty-Two Z" */
     KitModels bit;
     uint16_t pid;
-    const char *api;      /* the Api framework's name and its functions' prefix, or NULL (the Sixty-Four) */
+    const char *api;      /* the Api framework's name and its functions' prefix, or NULL (the Sixty-Four, the SL boxes) */
     const char *prefix;
+    const char *askEn, *askEs;  /* the question that tells it from a model before it with the same product ID, or NULL */
+    const KitBox *box;
 } KitModelName;
-extern const KitModelName kKitModels[5];
+/* A model by its key, in any box; NULL if none has it. */
 const KitModelName *kit_model_named(const char *key);
+/* The box a real run tests: the one this build is for (KIT_DEFAULT_BOX, set by the Makefile). */
+const KitBox *kit_default_box(void);
+/* The model of the box with this product ID (its first, where two share one); NULL if none. */
+const KitModelName *kit_model_for_pid(const KitBox *b, uint16_t pid);
+/* The box's models a bit set names: "the Sixty-One and Sixty-Eight". */
+NSString *kit_models_text(const KitBox *b, KitModels m);
 
 /* ---- The mixer's own words (labels.m): every control a prompt names, by the text printed on the model's panel
    (tools/sim/simdata.json's panel; review lens 36) ---- */
@@ -125,10 +141,11 @@ typedef enum {
 #define KIT_UNTIMED (-1)   /* a step's time (KitStep.est) when no run has timed it yet */
 #define KIT_WAIT_DRIVER 60.0
 
-/* The two checks that say why a run tested less than it could: the mixer in the USB registry (recorded by the start,
-   and failed by a safety stop), and the driver's device for it (failed once it has had none for KIT_WAIT_DRIVER). */
-#define KIT_CHECK_MIXER  @"a Sixty-series mixer, running its firmware, alone on USB"
-#define KIT_CHECK_DRIVER @"the driver has a device for the mixer"
+/* The two checks that say why a run tested less than it could, named by the box's table: the box in the USB registry
+   (recorded by the start, and failed by a safety stop), and the driver's device for it (failed once it has had none
+   for KIT_WAIT_DRIVER). */
+#define KIT_CHECK_MIXER(k)  kit_text_en((k).box, KT_CHECK_MIXER)
+#define KIT_CHECK_DRIVER(k) kit_text_en((k).box, KT_CHECK_DRIVER)
 /* A control step ends once the control has moved and then sent nothing for this long: the move is done, with no
    Return to press (steps.m, capture_control). */
 #define KIT_CONTROL_QUIET 3.0
@@ -270,7 +287,8 @@ double kit_gate_wait(void);
 - (void)reveal:(NSString *)path;
 @end
 
-id<KitBackend> kit_real_backend(void);
+/* The real backend, for the box a run tests (its driver's log, host process and diagnostic come from its table). */
+id<KitBackend> kit_real_backend(const KitBox *box);
 /* driverSim: the kit's simulation stands in for a debug driver's simulated mixer as well (for make kittest's
    check of the stamping): the status's simulated it gives, 0 for none, SIXTY_SIMULATED (its names carry
    " (SIMULATED)") or SIXTY_SIMULATED_REPLAY (" (SIMULATED REPLAY)"). */
@@ -293,8 +311,9 @@ void kit_say_no_answer(double limit);
 
 @interface KitRun : NSObject
 @property id<KitBackend> be;
-@property const KitModelName *model;      /* what the tester says the mixer is */
-@property const SixtyModel *sm;            /* its entry in the model table */
+@property const KitModelName *model;      /* what the tester says the box is */
+@property const KitBox *box;               /* its box: its table (the model's) */
+@property const SixtyModel *sm;            /* a Sixty-series mixer's entry in the driver's model table; NULL for another box */
 @property NSString *outDir;                /* the results folder */
 @property double level;                    /* test tone level, linear (default -30 dBFS) */
 @property NSMutableDictionary *config;
@@ -393,17 +412,18 @@ BOOL kit_has_message(const uint8_t *bytes, size_t n);
 /* Whether a sysex has the shape of the Sixty-Four's answer to the handshake request. */
 BOOL kit_is_handshake_answer(const uint8_t *bytes, size_t n);
 
-/* The questions and steps (steps.m). */
+/* The questions and steps: each box's, from its table (tools/kit/boxes/<box>.json). */
 typedef struct {
     const char *id;
-    char kind;           /* 'a' auto, 'g' guided, 'u' unsafe, 'n' none: as docs/OPEN-QUESTIONS.md gives it */
+    char kind;           /* 'a' auto, 'g' guided, 's' special (a setup a tester may not have), 'u' unsafe, 'n' none: as the
+                            box's docs/OPEN-QUESTIONS.md gives it */
     KitModels models;    /* the models it applies to */
-    const char *reason;  /* why it isn't asked (unsafe and none) */
+    const char *reason;  /* why it isn't asked (unsafe and none, and special with no step) */
 } KitQuestion;
 /* The phases of a run, in the order they run (review lens 36: every automatic part first, then the tester's
    steps, grouped by where the tester is). No gate: each guided group's first prompt is its gate. */
 typedef enum {
-    KitPhaseStart,       /* at the Mac, as the run starts: nothing else may use the mixer */
+    KitPhaseStart,       /* at the Mac, as the run starts: nothing else may use the box */
     KitPhaseAuto,        /* automatic: nothing to do */
     KitPhaseMac,         /* at the Mac: typed answers, Serato DJ Pro */
     KitPhaseMixer,       /* at the mixer: controls, selectors, faders, listening to tones */
@@ -412,26 +432,119 @@ typedef enum {
     KitNPhases
 } KitPhase;
 
+/* Whether a step's results come from what the Mac captures, which macOS turns to silence when it has refused the app
+   running the kit the microphone (kit_run_all skips such a step then, saying why). */
+typedef enum {
+    KitCaptureNone = 0,  /* nothing it records depends on the capture */
+    KitCaptureAlways,    /* it measures the capture */
+    KitCaptureCable,     /* it measures the capture only with the loopback cable in (kit_leave_out "listening"); without it,
+                            the tester listens */
+} KitCapture_t;
+
 typedef struct {
     const char *key;
-    const char *section;  /* its section of docs/COMMUNITY-TESTING.md's test script (section 3), for the results */
+    const char *section;  /* its section of the box's test script (docs/COMMUNITY-TESTING.md), for the results */
     const char *ids;     /* the questions it answers, comma-separated */
     KitModels models;
     void (*run)(KitRun *k);
     const char *en, *es; /* its title, for the tester */
     KitPhase phase;
     char kind;           /* 'g' guided (it asks the tester something), 'a' automatic */
-    int est;             /* seconds, as #8's run took (steps.m): the tester's time for a guided step, the run's for an
-                            automatic one; KIT_UNTIMED if no run has timed it */
+    int est;             /* seconds, as a timed run took (the box's table says which): the tester's time for a guided step,
+                            the run's for an automatic one; KIT_UNTIMED if no run has timed it */
     int wait;            /* its longest wait on a condition, in seconds; 0: its prompts only ask (wait=none) */
     KitModels waitOnly;  /* the models that wait applies to (0: all of them; the others ask only) */
     const char *after;   /* an automatic step in a guided group: the guided setup it measures, run just before */
     const char *planEn, *planEs; /* what the tester does, for the plan, in one line (a guided step or one with after) */
+    KitCapture_t capture;  /* whether its results come from the capture */
+    BOOL noDriver;       /* it needs no driver: it reads the Mac, the USB registry or the system log only */
+    const char *simSkip; /* against a debug driver's simulated mixer: why it isn't run there, or NULL if it is */
+    const char *args;    /* its row's own facts, as JSON (a step that serves several boxes reads them: kit_step_args) */
 } KitStep;
-extern const KitQuestion kKitQuestions[];
-extern const size_t kKitNQuestions;
-extern const KitStep kKitSteps[];
-extern const size_t kKitNSteps;
+
+/* A control or socket as printed on a box whose prompts name it from its table (the SL boxes; the Sixty-series' come
+   from tools/sim/simdata.json's panel, labels.m): {<id>} in a prompt is en or es, {q:<id>} the label alone, quoted. */
+typedef struct { const char *id, *label, *en, *es, *source; } KitPanelLabel;
+
+typedef struct { const char *en, *es; } KitWords;
+
+/* The texts that name the box, each English and Spanish, from its table's "texts" (tools/kit/gen-boxes.py reads this
+   list between its two markers, and checks every box gives each one). */
+typedef enum {
+    /* >>> kit texts */
+    KT_WELCOME,          /* a real run's first line */
+    KT_SIM_HEADER,       /* a simulated run's first line, after "sixtykit <version>: ": {model} */
+    KT_SUMMARY_TITLE,    /* summary.txt's first line (English) */
+    KT_SIMULATED_NOTE,   /* ... after it in brackets, for the kit's own simulation (English) */
+    KT_CHECK_MIXER,      /* the check that the box is here, running its firmware, alone (results, English) */
+    KT_CHECK_DRIVER,     /* the check that the driver has a device for it (results, English) */
+    KT_REMINDER_DEFAULT, /* the intro's reminder of the levels, before the model is known */
+    KT_REMINDER,         /* ... once it is: a template, in the model's words (kit_fill) */
+    KT_INTRO_TIMED,      /* the intro's time, on the model the box's times come from: {total}, {auto}, {guided} */
+    KT_INTRO_UNTIMED,    /* ... on any other: {timed_total} on a {timed_model} */
+    KT_INTRO_NEED,       /* what the tester needs */
+    KT_INTRO_SIMULATED,  /* against a debug driver's simulated mixer, what to expect and do (two lines) */
+    KT_PLAN_LEGEND,      /* the plan's legend: where its times come from */
+    KT_USB_NONE,         /* the USB registry shows no box */
+    KT_USB_MANY,         /* ... more than one */
+    KT_USB_ALTERNATE,    /* ... one under its alternate identity */
+    KT_USB_UPDATER,      /* ... one in its firmware updater, or with no firmware */
+    KT_PLUG,             /* preflight: connect it */
+    KT_ONE,              /* preflight: leave one connected */
+    KT_POWER,            /* preflight: switch it off and on */
+    KT_DIAG_SAVED,       /* preflight: the diagnostic saved instead: {path}, {repo} */
+    KT_WAIT_DRIVER,      /* waiting for the driver to pick it up */
+    KT_NO_DRIVER,        /* the driver never did: the run goes on without it */
+    KT_NO_DRIVER_WHY,    /* ... the reason the steps that need it give (results, English) */
+    KT_NO_DRIVER_DETAIL, /* ... the check's detail: {seconds} (results, English) */
+    KT_NOBODY,           /* nobody came to a guided group's first prompt: {seconds}, {group}, {key} (results, English) */
+    KT_DONE_NO_DRIVER,   /* the run's last lines, after a run without the driver */
+    KT_WHAT_NOW,         /* the run's last lines: {how}, {dir}, {zip}, {repo}, {again} */
+    /* <<< kit texts */
+    KT_COUNT
+} KitTextId;
+
+struct KitBox {
+    const char *key;             /* "sixty", "sl2" */
+    const char *slug;            /* in file names: rane-<slug>-results-..., rane-<slug>-diagnostic-... */
+    const char *repo;            /* its GitHub repository, for the issues link */
+    const char *timedModel;      /* the model its steps' times come from (KIT_UNTIMED where no run timed one) */
+    const char *driverBundle;    /* "SixtyDevice.driver": its host process is "Core Audio Driver (<it>)" */
+    const char *subsystem;       /* the driver's log subsystem */
+    const char *driverPlist;     /* the installed driver's Info.plist */
+    const char *panel;           /* the installed command-line panel */
+    const char *diag;            /* the installed diagnostic, run with --stdout */
+    const char *serialAll;       /* the USB serial every box gives; any other is recorded only as "other" */
+    uint16_t vendor;             /* its USB vendor ID */
+    uint16_t updaterBcd;         /* bcdDevice in its firmware updater; 0 if it has none */
+    BOOL firmwareByName;         /* running firmware shows as a USB product name (the SL 3), not as bcdDevice > 0 */
+    const uint16_t *altPids;     /* product IDs it may show that aren't a model's (an alternate identity) */
+    size_t nAltPids;
+    const KitModelName *models;
+    size_t nModels;
+    const KitQuestion *questions;
+    size_t nQuestions;
+    const KitStep *steps;
+    size_t nSteps;
+    const KitPanelLabel *panelLabels;   /* NULL: the Sixty-series' labels come from the simulator's panel data */
+    size_t nPanel;
+    KitWords phases[KitNPhases]; /* each phase's title */
+    KitWords texts[KT_COUNT];
+    const char *sim;             /* the kit's own simulation of a box the simulator's facts don't cover (kit_sim_backend), as JSON */
+};
+extern const KitBox kKitBoxes[];
+extern const size_t kKitNBoxes;
+/* A box's text, in the tester's language (kit_l); with each {name} in it replaced by vars[name]. */
+NSString *kit_text(const KitBox *b, KitTextId t);
+NSString *kit_text_en(const KitBox *b, KitTextId t);
+NSString *kit_subst(NSString *tmpl, NSDictionary<NSString *, NSString *> *vars);
+/* The running step's row's own facts (KitStep.args), parsed. */
+NSDictionary *kit_step_args(const KitStep *s);
+/* What the run leaves out (sixtykit --leave-out FILE, the file tools/validate.sh writes beside the kit): "listening",
+   the loopback cable is in, so nothing is to be heard and the audio checks measure through it; "serato", the Serato
+   step. */
+BOOL kit_leave_out(NSString *what);
+void kit_set_leave_out(NSArray<NSString *> *what);
 
 /* The plan, for a maintainer (sixtykit --plan MODEL) and make kittest, never printed in a run (docs/TEST-DESIGN.md,
    goal 2): every guided step for the model, by phase, each with its key, a rough time, its wait and what the
@@ -447,10 +560,10 @@ void kit_print_plan(const KitModelName *m);
    the zip's path, or nil if it couldn't be made. */
 NSString *kit_run_all(KitRun *k);
 
-/* Before a run, real or simulated: one Sixty-series mixer, running its firmware under its own product ID, in the
-   USB registry. If there's none, or it isn't right, the tester is asked to put it right (connect it, leave one
-   connected, switch it off and on) and the kit waits for that, KIT_WAIT_PERSON a time. Returns the mixer's product
+/* Before a run, real or simulated: one box of b, running its firmware under its own product ID, in the USB
+   registry. If there's none, or it isn't right, the tester is asked to put it right (connect it, leave one
+   connected, switch it off and on) and the kit waits for that, KIT_WAIT_PERSON a time. Returns the box's product
    ID. If it never comes right, it writes the diagnostic to dir, says to attach it to an issue, and returns 0. */
-uint16_t kit_preflight(id<KitBackend> be, NSString *dir);
+uint16_t kit_preflight(id<KitBackend> be, const KitBox *b, NSString *dir);
 /* The results file's records, from the parts recorded (kit.m). */
 NSDictionary *kit_records(KitRun *k);
