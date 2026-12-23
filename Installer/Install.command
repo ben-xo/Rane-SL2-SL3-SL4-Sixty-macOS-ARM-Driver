@@ -20,8 +20,8 @@ msg "   RANE SIXTY-SERIES DRIVER INSTALLER                     " \
     "   INSTALADOR DRIVER RANE SERIE SIXTY                     "
 msg "   Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight       " \
     "   Sixty-One, Sixty-Two, Sixty-Four y Sixty-Eight         "
-msg "   (Apple Silicon M1/M2/M3/M4 and Intel)                  " \
-    "   (Apple Silicon M1/M2/M3/M4 e Intel)                    "
+msg "   (Apple Silicon and Intel)                              " \
+    "   (Apple Silicon e Intel)                                "
 msg "   Built on the Rane SL drivers by pepelee (PPLEE)        " \
     "   Basado en los drivers Rane SL de pepelee (PPLEE)       "
 msg "   Instagram: https://www.instagram.com/pepeleedj/        " \

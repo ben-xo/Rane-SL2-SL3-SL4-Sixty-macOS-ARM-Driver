@@ -1,5 +1,5 @@
 ========================================================================
-       DRIVER RANE SERIE SIXTY PARA MAC (APPLE SILICON M1 / M2 / M3 / M4)
+  DRIVER DE MACOS PARA LA SERIE SIXTY DE RANE (APPLE SILICON E INTEL)
           Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four, Sixty-Eight
        Basado en los drivers Rane SL de pepelee (PPLEE), @pepeleedj
 ========================================================================
