@@ -171,7 +171,7 @@ check_sim() {
 # the repository for later).
 check_sixty() {
     local mark=$FAILS f t DIAG="$P/usr/local/bin/sixtydiag"
-    strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep 'Tested on one Sixty-Four so far' >/dev/null || fail "sixtykit doesn't say how far it has been run on a mixer"
+    strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep -E 'Tested on .+ so far' >/dev/null || fail "sixtykit doesn't say how far it has been run on a mixer"
     for f in "$P/Applications/Sixty Control Panel.app/Contents/MacOS/SixtyControlPanel" "$P/usr/local/bin/sixtypanel" "$P/usr/local/bin/sixtydump"; do
         [ -f "$f" ] || { fail "no ${f##*/} in the package"; continue; }
         if strings "$f" | grep -iE 'tested on one|never been (tried|run|tested)' >/dev/null; then fail "${f##*/} says how far it has been tested, which is for the documentation"; fi

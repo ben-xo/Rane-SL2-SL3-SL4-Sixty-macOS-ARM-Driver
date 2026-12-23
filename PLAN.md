@@ -71,7 +71,14 @@ fixed (FMT-05: `0x4a` isn't sent by the kit), the packet sizes and anything unde
 they need a debug build), a mixer switched on while connected (START-04), the rest of the controls' messages
 (MIDI-01), beat clock to the mixer (MIDI-09), a split sysex (MIDI-07), whether Serato follows the faders
 (SERATO-04), DVS timecode, a second computer on the other port, the `0x37` challenge (API-01), and everything
-about the other three models.
+about the Sixty-One and Sixty-Two.
+
+From #11 [measured: Sixty-Eight, firmware not given, macOS 27.2.1, Apple silicon, through one hub, driver 0.2.0;
+the tester's own report, no test kit], on the Sixty-Eight only: Ableton Live 12 found it as `SIXTY-EIGHT` with 12
+inputs and 10 outputs, as `plugin/SixtyModels.h` gives them; it played cleanly at a 32-sample buffer at 48 kHz, with
+2.83 ms input, 4.21 ms output and 7.04 ms overall latency as Live reports them (the driver's reported latency, not a
+loopback measurement: LAT-01 stays open for it); the analogue channels and the booth output worked. Everything else about
+the Sixty-Eight stays [read] or [inferred].
 
 "The SL 4" means the Rane SL 4 driver, [pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver),
 at its 1.4.0 release.
@@ -209,7 +216,7 @@ channel on the position that plays 1-2.
 - **On a Sixty-Four, checked** [measured: #8, "Measured so far"]: the playback pairs, port A's positions, the
   record pairs, and that the input selectors' CCs, 116–119, run from the left; the second fader from the left is
   CC 84, as that order has it.
-- **Still open** (CH-01 to CH-03, MIDI-01): the other three models; on the Sixty-Four, port B's positions, and the
+- **Still open** (CH-01 to CH-03, MIDI-01): the other three models (#11's Sixty-Eight played through its analogue channels, without the kit's per-channel check); on the Sixty-Four, port B's positions, and the
   order of the EQ and filter CCs beyond the leftmost channel's.
 
 **Endpoint names are not panel names.** The driver keeps Serato's names for the USB pairs, because Serato finds

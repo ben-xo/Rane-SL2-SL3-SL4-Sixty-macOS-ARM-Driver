@@ -197,7 +197,8 @@ Ben's answers to this design's questions (2026-12-03):
 ## 8. The test kit
 
 `sixtykit` (`tools/kit/`), run by double-clicking `Test-Kit.command` (in Spanish, `Español/Pruebas.command`) or from Terminal.
-Tested on one Sixty-Four so far (#8: kit 0.1.1); the other models have never been tried.
+Tested on one Sixty-Four so far (#8: kit 0.1.1); a Sixty-Eight has run the driver (#11: 0.2.0) but not the kit, and the
+Sixty-One and Sixty-Two have never been tried.
 
 **Two roles in one run.**
 - **It checks what is built**, step by step, as `make hwtest` does: the driver's status, the read-only
