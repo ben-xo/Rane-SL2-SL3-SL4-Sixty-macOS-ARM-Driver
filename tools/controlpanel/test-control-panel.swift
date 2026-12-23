@@ -99,13 +99,19 @@ enum ControlPanelTest {
         shown.alphaValue = 0; shown.contentView = host; shown.orderFrontRegardless()
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         func cpu() -> Double { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6 }
-        let t0 = cpu()
-        for i in 0..<100 {
-            meters.levels = (0..<22).map { Float(-50 + (i * 7 + $0 * 5) % 50) }
-            RunLoop.main.run(until: Date()); shown.displayIfNeeded()
+        // The least of three rounds: on an Apple silicon Mac a round on the efficiency cores takes about twice the CPU time of
+        // one on the performance cores (the SL 4's test read about 35 or about 65 ms at random), which says nothing about the drawing.
+        var rounds: [Double] = []
+        for _ in 0..<3 {
+            let t0 = cpu()
+            for i in 0..<100 {
+                meters.levels = (0..<22).map { Float(-50 + (i * 7 + $0 * 5) % 50) }
+                RunLoop.main.run(until: Date()); shown.displayIfNeeded()
+            }
+            rounds.append((cpu() - t0) * 1000)
         }
-        let spent = (cpu() - t0) * 1000
-        print(String(format: "      100 meter ticks drawn: %.0f ms of CPU", spent))
+        let spent = rounds.min()!
+        print(String(format: "      100 meter ticks drawn: %.0f ms of CPU (the least of %@)", spent, rounds.map { String(format: "%.0f", $0) }.joined(separator: ", ")))
         let bar = MeterBar(frame: NSRect(x: 0, y: 0, width: 200, height: 6))
         meters.attach(bar, channel: 3)
         meters.levels[3] = -30
