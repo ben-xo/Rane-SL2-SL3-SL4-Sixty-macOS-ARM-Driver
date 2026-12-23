@@ -2,12 +2,18 @@
 # check-macos-calls.sh [--names] <binary>...: nothing a built program calls is missing on macOS 12, the oldest the
 # driver is for. The compiler checks what Apple's headers mark with a version (-Werror=unguarded-availability), but not
 # every call is marked: IOUSBHost's currentMicroframeWithTime:error: isn't, and no macOS from 12 to 15 has it. Calling it
-# there throws, in the middle of starting a stream (docs/SIXTY-AUDIO-ENGINE.md, bug catalogue entry 11).
+# there throws, in the middle of starting a stream (the bug catalogue in docs/*-AUDIO-ENGINE.md: on macOS 12 to 15 no
+# stream started).
 #
 # Every system function and class (nm) and every Objective-C method name (the __objc_methname section) in both slices has
 # to be in tools/macos12-calls.txt: `sym` and `sel` lines were found on a Mac with macOS 12, by tools/macos-calls.m; a
 # `newer` line is a call that macOS 12 doesn't have and the program asks for before it uses it, with where it asks.
 # A name that isn't there: look it up on such a Mac (--names prints what to ask), and add it only if it's found.
+#
+# The limit: a method is checked by its name only. A built program doesn't record which class it sends a message to, so a
+# `sel` line says only that some class on macOS 12 has a method of that name (the class macos-calls.m found is noted after
+# it, and not compared). A method added to an IOUSBHost class after macOS 12 under a name that a class of Foundation
+# already had would pass. Uniquely named methods, such as currentMicroframeWithTime:error:, are what this catches.
 # Exit 0 if every name is there; 1 if not, or if a binary can't be read.
 root=$(cd "$(dirname "$0")/.." && pwd)
 LIST="$root/tools/macos12-calls.txt"

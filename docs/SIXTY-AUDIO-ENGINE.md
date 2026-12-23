@@ -209,7 +209,10 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    `hid_cmd`, and an exception ends there (`usb_guard`): it is logged, the mixer is closed, the caller gets an error, and the
    next use opens the mixer again. In `hid_cmd` only the command fails, and the mixer stays open: it holds the HID locks
    that closing it needs. The driver is built with `-fobjc-arc-exceptions`, so what the interrupted function held
-   is released too. Test: `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a
+   is released too. Not covered: USB calls made in blocks on the USB queue, the completions' re-queues and the clock's frame
+   calls. libdispatch ends the process on an exception that leaves a block, so one there would stop the driver's host process;
+   every method called there is one `check-macos-calls` finds on macOS 12 (found in review; from the SL 2's `35331f6`). Test:
+   `make faulttest`: each of those calls throws in turn, at a stream's start and stop, an unplug, a
    connect and a command; the locks are free afterwards and the next stream starts. It also measures entry 11's clock
    against a stand-in's own frames. From the SL 2's `6fc3271`. Not run on a mixer.
 13. **On an Intel Mac the driver can't open the mixer.** Symptom: none reported on a mixer; on the SL 2 (its #59 and #60),
@@ -249,6 +252,14 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    registry) the driver reads nothing early and chooses 6 ms by itself, the smallest with no glitch there, idle and busy.
    It is decided when the mixer is opened, before the device is listed, so no app sees it change. A setting somebody chose
    comes first, and setting the driver's own value gives the choice back to it. Every other Mac keeps 1.5 ms.
+   What load 6 ms takes [measured on the same SL 2 and Air: the debug build, a 128-frame buffer, a glitch test on a loop while
+   each load ran, 20 s per load at 6 to 12 ms and 120 s at 6 ms, 2026-12-18]: idle, one or both cores busy, and `log show` run
+   over and over gave no input glitch. A load saturating memory bandwidth (both cores, 3.3 to 3.5 GB/s) gave about 2 brief
+   glitches a minute, now and then with a stall of 57 to 131 ms. 8, 10 and 12 ms did no better: the glitches come from rare
+   long stalls in completion delivery, which no offset a DJ would accept covers, so 6 ms stays. Serato in REL hears such a
+   glitch as a dropout and a small lasting slip (a DVS test on the same Air). The user docs therefore say: memory-heavy work
+   on an older Mac causes brief input dropouts; close it while playing. Not measured: a mixer, or Serato itself under these
+   loads; from the SL 2's `7227cbd`.
    `sixtypanel`, the control panel and the test kit's CAP-02 say it isn't possible on that Mac, not that it failed. Test:
    `make faulttest`: the choice on each kind of controller, somebody's own setting, and no judgement. From the SL 2's
    `06ec4b4`, with its `bd2c57b` (the control panel) and the test from `65e2d9a`. Not run on a mixer.
@@ -280,7 +291,105 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    what the HAL had read. Fix: the driver notes the input offset the HAL last read (`g_hal_safety_us`), and after every open of
    the mixer sets the device up again if that isn't its choice (`relist_if_hal_stale`). A stream running then puts that off, so
    it is tried again once nothing has streamed for a second (`relist_after_idle`): not at the stop itself, where an app's brief
-   stop would lose the device. Whether the HAL reads the offset again at a configuration change, in place of a relist, isn't
+   stop would lose the device. The driver logs when a stream puts it off, as that stream's input has the HAL's offset.
+   Whether the HAL reads the offset again at a configuration change, in place of a relist, isn't
    measured. Test: `make faulttest`: the HAL reads 1.5 ms, the mixer opens on USB 2, and the HAL then reads 6 ms; and with a
    stream running at the open, 6 ms a second after it stops. Each fails on the code before. From the SL 2's `56fd750` and
-   `b11f04b`. Not run on a mixer.
+   `b11f04b`, and the log from its `0aa9279`. Not run on a mixer.
+20. **On a USB 3 controller, a busy Mac could lose the mixer's input for moments: "N ms not captured".** Symptom: none reported
+   on a mixer; on an SL 2 (its #59, a MacBookPro13,2 with macOS 12.7.6 and a USB 3 controller), input lost 26 times in about 20
+   minutes, gaps of 5 to 108 ms, in bursts that came with load (`log show`, a video in a browser), audible in REL [measured
+   there]. Cause: a gap is USB frames with no capture request queued. The driver kept 64 requests of 1 ms queued, each re-queued
+   from its own completion, so a completion stall of more than about 60 ms left the next frame passed [inferred: the SL 2's gaps
+   put the stalls at about 60 to 170 ms]. This driver queued the same 64 [read]. The input safety offset can't cover it: the
+   input was never collected. Fix: 256 requests on a USB 3 (XHCI) controller (`CAP_NXF`), well inside what the xHCI
+   specification allows (isochronous transfers up to 895 ms ahead, its section 4.11.2.5; Apple's driver may take less); 64 on an
+   EHCI one (`CAP_NXF_EHCI`), which refused a request 63 frames ahead on the SL 2. A request refused for a frame more than 64
+   ahead (`CAP_FAR`) waits until it is 64 ahead and asks for that frame again, logged once a stream, so a controller that takes
+   less keeps what it takes. The buffers still come from `ioDataWithCapacity:`, one per transfer, 8 packets of the largest
+   model's 336 bytes: about 0.7 MB for 256 [read: `plugin/SixtyModels.h`]; the transaction lists are unchanged and still pass
+   `make check-txlists`. Test: `make faulttest`: 256 requests queued, those a stand-in refuses as more than 150 frames ahead
+   asked for once more and taken; 64 on EHCI; on the code before, 64 are taken and it fails. On a mixer: `sixtydbg stall 100`
+   and `150` during a stream leave no gap. From the SL 2's `c30036f` (its entry 99). Not yet shown on a Sixty-series mixer.
+21. **On a USB 3 controller, a stall over about 120 ms would still break the output.** Symptom: none reported on a mixer; on an SL 2
+   (its #59's Serato DVS test, with capture already 256 deep, entry 20 here), stalls of 130, 150 and 165 ms gave output dropouts
+   of 30, 49 and 65 ms, and Serato's track in REL then played 20, 40 and 57 ms late for the rest of the run [measured there,
+   2026-12-18, recorded on a second box]. Cause: the playback schedule held 128 ms, so a longer stall emptied it and it restarted
+   (`dp_anchor`), passing over the positions of the frames that got nothing. The driver keeps time through that: with a plain
+   player instead of Serato, the SL 2's output came back on time (offsets within 0.1 ms) [measured there]. The lasting delay is
+   Serato's own response to the output's gap, so the cure is not to have the gap. This driver's schedule held the same 128 ms
+   [read]. Fix: 256 transfers on a USB 3 (XHCI) controller (`DP_SLOTS`), the depth capture has there, and 128 on EHCI
+   (`DP_SLOTS_EHCI`), what was known to work there. A slot whose request is refused for a frame more than 128 ahead (`DP_FAR`)
+   gives the frame back, with its packet sizing as it was (the reserve too, entry 17), and stays out for the stream, logged once:
+   the schedule keeps within what the controller takes, with no frame left without a transfer. The buffers still come from
+   `ioDataWithCapacity:`, one per slot, 8 packets of the model's output packet: about 0.6 MB for 256 on the Sixty-Four and
+   Sixty-Eight (280 bytes a packet) [read: `plugin/SixtyModels.h`]; `DP_SCHED_N` is 1024. Test: `make faulttest`: 256 slots;
+   with a stand-in refusing playback more than 150 frames ahead, 143 taken and 113 left out once, the frames and their positions
+   in a row; 128 on EHCI; on the code before, 128 are taken and it fails. From the SL 2's `8c3c0af` (its entry 100). Not yet
+   shown on a Sixty-series mixer.
+22. **On a USB 2 controller, a stream's stop could log "Capture enqueue refused … 63 ahead".** Symptom: none reported on a mixer; on an
+   SL 2 on a 2010 MacBook Air (EHCI, macOS 12.7.6), 7 such lines in 143 streams, and hwtest's "restarts" failed when one fell in
+   its streams [measured there]. Cause: the stop turns the stream off (`g_io_running`, the generation), then aborts the pipes; a
+   capture completion already running re-queued its request into that window, and the abort refused it. Every refusal came in
+   the last 0.06 to 0.11 s of its stream; "63 ahead" was just a steady-state request's distance [measured there]. Not a limit of
+   the controller: with the debug hooks 0xF0, 0xF1 and 0xFC (`sixtydbg capdepth`, `caplead`, `playdepth` here) it took capture 96 and
+   256 deep and playback 256 deep, refusing nothing [measured there]. This driver's stop is the same [read]. Fix: a request
+   refused once the stream has stopped is the stop's own: capture (`cap_submit_for`) and playback (`dp_submit`) return without a
+   word. Test: none here can make the abort race on demand; on the SL 2's Mac, hwtest's restarts with no such line. From the SL
+   2's `65a5379` (its entry 101). Not yet shown on a Sixty-series mixer.
+23. **On a USB 2 controller, a stall over about 120 ms would still break the output.** Symptom: none reported on a mixer; on an SL 2
+   on a 2010 MacBook Air (EHCI), playback held 128 ms there (entry 21 here), so a longer stall emptied it. Cause: 128 and
+   capture's 64 were kept for EHCI as all that was known to work, and for refusals later explained as the stop's own (entry 22).
+   Fix: 256 for both on every controller (`DP_SLOTS`, `CAP_NXF`); `DP_SLOTS_EHCI` and `CAP_NXF_EHCI` go, and the far-ahead
+   guards (`DP_FAR`, `CAP_FAR`) stay for a controller that takes less. Shown first on the SL 2's Mac with the debug hooks: 6
+   streams at 256 and 256, no refusal and no glitch; 3 with a 150 ms stall, no playback restart and nothing unscheduled, the input
+   late as silence (no early read on EHCI, entry 16) [measured there]. Test: `make faulttest`: 256 for both on EHCI too; on the
+   code before, 64 and 128 there, and it fails. From the SL 2's `7279632` (its entry 102). Not yet shown on a Sixty-series mixer.
+24. **A period boundary could still get two host times, when `GetZeroTimeStamp` ran as the clock's line changed.** Symptom: none
+   seen; found by reading, in review. The condition entry 14 fixes, which on macOS 12 skips an IO cycle. Cause: `clk_zero` checked
+   the sequence lock, then read the time. A `clk_set` in between took its own, later time, stored the boundary at that time on
+   the old line as given (N), and changed the line; the reader's time could then be past boundary N+1, which it returned with
+   the old line's host time, and every later call worked N+1 out on the new line. It needs a boundary (every 16384 frames) to
+   fall in those few instructions, so it is very rare [inferred]. This driver's `clk_zero` is the same [read]. Fix: the time is
+   read inside the checked section, before the sequence is read again: a `clk_set` that takes its time after the reader's
+   changes the sequence first, so the reader tries again. Test: both builds, `make faulttest` (its zero-timestamp checks run from
+   one thread, so they can't make the race). From the SL 2's `417c957` (its entry 103). Not yet shown on a Sixty-series mixer.
+25. **On a USB 2 controller, the status said the early read was "not judged yet" until a stream had captured for a second.**
+   Symptom: none reported on a mixer; found in review, on the SL 2: `sixtypanel status` and the diagnostic would show "Early
+   Read: not judged yet" on an EHCI controller after every connect and every change of the input safety offset, and for good
+   with an app that only plays. This driver stores the same states [read]. Cause: the driver knows at open that the early read
+   isn't possible there (`g_late_input`, entry 16), but only `early_read_judge`, after a second of capture, stored that
+   (`EARLY_NONE`); a connect and a new offset setting stored "not judged". Fix: the open stores `EARLY_NONE` when it finds an
+   EHCI controller, and a new offset setting keeps it there. Test: `make faulttest`: on EHCI, a new setting leaves the state
+   "not possible"; on another controller, "not judged" until the next stream. The first fails on the code before. From the SL
+   2's `d252114` (its entry 104). Not yet shown on a Sixty-series mixer.
+26. **A HID read that completed after its pipe's abort threw could read through a released buffer.** Symptom: none seen; found
+   by reading, in review. The driver's host process would crash. Cause: `hid_read`'s completion read `g_hbuf_in` first and
+   checked that its pipe was still the open one after. When `abortWithError:` throws, `usb_fault` releases the HID side with the
+   read still queued (entry 12), and a report from the mixer then completes it: a NULL buffer, or the next connection's. This
+   driver's `hid_read` was the same [read]. Fix: the completion returns first if it was aborted or its pipe is no longer the
+   open one, before it reads anything. Test: `make faulttest`: the stand-in completes the HID read queued before an unplug whose
+   abort or destroy throws, with a report; on the code before, a segmentation fault. From the SL 2's `81a0445` (its entry 105).
+   Not yet shown on a Sixty-series mixer.
+27. **On a USB 2 controller, an input safety offset under the driver's own went unremarked, and the status said it allowed for the
+   missing early read.** Symptom: none seen; found by reading, in review. 0.1.x stored its offset whenever one was set, whether or
+   not anyone chose it (hwtest's offset test put 1.5 ms back) [read: v0.1.4], and from 0.2.0 a stored offset comes before the
+   driver's own (entry 16). On a USB 2 Mac that means 1.5 ms, not 6, with no early read, while `sixtypanel status` said "the input
+   safety offset allows for it" and the control panel warned only where the early read was judged not working (2). Fix: the control
+   panel warns when the early read isn't possible (3) and the offset is under the driver's own, naming it ("Set the input safety
+   offset to 6 ms (default)."); `sixtypanel status` marks an offset that is a setting, with the driver's own beside it, and says
+   "use an input safety offset of N ms" instead of "allows for it" when it is under it. Test: `make controlpaneltest`: the warning
+   on USB 2 at 1.5 ms, none at 6 ms, and the one for an early read that doesn't work; the USB 2 case fails on the code before. On a
+   mixer on a USB 2 Mac: `sixtypanel safety 1.5`, then the status. From the SL 2's `f327d45` (its entry 107). Not yet shown on a
+   Sixty-series mixer.
+28. **On macOS 12 to 15, a frame start overdue and not found was looked for again at every completion, each look holding the USB
+   queue up to a frame.** Symptom: none seen; found by reading, in review. On a loaded Mac, where the looks are interrupted, the
+   USB queue would spend much of its time looking, while it also delivers the audio completions. Cause: after 500 ms with none
+   found (`FN_OVERDUE_MS`), `dp_ref_from_frames` waits up to 1.3 ms for the next (entry 11's clock); one not found, or too wide
+   to use, left nothing to say it had just been tried, and the next completion, often in the same millisecond, looked again.
+   This driver's frame clock is the same [read]. Fix: after an overdue look that finds none it can use, the next waits
+   `FN_RETRY_MS` (2 ms). Not changed: the stream's first reference, the tightest of three frame starts, isn't held to
+   `FN_WIDTH_MS`; whether a Mac's frame starts are ever all that wide isn't measured (`sixtydbg oldclock`'s counts would show
+   it). Test: `make faulttest`: with the frame number stuck after an overdue look, the next 5 completions ask for it 0
+   times, one after 2 ms does; on the code before, 311966 times. From the SL 2's `0df6d3c` (its entry 108). Not yet shown on a
+   Sixty-series mixer.

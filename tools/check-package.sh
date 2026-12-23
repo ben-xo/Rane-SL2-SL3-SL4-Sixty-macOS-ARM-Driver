@@ -50,7 +50,8 @@
 #      dividers are `  == Step N. <name> (<time>)`, numbered from 1 in order, and `  == summary (...)`, indented
 #      two spaces (validate's are `--- Phase M.` and `== <group>`), and its header names the step with the steps
 #      at the device. The test kit's act(), where the kit is a script (KIT_SH), the same in English and Spanish,
-#      and its waits 300 s by default. hwtest's record(), the kit's record() and validate's result() return 0,
+#      and its waits 300 s by default. A latency script (tools/latency/*.sh) that prompts does so only from an
+#      act() the same as hwtest's. hwtest's record(), the kit's record() and validate's result() return 0,
 #      with and without a progress label open, so a caller's `cond && record PASS ... || record FAIL ...` records
 #      one result, not two; and validate's summary prints a hwtest result whose detail holds a "|" (a command)
 #      whole, in "Failed:" and "Not tested:".
@@ -82,12 +83,13 @@
 #      too: each line is joined to the next, that one's comment marker and indent dropped. Each hit is printed
 #      as file:line, the line it starts on.
 #  16. The files the four drivers share (tools/shared.txt, itself the same in all four): each one listed for this
-#      driver has the md5 its line gives, of the whole file, of what's outside its device block, or of its
-#      ui-lang snippet; and each device block sets the names its keys line gives. A shared file changed here is a
-#      NOTE, and passes: a contributor changes it here and says so in the pull request (CONTRIBUTING.md, section
-#      10). In the maintainers' strict mode it fails, until the change is in all four (docs/MAINTAINING.md):
-#      `git config rane.maintainer true` turns that on, and STRICT=1 or STRICT=0 (make package STRICT=1) decides
-#      for one run. A listed file that's missing or has lost its markers, and a key not set, fail in both.
+#      driver has the md5 its line gives, of the whole file, of what's outside its device block, of its ui-lang
+#      snippet, or of a doc without its marked per-device lines; and each device block sets the names its keys line
+#      gives. A shared file changed here is a NOTE, and passes: a contributor changes it here and says so in the pull
+#      request (CONTRIBUTING.md, section 10). In the maintainers' strict mode it fails, until the change is in all
+#      four (docs/MAINTAINING.md): `git config rane.maintainer true` turns that on, and STRICT=1 or STRICT=0 (make
+#      package STRICT=1) decides for one run. A listed file that's missing or has lost its markers, and a key not set,
+#      fail in both.
 #      Two more rules, also in both: no shared script sets a name tools/device.sh sets, in its device block or its
 #      body, so each fact has one name and one value; and tools/device.sh holds only comments and assignments of
 #      plain values, each using only names set above it, so sourcing it on a tester's Mac runs nothing. And
@@ -171,7 +173,7 @@ check_sim() {
 # the repository for later).
 check_sixty() {
     local mark=$FAILS f t DIAG="$P/usr/local/bin/sixtydiag"
-    strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep 'Tested on one Sixty-Four so far' >/dev/null || fail "sixtykit doesn't say how far it has been run on a mixer"
+    strings "$P/usr/local/bin/sixtykit" 2>/dev/null | grep -E 'Tested on .+ so far' >/dev/null || fail "sixtykit doesn't say how far it has been run on a mixer"
     for f in "$P/Applications/Sixty Control Panel.app/Contents/MacOS/SixtyControlPanel" "$P/usr/local/bin/sixtypanel" "$P/usr/local/bin/sixtydump"; do
         [ -f "$f" ] || { fail "no ${f##*/} in the package"; continue; }
         if strings "$f" | grep -iE 'tested on one|never been (tried|run|tested)' >/dev/null; then fail "${f##*/} says how far it has been tested, which is for the documentation"; fi
@@ -598,6 +600,18 @@ check_hwtest_prompts() {
         if grep -nE '>>>' "$K" | grep -vE "^[0-9]+:#|printf '>>> %s" >/dev/null; then fail "the kit prints a '>>>' line outside act()"; fi
         grep -qE '^WAIT_S=\$\{[A-Z0-9]+KIT_WAIT_S:-300\}' "$K" || fail "the kit's waits for a person aren't 300 s by default"
     fi
+    # The latency scripts' prompts (hwtest runs them; some ask for a step at the device): only from an act() the same as
+    # hwtest's, so they print the same two lines; no other '>>>' line.
+    local L lat=0 hw_act
+    hw_act=$(sed -n '/^act() {/,/^}/p' "$H")
+    for L in "$ROOT"/tools/latency/*.sh; do
+        grep -nE '>>>' "$L" | grep -qvE '^[0-9]+: *#' || continue
+        lat=$((lat + 1))
+        [ "$(sed -n '/^act() {/,/^}/p' "$L")" = "$hw_act" ] || fail "${L#"$ROOT"/} prints a prompt without an act() the same as hwtest's"
+        grep -nE '>>>' "$L" | grep -vE "^[0-9]+: *#|^[0-9]+: +printf '>>> %s" >/dev/null &&
+            fail "${L#"$ROOT"/} prints a '>>>' line outside act(): $(grep -nE '>>>' "$L" | grep -vE "^[0-9]+: *#|^[0-9]+: +printf '>>> %s" | head -1)"
+    done
+    [ $lat = 0 ] || kits="${kits/ and/,} and the latency scripts'"
     if [ "$FAILS" = "$mark" ]; then pass "hwtest's$kits prompts: the instruction first, then its wait and id, from one printf in act(); $(printf '%s\n' "$calls" | wc -l | tr -d ' ') hwtest act calls with stable ids; no gate or step list; every wait 300 s or more; $(printf '%s\n' "$steps" | wc -w | tr -d ' ') indented steps, the steps at the $UNIT in step $atbox, named in one header line"; fi
 }
 check_hwtest_prompts
@@ -841,7 +855,7 @@ check_phrases() {
 check_phrases
 
 # 16. The shared files: tools/shared.txt's md5s, and the names each device block sets.
-# shared_md5 <whole|body|ui-lang> <file>: the md5 the manifest gives for that kind of line, or why there's none.
+# shared_md5 <whole|body|ui-lang|marked> <file>: the md5 the manifest gives for that kind of line, or why there's none.
 shared_md5() {
     local a b
     case $1 in
@@ -855,6 +869,14 @@ shared_md5() {
         ui-lang)
             grep -q '^# >>> ui-lang' "$2" || { echo "no ui-lang snippet"; return 1; }
             sed -n '/^# >>> ui-lang/,/^# <<< ui-lang/p' "$2" | md5 -q ;;
+        marked)
+            # A doc shared but for its marked lines: each line that ends in `<!-- per-device: ... -->`, and each block from a
+            # line with `<!-- per-device { -->` to one with `<!-- } -->`, left out. Blocks must close, and not nest.
+            a=$(awk '/<!-- per-device \{ -->/ { if (o) { print NR ": a block opened inside another"; exit } o = NR }
+                     /<!-- \} -->/ { if (!o) { print NR ": a block closed that wasn'"'"'t open"; exit } o = 0 }
+                     END { if (o) print o ": a block not closed" }' "$2")
+            [ -z "$a" ] || { echo "per-device markers: line $a"; return 1; }
+            sed -e '/<!-- per-device { -->/,/<!-- } -->/d' -e '/<!-- per-device: .*-->[[:space:]]*$/d' "$2" | md5 -q ;;
         *) echo "an unknown kind, $1"; return 1 ;;
     esac
 }
@@ -926,6 +948,16 @@ check_shared() {
             esac || fail "${path//BOX/$SLUG}'s device block doesn't set $key (tools/shared.txt's keys)"
         done
     done < "$m"
+    # Stand-ins for the marked kind: two docs that differ only in their marked lines and blocks have one md5, one that
+    # differs elsewhere another, and a block left open is refused.
+    local sa sb sc
+    printf '%s\n' 'Shared.' 'For the SL 2. <!-- per-device: the box -->' '<!-- per-device { -->' 'gh repo fork a/b' '<!-- } -->' 'Shared too.' > "$WORK/marked-a"
+    printf '%s\n' 'Shared.' 'For the Sixty. <!-- per-device: the box -->' '<!-- per-device { -->' 'gh repo fork c/d' 'and more' '<!-- } -->' 'Shared too.' > "$WORK/marked-b"
+    printf '%s\n' 'Shared, but other.' '<!-- per-device { -->' 'gh repo fork a/b' '<!-- } -->' 'Shared too.' > "$WORK/marked-c"
+    sa=$(shared_md5 marked "$WORK/marked-a"); sb=$(shared_md5 marked "$WORK/marked-b"); sc=$(shared_md5 marked "$WORK/marked-c")
+    printf '%s\n' 'Shared.' '<!-- per-device { -->' 'never closed' > "$WORK/marked-d"
+    [ "$sa" = "$sb" ] && [ "$sa" != "$sc" ] && ! shared_md5 marked "$WORK/marked-d" >/dev/null ||
+        fail "check 16's marked kind gets its stand-ins wrong: $sa, $sb, $sc"
     # The sections a hardware run can be narrowed to: docs/TEST-DESIGN.md has the list as tools/sections.sh prints it.
     cmp -s <(bash "$ROOT/tools/sections.sh") <(sed -n '/^<!-- sections -->$/,/^<!-- \/sections -->$/p' "$ROOT/docs/TEST-DESIGN.md" | sed '1d;$d') ||
         fail "docs/TEST-DESIGN.md's table of sections isn't what tools/sections.sh prints"
@@ -934,7 +966,7 @@ check_shared() {
         echo "      If you changed them, say so in your pull request: the maintainers carry the change to the other"
         echo "      drivers. There's nothing more to do, here or in any other repository."
     fi
-    if [ "$FAILS" = "$mark" ]; then pass "the shared files ($mode): $nf checked$([ -n "$changed" ] && echo ", some changed (the NOTE above)" || echo ", all as tools/shared.txt gives them"), and $nk device-block keys set; tools/device.sh only assigns, and no shared script sets its names"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "the shared files ($mode): $nf checked$([ -n "$changed" ] && echo ", some changed (the NOTE above)" || echo ", all as tools/shared.txt gives them"), and $nk device-block keys set; tools/device.sh only assigns, and no shared script sets its names; the marked kind's stand-ins right"; fi
 }
 check_shared
 

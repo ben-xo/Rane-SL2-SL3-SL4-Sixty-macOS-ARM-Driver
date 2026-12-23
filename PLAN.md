@@ -71,7 +71,14 @@ fixed (FMT-05: `0x4a` isn't sent by the kit), the packet sizes and anything unde
 they need a debug build), a mixer switched on while connected (START-04), the rest of the controls' messages
 (MIDI-01), beat clock to the mixer (MIDI-09), a split sysex (MIDI-07), whether Serato follows the faders
 (SERATO-04), DVS timecode, a second computer on the other port, the `0x37` challenge (API-01), and everything
-about the other three models.
+about the Sixty-One and Sixty-Two.
+
+From #11 [measured: Sixty-Eight, firmware not given, macOS 27.2.1, Apple silicon, through one hub, driver 0.2.0;
+the tester's own report, no test kit], on the Sixty-Eight only: Ableton Live 12 found it as `SIXTY-EIGHT` with 12
+inputs and 10 outputs, as `plugin/SixtyModels.h` gives them; it played cleanly at a 32-sample buffer at 48 kHz, with
+2.83 ms input, 4.21 ms output and 7.04 ms overall latency as Live reports them (the driver's reported latency, not a
+loopback measurement: LAT-01 stays open for it); the analogue channels and the booth output worked. Everything else about
+the Sixty-Eight stays [read] or [inferred].
 
 "The SL 4" means the Rane SL 4 driver, [pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver),
 at its 1.4.0 release.
@@ -209,7 +216,7 @@ channel on the position that plays 1-2.
 - **On a Sixty-Four, checked** [measured: #8, "Measured so far"]: the playback pairs, port A's positions, the
   record pairs, and that the input selectors' CCs, 116–119, run from the left; the second fader from the left is
   CC 84, as that order has it.
-- **Still open** (CH-01 to CH-03, MIDI-01): the other three models; on the Sixty-Four, port B's positions, and the
+- **Still open** (CH-01 to CH-03, MIDI-01): the other three models (#11's Sixty-Eight played through its analogue channels, without the kit's per-channel check); on the Sixty-Four, port B's positions, and the
   order of the EQ and filter CCs beyond the leftmost channel's.
 
 **Endpoint names are not panel names.** The driver keeps Serato's names for the USB pairs, because Serato finds
@@ -573,54 +580,9 @@ tested on a mixer ("Measured so far", at the top), and nothing else claims to be
 | **8. Community testing** (built; run once on a mixer, a Sixty-Four, #8: `docs/COMMUNITY-TESTING.md`) | The diagnostic (`sixtydiag`, `Diagnostic-Capture.command`); the test kit (`sixtykit`, `Test-Kit.command`), which checks what is built and answers `docs/OPEN-QUESTIONS.md` by question ID into one results zip (`docs/KIT-RESULTS.md`); `tools/kit/ingest.py` for maintainers; an issue form per model and a catch-all; all in the package and the zip. See below | `make kittest`: the kit simulated for every model with no device opened, every question's record against the document, the schema, the privacy rules and every send; the diagnostic simulated; the ingest helper on a simulated zip; `sixtykit --self-test`, the safety gate; `make package` with the new tools and commands |
 | **Harness: the simulated mixer** (permanent, for the project's developers; milestones 1 to 3 built: `docs/SIMULATOR.md`) | In a debug build only, the driver stands in for a mixer of any model with no USB device (`plugin/SixtySim.m`, switched by the plug-in object's `'sixS'`): it answers the HID commands from one facts file (`tools/sim/simdata.json`, each fact tagged and keyed by question ID, which the kit's simulation shares), sends the mixer's reports through the driver's own path, and streams on a timer of its own. `sixtysim` drives it. Everything shows it is simulated: the device and MIDI names, the status, the panels' banner, the kit's SIMULATED stamping, the issue forms' box. `sixtysim replay` plays a tester's results zip back as their mixer: their facts over the facts file's, their reports at their times, their clips as the capture, read and scrubbed in user space into a cache under the user's Library, and marked SIMULATED REPLAY everywhere, the kit's stamping included, so `ingest.py` always refuses its results. The debug run-through package (`make package-sim`) carries it; nothing released does. `sixtysim script` runs a script of its commands with checks between them (`tools/sim/scripts/`), against an installed debug driver or, with nothing installed, through `make simtest` | `make sixstest` (the simulator through `'sixS'` with a stub host; a replay of the kit's simulated zips, its facts, timing, audio, marking and privacy refusals; and none of it in a release build of the same source); `make simtest` (every script in `tools/sim/scripts`, through `sixtysim`'s own code to the driver's source in one process); `make kittest`'s runs against stand-ins for it and for a replay; `make package` (none of it shipped) and `make package-sim` (its marking, the simulator in the driver alone). A run-through on a Mac with no mixer needs an install |
 
-### Phase 8: community testing (built; run once on a mixer, a Sixty-Four, #8)
+### Phase 8: community testing (built)
 
-**0.1.0 pre-release readiness checklist.** Before Ben's first test build goes to Sixty-series owners, each of
-these must be true. Status as of 2026-12-03, each with its evidence; nothing here has been run on a mixer.
-
-1. **Ben's run-through: open.** Ben runs the driver, the control panel and the test kit himself, with the
-   simulated mixer, before anything goes to testers (Ben's decision, 2026-12-03). The debug run-through package
-   is built from `b238488` (`make package-sim`, `check-package: PASS`) and staged, with the uninstaller, for him;
-   `docs/SIMULATOR.md`, "Run-through walkthrough", is the script. It needs an install (`sudo`, coreaudiod and
-   MIDIServer restarts), so it waits for his time and the orchestrator's clearance. Done when he has run the
-   walkthrough and what he found is fixed or listed under item 3.
-2. **The kit, the diagnostic and the issue forms: done, as far as they can be without a mixer.** Built and in
-   the package and the zip: `sixtykit` with `Test-Kit.command`, `sixtydiag` with
-   `Diagnostic-Capture.command` (`check-package.sh` checks both commands are in the zip), `ingest.py`, and an
-   issue form per model plus a catch-all (`.github/ISSUE_TEMPLATE/`: `sixty-one.yml`, `sixty-two.yml`,
-   `sixty-four.yml`, `sixty-eight.yml`, and `other.yml`, the "Bug report"). `make kittest` passes on `b238488` [measured]: every model's
-   simulated run, every record against `docs/OPEN-QUESTIONS.md` and the schema, the privacy rules, every send,
-   the SIMULATED and SIMULATED REPLAY stamping, and lens 40 (no flasher run in any form). Still to see: the
-   kit through a real install (item 1), and the model swap's driver-host check (SYS-06), which no simulation
-   runs.
-3. **The known gaps, listed for testers: drafted, for Ben to read.** Every unknown is in
-   `docs/OPEN-QUESTIONS.md` (89 questions, each with the kit step that answers it), and the README, the
-   installer's pages and both instruction files say it is untested on hardware. The short list a tester reads
-   first is `CHANGELOG.md`'s "Known gaps: read this first", in `[0.1.0]`, so it becomes 0.1.0's release
-   notes: what has never been tried, what isn't there on purpose, and what to send back. The same list, worded
-   the same, opens both instruction files in the zip ("KNOWN GAPS: READ THIS FIRST" in `README.txt`,
-   "LO QUE AÚN FALTA: LÉELO PRIMERO" in `Español/LEEME.txt`), each pointing to the other. Done when Ben has
-   read it.
-4. **The release notes say it is untested: done, in the procedure.** `docs/RELEASING.md` section 5 writes
-   "**Not yet tested on hardware:** no Sixty-series mixer has been available to test this release on." into every
-   release's notes until one is tested, and publishes it with `--prerelease` [read]. The README's banner, the
-   installer's Welcome pages and `README.txt`/`Español/LEEME.txt` say the same [read]. For
-   0.1.0 itself, the release PR sets `VERSION` to `0.1.0` and closes the CHANGELOG's section as `## [0.1.0]`,
-   which the notes take (`docs/RELEASING.md` section 2).
-5. **Install and uninstall verified: open.** Done once, on 2026-12-03, from the phase 6 package, on a Mac with no
-   mixer [measured: macOS 27.0.1, Apple silicon]: the receipt listed exactly the payload, and the uninstaller left
-   the Mac as it was (phase 5, above). Since then the package has gained the control panel, `sixtypanel`, the kit
-   and the diagnostic, which haven't been through an install. To do: install and uninstall the 0.1.0 release
-   package from a clean checkout, by `docs/RELEASING.md` section 6 (the receipt, the binaries, the log's
-   `SixtyDevice 0.1.0 (release)` line, the MIDI plug-in starting), and the uninstaller leaving nothing behind;
-   the run-through (item 1) covers the debug package, not this one.
-6. **From the first full release, every change is a PR: decided, not yet in force.** Ben's decisions (2026-12-03,
-   the "First release" row above; 2026-12-07: "Just get everything you build onto main and then cut another
-   pre-release when it's finished"): while releases are pre-releases, commits go straight to `main`; from the
-   first full release, every change is a PR and users get released versions, by `docs/RELEASING.md`. `main` has no branch protection today [measured: GitHub's
-   branch-protection API answers 404 "Branch not protected"]: whether to turn it on with the switch is Ben's call.
-
-Ben will ask Sixty-series owners to test and report back. He approved the design in
+Sixty-series owners test the driver and report back. Ben approved the design in
 `docs/COMMUNITY-TESTING.md` on 2026-12-03 (its section 7: one issue form per model, a packaged double-click test
 kit, English and Spanish for what testers read, debug builds only when a maintainer asks, the first
 pre-release `0.1.0`, credit by GitHub handle on request). Built:

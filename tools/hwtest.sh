@@ -116,18 +116,20 @@ PAD_BYTE=float                      # the capture sample: 32-bit float, no pad b
 SWITCHES_REPORTED=0                 # input switches the mixer reports: none
 SWITCH_POSITIONS=""                 # their positions, as the panel reports them
 # The loopback, through the mixer, not a cable: out on LOOP_OUT, the output the tests play into (SL_LOOP_OUT,
-# default 1, Deck 1 Out L), back on LOOP_IN through the record bus (SL_LOOP_IN, default 11, Record In L). Each
-# may be a channel's number or its name on the device (sixtypanel channels lists them); both are numbers here.
-# LOOP_CH is the body's default, which these replace.
+# default LOOP_CH, Deck 1 Out L), back on LOOP_IN through the record bus (SL_LOOP_IN, default LOOP_IN_CH, Record In
+# L). Each may be a channel's number or its name on the device (sixtypanel channels lists them); both are numbers
+# here. LOOP_CH is also the body's default, which these replace; LOOP_CH and LOOP_IN_CH are the loop dptest.sh and
+# restartcheck.sh take when run by themselves.
 LOOP_CH=1
+LOOP_IN_CH=11
 chnum() {   # <in|out> <number or name>: the channel's number, or nothing if the model has no such channel
     case "$2" in
         ''|*[!0-9]*) "$PANEL" channels 2>/dev/null | sed -nE "s/^  $1 +([0-9]+): $2\$/\1/p" | head -1 ;;
         *) echo "$2" ;;
     esac
 }
-LOOP_OUT=$(chnum out "${SL_LOOP_OUT:-1}")
-LOOP_IN=$(chnum in "${SL_LOOP_IN:-11}")
+LOOP_OUT=$(chnum out "${SL_LOOP_OUT:-$LOOP_CH}")
+LOOP_IN=$(chnum in "${SL_LOOP_IN:-$LOOP_IN_CH}")
 # loop_describe: LOOPBACK (the setup, named as printed on the mixer), LOUD_FIX (what to do about a gain above the
 # range; "" = nothing, accept it: the route has no switch to set), LOOP_PAIR (the pair the panel's stream and
 # thru commands take: none, the panel has neither) and LOOP_SWITCH (the number of the input switch in the loop;
@@ -230,6 +232,9 @@ midi_one() {
 }
 dev_loop_tests() { :; }
 dev_phys_tests() { :; }
+# dev_thru_skip: where the driver leaves the decks' thru alone for now, say why and succeed, and "thru switching" is SKIP
+# with it. The mixers have no analogue thru (NDECKS_THRU=0), so "thru switching" is SKIP before this is asked.
+dev_thru_skip() { return 1; }
 # "settings survive a replug": the model's first MIDI setting, set to another value before the idle unplug
 # (settings_set) and read after the replug, then put back (settings_check: "PASS|<detail>", "FAIL|<detail>" or
 # "SKIP|<why>"; settings_restore puts it back where that didn't run: the unplug or the replug not done).
@@ -431,13 +436,18 @@ syslog() {
         { echo "${err:-log show failed}" | paste -sd' ' - > "$LOG_UNREAD"; return 1; }
 }
 
-driver_log_since() {   # <start time> <grep pattern>: the driver's log lines since then, from the streamed file
+# driver_log_since <start time> <grep pattern>: the driver's log lines since then, from the streamed file. Fails only if
+# this call's read of the system log failed.
+driver_log_since() {
+    local lines
     sleep 1
     if [ -s "$DRVLOG" ]; then
-        awk -v t="$1" '/^[0-9][0-9][0-9][0-9]-/ && substr($0, 1, 19) >= t' "$DRVLOG"
+        lines=$(awk -v t="$1" '/^[0-9][0-9][0-9][0-9]-/ && substr($0, 1, 19) >= t' "$DRVLOG")
     else   # the stream didn't start: the system log instead
-        syslog "subsystem == \"$SUBSYS\"" --start "$1"
-    fi | grep -E "$2" | sed -E "s/.*\\] \\[$LOG_TAG\\] //"
+        lines=$(syslog "subsystem == \"$SUBSYS\"" --start "$1") || return 1
+    fi
+    echo "$lines" | grep -E "$2" | sed -E "s/.*\\] \\[$LOG_TAG\\] //"
+    return 0
 }
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 
@@ -495,8 +505,13 @@ all_usb() { nusb=$(usb_count); [ "$nusb" = "$NDECKS_THRU" ]; }
 # unknown_messages: each message the box sent that the driver didn't know, since the driver's host started: "note 0x00",
 # "report type 0x44", a line each. The driver logs each once a connection, so one from before this run counts too, and
 # the run's own log wouldn't have it. Fails if the log can't be read (syslog).
+# unknown_since: when the driver's host started, as log show takes it, or nothing if that isn't known. Both ps and date
+# in the C locale: date reads the day and month names in its own, so a Mac set to Spanish wouldn't parse ps's English.
+unknown_since() {
+    LC_ALL=C date -j -f '%a %b %d %T %Y' "$(LC_ALL=C ps -o lstart= -p "$(host_pid)" 2>/dev/null | xargs)" '+%Y-%m-%d %H:%M:%S' 2>/dev/null
+}
 unknown_messages() {
-    local since lines; since=$(date -j -f '%a %b %d %T %Y' "$(LC_ALL=C ps -o lstart= -p "$(host_pid)" 2>/dev/null | xargs)" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
+    local since lines; since=$(unknown_since)
     if [ -n "$since" ]; then set -- --start "$since"; else set -- --last 1h; fi
     lines=$(syslog "subsystem == \"$SUBSYS\" AND eventMessage CONTAINS \"the driver doesn't know: \"" "$@") || return 1
     echo "$lines" |
@@ -506,9 +521,8 @@ unknown_messages() {
 # the last stream stops, and the status can't show one pending; so the last stream stop in the past 10 s, if
 # any, must have "Analogue thru restored" after it. A log that can't be read doesn't show it's done.
 restore_done() {
-    local last; last=$(driver_log_since "$(date -v-10S '+%Y-%m-%d %H:%M:%S')" 'Streaming stopped|Analogue thru restored' | tail -1)
-    [ ! -s "$LOG_UNREAD" ] || return 1
-    case $last in *"Streaming stopped"*) return 1 ;; esac
+    local lines; lines=$(driver_log_since "$(date -v-10S '+%Y-%m-%d %H:%M:%S')" 'Streaming stopped|Analogue thru restored') || return 1
+    case $(echo "$lines" | tail -1) in *"Streaming stopped"*) return 1 ;; esac
 }
 usb_count() { status | grep -cE "$USB_RE"; }
 # The decks on thru, for a result's detail: "both decks on thru, " (or "all 4 ..."), or nothing without thru.
@@ -722,15 +736,19 @@ if ! txout=$("$ROOT/tools/check-txlists.sh" "$DRIVER_BIN" 2>&1); then
     echo "No test was run: the installed driver failed the check above, which guards against a Mac panic. Install a driver built from this tree (make install)."
     exit 1
 fi
+# The check passed: a run that stops for want of a box says so too, in a result's form, before its "not run".
+tx_passed() { printf '%-4s  %s  (%s)\n' PASS "transaction lists, the installed driver" "${txout#check-txlists: }"; }
 # A box that can't be tested (in its bootloader, say): nothing here can run until that is put right.
 # The reason comes last, as validate gives a step's last line.
 if why=$(not_testable); then
     "$PANEL" status
+    tx_passed
     echo "$why"
     exit 2
 fi
 if ! connected; then
     "$PANEL" status
+    tx_passed
     echo "not run: no $DEV connected, or the driver isn't loaded. Connect the $UNIT and run again."
     exit 2
 fi
@@ -902,6 +920,8 @@ if asked basics; then
     # the panel's usb command can put them on USB audio.
     if [ "$NDECKS_THRU" = 0 ]; then
         record SKIP "thru switching" "the $DEV has no analogue thru"
+    elif why=$(dev_thru_skip); then
+        record SKIP "thru switching" "$why"
     else
         WAIT_S=3 wait_until "the thru restore after the previous test's stream" restore_done
         if ! WAIT_S=5 wait_until "every deck with thru on thru before the test" both_thru; then
@@ -992,14 +1012,15 @@ if asked basics; then
     # The early capture read: after 3 s of capture (any input, no cable needed), the driver
     # must judge it working, and no input must have dropped out during it (the dropout count runs from
     # when the box connected, so compare before and after). On a USB 2 (EHCI) controller it isn't possible, the
-    # driver says so, and the input has a longer offset instead.
+    # driver says so, and the input has a longer offset instead: the status says whether the offset in use allows for it
+    # (at least the driver's own for that controller).
     drops0=$(field 'Input Dropouts')
     "$B/chrec" "$DEV" 3 "${TMPDIR:-/tmp}/$SLUG-hwtest-chrec.wav" >/dev/null 2>&1
     er=$(field 'Early Read'); drops1=$(field 'Input Dropouts')
     drops=$(( ${drops1:-0} - ${drops0:-0} ))
     if [ "$er" = "working" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
         record PASS "early capture read working" "USB hubs: $(field 'USB Hubs')"
-    elif [ "${er#not possible on this Mac}" != "$er" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
+    elif [ "${er#not possible on this Mac}" != "$er" ] && [ "${er%allows for it)}" != "$er" ] && [ -n "$drops1" ] && [ "$drops" = 0 ]; then
         record PASS "early capture read working" "$er; input safety offset $(field 'Input Safety')"
     else
         record FAIL "early capture read working" "early read '$er', input dropouts '$drops'"
@@ -1203,6 +1224,12 @@ if asked audio; then
         # glitch test at a 64-frame buffer, must make no gap (ReadInput takes the packets from the queued
         # buffers, not from the late completions), and the driver's early-read counters must show no frame
         # placed differently from the completion and none missing when ReadInput asked for it.
+        # Not on a controller where the early read isn't possible (USB 2, EHCI): input held up by a stall reaches the HAL late
+        # there, as silence, whatever the driver does, so the test would only measure that.
+        er_status=$(field 'Early Read')
+        if [ "${er_status#not possible on this Mac}" != "$er_status" ]; then
+            record SKIP "early capture read" "$r Hz: $er_status"
+        else
         running "early capture read under a 20 ms stall, $r Hz $(about "$T_EARLY")"
         start=$(now)
         ( sleep 3; "$DBG" stall 20 >/dev/null ) &
@@ -1219,20 +1246,22 @@ if asked audio; then
         else
             kept 1; record FAIL "early capture read" "$r Hz: $(found), different ${diff:-?}, missing ${short:-?}, ${gap:-no gap logged}$KEPT"
         fi
+        fi
 
-        # The fault hooks (debug build), each injected 3 s into a 10 s glitch test: a 100 ms stall in USB
-        # completion delivery (the driver must fill the gap with silence and log it) and 20 errored
+        # The fault hooks (debug build), each injected 3 s into a 10 s glitch test: a 300 ms stall in USB
+        # completion delivery, longer than any of the drivers' capture queues (the driver must fill the gap with
+        # silence and log it), and 20 errored
         # capture packets (the driver must take them, and playback must stay matched to capture: sent -
         # captured within +-2 frames at the end). Either way the stream runs to the end, never restarted.
         running "fault hooks: a USB stall, errored capture packets, $r Hz $(about "$T_FAULTS")"
-        for hook in "stall 100" "errpkts 20"; do
+        for hook in "stall 300" "errpkts 20"; do
             start=$(now)
             ( sleep 3; "$DBG" $hook >/dev/null ) &
             keep_in "fault hook $hook $r"
             "$B/sinetest" "$DEV" $LOOP_OUT $LOOP_IN 10 128 > "$OUT" 2>&1; wait
             sine=$(grep RESULT "$OUT")
             starts=$(driver_log_since "$start" 'Streaming started' | wc -l | tr -d ' ')
-            if [ "$hook" = "stall 100" ]; then
+            if [ "$hook" = "stall 300" ]; then
                 name="fault hook: USB stall"
                 seen=$(driver_log_since "$start" 'Capture: [0-9]+ ms not captured' | head -1)
                 balanced=1
@@ -1802,7 +1831,7 @@ else
     if ! unknown=$(unknown_messages); then
         record FAIL "no unknown reports from the box" "not known: the system log couldn't be read ($(cat "$LOG_UNREAD"))"
     elif [ -z "$unknown" ]; then
-        record PASS "no unknown reports from the box" "none $([ -n "$(host_pid)" ] && echo "since the driver started" || echo "in the last hour")"
+        record PASS "no unknown reports from the box" "none $([ -n "$(unknown_since)" ] && echo "since the driver started" || echo "in the last hour")"
     else
         detail="the $UNIT sent what the driver doesn't know: $(echo "$unknown" | paste -sd, - | sed 's/,/, /g')"
         record FAIL "no unknown reports from the box" "$detail"

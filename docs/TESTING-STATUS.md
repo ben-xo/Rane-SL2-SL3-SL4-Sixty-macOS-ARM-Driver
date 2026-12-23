@@ -27,12 +27,15 @@ owners to test it. What we haven't tested comes from Rane's own drivers and firm
 | Sixty-Four | **Works**, in one tester's run (#8): driver 0.1.1, firmware 1.11, USB port A, an Apple silicon Mac on macOS 27.2.1 |
 | Sixty-One | Never tried |
 | Sixty-Two, Sixty-Two Z | Never tried |
-| Sixty-Eight | Never tried |
+| Sixty-Eight | **Works**, in one tester's report (#11): driver 0.2.0, an Apple silicon Mac on macOS 27.2.1, through a USB hub, with Ableton Live 12 |
 
 On that Sixty-Four, audio played and recorded through the mixer with no glitches in a 30-second test, and a round
 trip of 7.6 ms at a 32-frame buffer. MIDI worked, the mixer came back after an unplug and after the Mac slept, and
-Serato DJ Pro 2.5.5 accepted it and played through it. The driver changes made since 0.1.1 haven't been tried on a
-mixer.
+Serato DJ Pro 2.5.5 accepted it and played through it.
+
+On that Sixty-Eight, with 0.2.0, Ableton Live 12 found it with its 12 inputs and 10 outputs, and it played cleanly at a
+32-sample buffer with 7.04 ms of overall latency, as Live reports it. The analogue channels and Booth Out worked. That
+report came without the test kit, so its firmware and the mixer's MIDI aren't known.
 
 **What to test.**
 1. Download `Rane-Sixty-Installer-macOS-Universal.zip` from the release, unzip it, and read `README.txt` (in
@@ -48,7 +51,7 @@ mixer.
 `Diagnostic-Capture.command` is for when something's wrong: no questions, one text file on your Desktop to attach
 to a Bug report. Never test before a gig. `Uninstall.command` removes the driver.
 
-**What we most want to know:** whether the Sixty-One, Sixty-Two, Sixty-Two Z and Sixty-Eight work at all, and which
+**What we most want to know:** whether the Sixty-One, Sixty-Two and Sixty-Two Z work at all, and which
 firmware your mixer runs (the test kit and the diagnostic record it).
 
 **You need:** a Mac on macOS 12 (Monterey) or later, Apple silicon or Intel; the mixer and its USB cable; and Serato DJ
@@ -57,7 +60,7 @@ Pro 2.5.5 if you want to test DVS (later versions don't support these mixers for
 **Known problems:**
 - no mixer has been tried on macOS 12 to 15, or on an Intel Mac. Since 0.2.0 the driver should work on both, with the
   fixes the Rane SL 2 driver's testers use there;
-- the Sixty-One, Sixty-Two and Sixty-Eight have never been tried, so on those it may not work at all;
+- the Sixty-One and Sixty-Two have never been tried, so on those it may not work at all;
 - the Sixty-Two Z should look like a Sixty-Two to your Mac, but nobody has checked;
 - playing with timecode (DVS) in Serato DJ Pro 2.5.5: never tried, on any mixer;
 - a second computer on the mixer's other USB port at the same time: never tried;

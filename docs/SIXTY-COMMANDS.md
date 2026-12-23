@@ -144,11 +144,11 @@ the Sixty-Four's sections 3 and 4 are at other addresses, and its DSP image is s
 | # | Flash | Contents |
 |---|---|---|
 | 0 | `0x04000`, `0x100` bytes | the summary table |
-| 1 | `0x05000`, `0x3000` bytes | a copy of the boot program [inferred: the SL 4's section at this address, the same length] |
+| 1 | `0x05000`, `0x3000` bytes | ARM code that opens the same way on every model, its bytes different by model [read]: a copy of the boot program [inferred: the SL 4's section at this address, the same length] |
 | 2 | `0x08000` | the ARM application (`0xB000` to `0x1DA00` bytes by model) |
-| 3 | `0x38000` (`0x30000` on the Sixty-Four) | the DSP's image, a TI AIS boot script for its TMS320C672x: it starts with the AIS magic word, `0xB200` to `0x11900` bytes by model (`docs/SIXTY-AUDIO-ENGINE.md`, "Capture samples") [read]; on the Sixty-Four, `0x9B00` bytes, not identified |
-| 4 | `0x60000` (`0x50000` on the Sixty-Four) | `0x3A00` to `0x5900` bytes, not identified; on the Sixty-Four, the DSP's image, `0x12300` bytes [read] |
-| 5 | `0x68000` | the FPGA bitstream: `0x11C00` bytes with the Xilinx sync word on the Sixty-Two, Sixty-Four and Sixty-Eight [read]; the Sixty-One's (`0xD600` bytes) has no sync word and isn't identified |
+| 3 | `0x38000` (`0x30000` on the Sixty-Four) | the DSP's image, a TI AIS boot script for its TMS320C672x: it starts with the AIS magic word, `0xB200` to `0x11900` bytes by model (`docs/SIXTY-AUDIO-ENGINE.md`, "Capture samples") [read]; on the Sixty-Four, `0x9B00` bytes: a program for a Cortex-M microcontroller of the mixer's own, linked to run from that part's own flash [read: its vector table], its stack in the on-chip RAM NXP's LPC17xx parts have [inferred: the memory map] |
+| 4 | `0x60000` (`0x50000` on the Sixty-Four) | `0x3A00` to `0x5900` bytes: a program [read: ARM code; on the Sixty-Eight, ARM7 code with exception vectors of its own, linked to run from address 0, so for a processor of its own]; each model's ARM application refers to this section's address [read]; which processor runs the Sixty-One's and Sixty-Two's [unknown], c.f. the Sixty-Four's section 3; on the Sixty-Four, the DSP's image, `0x12300` bytes [read] |
+| 5 | `0x68000` | the FPGA bitstream: `0x11C00` bytes with the Xilinx sync word on the Sixty-Two, Sixty-Four and Sixty-Eight [read]; the Sixty-One's (`0xD600` bytes) is a Xilinx bitstream too, in the 16-bit configuration packet format [read: its packet headers], for a smaller part [inferred: its size; the Spartan-3A or Spartan-6 family]; only part of the sync word is there, so a search for the whole word misses it [read] |
 | 6 | `0x7A000`, `0x1C00` bytes | the FX2 firmware, ending at `0x7BC00` |
 
 c.f. the SL 4's five sections. All lie within 0x4000–0x7CFFF, the flash the updater writes on the SL 4's

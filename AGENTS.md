@@ -22,8 +22,6 @@ don't copy changes to another one or suggest it.
   its clients with no mixer, its facts file, what it can't show, and a run-through walkthrough.
 - `docs/TESTING-STATUS.md` is the text of the pinned "Sixty testing: status" issue testers subscribe to, and
   its per-release comment; `docs/RELEASING.md`, section 7, says when each is posted.
-- `docs/RELEASE-0.1.0.md` is what the first test build will and won't claim, what testers should expect, and
-  what is left before it, each with its source.
 - `docs/TEST-DESIGN.md` is the design goals for every test that needs a mixer or a person at one (hwtest, the
   latency tools, the test kit), the same word for word in the SL drivers. Check a test change against every goal.
 
@@ -32,11 +30,9 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 [Rane-SL3-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) and
 [Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)).
 
-**Tested on one Sixty-Four so far: a tester's, with 0.1.1 (#8).** Nobody working on it has a
-Sixty-series mixer, and the Sixty-One, Sixty-Two and Sixty-Eight have never been tried. What that run showed is
-[measured] for the Sixty-Four only: `PLAN.md`, "Measured so far". Everything else known about the mixers comes
-from Rane's drivers, Api frameworks and firmware, and Serato DJ Pro 2.5.5, and is marked [read] (from those
-binaries) or [inferred]. Treat a fact as unconfirmed for a model until it has been checked on one, and say in the
+What has been measured on a mixer is in `PLAN.md`, "Measured so far", for the model and test configuration it was
+measured on. Everything else known about the mixers comes from Rane's drivers, Api frameworks and firmware, and
+Serato DJ Pro 2.5.5, and is marked [read] (from those binaries) or [inferred]. Treat a fact as unconfirmed for a model until it has been checked on one, and say in the
 docs when it has, with the test configuration.
 
 ## What is here

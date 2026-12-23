@@ -22,6 +22,9 @@ import SwiftUI
 
 // MARK: - The driver, through CoreAudio
 
+/// The macOS 12 views on any macOS: set only by controlpaneltest, which runs on a newer Mac, so that it draws them too.
+enum Legacy { static var views = false }
+
 /// One Sixty-series model, from the driver's model table (plugin/SixtyModels.h).
 struct Model: Equatable {
     let pid: Int
@@ -182,7 +185,7 @@ enum SixtyDriver {
     /// System Settings' Sound pane, where the mixer can be chosen as the input device. On macOS 12 it is System
     /// Preferences' Sound pane, which has another identifier.
     static var soundSettings: URL? {
-        if #available(macOS 13, *) { return URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") }
+        if #available(macOS 13, *), !Legacy.views { return URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension") }
         return URL(string: "x-apple.systempreferences:com.apple.preference.sound")
     }
     /// Audio MIDI Setup, which shows the mixer's audio device (its channels and format) and its MIDI device.
@@ -522,40 +525,46 @@ final class MeterModel {
 /// A reference that doesn't keep its object alive.
 struct Weak<T: AnyObject> { weak var value: T?; init(_ v: T) { value = v } }
 
-/// A horizontal level meter, from meterFloorDb to 0 dB, one colour for its level: green, yellow from -12 dB, red from -3 dB.
-/// Two Core Animation layers, a track and the bar, whose width is set directly (show), with no animation.
+/// A horizontal level meter, from meterFloorDb to 0 dB: green, then yellow from -12 dB, red from -3 dB, as on a VU meter.
+/// Core Animation layers: a track, and the bar, which clips three fixed segments laid out across the whole meter (one per
+/// colour), so only the bar's width changes with the level (show), with no animation.
 final class MeterBar: NSView {
-    private let track = CALayer(), fill = CALayer()
+    private let track = CALayer(), bar = CALayer()
+    private let segments = MeterBar.zones.map { _ in CALayer() }
     private var db = MeterModel.meterFloorDb
-    /// What the layers and the accessibility value last showed: a level that changes neither (under a pixel, the same colour,
-    /// the same whole dB) commits nothing, as each commit is drawn by the window [measured on the SL 2's panel: the layer
-    /// updates were most of the meter timer's time on a 2010 MacBook Air with macOS 12.7.6, 2026-12-17].
-    private var drawnWidth: CGFloat = -1, drawnColor: Color?, spokenDb = Int.min
+    /// What the layers and the accessibility value last showed: a level that changes neither (under a pixel, the same whole
+    /// dB) commits nothing, as each commit is drawn by the window [measured on the SL 2's panel: the layer updates were most
+    /// of the meter timer's time on a 2010 MacBook Air with macOS 12.7.6, 2026-12-17].
+    private var drawnWidth: CGFloat = -1, spokenDb = Int.min
     private(set) var commits = 0   // times the layers were changed, for the test
     var label = "Level"
 
-    static func color(_ db: Float) -> Color { db >= -3 ? .red : db >= -12 ? .yellow : .green }
-    /// How much of the meter the bar covers, 0...1.
-    var fraction: CGFloat { max(0, min(1, CGFloat((db - MeterModel.meterFloorDb) / -MeterModel.meterFloorDb))) }
+    /// Each segment's colour and the level it starts at.
+    static let zones: [(from: Float, color: Color)] = [(MeterModel.meterFloorDb, .green), (-12, .yellow), (-3, .red)]
+    /// How much of the meter a level covers, 0...1.
+    static func fraction(_ db: Float) -> CGFloat { max(0, min(1, CGFloat((db - MeterModel.meterFloorDb) / -MeterModel.meterFloorDb))) }
+    var fraction: CGFloat { Self.fraction(db) }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.addSublayer(track); layer?.addSublayer(fill)
+        bar.masksToBounds = true
+        segments.forEach { bar.addSublayer($0) }
+        layer?.addSublayer(track); layer?.addSublayer(bar)
+        paint()
         setAccessibilityElement(true); setAccessibilityRole(.levelIndicator)
     }
     required init?(coder: NSCoder) { fatalError("not from a nib") }
 
     func show(_ db: Float) {
         self.db = db
-        let width = (bounds.width * fraction).rounded(), color = Self.color(db)
-        if width != drawnWidth || color != drawnColor {
-            drawnWidth = width; drawnColor = color; commits += 1
+        let width = (bounds.width * fraction).rounded()
+        if width != drawnWidth {
+            drawnWidth = width; commits += 1
             CATransaction.begin(); CATransaction.setDisableActions(true)
-            fill.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
-            fill.cornerRadius = min(bounds.height, width) / 2   // no rounding wider than the bar, nor a sliver for an empty one
-            fill.isHidden = width < 1
-            fill.backgroundColor = NSColor(color).cgColor
+            bar.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+            bar.cornerRadius = min(bounds.height, width) / 2   // no rounding wider than the bar, nor a sliver for an empty one
+            bar.isHidden = width < 1
             CATransaction.commit()
         }
         let whole = db <= MeterModel.meterFloorDb ? Int.min : Int(db.rounded())
@@ -570,12 +579,22 @@ final class MeterBar: NSView {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         track.cornerRadius = bounds.height / 2
         track.frame = bounds
+        // Each segment from its zone's level to the next zone's (the last to 0 dB), across the whole meter.
+        for (i, segment) in segments.enumerated() {
+            let to = i + 1 < Self.zones.count ? Self.fraction(Self.zones[i + 1].from) : 1
+            let left = (bounds.width * Self.fraction(Self.zones[i].from)).rounded(), right = (bounds.width * to).rounded()
+            segment.frame = CGRect(x: left, y: 0, width: right - left, height: bounds.height)   // edges rounded, so no gap between
+        }
         CATransaction.commit()
         drawnWidth = -1   // a new size: draw the bar again
         show(db)
     }
-    /// The track's colour follows light and dark mode.
-    override func updateLayer() { track.backgroundColor = NSColor.quaternaryLabelColor.cgColor }
+    /// The colours follow light and dark mode.
+    override func updateLayer() { paint() }
+    private func paint() {
+        track.backgroundColor = NSColor.quaternaryLabelColor.cgColor
+        for (segment, zone) in zip(segments, Self.zones) { segment.backgroundColor = NSColor(zone.color).cgColor }
+    }
     override var wantsUpdateLayer: Bool { true }
     override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
 }
@@ -615,12 +634,22 @@ struct PairMeters: View {
     let meters: MeterModel
     let names: [String]   // the direction's channel names, in order
     let first: Int        // index into meters.levels of its first channel: 0 for inputs, after them outputs
+    let labelWidth: CGFloat   // every pair's name this wide on macOS 12, so the meters line up (labelWidth(_:))
     var body: some View {
         ForEach(0..<names.count / 2, id: \.self) { pair in
-            LabeledRow(Self.pairName(names, pair)) {
+            LabeledRow(Self.pairName(names, pair), labelWidth: labelWidth) {
                 StereoMeter(meters: meters, left: first + 2 * pair, right: first + 2 * pair + 1)
             }
         }
+    }
+
+    /// The widest pair name of the directions given, in the window's text: on macOS 12 each name takes this width, so
+    /// every meter starts at the same x, as the form lays them out from macOS 13.
+    static func labelWidth(_ directions: [String]...) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let widths = directions.flatMap { names in (0..<names.count / 2).map { pairName(names, $0) } }
+            .map { ($0 as NSString).size(withAttributes: [.font: font]).width }
+        return ceil(widths.max() ?? 0) + 1
     }
 
     /// A pair's name from its left channel's, e.g. "Deck 1 In L" -> "Deck 1 (5/6)".
@@ -642,7 +671,7 @@ struct PanelSection<Content: View, Header: View, Footer: View>: View {
         self.content = content(); self.header = header(); self.footer = footer()
     }
     var body: some View {
-        if #available(macOS 13, *) {
+        if #available(macOS 13, *), !Legacy.views {
             Section { content } header: { header } footer: { footer }
         } else {
             VStack(alignment: .leading, spacing: 6) {
@@ -677,16 +706,23 @@ struct SwitchRow: View {
 /// A form row: a label, and its value or control at the trailing edge.
 struct LabeledRow<Content: View>: View {
     let title: String
+    let labelWidth: CGFloat?   // on macOS 12, the label this wide and the content in the rest; nil: the content at the end
     let content: Content
-    init(_ title: String, @ViewBuilder content: () -> Content) {
+    init(_ title: String, labelWidth: CGFloat? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.labelWidth = labelWidth
         self.content = content()
     }
     var body: some View {
         // LabeledContent, which lays the row out in the form's style: macOS 13 and later. On macOS 12,
-        // the label and the value in a row.
-        if #available(macOS 13, *) {
+        // the label and the value in a row: the value at the end, or, with a label width, after a label that wide.
+        if #available(macOS 13, *), !Legacy.views {
             LabeledContent { content } label: { Text(title) }
+        } else if let labelWidth {
+            HStack {
+                Text(title).frame(width: labelWidth, alignment: .leading)
+                content
+            }
         } else {
             HStack {
                 Text(title)
@@ -755,7 +791,7 @@ struct PanelView: View {
             // The grouped form style, which puts the form in a scroll view, and turning that scrolling
             // off: macOS 13 and later. macOS 12's form has no grouped style, and lays sections out as
             // columns of labels: there the sections (PanelSection) are a plain stack.
-            if #available(macOS 13, *) {
+            if #available(macOS 13, *), !Legacy.views {
                 Form { sections() }
                     .formStyle(.grouped)
                     .scrollDisabled(true)
@@ -928,6 +964,11 @@ struct PanelView: View {
         if input.earlyRead == 2 && input.safetyUs < 8000 {
             w.append("Input can't be read early on this Mac, so it can drop out at \(ms(input.safetyUs)). Set the input safety offset to 8 ms.")
         }
+        // Where it isn't possible (a USB 2 controller), the driver's own offset allows for that; a setting under it (one kept
+        // from an older version, say) doesn't.
+        if input.earlyRead == 3 && input.safetyAutoUs > 0 && input.safetyUs < input.safetyAutoUs {
+            w.append("Input can't be read early on this Mac's USB, so it can drop out at \(ms(input.safetyUs)). Set the input safety offset to \(ms(input.safetyAutoUs)) (default).")
+        }
         if input.dropouts > 0 {
             let times = input.dropouts == 1 ? "once" : "\(input.dropouts) times"
             w.append("Input dropped out \(times) since the \(name) was connected or the input safety offset changed. If you hear gaps in the input, raise the input safety offset.")
@@ -962,7 +1003,8 @@ struct PanelView: View {
             // The meters as one block (a VStack, or the overlay would collapse the rows into one),
             // greyed out with a note over them while nothing streams.
             VStack(spacing: 12) {
-                PairMeters(meters: model.meters, names: mixer.model.inNames, first: 0)
+                PairMeters(meters: model.meters, names: mixer.model.inNames, first: 0,
+                           labelWidth: PairMeters.labelWidth(mixer.model.inNames, mixer.model.outNames))
             }
             .padding(.vertical, 4)
             .opacity(mixer.streaming ? 1 : 0.3)
@@ -983,7 +1025,8 @@ struct PanelView: View {
                 .foregroundStyle(.secondary)
         }
         PanelSection {
-            PairMeters(meters: model.meters, names: mixer.model.outNames, first: mixer.model.inNames.count)
+            PairMeters(meters: model.meters, names: mixer.model.outNames, first: mixer.model.inNames.count,
+                       labelWidth: PairMeters.labelWidth(mixer.model.inNames, mixer.model.outNames))
         } header: {
             Text("Outputs")
         } footer: {

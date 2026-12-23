@@ -3,6 +3,12 @@
 //   sixtydbg stall <ms>         hold the driver's USB queue this long, once, as a stall in USB
 //                             completion delivery would
 //   sixtydbg errpkts <n>        treat the next n capture packets as errored
+//   sixtydbg lose <ms>          the next capture request skips that many USB frames (1-1000): that much input is lost,
+//                             filled with silence and counted as after a long stall, with playback untouched; the gap
+//                             comes where the capture queue ends, its depth (256 ms, or capdepth's) later
+//   sixtydbg capdepth <n>       the next streams' capture requests in flight (0: the driver's own; 1-256)
+//   sixtydbg caplead <n>        the next streams' first capture request n frames ahead (0: the driver's 32; 8-200)
+//   sixtydbg playdepth <n>      the next streams' playback transfers queued (0: the driver's own; 1-256)
 //   sixtydbg noearly 1|0        1: the early capture read places nothing, as on a Mac where it can't
 //                             work (the next stream judges it not working, and the status and
 //                             log say so)
@@ -23,10 +29,14 @@ enum {
     SIXTY_CMD_DBG_NOEARLY = 0xF5,   /* [5] 1 = off, 0 = on */
     SIXTY_CMD_DBG_RESERVE = 0xF8,   /* [5] n, signed */
     SIXTY_CMD_DBG_OLDCLOCK = 0xF6,  /* [5] 1 = from frame numbers, 0 = as this macOS has it */
+    SIXTY_CMD_DBG_LOSE    = 0xF9,   /* [5..6] ms, big-endian */
+    SIXTY_CMD_DBG_CAPDEPTH = 0xF0,  /* [5..6] n, big-endian */
+    SIXTY_CMD_DBG_CAPLEAD  = 0xF1,  /* [5] n */
+    SIXTY_CMD_DBG_PLAYDEPTH = 0xFC, /* [5..6] n, big-endian */
 };
 
 static int usage(void) {
-    fprintf(stderr, "usage: sixtydbg stall <ms> | errpkts <n> | noearly 1|0 | reserve <n> | oldclock 1|0\n");
+    fprintf(stderr, "usage: sixtydbg stall <ms> | errpkts <n> | lose <ms> | capdepth <n> | caplead <n> | playdepth <n> | noearly 1|0 | reserve <n> | oldclock 1|0\n");
     return 2;
 }
 
@@ -38,6 +48,12 @@ int main(int argc, char **argv) {
     long v = strtol(argv[2], NULL, 10);
     if (!strcmp(argv[1], "stall"))          { cmd[0] = SIXTY_CMD_DBG_STALL; cmd[5] = (UInt8)(v >> 8); cmd[6] = (UInt8)v; }
     else if (!strcmp(argv[1], "errpkts"))   { cmd[0] = SIXTY_CMD_DBG_ERRPKTS; cmd[5] = (UInt8)v; }
+    else if (!strcmp(argv[1], "capdepth") || !strcmp(argv[1], "playdepth")) {
+        if (v < 0 || v > 256) return usage();
+        cmd[0] = argv[1][0] == 'c' ? SIXTY_CMD_DBG_CAPDEPTH : SIXTY_CMD_DBG_PLAYDEPTH; cmd[5] = (UInt8)(v >> 8); cmd[6] = (UInt8)v;
+    }
+    else if (!strcmp(argv[1], "caplead"))   { if (v != 0 && (v < 8 || v > 200)) return usage(); cmd[0] = SIXTY_CMD_DBG_CAPLEAD; cmd[5] = (UInt8)v; }
+    else if (!strcmp(argv[1], "lose"))      { if (v < 1 || v > 1000) return usage(); cmd[0] = SIXTY_CMD_DBG_LOSE; cmd[5] = (UInt8)(v >> 8); cmd[6] = (UInt8)v; }
     else if (!strcmp(argv[1], "noearly"))   { cmd[0] = SIXTY_CMD_DBG_NOEARLY; cmd[5] = v ? 1 : 0; }
     else if (!strcmp(argv[1], "reserve") && v >= -6 && v <= 12) { cmd[0] = SIXTY_CMD_DBG_RESERVE; cmd[5] = (UInt8)(int8_t)v; }
     else if (!strcmp(argv[1], "oldclock"))  { cmd[0] = SIXTY_CMD_DBG_OLDCLOCK; cmd[5] = v ? 1 : 0; }

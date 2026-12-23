@@ -15,13 +15,14 @@ silicon, and the driver and test kit 0.1.1.
 The measurement tools work with any CoreAudio device: give them `mixer` for the attached Sixty-series mixer
 (whichever model: they find the driver's device by its UID, from `plugin/SixtyModels.h`), or a device name.
 Channels can be given by number, from 1, or by their name on the device, which is the model's name for
-them (`sixtypanel channels` lists them). `dptest.sh`, `restartcheck.sh` and `logq.sh` take the device and the
-driver's log subsystem from environment variables, and `dptest.sh` and `restartcheck.sh` the loopback too:
-`SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets
-(default 1, Deck 1 Out L, and 11, Record In L); or `SL_LOOP_CH`, one channel for both:
+them (`sixtypanel channels` lists them). The scripts read the device's name, the driver's log subsystem and its tag
+from `tools/device.sh`. `dptest.sh` and `restartcheck.sh` take the loopback from environment variables:
+`SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
+`SL_LOOP_CH`, one channel for both. By themselves they use the loop in hwtest's device block, `LOOP_CH` and
+`LOOP_IN_CH`: 1, Deck 1 Out L, and 11, Record In L, through the record bus. For example:
 
 ```bash
-SL_DEVICE=mixer SL_LOG_SUBSYSTEM=com.rane.sixty SL_LOOP_OUT="Deck 1 Out L" SL_LOOP_IN="Record In L" tools/latency/restartcheck.sh
+SL_LOOP_OUT="Deck 1 Out L" SL_LOOP_IN="Record In L" tools/latency/restartcheck.sh
 ```
 
 ## The mixers' rate and channels
@@ -51,7 +52,7 @@ SL_DEVICE=mixer SL_LOG_SUBSYSTEM=com.rane.sixty SL_LOOP_OUT="Deck 1 Out L" SL_LO
   and nothing has been seen on the other models. A tester names a channel by its place from the left and
   its labels as printed, never by a Serato deck number alone.
 
-## The loopback, through the mixer
+### The loopback, through the mixer
 
 The tools need the audio they play to come back to them. On the SL boxes a cable from a deck's output jack
 to its input jack does that. On a Sixty-series mixer the loopback goes **through the mixer** instead, with
@@ -154,15 +155,17 @@ the debug build's counters and hooks; run it again with a debug build to cover t
 
 ## Tools
 
-Each tool takes the device, its channels and its rate once, at the start. `rtlat`, `sinetest`, `startcheck`,
+Each tool takes the device, its channels and its rate once, at the start; `sinetest` without the device's rate stops rather
+than assume one. `rtlat`, `sinetest`, `startcheck`,
 `meters`, `chtone` and `chrec` stop, saying so (exit status 3), if the device goes away (the mixer unplugged,
 the driver reloaded) or its rate changes while they run, rather than report what they measured after it:
 run the tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
 stops only if the device goes away. `run.h` has this, the same in all four drivers. It is built but [inferred]: it
 hasn't been seen on a mixer.
 
-`chrec` also says how far it has got on stderr every 10 s in a terminal, and Ctrl-C (or SIGTERM) ends it early,
-with what it recorded so far, marked "cut short". A second Ctrl-C quits at once.
+`chrec` and `sinetest` also say how far they've got on stderr every 10 s in a terminal, and Ctrl-C (or SIGTERM) ends
+a run early, with the results so far marked "cut short" rather than nothing; their output, and `startcheck`'s, is
+line-buffered, so a pipe gets each line as it's printed. A second Ctrl-C quits at once.
 
 | Tool | What it does | Pass |
 |---|---|---|
@@ -174,7 +177,7 @@ with what it recorded so far, marked "cut short". A second Ctrl-C quits at once.
 | `stopstress.sh [streams]` | Streams stopped while the early capture read runs: 50 (or the number given) 1 s capture streams, each with a 20 ms USB stall from the debug build's hook just before it ends. Every stream must record, and the driver's host process must survive them all. Debug build only; "not run" (exit 2) on a release build or with no device. hwtest runs it as "stops under stress" | prints PASS |
 | `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SixtyDevice.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid |
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
-| `bin/sixtydbg stall <ms> \| errpkts <n> \| noearly 1\|0 \| reserve <n> \| oldclock 1\|0` | Debug build only: test hooks (debug commands `0xF3`-`0xF8` through the driver's `sixh` property, never sent to the mixer) that stall the driver's USB queue, error capture packets, or switch the early capture read off. (The input safety offset is a setting in every build: `sixtypanel safety <ms>`.) | — |
+| `bin/sixtydbg stall <ms> \| errpkts <n> \| lose <ms> \| capdepth <n> \| caplead <n> \| playdepth <n> \| noearly 1\|0 \| reserve <n> \| oldclock 1\|0` | Debug build only: test hooks (debug commands `0xF0`-`0xFC` through the driver's `sixh` property, never sent to the mixer) that stall the driver's USB queue, error capture packets, lose input, or switch the early capture read off. (The input safety offset is a setting in every build: `sixtypanel safety <ms>`.) | — |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
 | `bin/chrec <device> <seconds> <out.wav \| ->` | Starts IO from cold and records every input channel, reporting when signal first appears and any dropouts (silence allowing the lowest mantissa bit); with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
 | `envelope.py <wav>` | Peak level of a `chrec` recording's first channel in 100 ms windows | — |

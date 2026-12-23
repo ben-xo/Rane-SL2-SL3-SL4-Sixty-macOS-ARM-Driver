@@ -8,15 +8,18 @@
 # Exit status 0 = no glitches in either run and counters present.
 S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
-DEV=${SL_DEVICE:-mixer}                      # the device: "mixer" (the attached Sixty-series mixer) or a name
-SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sixty}     # the driver's os_log subsystem
-LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-1}}     # the output the loop starts from: 1 = Deck 1 Out L (hwtest sets it)
-LOOP_IN=${SL_LOOP_IN:-${SL_LOOP_CH:-11}}      # the input it comes back on: 11 = Record In L, through the record bus
+. "$S/../device.sh"                          # the device's facts: DEV, SUBSYS, LOG_TAG
+# The loop: hwtest sets it. By itself, the output is hwtest's device block's LOOP_CH, and the input its LOOP_IN_CH
+# where the loop comes back on another channel (the block sets it only then), else the same channel.
+LOOP_CH=$(sed -n '/^# =====/,/^# =====/s/^LOOP_CH=\([0-9]*\).*/\1/p' "$S/../hwtest.sh")
+LOOP_IN_CH=$(sed -n '/^# =====/,/^# =====/s/^LOOP_IN_CH=\([0-9]*\).*/\1/p' "$S/../hwtest.sh")
+LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-$LOOP_CH}}
+LOOP_IN=${SL_LOOP_IN:-${SL_LOOP_CH:-${LOOP_IN_CH:-$LOOP_OUT}}}
 SECS=${1:?usage: dptest.sh <seconds> [keep]}
 KEEP=${2:-}
 LOADOUT=$(mktemp -t dptest-memload)
 trap 'rm -f "$LOADOUT"' EXIT
-. "$S/../together.sh"                       # the loaded run waits until no other box is being tested
+. "$S/../together.sh"                       # the loaded run waits until no other device is being tested
 fail=0; halves=""
 # Run twice: once idle, once under memload.
 for load in idle loaded; do
@@ -49,7 +52,7 @@ for load in idle loaded; do
     # The driver's counters for that stream (debug build only).
     sleep 1
     counters=$(/usr/bin/log show --start "$start" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>/dev/null \
-        | grep -E 'dp result|dp enqueue refused|capture handler vs bus' | sed -E 's/.*\] \[(SL[0-9]|SIXTY)\] //' | tail -4)
+        | grep -E 'dp result|dp enqueue refused|capture handler vs bus' | sed -E "s/.*\] \[$LOG_TAG\] //" | tail -4)
     if [ -z "$counters" ]; then
         echo "no driver counters in the log (is the driver a debug build? make plugin DEBUG=1)"
         fail=1; half="$half, no driver counters in the log"

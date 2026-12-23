@@ -100,7 +100,9 @@
 5. sixtydiag --simulate, for each model: the report has every section, the firmware first (the mode, and the
    version 0x01 gave), the home path, user and host names planted in its simulated log are scrubbed, and the
    driver's host is found from log lines in the system log's own format, its process named as macOS 27.2.1 names
-   it ("com.apple.audio.Core-Audio-Driver-Service.helper[pid:tid]", #8), and its events listed.
+   it ("com.apple.audio.Core-Audio-Driver-Service.helper[pid:tid]", #8), and its events listed. And its USB path,
+   from canned registry planes: through a hub on a current macOS, and on macOS 12 to 15, whose plane has the legacy
+   classes (the mixer an AppleUSBDevice, the controller named by its root hub).
 In each model's run, the config records the firmware: its version and build stamp, its mode (running firmware,
 from bcdDevice) and Rane's last for the model (plugin/SixtyModels.h).
 Nothing here opens a device: the simulations stand in for the mixer, the driver, CoreAudio and CoreMIDI.
@@ -227,7 +229,7 @@ def check_prompts(tag, out):
     """Every prompt in a run's output in the shared format, its second line after it, and no wait for a person under
     300 s. Returns the prompts, as (line number, key, wait or None)."""
     lines = out.splitlines()
-    prompts, bad, nowaits, short = [], [], [], []
+    prompts, bad, nowaits, short, noskip = [], [], [], [], []
     for i, line in enumerate(lines):
         if not line.startswith(">>>"):
             continue
@@ -242,9 +244,12 @@ def check_prompts(tag, out):
         prompts.append((i, w.group(2), wait))
         if wait is not None and wait < 300:
             short.append(f"{w.group(2)} {wait} s")
+        if wait is not None and not line.endswith(("[x and Return to skip]", "[x y Retorno para saltarlo]")):
+            noskip.append(w.group(2))
     check(prompts and not bad, f"{tag} every prompt leads with its instruction ({len(prompts)} prompts)" + (f" (not: {bad[:2]})" if bad else ""))
     check(not nowaits, f"{tag} every prompt is followed by its untranslated wait and key" + (f" (not: {nowaits[:3]})" if nowaits else ""))
     check(not short, f"{tag} every prompt waits 300 s or more, or for an answer" + (f" (not: {short[:3]})" if short else ""))
+    check(not noskip, f"{tag} every wait for a change ends its instruction with the keys that skip it" + (f" (not: {noskip[:3]})" if noskip else ""))
     return prompts
 
 
@@ -814,6 +819,9 @@ def check_one_file(date):
         if check(r.returncode == 1 and len(diag) == 1 and not zips, f"{tag} the kit saves the diagnostic instead of a zip (exit {r.returncode})"):
             check(diag[0].read_text().startswith("Rane Sixty-series diagnostic") and f"attach {diag[0]}" in r.stdout,
                   f"{tag} the file is the diagnostic, and the last lines say to attach it")
+            why = r.stdout.find("No Sixty-series mixer is connected.")
+            check(0 <= why < r.stdout.find("Taking the diagnostic instead") < r.stdout.find(f"attach {diag[0]}"),
+                  f"{tag} before the diagnostic's wait, the kit says it is taking it, and how long it takes")
             check_prompts(tag, r.stdout)
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
@@ -905,6 +913,8 @@ def main():
             out_lines = r.stdout.splitlines()
             ctl = [(prompt_key(out_lines, i), out_lines[i], out_lines[i + 1]) for i, line in enumerate(out_lines)
                    if line.startswith(">>>") and (prompt_key(out_lines, i) or "").startswith("midi.ctl.")]
+            # Every wait ends its instruction with the keys that skip it ("[x and Return to skip]"): not a Return to end the step.
+            ctl = [(k_, p.replace(" [x and Return to skip]", "").replace(" [x y Retorno para saltarlo]", ""), w) for k_, p, w in ctl]
             entered = [p[4:50] for k_, p, w in ctl
                        if not (("Return" in p and "for your answer" in w) if k_ == "midi.ctl.recsource" else ("Return" not in p and "for the change" in w))]
             moved = res["records"]["MIDI-01"]["value"]["controls"] if res else {}
@@ -1376,6 +1386,36 @@ def main():
             leaks += ["serial" for x in serials if x in text]
             check(not leaks and "<private>" in text and "~/Library" in text,
                   f"sixtydiag {model}: the planted home path, user and host name are scrubbed" + (f" (found {len(leaks)})" if leaks else ""))
+    # 5b. The diagnostic's USB path, from a canned USB plane in place of ioreg's: a Sixty-Four through a hub, by the hub's IDs
+    # and not its name, on a current macOS; and on macOS 12 to 15, as on a 2010 MacBook Air with macOS 12.7.6, the legacy
+    # classes: the mixer an AppleUSBDevice in one of the EHCI root hub's ports, the controller from the root hub's name.
+    diag = (ROOT / "tools" / "sixtydiag.sh").read_text()
+    a = diag.index("probe_usb_path() {")
+    fn = diag[a:diag.index("\n}\n", a) + 3].replace("ioreg -p IOUSB -l -w0 2>/dev/null", "plane")
+    pids = next(l for l in diag.splitlines() if l.startswith("SIXTY_PIDS="))
+    planes = {
+        "now": "+-o Root  <class IORegistryEntry, id 1>\n  +-o XHCI@00  <class AppleT8142USBXHCI, id 2>\n"
+               "    +-o A Named Hub@01  <class IOUSBHostDevice, id 3>\n    |   \"idVendor\" = 1507\n    |   \"idProduct\" = 1552\n"
+               "    |   \"Device Speed\" = 2\n    |   \"bDeviceClass\" = 9\n    |   \"locationID\" = 1048576\n"
+               "      +-o Rane Sixty-Four@02  <class IOUSBHostDevice, id 4>\n          \"idVendor\" = 7365\n          \"idProduct\" = 23\n"
+               "          \"Device Speed\" = 2\n          \"locationID\" = 1179648\n",
+        "12": "+-o Root  <class IORegistryEntry, id 1>\n  +-o AppleUSBEHCI Root Hub Simulation@24000000  <class AppleUSBRootHubDevice, id 2>\n"
+              "  | +-o FaceTime Camera (Built-in)@24600000  <class AppleUSBDevice, id 3>\n  |       \"idVendor\" = 1452\n  |       \"idProduct\" = 34064\n"
+              "  | +-o Rane Sixty-Four@24100000  <class AppleUSBDevice, id 4>\n  |       \"idProduct\" = 23\n  |       \"bDeviceClass\" = 0\n"
+              "  |       \"locationID\" = 605028352\n  |       \"Device Speed\" = 2\n  |       \"idVendor\" = 7365\n",
+    }
+    got = {}
+    for k, tree in planes.items():
+        code = "\n".join([pids, "plane() { printf '%s' \"$TREE\"; }", fn, "probe_usb_path"])
+        got[k] = subprocess.run(["/bin/bash", "-c", code], capture_output=True, text=True, env={**os.environ, "TREE": tree}).stdout
+    want_now = ("mixer: 1cc5:0017, high speed (480 Mb/s), location ID 0x00120000\npath: through 1 hub, the mixer's side first\n"
+                "  hub 1: 05e3:0610, high speed (480 Mb/s), location ID 0x00100000\ncontroller: AppleT8142USBXHCI\n")
+    if not check(got["now"] == want_now, "sixtydiag: the USB path: the hub by its IDs, not its name, and the controller"):
+        print(repr(got["now"]))
+    want_12 = ("mixer: 1cc5:0017, high speed (480 Mb/s), location ID 0x24100000\npath: direct, in one of the Mac's own USB ports\n"
+               "controller: AppleUSBEHCI\n")
+    if not check(got["12"] == want_12, "sixtydiag: the USB path on macOS 12 to 15: the legacy classes, the controller from the root hub's name"):
+        print(repr(got["12"]))
     print("kittest: " + ("PASS" if not FAILS else f"FAIL ({len(FAILS)})"))
     return 1 if FAILS else 0
 

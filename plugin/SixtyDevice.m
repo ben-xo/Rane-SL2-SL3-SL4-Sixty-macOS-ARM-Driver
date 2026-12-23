@@ -10,7 +10,7 @@
  * Capabilities:
  *   - The model's channels (8 or 10 out, 12 in: plugin/SixtyModels.h), 32-bit float Isochronous
  *     USB Audio at 48 kHz, the mixers' only rate (docs/SIXTY-COMMANDS.md)
- *   - Low-latency playback: transfers queued 128 ms ahead, audio written into them shortly
+ *   - Low-latency playback: transfers queued 256 ms ahead, audio written into them shortly
  *     before they play; packet sizes predicted from the box's clock and steered to match capture
  *     (docs/SIXTY-AUDIO-ENGINE.md)
  *   - Full HID Command/Response + Unsolicited Report Queue ('sixh', 'sixs', 'sixq'), with the
@@ -24,11 +24,10 @@
  *     reports it — in the log and via a boot_mode flag in the 'sixs' status — and leaves that mixer
  *     to the firmware tools.
  *
- * None of this has been run on a Sixty-series mixer yet: the mixers' facts come from Rane's drivers,
- * Api frameworks and firmware and from Serato DJ Pro's device descriptions (PLAN.md;
- * docs/SIXTY-COMMANDS.md will say which are confirmed). The engine is the Rane SL 4 driver's
- * (docs/UPSTREAM.md), and a figure this file gives as measured was measured with it on an SL box,
- * not on a mixer.
+ * The mixers' facts come from Rane's drivers, Api frameworks and firmware and from Serato DJ Pro's
+ * device descriptions, except those a mixer has shown (PLAN.md, "Measured so far"). The engine is the
+ * Rane SL 4 driver's (docs/UPSTREAM.md), and a figure this file gives as measured was measured with it
+ * on an SL box, not on a mixer, unless it names the mixer.
  */
 
 #import <Foundation/Foundation.h>
@@ -66,7 +65,10 @@
    out, 12 in; 4 bytes per channel, a 32-bit float; packets of up to 7 frames).
    Storage for them is sized for the largest model (SIXTY_NCH_OUT_MAX and friends). */
 #define CAP_PKTS     8       /* 1 ms per transfer */
-#define CAP_NXF      64
+#define CAP_NXF      256     /* capture transfers kept queued: a completion stall up to about 250 ms loses no input [inferred: the
+                                SL 2's #59, gaps of 5 to 108 ms under load from stalls of about 60 to 170 ms]. On EHCI too [measured
+                                on the SL 2: a 2010 MacBook Air took 256 with no refusal], where input held up by a stall still
+                                reaches the HAL late, as silence, as there is no early read there */
 #define PLAY_PKTS    8       /* 1 ms per transfer */
 #define RING_FRAMES  131072  /* ~2.7 s */
 #define RING_MASK    (RING_FRAMES - 1)
@@ -118,6 +120,10 @@ enum {
     SIXTY_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
     SIXTY_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep n samples more (or fewer) in the mixer's playback reserve than DP_RESERVE */
     SIXTY_CMD_DBG_OLDCLOCK   = 0xF6,   /* [5] 1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this macOS has it */
+    SIXTY_CMD_DBG_LOSE       = 0xF9,   /* [5..6] ms, big-endian: the next capture request skips this many USB frames, once */
+    SIXTY_CMD_DBG_CAPDEPTH   = 0xF0,   /* [5..6] n, big-endian: the next streams' capture requests in flight (0: the driver's own) */
+    SIXTY_CMD_DBG_CAPLEAD    = 0xF1,   /* [5] n: the next streams' first capture request this many frames ahead (0: the driver's 32) */
+    SIXTY_CMD_DBG_PLAYDEPTH  = 0xFC,   /* [5..6] n, big-endian: the next streams' playback transfers queued (0: the driver's own) */
 };
 #define SIXTY_RATE_48K   48000
 
@@ -137,7 +143,7 @@ static os_log_t g_log;
 #endif
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
-   "DBG" log lines), the 'sixh' debug commands 0xF3-0xF8 (test hooks,
+   "DBG" log lines), the 'sixh' debug commands (SIXTY_CMD_DBG_*, from 0xF0 up: test hooks,
    handled by the driver and never sent to the box; see dbg_command), and the simulated mixer
    (SixtySim.m, switched on by sixtysim). A release build compiles none of it, and refuses every 'sixh'
    command from 0xF0 up. */
@@ -178,6 +184,11 @@ static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) thi
 static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture packets as errored */
 static _Atomic bool     dbg_no_early;      /* 0xF5: the early reader places nothing, as where it can't work */
 static _Atomic int      dbg_reserve;       /* 0xF8: samples more (or fewer) than DP_RESERVE in the mixer's playback reserve; from the next stream */
+static _Atomic uint32_t dbg_lose_ms;       /* 0xF9: the next capture request skips this many USB frames, once */
+static _Atomic uint32_t dbg_cap_depth, dbg_cap_lead, dbg_play_depth;   /* 0xF0, 0xF1, 0xFC: the next streams' (0: the driver's own) */
+static int      dbg_cap_inflight;          /* capture requests queued and not yet completed (g_q) */
+static uint64_t dbg_cap_done_fc;           /* the USB frame of the last capture completion handled (g_q) */
+static double   dbg_cap_done_late;         /* how long after that frame it was handled, in frames (g_q) */
 static _Atomic bool     dbg_old_clock;     /* 0xF6: the USB clock from frame numbers, whatever this macOS has */
 static uint32_t dbg_fn_edges, dbg_fn_wide, dbg_fn_missed;   /* frame starts used; thrown away (interrupted); not found when looked for */
 static double   dbg_fn_width_max, dbg_fn_diff_max;          /* ms: the widest used; the furthest from currentMicroframeWithTime:, where there is one */
@@ -501,9 +512,13 @@ static void clk_zero(double *sample, uint64_t *host) {
     for (int i = 0; i < 64; i++) {
         uint32_t s1 = atomic_load_explicit(&g_clk_seq, memory_order_acquire);
         uint64_t h = g_clk_host, zh = g_zts_host; double s = g_clk_sample, t = g_clk_tpf, zs = g_zts_sample;
+        /* The time is read inside the checked section: a clk_set that takes its own time after this one changes
+           g_clk_seq first, so this try is retried, and a boundary never gets the old line's host time and then the
+           new one's (entry 14). */
+        uint64_t now = mach_absolute_time();
         atomic_thread_fence(memory_order_acquire);
         if ((s1 & 1) || atomic_load_explicit(&g_clk_seq, memory_order_relaxed) != s1) continue;
-        zts_advance(mach_absolute_time(), h, s, t, &zs, &zh);
+        zts_advance(now, h, s, t, &zs, &zh);
         atomic_store_explicit(&g_zts_last_s, zs, memory_order_relaxed);
         atomic_store_explicit(&g_zts_last_h, zh, memory_order_relaxed);
         *sample = zs; *host = zh;
@@ -705,6 +720,9 @@ static void hid_read(void) {
     IOUSBHostPipe *pipe = g_hpipe_in;
     NSError *e = nil;
     BOOL queued = [pipe enqueueIORequestWithData:g_hbuf_in completionTimeout:0 error:&e completionHandler:^(IOReturn s, NSUInteger n) {
+        /* Nothing more for a pipe that was aborted or released (the mixer is closing): g_hbuf_in is then gone, or the next
+           connection's. Checked before anything is read, as a pipe whose abort threw (usb_fault) can still complete a read. */
+        if (s == kIOReturnAborted || g_hpipe_in != pipe) return;
         if (s == kIOReturnSuccess && n > 0) {
             /* The report's command byte [0] and its tag [1..4]. */
             const uint8_t *b = g_hbuf_in.bytes;
@@ -728,10 +746,8 @@ static void hid_read(void) {
             /* An unsolicited report. */
             if (!reply) hid_report(b);
         }
-        /* Queue the next read, unless the pipe was aborted or released (the box is closing). After
-           an error, clear the endpoint's halt and wait a little first, so a pipe that keeps failing
-           doesn't spin on g_q, which also runs the audio completions. */
-        if (s == kIOReturnAborted || g_hpipe_in != pipe) return;
+        /* Queue the next read. After an error, clear the endpoint's halt and wait a little first, so a pipe that keeps
+           failing doesn't spin on g_q, which also runs the audio completions. */
         if (s == kIOReturnSuccess) { g_hid_read_err = kIOReturnSuccess; hid_read(); return; }
         if (s != g_hid_read_err) LOG("HID read failed (0x%x): clearing the endpoint and reading again", s);
         g_hid_read_err = s;
@@ -969,7 +985,7 @@ static void clk_track(uint64_t count_before, int frames, uint64_t ts) {
  * controller reads a transfer's buffer when the transfer starts: audio written into a queued
  * ioDataWithCapacity: buffer before then is what gets sent. Completions only queue new transfers
  * at the far end of the schedule, so a stall in completion delivery does not interrupt the audio
- * unless it outlasts the queue: about 120 ms at small IO buffers (the 128 ms queued, less how far
+ * unless it outlasts the queue: about 250 ms at small IO buffers (the 256 ms queued, less how far
  * ahead the HAL writes: about two IO buffers plus the safety offset).
  *
  * Each queued USB frame carries a contiguous run of HAL timeline positions, published in
@@ -987,9 +1003,13 @@ static void clk_track(uint64_t count_before, int frames, uint64_t ts) {
  * sent: its positions move to the next frame (the audio stays continuous) and it does not count
  * as sent, so the steering makes up the frames the box missed.
  * ============================================================================ */
-#define DP_SLOTS       128         /* transfers kept queued: 128 ms, covering both how far ahead the HAL
-                                      writes (~2 IO buffers + safety) and completion stalls */
-#define DP_SCHED_N     512         /* schedule ring entries: power of two, >= 2 x (DP_SLOTS + HAL lead) */
+#define DP_SLOTS       256         /* transfers kept queued: 256 ms, covering how far ahead the HAL writes (~2 IO buffers
+                                      + safety) and completion stalls up to about 250 ms [measured on the SL 2: a stall
+                                      that empties the schedule leaves a dropout, and Serato in REL plays late by the
+                                      frames lost, for good (its #59, entry 100)]. On EHCI too [measured on the SL 2: a
+                                      2010 MacBook Air took 256] */
+#define DP_FAR         128         /* a playback request refused for a frame further ahead than this was too far ahead */
+#define DP_SCHED_N     1024        /* schedule ring entries: power of two, >= 2 x (DP_SLOTS + HAL lead) */
 #define DP_START_LEAD  8           /* (re)anchor this many frames ahead of the bus (a transfer only
                                       4 frames ahead can be refused: 0xe00002ee) */
 #define DP_DRY_LEAD    4           /* the schedule counts as run dry when it reaches less than this far ahead */
@@ -1019,6 +1039,8 @@ static _Atomic uint64_t g_dp_newest;          /* newest published frame: where W
 
 /* The schedule's bookkeeping, used only on g_q (reset by usb_open_all before capture starts). */
 static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (TxList: one aligned block) */
+static int      g_dp_slots = DP_SLOTS;        /* this stream's slots: DP_SLOTS, or a debug hook's (dp_alloc) */
+static bool     g_dp_far_logged;              /* a slot left out as too far ahead was logged this stream (g_q) */
 static bool     g_dp_started;
 static uint64_t g_dp_next_frame, g_dp_next_pos, g_dp_sent_cum, g_dp_in_cum;
 static double   g_dp_acc, g_dp_err;
@@ -1092,7 +1114,9 @@ static void dbg_fn_note(uint64_t uf, uint64_t t, uint64_t w) {
 #define FN_AHEAD_MS   0.15      /* look for one only this shortly before it is due: the queue is held meanwhile. Most
                                    completions run 0.05-0.1 ms before a frame starts [measured on macOS 27] */
 #define FN_WIDTH_MS   0.12      /* two calls further apart than this were interrupted: not used */
+#define FN_RETRY_MS   2.0       /* an overdue one not found, or interrupted: not looked for again before this */
 static uint64_t g_fn_edge_at;   /* when the last one was found, 0 = none on this stream (g_q, or usb_open_all) */
+static uint64_t g_fn_tried_at;  /* when an overdue one was last looked for and not used (g_q) */
 
 /* Ask for the frame number until it changes, for at most limit_ms: true with the new frame's first microframe, the
    time it started (halfway between the two calls it changed between) and how far apart those were. */
@@ -1136,8 +1160,11 @@ static void dp_ref_from_frames(void) {
     double f = dp_frame_at(now), ahead = 1.0 - (f - floor(f));   /* ms to the next frame's start */
     bool overdue = since > FN_OVERDUE_MS;
     if (ahead > FN_AHEAD_MS && !overdue) return;
-    if (!fn_edge(overdue ? 1.3 : ahead + 0.1, &uf, &t, &w)) { DBG_DO(dbg_fn_missed++); return; }
-    if ((double)w > FN_WIDTH_MS * tpm) { DBG_DO(dbg_fn_wide++); return; }
+    /* An overdue look waits up to a frame on g_q, which also runs the audio completions: after one that failed, not again
+       at every completion, but after FN_RETRY_MS. */
+    if (overdue && (double)(now - g_fn_tried_at) < FN_RETRY_MS * tpm) return;
+    if (!fn_edge(overdue ? 1.3 : ahead + 0.1, &uf, &t, &w)) { DBG_DO(dbg_fn_missed++); if (overdue) g_fn_tried_at = now; return; }
+    if ((double)w > FN_WIDTH_MS * tpm) { DBG_DO(dbg_fn_wide++); if (overdue) g_fn_tried_at = now; return; }
     DBG_DO(dbg_fn_note(uf, t, w));
     dp_ref_publish(uf, t);
     g_fn_edge_at = t;
@@ -1257,8 +1284,14 @@ static void dp_submit(int slot, uint32_t gen) {
         if (g_dp_next_frame < now_f + DP_DRY_LEAD) {
             /* The schedule has (almost) run dry: under DP_DRY_LEAD frames ahead of the bus, after
                a completion stall of nearly DP_SLOTS ms (or repeated refusals). Re-anchor ahead. */
+#if SIXTY_DEBUG   /* how far the restart moves the content: frames the mixer got nothing for, and the positions passed over */
+            uint64_t was_f = g_dp_next_frame, was_pos = g_dp_next_pos;
+#endif
             dp_anchor(now_f + DP_START_LEAD);
             DBG_DO(dbg_dp_resync++);
+            DBG_LOG("DBG dp resync: frames %llu to %llu get nothing (%lld ms); positions %llu to %llu passed over (%+.1f ms)",
+                    was_f, g_dp_next_frame - 1, (long long)(g_dp_next_frame - was_f), was_pos, g_dp_next_pos,
+                    ((double)g_dp_next_pos - (double)was_pos) * 1000.0 / g_sr);
         }
 
         /* Take the next frame of the schedule and its ring entry. */
@@ -1268,8 +1301,10 @@ static void dp_submit(int slot, uint32_t gen) {
         atomic_store_explicit(&e->frame, 0, memory_order_relaxed);
         atomic_thread_fence(memory_order_release);
 
-        /* Size each packet from the predicted rate, recording where each packet's samples start. */
+        /* Size each packet from the predicted rate, recording where each packet's samples start (and the sizing's
+           state before it, to give the frame back as it was if the controller won't take it this far ahead). */
         const SixtyModel *m = sixty_model();
+        double acc0 = g_dp_acc; int reserve0 = g_dp_reserve_left;
         uint16_t off = 0;
         for (int k = 0; k < PLAY_PKTS; k++) {
             int n = dp_packet_frames();
@@ -1306,6 +1341,19 @@ static void dp_submit(int slot, uint32_t gen) {
             atomic_store_explicit(&g_dp_newest, f, memory_order_release);
             return;
         }
+        /* Refused while the stream stops (as in cap_submit_for): nothing to do or say. */
+        if (!stream_live(gen)) return;
+        /* Refused for a frame far ahead of the bus: further ahead than this controller takes. Give the frame back as
+           it was (the next slot's transfer takes it, with these positions) and leave this slot out for the rest of the
+           stream, so the schedule is as deep as the controller allows. Logged once a stream. */
+        if (f > now_f + DP_FAR) {
+            g_dp_next_frame = f; g_dp_acc = acc0; g_dp_reserve_left = reserve0;
+            if (!g_dp_far_logged) {
+                g_dp_far_logged = true;
+                LOG("Playback: the controller refused a request %llu frames ahead; the schedule keeps within that", f - now_f);
+            }
+            return;
+        }
         /* Refused: nothing is published, and the next frame carries these positions instead. */
         DBG_DO(dbg_dp_enq_fail++);
         DBG_LOG("DBG dp enqueue refused for frame %llu (now ~%llu): %{public}@", f, now_f, err.localizedDescription);
@@ -1319,7 +1367,12 @@ static void dp_submit(int slot, uint32_t gen) {
    playback interface; dp_release frees them). */
 static bool dp_alloc(void) {
     NSError *e = nil;
-    for (int i = 0; i < DP_SLOTS; i++) {
+    g_dp_slots = DP_SLOTS;
+#if SIXTY_DEBUG   /* 0xFC: another depth, for an experiment */
+    uint32_t pd = atomic_load(&dbg_play_depth);
+    if (pd) { g_dp_slots = pd < DP_SLOTS ? (int)pd : DP_SLOTS; DBG_LOG("DBG playback depth %d (hook)", g_dp_slots); }
+#endif
+    for (int i = 0; i < g_dp_slots; i++) {
         g_dp_data[i] = [g_play ioDataWithCapacity:PLAY_PKTS * sixty_model()->pkt_out error:&e];
         if (!g_dp_data[i]) { LOG("Deep-schedule playback: buffer allocation failed: %{public}@", e); return false; }
         g_dp_ptr[i] = g_dp_data[i].mutableBytes;
@@ -1341,10 +1394,11 @@ static void dp_start(uint32_t gen) {
     /* Anchor the schedule a few frames ahead of the bus, let WriteMix in, and queue every slot. */
     dp_anchor((uint64_t)dp_frame_at(mach_absolute_time()) + DP_START_LEAD);
     atomic_store_explicit(&g_dp_active, true, memory_order_release);
-    for (int i = 0; i < DP_SLOTS; i++) dp_submit(i, gen);
+    g_dp_far_logged = false;
+    for (int i = 0; i < g_dp_slots; i++) dp_submit(i, gen);
     g_dp_started = true;
     LOG("Deep-schedule playback started at frame %llu, %d x 1 ms queued, output latency %.1f + safety %.1f ms",
-        atomic_load(&g_dp_F0), DP_SLOTS, DP_OUT_LATENCY_MS, DP_OUT_SAFETY_MS);
+        atomic_load(&g_dp_F0), g_dp_slots, DP_OUT_LATENCY_MS, DP_OUT_SAFETY_MS);
 }
 
 /* A capture completion for USB frame fc placed `frames` frames, and before them `filled` frames of silence for the
@@ -1355,7 +1409,7 @@ static void dp_track_capture(uint64_t fc, int frames, uint64_t missed, uint64_t 
        long enough to leave a gap also restarts the schedule (dp_submit), in the middle of that gap. */
     uint64_t F0 = atomic_load(&g_dp_F0);
     if (!g_dp_started || fc < F0) return;
-    if (missed > fc - F0) { filled = filled * (fc - F0) / missed; missed = fc - F0; }
+    if (missed > fc - F0) filled = filled * (fc - F0) / missed;
     g_dp_in_cum += (uint64_t)frames + filled;
     /* Compare it with what was sent through the same frame; dp_packet_frames steers by the gap. */
     DPEntry *e = &g_dp_sched[fc & (DP_SCHED_N - 1)];
@@ -1613,7 +1667,10 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
  *   into a scratch buffer in between, so it never puts a refilled buffer's contents in the ring.
  * ---------------------------------------------------------------------------- */
 #define CAP_SETTLE_UF  1           /* microframes after a packet's own before it is read early */
-#define CAP_MAP_N      128         /* USB frame -> transfer map entries: power of two, >= 2 x CAP_NXF */
+#define CAP_MAP_N      512         /* USB frame -> transfer map entries: power of two, >= 2 x CAP_NXF */
+#define CAP_FAR        64          /* a request refused for a frame further ahead than this was too far ahead, not too late */
+static int  g_cap_nxf = CAP_NXF;   /* this stream's capture transfers: CAP_NXF, or a debug hook's (cap_alloc) */
+static bool g_cap_far_logged;      /* a request too far ahead was logged this stream (g_q) */
 static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread (cap_alloc) */
 static _Atomic uint64_t g_cap_tag[CAP_NXF];       /* USB frame the buffer holds, 0 while refilled */
 static _Atomic int      g_cap_idx_of[CAP_MAP_N];  /* the transfer queued for USB frame f, at [f % CAP_MAP_N] */
@@ -1964,6 +2021,9 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     /* Times below are bus times, from the USB frame clock (dp_ref_*): a completion's own
        timeStamp is when the stack processed it, which can be many ms after the bus. */
     if ((double)(mach_absolute_time() - g_dp_last_refresh) > 0.5 * ticks_per_ms()) dp_ref_refresh();
+#if SIXTY_DEBUG   /* for a refusal of the request this completion queues next: which frame finished, and how late it was handled */
+    dbg_cap_inflight--; dbg_cap_done_fc = fc; dbg_cap_done_late = dp_frame_at(mach_absolute_time()) - (double)fc;
+#endif
 #if SIXTY_DEBUG
     {   /* when this handler runs, and the stack's completion stamp, relative to the bus
            start of the transfer's frame (the transfer covers [0, 1) ms of it) */
@@ -2100,16 +2160,29 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
 
 /* Queue capture transfer idx for the next free USB frame. If the frame has already passed (after
    a completion stall), re-anchor ahead of the bus; the frames skipped are filled with silence
-   when the next completion arrives. */
-static void cap_submit(int idx, uint32_t gen) {
+   when the next completion arrives. If it is further ahead than the controller takes, wait. */
+static void cap_submit_for(int idx, uint32_t gen, uint64_t want);
+static void cap_submit(int idx, uint32_t gen) { cap_submit_for(idx, gen, 0); }
+/* ... for USB frame want, if not 0 and still ahead of the bus: one refused as too far ahead, asked for again. */
+static void cap_submit_for(int idx, uint32_t gen, uint64_t want) {
     for (int attempt = 0; attempt < DP_TRIES; attempt++) {
         if (!stream_live(gen) || !g_cpipe) return;
 
-        /* The next free USB frame, unless that has already passed. */
+        /* The frame it waited for, if that is still ahead of the bus; else the next free USB frame, unless that has
+           already passed. */
         if ((double)(mach_absolute_time() - g_dp_last_refresh) > 0.5 * ticks_per_ms()) dp_ref_refresh();
         uint64_t now_f = (uint64_t)dp_frame_at(mach_absolute_time());
-        if (g_cap_frame < now_f + DP_DRY_LEAD) g_cap_frame = now_f + DP_START_LEAD;
-        uint64_t f = g_cap_frame++;
+        uint64_t f;
+        if (want > now_f + DP_DRY_LEAD) f = want;
+        else {
+            if (g_cap_frame < now_f + DP_DRY_LEAD) g_cap_frame = now_f + DP_START_LEAD;
+#if SIXTY_DEBUG   /* lose input (0xF9): skip frames, which the next completion finds missed, as after a stall */
+            uint32_t lose = atomic_exchange(&dbg_lose_ms, 0);
+            if (lose) { DBG_LOG("DBG capture skips %u USB frames from frame %llu", lose, g_cap_frame); g_cap_frame += lose; }
+#endif
+            f = g_cap_frame++;
+        }
+        want = 0;
         g_cap_xf_frame[idx] = f;
 
         /* Untag the buffer while it is refilled for frame f (see "Early read"), mark every frame
@@ -2134,9 +2207,30 @@ static void cap_submit(int idx, uint32_t gen) {
         }];
         if (ok) {
             DBG_DO(atomic_fetch_add(&dbg_xf_queued, 1));
+            DBG_DO(dbg_cap_inflight++);
             /* Queued: let the early reader find it (its completion, on this queue, can't run first). */
             atomic_store_explicit(&g_cap_idx_of[f & (CAP_MAP_N - 1)], idx, memory_order_relaxed);
             atomic_store_explicit(&g_cap_tag[idx], f, memory_order_release);
+            return;
+        }
+        /* Refused while the stream stops: its pipes are being aborted (usb_stop_streaming turns the stream off, then
+           aborts), so the request was refused for that, not for its frame. Nothing to do or say [measured on the SL 2, on
+           a 2010 MacBook Air (EHCI): every refusal logged there came in the last 0.11 s of its stream]. */
+        if (!stream_live(gen)) return;
+        /* Refused (debug: every refusal, with what was in flight and the completion before it, to find a controller's limits). */
+        DBG_LOG("DBG capture refused: frame %llu, %lld ahead, %d in flight, %llu after the last completion (frame %llu, handled "
+                "%.1f frames late); frame %% 64 = %llu, that completion's %% 64 = %llu", f, (long long)(f - now_f), dbg_cap_inflight,
+                f - dbg_cap_done_fc, dbg_cap_done_fc, dbg_cap_done_late, f % 64, dbg_cap_done_fc % 64);
+        /* Refused for a frame far ahead of the bus: further ahead than this controller takes. Ask again for the same frame
+           once it is CAP_FAR ahead (the frames after it, on other transfers, wait the same way, so they stay in order). */
+        if (f > now_f + CAP_FAR) {
+            if (!g_cap_far_logged) {
+                g_cap_far_logged = true;
+                LOG("Capture: the controller refused a request %llu frames ahead; requests that far ahead wait until %d ahead",
+                    f - now_f, CAP_FAR);
+            }
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(f - now_f - CAP_FAR) * NSEC_PER_MSEC), g_q,
+                           ^{ cap_submit_for(idx, gen, f); });
             return;
         }
         /* Refused (the frame passed while this ran): take the next one. */
@@ -2338,6 +2432,7 @@ static bool usb_ensure_hid_do(void) {
         bool ehci;
         uint32_t hubs = usb_hub_depth(svc, &ehci);
         atomic_store(&g_late_input, ehci);
+        if (ehci) atomic_store(&g_early_state, EARLY_NONE);   /* known now: nothing to judge on this controller */
         atomic_store(&g_hub_depth, hubs);
         if (hubs) LOG("%{public}s is connected through %u USB hub%{public}s", sixty_model()->product, hubs,
                       hubs > 1 ? "s" : "");
@@ -2406,7 +2501,10 @@ static bool usb_ensure_hid_do(void) {
    closed object) ends in each of them: one that went further would leave g_mutex locked, and every later call into
    the driver would wait for it for ever. In the first four the mixer is closed (usb_fault), the caller sees an
    ordinary failure, and the next use opens it from scratch. In hid_cmd only that command fails: the mixer stays
-   open, as hid_cmd holds the HID locks that closing it needs. usb_guard: true if work finished. */
+   open, as hid_cmd holds the HID locks that closing it needs. Not covered: USB calls made in blocks on g_q (the completion
+   handlers' re-queues in cap_submit, dp_submit and hid_read, dp_ref_refresh's frame and microframe calls). libdispatch
+   ends the process on an exception that leaves a block, so one there would stop coreaudiod's host for the driver; every
+   method called there is one check-macos-calls finds on macOS 12. usb_guard: true if work finished. */
 static bool usb_guard(const char *what, dispatch_block_t work) {
     @try {
         work();
@@ -2445,7 +2543,12 @@ static void dp_release(void) {
    schedule's, they hold the interface open, so cap_release frees them before the interface goes. */
 static bool cap_alloc(void) {
     NSError *e = nil;
-    for (int i = 0; i < CAP_NXF; i++) {
+    g_cap_nxf = CAP_NXF;
+#if SIXTY_DEBUG   /* 0xF0: another depth, for an experiment */
+    uint32_t cd = atomic_load(&dbg_cap_depth);
+    if (cd) { g_cap_nxf = cd < CAP_NXF ? (int)cd : CAP_NXF; DBG_LOG("DBG capture depth %d (hook)", g_cap_nxf); }
+#endif
+    for (int i = 0; i < g_cap_nxf; i++) {
         g_cap_xf[i].buf = [g_cap ioDataWithCapacity:CAP_PKTS * SIXTY_PKT_IN_MAX error:&e];
         if (!g_cap_xf[i].buf) { LOG("Capture: buffer allocation failed: %{public}@", e); return false; }
         g_cap_xf[i].tx = g_cap_tx[i].t;
@@ -2571,7 +2674,7 @@ static bool usb_open_all_do(void) {
     /* Buffers: the playback schedule's and capture's, each from its own interface, and the capture
        fill template. */
     cap_fill_init();
-    g_fn_edge_at = 0;
+    g_fn_edge_at = g_fn_tried_at = 0;
     dp_ref_refresh();   /* USB frame clock, used for bus times from the first capture on */
     if (!g_has_microframes && !g_fn_edge_at) {
         LOG("Not streaming: macOS's USB frame number didn't change within 4 ms, so there is no USB clock to play by");
@@ -2611,8 +2714,14 @@ static bool usb_open_all_do(void) {
        of the bus. */
     uint32_t gen = atomic_fetch_add(&g_stream_gen, 1) + 1;
     atomic_store(&g_io_running, true);
-    g_cap_frame = [g_dev frameNumberWithTime:NULL] + 32;
-    for (int i = 0; i < CAP_NXF; i++) cap_submit(i, gen);
+    uint64_t lead = 32;
+#if SIXTY_DEBUG   /* 0xF1: another lead, for an experiment */
+    if (atomic_load(&dbg_cap_lead)) { lead = atomic_load(&dbg_cap_lead); DBG_LOG("DBG capture lead %llu frames (hook)", lead); }
+    dbg_cap_inflight = 0; dbg_cap_done_fc = 0;
+#endif
+    g_cap_frame = [g_dev frameNumberWithTime:NULL] + lead;
+    g_cap_far_logged = false;
+    for (int i = 0; i < g_cap_nxf; i++) cap_submit(i, gen);
 
     LOG("Streaming started on %{public}s (%.0f Hz)", sixty_model()->product, g_sr);
     return true;
@@ -2815,7 +2924,12 @@ static void relist_if_hal_stale(void) {
     if (!g_hotplug_q) return;
     dispatch_async(g_hotplug_q, ^{
         int read = atomic_load(&g_hal_safety_us);
-        if (read >= 0 && read != in_safety_setting()) relist_device();
+        if (read < 0 || read == in_safety_setting()) return;
+        /* A stream running now keeps the offset the HAL read until it stops: say so, as that stream's input has it. */
+        if (atomic_load(&g_io_running))
+            LOG("The HAL set the device up with an input safety offset of %.1f ms, not %.1f ms: the device is set up again once "
+                "nothing has streamed for a second", read / 1000.0, in_safety_setting() / 1000.0);
+        relist_device();
     });
 }
 /* ... once nothing has streamed for IDLE_RELIST_MS: a check put off because a stream ran (relist_device does nothing while one
@@ -3686,12 +3800,7 @@ static OSStatus SIXTY_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
 }
 
 #if SIXTY_DEBUG
-/* 'sixh' debug commands. Each takes its argument from byte [5] onwards:
-     0xF3 <ms hi> <lo> hold the USB queue this long, once, as a completion stall would
-     0xF4 <n>          treat the next n capture packets as errored
-     0xF5 <0|1>        1: the early reader places nothing, as on a Mac where it can't work
-     0xF6 <0|1>        1: the USB clock from frame numbers, as on macOS 12 to 15
-     0xF8 <n>          n samples more (or fewer, signed) in the mixer's playback reserve, from the next stream */
+/* 'sixh' debug commands: SIXTY_CMD_DBG_* (the enum at the top gives each one's arguments, from byte [5] onwards). */
 static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
     /* Every command needs at least its first argument byte, [5]. */
     if (len < 6) return kAudioHardwareBadPropertySizeError;
@@ -3708,6 +3817,22 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
         case SIXTY_CMD_DBG_NOEARLY:
             atomic_store(&dbg_no_early, c[5] != 0);
             DBG_LOG("DBG early capture read %{public}s", c[5] ? "off" : "on");
+            return 0;
+        case SIXTY_CMD_DBG_CAPDEPTH:
+        case SIXTY_CMD_DBG_PLAYDEPTH:
+            if (len < 7) return kAudioHardwareBadPropertySizeError;
+            atomic_store(c[0] == SIXTY_CMD_DBG_CAPDEPTH ? &dbg_cap_depth : &dbg_play_depth, ((uint32_t)c[5] << 8) | c[6]);
+            DBG_LOG("DBG the next streams' %{public}s depth: %u (0: the driver's own)",
+                    c[0] == SIXTY_CMD_DBG_CAPDEPTH ? "capture" : "playback", ((uint32_t)c[5] << 8) | c[6]);
+            return 0;
+        case SIXTY_CMD_DBG_CAPLEAD:
+            atomic_store(&dbg_cap_lead, c[5]);
+            DBG_LOG("DBG the next streams' capture lead: %u frames (0: the driver's 32)", c[5]);
+            return 0;
+        case SIXTY_CMD_DBG_LOSE:
+            if (len < 7) return kAudioHardwareBadPropertySizeError;
+            atomic_store(&dbg_lose_ms, ((uint32_t)c[5] << 8) | c[6]);
+            DBG_LOG("DBG the next capture request skips %u USB frames", atomic_load(&dbg_lose_ms));
             return 0;
         case SIXTY_CMD_DBG_RESERVE:
             atomic_store(&dbg_reserve, (int8_t)c[5]);
@@ -3747,7 +3872,7 @@ static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
             us < IN_SAFETY_MIN_US || us > IN_SAFETY_MAX_US) return kAudioHardwareIllegalOperationError;
         if (atomic_load(&g_io_running)) return kAudioHardwareIllegalOperationError;
         atomic_store(&g_in_safety_set_us, us == in_safety_auto() ? 0 : us);   /* what the driver would choose: leave it to it */
-        atomic_store(&g_early_state, EARLY_UNKNOWN);
+        atomic_store(&g_early_state, atomic_load(&g_late_input) ? EARLY_NONE : EARLY_UNKNOWN);   /* judged again, where it can be */
         in_safety_save();
         LOG("Input safety offset setting: %.1f ms", us / 1000.0);
         relist_if_safety_changed();

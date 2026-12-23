@@ -1,6 +1,6 @@
 #!/bin/bash
-# runthrough.sh [--no-kit] [--package FILE] — the 0.1.0 run-through on a Mac with no Sixty-series mixer, in one terminal window
-# with one sudo prompt (docs/TEST-DESIGN.md, goal 1a; docs/RELEASE-0.1.0.md, items 1 and 2). It:
+# runthrough.sh [--no-kit] [--package FILE] — the run-through on a Mac with no Sixty-series mixer, in one terminal window
+# with one sudo prompt (docs/TEST-DESIGN.md, goal 1a). It:
 #   1. builds the debug run-through package and the release package (make package-sim, make package; with
 #      --package, FILE is the release package, such as the committed one a release ships, and isn't built), and
 #      takes a read-only snapshot of what the packages touch;

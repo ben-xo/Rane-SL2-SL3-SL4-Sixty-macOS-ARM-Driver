@@ -1,5 +1,5 @@
-// startcheck <device> <out-ch> <in-ch> [runs]   (device: "mixer", or a name; a channel by number or by
-// its name on the device)
+// startcheck <device> <out-ch> <in-ch> [runs]   (the device as common.h's find() takes it; a channel by number or
+// by its name on the device)
 // Stale audio at stream start: plays a 440 Hz tone on output <out-ch> for half a second, stops, then
 // starts a new stream that plays silence and records input <in-ch> for 0.3 s, and counts the recorded
 // frames that carry signal. With a loopback from that output to that input, any signal in the second
@@ -73,17 +73,18 @@ int main(int argc, char **argv) {
     AudioObjectID d = find(argv[1]);
     if (!d) { printf("RESULT: FAILED: device \"%s\" not found\n", argv[1]); return 1; }
     stop_if_device_changes(d, "startcheck");   // a replug or a rate change stops it (run.h)
+    setvbuf(stdout, NULL, _IOLBF, 0);   // each run's line as it ends, even through a pipe
+    g_out = (int)channel_arg(d, kAudioObjectPropertyScopeOutput, argv[2]) - 1;
+    g_in = (int)channel_arg(d, kAudioObjectPropertyScopeInput, argv[3]) - 1;
     int runs = argc > 4 ? atoi(argv[4]) : 10, bad = 0;
     if (runs < 1) runs = 1;
     // The tone's channel must be one of the device's outputs, and the recorded one one of its inputs.
-    UInt32 out = channel_arg(d, kAudioObjectPropertyScopeOutput, argv[2]);
-    UInt32 in = channel_arg(d, kAudioObjectPropertyScopeInput, argv[3]);
-    if (!out || !in) {
+    UInt32 nout = device_channels(d, kAudioObjectPropertyScopeOutput), nin = device_channels(d, kAudioObjectPropertyScopeInput);
+    if (g_out < 0 || (UInt32)g_out >= nout || g_in < 0 || (UInt32)g_in >= nin) {
         printf("RESULT: FAILED: \"%s\" is not one of the device's %u outputs, or \"%s\" one of its %u inputs\n",
-               argv[2], device_channels(d, kAudioObjectPropertyScopeOutput), argv[3], device_channels(d, kAudioObjectPropertyScopeInput));
+               argv[2], nout, argv[3], nin);
         return 1;
     }
-    g_out = (int)out - 1; g_in = (int)in - 1;
     AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     UInt32 s = sizeof g_sr; AudioObjectGetPropertyData(d, &ra, 0, NULL, &s, &g_sr);
     size_t min_frames = (size_t)(0.2 * g_sr);

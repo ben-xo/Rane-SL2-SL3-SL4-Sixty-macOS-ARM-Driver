@@ -1,7 +1,8 @@
 ========================================================================
-       DRIVER RANE SERIE SIXTY PARA MAC (APPLE SILICON M1 / M2 / M3 / M4)
+  DRIVER DE MACOS PARA LA SERIE SIXTY DE RANE (APPLE SILICON E INTEL)
           Sixty-One, Sixty-Two (y Sixty-Two Z), Sixty-Four, Sixty-Eight
-       Basado en los drivers Rane SL de pepelee (PPLEE), @pepeleedj
+       Basado en los drivers Rane SL de pepelee (PPLEE), @pepeleedj,
+                         y Ben XO, @benxo
 ========================================================================
 
 English: README.txt, in the folder above.
@@ -19,7 +20,9 @@ ANTES DE EMPEZAR
 - Mantén bajos el master, la cabina y los auriculares del mezclador.
 - Si el driver original de Rane está instalado, el instalador lo quita:
   este driver lo sustituye. Para desinstalar, haz doble clic en
-  "Desinstalar.command", en esta carpeta.
+  "Desinstalar.command", en esta carpeta. macOS guarda los ajustes del
+  driver (el margen de seguridad de entrada, los canales MIDI y el beat
+  clock), así que una instalación posterior empieza con ellos.
 
 
 INICIO RÁPIDO: PROBAR CON TU MEZCLADOR
@@ -71,6 +74,8 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
   inglés). Para cuando algo falla: sin preguntas, un archivo de texto en
   el Escritorio para adjuntar a un "Bug report". También funciona antes
   de instalar.
+- Ejecuta uno de esos dos, no ambos: el zip del kit de pruebas ya
+  incluye el diagnóstico.
 - Panel-de-Control.command muestra el estado del mezclador (la app
   Sixty Control Panel).
 Issues en GitHub: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
@@ -271,6 +276,15 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
 - Con dos puertos USB (Sixty-Two, Sixty-Four, Sixty-Eight), cada Mac ve
   el mezclador por el puerto al que está conectado. Un solo mezclador
   por Mac.
+- En un Mac antiguo cuyo USB es solo USB 2 (sin puertos USB 3, como un
+  MacBook Air de 2010), el driver da por sí solo más tiempo a la entrada (un
+  margen de seguridad de entrada de 6 ms). Ahí, el trabajo de fondo que
+  mueve mucha memoria (exportar un vídeo, copiar un archivo grande, muchas
+  pestañas del navegador con vídeo) puede causar cortes breves en la
+  entrada, que Serato en REL oye como un corte y un pequeño desfase que se
+  queda. Cierra ese trabajo mientras pinchas. Un margen más largo no ayuda;
+  otras apps que ocupan el procesador no molestan. (Medido con una Rane
+  SL 2, que comparte el motor de este driver, en un MacBook Air de 2010.)
 
 
 6. PROBAR E INFORMAR
@@ -302,5 +316,6 @@ proyecto en GitHub (en inglés).
 ========================================================================
   Basado en los drivers Rane SL: idea original y proyecto por
   pepelee (PPLEE), Instagram https://www.instagram.com/pepeleedj/
-  (@pepeleedj); motor de audio y arquitectura CoreAudio por Ben XO.
+  (@pepeleedj); motor de audio y arquitectura CoreAudio por Ben XO,
+  Instagram https://www.instagram.com/benxo/ (@benxo).
 ========================================================================

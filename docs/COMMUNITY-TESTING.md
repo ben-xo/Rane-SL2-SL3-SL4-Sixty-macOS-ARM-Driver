@@ -14,8 +14,8 @@ A tester runs one command, `sixtydiag`, or double-clicks `Diagnostic-Capture.com
 for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report; English only,
 `docs/LOCALISATION.md`) from the download, which runs the download's own copy, so it
 works before the driver is installed. It is `tools/sixtydiag.sh`. It needs no `sudo`, sends nothing to the mixer except the read-only queries `sixtydump` already makes, and
-writes one plain-text file to the Desktop: `rane-sixty-diagnostic-<date>-<time>.txt`. It then opens the
-file and says: "read it, then drag it into your GitHub issue".
+writes one plain-text file to the Desktop: `rane-sixty-diagnostic-<date>-<time>.txt`. It then says to drag it
+into the GitHub issue, and opens a Finder window with the file selected, as the test kit does with its zip.
 
 **What it collects:**
 - first, the firmware: the mixer's model, whether it runs its firmware or its updater (bcdDevice), and the
@@ -198,7 +198,8 @@ Ben's answers to this design's questions (2026-12-03):
 ## 8. The test kit
 
 `sixtykit` (`tools/kit/`), run by double-clicking `Test-Kit.command` (in Spanish, `Español/Pruebas.command`) or from Terminal.
-Tested on one Sixty-Four so far (#8: kit 0.1.1); the other models have never been tried.
+Tested on one Sixty-Four so far (#8: kit 0.1.1); a Sixty-Eight has run the driver (#11: 0.2.0) but not the kit, and the
+Sixty-One and Sixty-Two have never been tried.
 
 **Two roles in one run.**
 - **It checks what is built**, step by step, as `make hwtest` does: the driver's status, the read-only

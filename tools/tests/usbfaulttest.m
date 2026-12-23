@@ -9,6 +9,8 @@
 //      isn't counted as sent too little.
 //   4. The input safety offset on a USB 2 (EHCI) controller: the driver's choice, somebody's own, and no early read.
 //   5. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
+//   6. The test hooks (sixtydbg's capture and playback depth and playback reserve): a release build refuses them; a debug
+//      build (make faulttest builds both) applies them from the next stream.
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
@@ -21,7 +23,14 @@ typedef void (^Done)(IOReturn, NSUInteger);
 static const char *throw_at = "";   // the method that throws
 static int thrown;                  // how often it did
 static bool frames_stuck;           // the frame number never changes
+static int frame_asks;              // calls of frameNumberWithTime:
 static uint64_t frame_zero;         // host time at which the stand-in's frame 1000 starts
+static Done hid_read_done;          // the HID read last queued: its completion, for the test to run
+static uint64_t refuse_ahead;       // the capture pipe refuses a request further ahead than this many frames (0: none)
+static int cap_ok, cap_refused;     // capture requests the stand-in took, and refused
+static uint64_t refuse_play_ahead;  // the playback pipe refuses a request further ahead than this many frames (0: none)
+static int play_ok, play_refused;   // playback requests the stand-in took (their frames in play_f), and refused
+static uint64_t play_f[512];
 
 static void maybe_throw(SEL s) {
     if (strcmp(sel_getName(s), throw_at)) return;
@@ -32,9 +41,33 @@ static void maybe_throw(SEL s) {
 @interface Standin : NSObject
 @end
 @implementation Standin
-- (BOOL)enqueueIORequestWithData:(NSMutableData *)b completionTimeout:(NSTimeInterval)t error:(NSError **)e completionHandler:(Done)h { maybe_throw(_cmd); return YES; }
+- (BOOL)enqueueIORequestWithData:(NSMutableData *)b completionTimeout:(NSTimeInterval)t error:(NSError **)e completionHandler:(Done)h {
+    maybe_throw(_cmd);
+    if ((id)self == (id)g_hpipe_in) hid_read_done = h;
+    return YES;
+}
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)b transactionList:(void *)l transactionListCount:(NSUInteger)n firstFrameNumber:(uint64_t)f
-                         options:(NSUInteger)o error:(NSError **)e completionHandler:(id)h { maybe_throw(_cmd); return YES; }
+                         options:(NSUInteger)o error:(NSError **)e completionHandler:(id)h {
+    maybe_throw(_cmd);
+    if ((id)self == (id)g_ppipe) {
+        if (refuse_play_ahead && f > [self frameNumberWithTime:NULL] + refuse_play_ahead) {
+            play_refused++;
+            if (e) *e = [NSError errorWithDomain:NSOSStatusErrorDomain code:kIOReturnBadArgument userInfo:nil];
+            return NO;
+        }
+        if (play_ok < 512) play_f[play_ok] = f;
+        play_ok++;
+        return YES;
+    }
+    if ((id)self != (id)g_cpipe) return YES;
+    if (refuse_ahead && f > [self frameNumberWithTime:NULL] + refuse_ahead) {
+        cap_refused++;
+        if (e) *e = [NSError errorWithDomain:NSOSStatusErrorDomain code:kIOReturnBadArgument userInfo:nil];
+        return NO;
+    }
+    cap_ok++;
+    return YES;
+}
 - (BOOL)sendIORequestWithData:(NSMutableData *)b bytesTransferred:(NSUInteger *)n completionTimeout:(NSTimeInterval)t error:(NSError **)e { maybe_throw(_cmd); return NO; }
 - (BOOL)clearStallWithError:(NSError **)e { maybe_throw(_cmd); return YES; }
 - (BOOL)abortWithError:(NSError **)e { maybe_throw(_cmd); return YES; }
@@ -44,6 +77,7 @@ static void maybe_throw(SEL s) {
 - (NSMutableData *)ioDataWithCapacity:(NSUInteger)n error:(NSError **)e { maybe_throw(_cmd); return [NSMutableData dataWithLength:n]; }
 - (uint64_t)frameNumberWithTime:(uint64_t *)t {
     maybe_throw(_cmd);
+    frame_asks++;
     uint64_t now = mach_absolute_time();
     if (t) *t = now;
     return 1000 + (frames_stuck ? 0 : (uint64_t)((double)(now - frame_zero) / ticks_per_ms()));
@@ -142,6 +176,11 @@ int main(void) { @autoreleasepool {
         usb_close_all();
         pthread_mutex_unlock(&g_mutex);
         check(open && thrown && all_unlocked() && nothing_held(), "an unplug with nothing streaming lets go of everything", idle[i]);
+        // The HID read queued before it completes after (with a report, as the mixer can send one): nothing of the closed
+        // connection is read (its buffer is gone).
+        Done done = hid_read_done; hid_read_done = nil;
+        if (done) dispatch_sync(g_q, ^{ done(kIOReturnSuccess, HID_REPORT_LEN); });
+        check(done && all_unlocked() && nothing_held(), "  and the HID read it had queued completes after it, harmlessly", idle[i]);
         check(stream_runs(), "  and the next stream starts", "");
     }
 
@@ -259,6 +298,51 @@ int main(void) { @autoreleasepool {
     in_safety_apply();
     g_host = NULL;
 
+    // The capture queue on a USB 3 controller: 256 requests, so a completion stall up to about 250 ms loses no input. One the
+    // controller refuses as too far ahead (here, more than 150 frames) waits until it is 64 ahead and is asked for once more,
+    // not every 2 ms; all 256 are queued in the end (the stand-in completes none). The same on a USB 2 (EHCI) controller.
+    throw_at = ""; plug_in(); atomic_store(&g_late_input, false);
+    refuse_ahead = 150; cap_ok = cap_refused = 0;
+    bool deep = SIXTY_StartIO(NULL, kObjDevice, 7) == 0;
+    int took = cap_ok, refused = cap_refused;
+    usleep(400 * 1000);
+    check(deep && took + refused == 256 && refused > 0 && cap_refused == refused && cap_ok == 256,
+          "capture on a USB 3 controller: 256 requests, those refused as too far ahead asked for once more, later", "");
+    printf("      %d taken at once, %d refused as too far ahead and taken later\n", took, refused);
+    SIXTY_StopIO(NULL, kObjDevice, 7);
+    refuse_ahead = 0; cap_ok = 0;
+    plug_in(); atomic_store(&g_late_input, true);
+    bool shallow = SIXTY_StartIO(NULL, kObjDevice, 7) == 0;
+    check(shallow && cap_ok == CAP_NXF, "  and on a USB 2 (EHCI) controller: 256", "");
+    SIXTY_StopIO(NULL, kObjDevice, 7);
+    atomic_store(&g_late_input, false);
+
+    // Playback on a USB 3 controller: 256 ms queued, so a stall up to about 250 ms doesn't empty it. A slot the controller
+    // refuses as too far ahead (here, more than 150 frames) gives its frame back and stays out, once: the frames queued follow
+    // on with none left without a transfer, and so do their positions. The same on a USB 2 (EHCI) controller.
+    throw_at = ""; plug_in(); atomic_store(&g_late_input, false);
+    refuse_play_ahead = 150; play_ok = play_refused = 0;
+    bool streams = SIXTY_StartIO(NULL, kObjDevice, 7) == 0;
+    dp_start(atomic_load(&g_stream_gen));
+    bool in_a_row = play_ok > 0 && play_ok <= 512;
+    for (int i = 1; in_a_row && i < play_ok; i++) in_a_row = play_f[i] == play_f[0] + (uint64_t)i;
+    bool follow_on = in_a_row;
+    for (int i = 1; follow_on && i < play_ok; i++) {
+        uint64_t a, b; uint16_t oa[PLAY_PKTS + 1], ob[PLAY_PKTS + 1]; uint8_t *ba, *bb;
+        follow_on = dp_entry_get(play_f[i - 1], &a, oa, &ba) && dp_entry_get(play_f[i], &b, ob, &bb) && b == a + oa[PLAY_PKTS];
+    }
+    printf("      %d playback requests taken, %d refused as too far ahead\n", play_ok, play_refused);
+    check(streams && play_ok + play_refused == DP_SLOTS && play_refused > 0 && in_a_row && follow_on,
+          "playback on a USB 3 controller: 256 slots, those too far ahead left out once, the frames and positions in a row", "");
+    SIXTY_StopIO(NULL, kObjDevice, 7);
+    refuse_play_ahead = 0; play_ok = 0;
+    plug_in(); atomic_store(&g_late_input, true);
+    bool shallow_play = SIXTY_StartIO(NULL, kObjDevice, 7) == 0;
+    dp_start(atomic_load(&g_stream_gen));
+    check(shallow_play && play_ok == DP_SLOTS, "  and on a USB 2 (EHCI) controller: 256", "");
+    SIXTY_StopIO(NULL, kObjDevice, 7);
+    atomic_store(&g_late_input, false);
+
     // The mixer's playback reserve: at 48 kHz, 6 samples a packet. A stream's first two packets carry one more each, the
     // steering then holds sent - captured at the reserve, and the latency reported has it.
     clk_reset();
@@ -269,6 +353,42 @@ int main(void) { @autoreleasepool {
     check(DP_RESERVE == 2 && first[0] == 7 && first[1] == 7 && sum == 6 * 6 + DP_RESERVE && g_dp_reserve_left == 0,
           "a stream's first packets carry the reserve, two samples, one each", "");
     check(out_latency_frames() == 72 + DP_RESERVE, "and the output latency reported has it", "");
+
+    // The test hooks, sent as sixtydbg sends them: a 'sixh' command from SIXTY_CMD_DEBUG_FIRST up, its arguments from byte 5.
+    // A release build refuses them, and the next stream is the driver's own. A debug build's capture depth (0xF0), playback
+    // depth (0xFC) and playback reserve (0xF8) take effect from the next stream, and 0 gives the driver's own back.
+    #define HOOK(...) ({ uint8_t c_[] = { __VA_ARGS__ }; CFDataRef d_ = CFDataCreate(NULL, c_, sizeof c_); \
+        AudioObjectPropertyAddress ha_ = { kSixtyPropHIDCommand, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain }; \
+        OSStatus s_ = SIXTY_SetPropertyData(NULL, kObjDevice, 1, &ha_, 0, NULL, sizeof d_, &d_); CFRelease(d_); s_; })
+    #define CAP_REQUESTS() ({ throw_at = ""; plug_in(); atomic_store(&g_late_input, false); cap_ok = 0; \
+        bool r_ = SIXTY_StartIO(NULL, kObjDevice, 7) == 0; int n_ = cap_ok; SIXTY_StopIO(NULL, kObjDevice, 7); r_ ? n_ : -1; })
+    #define PLAY_SLOTS() ({ throw_at = ""; plug_in(); atomic_store(&g_late_input, false); play_ok = 0; \
+        bool r_ = SIXTY_StartIO(NULL, kObjDevice, 7) == 0; if (r_) dp_start(atomic_load(&g_stream_gen)); int n_ = play_ok; \
+        SIXTY_StopIO(NULL, kObjDevice, 7); r_ ? n_ : -1; })
+#if SIXTY_DEBUG
+    check(HOOK(SIXTY_CMD_DBG_CAPDEPTH, 0, 0, 0, 0, 0, 64) == 0 && CAP_REQUESTS() == 64, "debug: capture depth 64 (0xF0): the next stream queues 64 capture requests", "");
+    check(HOOK(SIXTY_CMD_DBG_CAPDEPTH, 0, 0, 0, 0, 0, 0) == 0 && CAP_REQUESTS() == CAP_NXF, "  and 0: the driver's own, 256", "");
+    check(HOOK(SIXTY_CMD_DBG_PLAYDEPTH, 0, 0, 0, 0, 0, 64) == 0 && PLAY_SLOTS() == 64, "debug: playback depth 64 (0xFC): the next stream queues 64 playback transfers", "");
+    check(HOOK(SIXTY_CMD_DBG_PLAYDEPTH, 0, 0, 0, 0, 0, 0) == 0 && PLAY_SLOTS() == DP_SLOTS, "  and 0: the driver's own, 256", "");
+    bool reserved = HOOK(SIXTY_CMD_DBG_RESERVE, 0, 0, 0, 0, 2) == 0;
+    clk_reset();
+    dp_anchor(1000);
+    sum = 0;
+    for (int i = 0; i < 6; i++) sum += first[i] = dp_packet_frames();
+    printf("      with 2 more: %d %d %d %d %d %d samples\n", first[0], first[1], first[2], first[3], first[4], first[5]);
+    check(reserved && first[3] == 7 && first[4] == 6 && sum == 6 * 6 + DP_RESERVE + 2 && g_dp_reserve_left == 0,
+          "debug: playback reserve +2 (0xF8): a stream's first four packets carry one more sample each", "");
+    check(HOOK(SIXTY_CMD_DBG_RESERVE, 0, 0, 0, 0, 0) == 0, "  (the reserve given back)", "");
+#else
+    check(HOOK(SIXTY_CMD_DBG_CAPDEPTH, 0, 0, 0, 0, 0, 64) == kAudioHardwareIllegalOperationError &&
+          HOOK(SIXTY_CMD_DBG_PLAYDEPTH, 0, 0, 0, 0, 0, 64) == kAudioHardwareIllegalOperationError &&
+          HOOK(SIXTY_CMD_DBG_RESERVE, 0, 0, 0, 0, 2) == kAudioHardwareIllegalOperationError,
+          "release: the test hooks are refused", "");
+    check(CAP_REQUESTS() == CAP_NXF && PLAY_SLOTS() == DP_SLOTS, "  and the next stream is the driver's own: 256 capture requests, 256 playback transfers", "");
+#endif
+    #undef HOOK
+    #undef CAP_REQUESTS
+    #undef PLAY_SLOTS
 
     // The input safety offset on a USB 2 (EHCI) controller: the driver's own choice is longer there, somebody's own setting
     // comes first, and nothing is read early. Set as an app sets it.
@@ -295,7 +415,11 @@ int main(void) { @autoreleasepool {
     atomic_store(&g_early_state, EARLY_UNKNOWN);
     early_read_judge();
     check(atomic_load(&g_early_state) == EARLY_NONE, "the early read isn't judged there: it isn't possible", "");
+    check(CHOOSE(8000) == 0 && atomic_load(&g_early_state) == EARLY_NONE,
+          "  and a new setting leaves it so, without a stream (not \"not judged yet\")", "");
+    check(CHOOSE(6000) == 0, "  (the setting given back)", "");
     atomic_store(&g_late_input, false);
+    check(CHOOSE(1500) == 0 && atomic_load(&g_early_state) == EARLY_UNKNOWN, "  on another controller, judged again at the next stream", "");
 
     // The clock from frame numbers. The error: where the driver thinks the bus is, against where the stand-in's is, over 2 s
     // of refreshing as a stream does, at every point of a frame. Within half of the early read's wait (CAP_SETTLE_UF).
@@ -313,13 +437,27 @@ int main(void) { @autoreleasepool {
     }
     printf("      at most %.4f ms out\n", worst);
     check(g_fn_edge_at && worst < limit, "the USB clock from frame numbers is within 0.0625 ms", "");
+    // None found for over 500 ms, and the next look finds none either: the completions that follow at once don't each wait up
+    // to a frame on the USB queue again; one after FN_RETRY_MS does.
+    frames_stuck = true;
+    g_fn_edge_at = mach_absolute_time() - (uint64_t)((FN_OVERDUE_MS + 10) * ticks_per_ms());
+    g_fn_tried_at = 0;
+    dp_ref_from_frames();
+    frame_asks = 0;
+    for (int i = 0; i < 5; i++) dp_ref_from_frames();
+    int at_once = frame_asks;
+    usleep((useconds_t)(FN_RETRY_MS * 1000 + 500));
+    dp_ref_from_frames();
+    printf("      %d frame number calls at the next 5 completions, %d after %.0f ms\n", at_once, frame_asks - at_once, FN_RETRY_MS);
+    check(at_once == 0 && frame_asks > at_once, "an overdue frame start not found: looked for again only after a pause", "");
+    frames_stuck = false;
     frames_stuck = true;
     plug_in();
     check(SIXTY_StartIO(NULL, kObjDevice, 7) != 0 && all_unlocked() && !atomic_load(&g_io_running), "a frame number that never changes: no stream, and an error", "");
     frames_stuck = false;
     check(stream_runs(), "  and the next stream starts", "");
 
-    printf("usbfaulttest: %s\n", failed ? "FAIL" : "PASS");
+    printf("usbfaulttest%s: %s\n", SIXTY_DEBUG ? " (debug build)" : "", failed ? "FAIL" : "PASS");
     fflush(stdout);
     _exit(failed != 0);   // a connect's later checks may still be waiting on the hot-plug queue
 } }

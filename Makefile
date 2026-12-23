@@ -13,7 +13,7 @@ endif
 # -Werror=unguarded-availability: a call that Apple's headers mark as newer than macOS 12 stops the build. What they don't
 # mark, check-macos-calls looks for in the built programs
 OLDEST = -mmacosx-version-min=12.0 -Werror=unguarded-availability
-CFLAGS = -fobjc-arc -O2 $(OLDEST) -DSIXTY_VERSION=\"$(VERSION)\"
+CFLAGS = -fobjc-arc -O2 -Wall $(OLDEST) -DSIXTY_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics, its debug commands and the simulated
 # mixer (plugin/SixtySim.m, docs/SIMULATOR.md), which a release build has none of
 PLUGIN_DEFS = $(if $(DEBUG),-DSIXTY_DEBUG=1 $(SIMDATA_INC))
@@ -71,10 +71,13 @@ reporttest:
 	tools/tests/reporttest
 
 # faulttest: the driver against a stand-in mixer whose USB calls throw: no lock stays held, and the next stream starts; and
-# its USB clock on macOS 12 to 15, from frame numbers (tools/tests/usbfaulttest.m)
-faulttest:
+# its USB clock on macOS 12 to 15, from frame numbers (tools/tests/usbfaulttest.m). Built twice, release and debug: the
+# debug build also runs the cases for its test hooks, and the release build checks that it refuses them
+faulttest: $(SIMDATA_H)
 	$(CC) $(ARCH) $(CFLAGS) -fobjc-arc-exceptions -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/usbfaulttest.m -o tools/tests/usbfaulttest
 	tools/tests/usbfaulttest
+	$(CC) $(ARCH) $(CFLAGS) -fobjc-arc-exceptions -Wall -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/usbfaulttest.m -o tools/tests/usbfaulttest-debug
+	tools/tests/usbfaulttest-debug
 
 # miditest: host-side checks of the MIDI driver's byte handling, no mixer needed (tools/tests/miditest.c);
 # both slices are built, and the one for this Mac runs
@@ -257,8 +260,8 @@ validate: panel dump apitest latency
 validate-together:
 	tools/validate-together.sh "$(CURDIR)" $(WITH) $(ARGS)
 
-# the 0.1.0 run-through on a Mac with no mixer, in one window with one sudo prompt (tools/runthrough.sh;
-# docs/RELEASE-0.1.0.md, items 1 and 2): it builds both packages, installs the debug run-through package and
+# the run-through on a Mac with no mixer, in one window with one sudo prompt (tools/runthrough.sh;
+# docs/TEST-DESIGN.md, goal 1a): it builds both packages, installs the debug run-through package and
 # walks through the simulated mixer (sixtysim's scripts, the control panel, the test kit), uninstalls it, then
 # installs and checks the release package and uninstalls it, and compares a snapshot of the Mac before and
 # after. It restarts coreaudiod and MIDIServer at each install and uninstall. ARGS="--no-kit" leaves out the kit;
@@ -291,7 +294,7 @@ flashargstest:
 	tools/firmware/test-rane-attached.sh
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/reporttest tools/tests/usbfaulttest tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/reporttest tools/tests/usbfaulttest tools/tests/usbfaulttest-debug tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
 .PHONY: hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest

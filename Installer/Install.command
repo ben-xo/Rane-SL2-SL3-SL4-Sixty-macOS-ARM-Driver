@@ -20,12 +20,14 @@ msg "   RANE SIXTY-SERIES DRIVER INSTALLER                     " \
     "   INSTALADOR DRIVER RANE SERIE SIXTY                     "
 msg "   Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight       " \
     "   Sixty-One, Sixty-Two, Sixty-Four y Sixty-Eight         "
-msg "   (Apple Silicon M1/M2/M3/M4 and Intel)                  " \
-    "   (Apple Silicon M1/M2/M3/M4 e Intel)                    "
-msg "   Built on the Rane SL drivers by pepelee (PPLEE)        " \
-    "   Basado en los drivers Rane SL de pepelee (PPLEE)       "
+msg "   (Apple Silicon and Intel)                              " \
+    "   (Apple Silicon e Intel)                                "
+msg "   Built on the Rane SL drivers by pepelee and Ben XO     " \
+    "   Basado en los drivers Rane SL de pepelee y Ben XO      "
 msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
     "   Instagram: https://www.instagram.com/pepeleedj/        "
+msg "   Instagram: https://www.instagram.com/benxo/            " \
+    "   Instagram: https://www.instagram.com/benxo/            "
 echo "=========================================================="
 echo ""
 msg "This is a test build: with your mixer, it may not work yet. If it doesn't work," \
@@ -69,9 +71,18 @@ msg " - The audio engine (coreaudiod) has been restarted. So has the MIDI server
     " - Se ha reiniciado el motor de audio (coreaudiod). También el servidor MIDI (MIDIServer)."
 msg " - If Rane's original driver was installed, it has been removed." \
     " - Si estaba instalado el driver original de Rane, se ha eliminado."
-msg " - No restart needed, except on an Intel Mac that had" \
-    " - No hace falta reiniciar el Mac, salvo en un Mac Intel que"
-msg "   Rane's original driver loaded." \
-    "   tuviera cargado el driver original de Rane."
+# Rane's own kexts (com.rane.driver.sixtyone, .sixtytwo, .sixtyfour and .sixtyeight in its 2.0.0b3), on an Intel Mac: the
+# installer unloads them where it can, and only a restart takes out one still loaded. Checked here, so the notice is definite.
+rane_kext=""
+for id in com.rane.driver.sixtyone com.rane.driver.sixtytwo com.rane.driver.sixtyfour com.rane.driver.sixtyeight; do
+    kmutil showloaded --list-only -b "$id" 2>/dev/null | grep -q "$id" && rane_kext=$id
+done
+if [ -n "$rane_kext" ]; then
+    msg " - Restart the Mac now: Rane's original driver is still loaded." \
+        " - Reinicia el Mac ahora: el driver original de Rane sigue cargado."
+else
+    msg " - No restart needed." \
+        " - No hace falta reiniciar el Mac."
+fi
 echo ""
 read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

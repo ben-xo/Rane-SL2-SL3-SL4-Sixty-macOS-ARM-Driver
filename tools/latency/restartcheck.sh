@@ -4,22 +4,24 @@
 # them all; and what each stop left behind must pass tools/stoplog.sh's rule, the one validate's driver-log
 # check uses (a debug build logs the counts it reads).
 # Works with release and debug builds. It measures at the device's rate as it finds it, read once at the
-# start (the mixers run at 48 kHz only), and on the device it finds at the start: a replug during the run
-# isn't followed. Exit status 0 = pass, 1 = fail, 2 = not run (no device, or no driver host): no result
-# either way.
+# start: a rate change during the run isn't followed. Exit status 0 = pass, 1 = fail, 2 = not run (no
+# device, or no driver host): no result either way.
 S=$(dirname "$0")
 B="$S/bin"                                   # built by: make latency
-DEV=${SL_DEVICE:-mixer}                      # the device: "mixer" (the attached Sixty-series mixer) or a name
-SUBSYS=${SL_LOG_SUBSYSTEM:-com.rane.sixty}     # the driver's os_log subsystem
-LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-1}}     # the output the loop starts from: 1 = Deck 1 Out L (hwtest sets it)
-LOOP_IN=${SL_LOOP_IN:-${SL_LOOP_CH:-11}}      # the input it comes back on: 11 = Record In L, through the record bus
-BUNDLE=${SL_DRIVER_BUNDLE:-SixtyDevice.driver} # the driver's bundle: its host is "Core Audio Driver (<bundle>)"
+. "$S/../device.sh"                          # the device's facts: DEV, SUBSYS, LOG_TAG, DRIVER_BUNDLE, UNIT
+# The loop: hwtest sets it. By itself, the output is hwtest's device block's LOOP_CH, and the input its LOOP_IN_CH
+# where the loop comes back on another channel (the block sets it only then), else the same channel.
+LOOP_CH=$(sed -n '/^# =====/,/^# =====/s/^LOOP_CH=\([0-9]*\).*/\1/p' "$S/../hwtest.sh")
+LOOP_IN_CH=$(sed -n '/^# =====/,/^# =====/s/^LOOP_IN_CH=\([0-9]*\).*/\1/p' "$S/../hwtest.sh")
+LOOP_OUT=${SL_LOOP_OUT:-${SL_LOOP_CH:-$LOOP_CH}}
+LOOP_IN=${SL_LOOP_IN:-${SL_LOOP_CH:-${LOOP_IN_CH:-$LOOP_OUT}}}
+BUNDLE=${SL_DRIVER_BUNDLE:-$DRIVER_BUNDLE}   # the driver's bundle: its host is "Core Audio Driver (<bundle>)"
 start=$(date '+%Y-%m-%d %H:%M:%S')
 fail=0
 # The device, and its rate, read once. No device is "not run", not a failure.
 rate=$("$B/setrate" "$DEV" 2>/dev/null | grep -oE '[0-9]{5,6}' | head -1)
-[ -n "$rate" ] || { echo "not run: no \"$DEV\" device (is the mixer connected, and the driver loaded?)"; exit 2; }
-echo "$DEV at $rate Hz (read once: a rate change or a replug during the run isn't followed)"
+[ -n "$rate" ] || { echo "not run: no \"$DEV\" device (is the $UNIT connected, and the driver loaded?)"; exit 2; }
+echo "$DEV at $rate Hz (read once: a rate change during the run isn't followed)"
 # The driver's host process before the streams (a crash in the driver restarts it: driver-host.sh). None
 # means the driver isn't loaded: "not run" too.
 host=$("$S/driver-host.sh" "$BUNDLE") || { echo "not run: the driver's host process wasn't found (is the driver loaded?)"; exit 2; }
@@ -36,7 +38,7 @@ done
 sleep 1
 all=$(/usr/bin/log show --start "$start" --style compact --predicate "subsystem == \"$SUBSYS\"" 2>&1) \
     || { echo "FAIL: the system log couldn't be read: $(echo "$all" | tail -1)"; exit 1; }
-log=$(echo "$all" | grep -E 'Deep-schedule playback started|Failed to claim|enqueue refused|dp result' | sed -E 's/.*\] \[SIXTY\] //')
+log=$(echo "$all" | grep -E 'Deep-schedule playback started|Failed to claim|enqueue refused|dp result' | sed -E "s/.*\\] \\[$LOG_TAG\\] //")
 echo "$log"
 # Pass only if all three streams started, none failed to claim, and no enqueue was refused.
 [ "$(echo "$log" | grep -c 'Deep-schedule playback started')" -ge 3 ] || { echo "FAIL: fewer than 3 streams started"; fail=1; }
@@ -48,7 +50,7 @@ if [ -n "$host" ]; then
         || { echo "FAIL: the driver's host process restarted (pid $host -> ${host2:-gone})"; fail=1; }
 fi
 # What each stop left behind, by tools/stoplog.sh's rule (validate's driver-log check uses the same): no
-# failed abort with the box attached, and every transfer still queued after the second abort completed within
+# failed abort with the device attached, and every transfer still queued after the second abort completed within
 # 30 ms of the release. A release build logs only failed aborts here.
 stops=$(echo "$all" | "$S/../stoplog.sh") && echo "$stops" || { echo "FAIL: $stops"; fail=1; }
 [ $fail = 0 ] && echo "PASS" || echo "FAIL"

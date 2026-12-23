@@ -83,12 +83,14 @@ name: "one SL 2", "two SL 3s"; in Spanish the name has no plural: "una SL 2", "d
 | Gigs | Never test before a gig. | Nunca pruebes antes de una actuación. |
 | Levels | Keep the mixer's master, booth and headphone levels low. | Mantén bajos el master, la cabina y los auriculares del mezclador. |
 | Restart, in the files and commands | No restart needed, except on an Intel Mac that had Rane's original driver loaded. | No hace falta reiniciar el Mac, salvo en un Mac Intel que tuviera cargado el driver original de Rane. |
+| Restart, where a command has just checked for Rane's driver | Restart the Mac now: Rane's original driver is still loaded. Or: No restart needed. | Reinicia el Mac ahora: el driver original de Rane sigue cargado. O: No hace falta reiniciar el Mac. |
 | Restart, on the installer's pages | No restart needed, unless Rane's old driver is still loaded on an Intel Mac. | No hace falta reiniciar el Mac, salvo que el driver antiguo de Rane siga cargado en un Mac Intel. |
 | The audio engine | The audio engine (coreaudiod) restarts by itself. | El motor de audio (coreaudiod) se reinicia solo. |
 | The audio engine, in a command's report of what it has just done | The audio engine (coreaudiod) has been restarted. | Se ha reiniciado el motor de audio (coreaudiod). |
 | Rane's driver | If Rane's original driver is installed, the installer removes it: this driver replaces it. | Si el driver original de Rane está instalado, el instalador lo quita: este driver lo sustituye. |
 | The diagnostic | For when something's wrong: about `<N>` s, no questions, one text file on your Desktop to attach to a Bug report. | Para cuando algo falla: unos `<N>` s, sin preguntas, un archivo de texto en el Escritorio para adjuntar a un "Bug report". |
 | The diagnostic, not yet timed on this model | For when something's wrong: no questions, one text file on your Desktop to attach to a Bug report. | Para cuando algo falla: sin preguntas, un archivo de texto en el Escritorio para adjuntar a un "Bug report". |
+| Which to run, the test kit or the diagnostic | Run one of the two, not both: the test kit's zip has the diagnostic in it. | Ejecuta uno de los dos, no ambos: el zip del kit de pruebas ya incluye el diagnóstico. |
 | Skipping a question | Press Return without typing anything to skip a question. | Pulsa Retorno sin escribir nada para saltar una pregunta. |
 | Attaching (issue forms) | I have read what I attach, and it holds nothing I don't want public. | — |
 | Naming controls (issue forms) | Name a control by the text printed on the `<model>`. | — |

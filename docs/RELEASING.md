@@ -154,7 +154,7 @@ D=$(mktemp -d)
 git show $C:Installer/RaneSixty-macOS-Universal.pkg > $D/RaneSixty-macOS-Universal.pkg
 git show $C:Rane-Sixty-Installer-macOS-Universal.zip > $D/Rane-Sixty-Installer-macOS-Universal.zip
 export GAPS=''
-{ echo '**Tested on one Sixty-Four so far** (#8), with 0.1.1: the driver changes since then haven'"'"'t been tried on a mixer. The Sixty-One, Sixty-Two and Sixty-Eight have never been tried, nor any mixer on macOS 12 to 15 or on an Intel Mac. Never test before a gig. Nor on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels low. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
+{ echo '**Tested on one Sixty-Four and one Sixty-Eight so far** (#8, with 0.1.1; #11, with 0.2.0). The Sixty-One and Sixty-Two have never been tried, nor any mixer on macOS 12 to 15 or on an Intel Mac. Never test before a gig. Nor on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels low. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
   echo
   echo '**Quick start: testing with your mixer**'
   echo '1. Download `Rane-Sixty-Installer-macOS-Universal.zip` below and double-click it. In the `Rane-Sixty-Installer` folder, double-click `Install.command` and approve it when macOS asks (with your Mac'"'"'s password or Touch ID). The first time, macOS blocks it (see below); it then unblocks the rest of the folder.'

@@ -28,8 +28,9 @@ stands for the driver's name: `SL2`, `SL3`, `SL4` or `Sixty`.
   `es`, `es-419`, `es-ES`, `de, es`, `fr, es`, `es, en` and `it-IT, es-ES` gave the Spanish title; `fr`,
   `pt-BR`, `de, fr`, `en, es` and `de, en-GB, es` the English one [measured: macOS 27, the Sixty-series
   package, 2026-12-03; the SL 2's package gave the same, measured by its maintainers]. CFBundle's own
-  matching (`CFBundleCopyLocalizationsForPreferences`) gives the same answer in every case. Installer.app
-  uses the same lookup [inferred]; its window wasn't opened.
+  matching (`CFBundleCopyLocalizationsForPreferences`) gives the same answer in every case. Installer.app's
+  window follows it too: Spanish on a Spanish macOS 26.5.2 [reported: SL 3 #35], English on an English macOS
+  27.0.1 [measured: an SL 3 kit run, 2026-12-09].
   - When measuring, read the setting back and wait before running `installer`. Run straight after
     `defaults write`, it can still see the previous setting, which made an earlier measurement here
     report `de, es` as English.
@@ -98,7 +99,8 @@ stands for the driver's name: `SL2`, `SL3`, `SL4` or `Sixty`.
 - `README.txt` says in one line at the top that the Spanish instructions and commands are in `Español`.
   `LEEME.txt` opens, under its title, with "English: README.txt, in the folder above.", and lists its own
   folder's commands. Each names the other.
-- Near the top of each, **"Which one do I run?"** (`¿Cuál ejecuto?`) says what each command is for, how long
+- Near the top of each, **"If macOS blocks it"** (`Si macOS lo bloquea`) comes first, as every command is blocked the
+  first time it's opened. Then **"Which one do I run?"** (`¿Cuál ejecuto?`) says what each command is for, how long
   it takes and what to attach where; each command's own first lines say the same.
 - The installer's English pages name `Uninstall.command` and the Spanish ones `Desinstalar.command`, in
   `Español`, and say where each is.
@@ -157,7 +159,7 @@ Not localised; it is English. Doing it would be small but not trivial [read: the
   `docs/UPSTREAM.md`), which quote history. A phrase wrapped onto the next line is found too. Each hit is printed
   as file:line. The shared wording itself is `docs/PHRASES.md`.
 - 16: each file `tools/shared.txt` lists for the driver has the md5 its line gives (of the whole file, of what's
-  outside its device block, or of its ui-lang snippet), and each device block sets the names its `keys` line
+  outside its device block, of its ui-lang snippet, or of a doc without its marked per-device lines), and each device block sets the names its `keys` line
   gives. A changed shared file is a NOTE for a contributor and fails in the maintainers' strict mode
   (`docs/MAINTAINING.md`).
 - 17: no file git tracks cites a source or doc file by line number (`file.m:<n>`, `file.md:<n>-<m>`, `#L<n>`,

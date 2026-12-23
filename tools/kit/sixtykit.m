@@ -34,7 +34,7 @@
 static void help(FILE *f) {
     fprintf(f,
         "sixtykit %s: the Rane Sixty-series community test kit (docs/COMMUNITY-TESTING.md)\n"
-        "Tested on one Sixty-Four so far (#8); the other models have never been tried.\n"
+        "Tested on one Sixty-Four (#8) and one Sixty-Eight (#11) so far; the Sixty-One and Sixty-Two have never been tried.\n"
         "\n"
         "usage: sixtykit [--out DIR] [--level DBFS] [--fresh]\n"
         "       sixtykit --simulate MODEL [--answers FILE] [--out DIR] [--fresh]\n"
@@ -434,8 +434,8 @@ int main(int argc, char **argv) {
 
     /* A real run: say what it is, then find the mixer, asking the tester to connect it if it isn't; if it never comes
        right, the diagnostic is saved instead, to attach to an issue. */
-    printf("%s\n", kit_l(@"Rane Sixty-series test kit: tested on one Sixty-Four so far. Thank you for trying it.",
-                         @"Kit de pruebas Rane serie Sixty: de momento probado con un Sixty-Four. Gracias por probarlo.").UTF8String);
+    printf("%s\n", kit_l(@"Rane Sixty-series test kit: tested on one Sixty-Four and one Sixty-Eight so far. Thank you for trying it.",
+                         @"Kit de pruebas Rane serie Sixty: de momento probado con un Sixty-Four y un Sixty-Eight. Gracias por probarlo.").UTF8String);
     id<KitBackend> be = kit_real_backend();
     NSString *dir = out ? @(out) : [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop"];
     const SixtyModel *sm = sixty_model_for_pid(kit_preflight(be, dir));
