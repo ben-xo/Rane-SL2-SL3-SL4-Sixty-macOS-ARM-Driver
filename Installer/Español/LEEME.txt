@@ -36,7 +36,8 @@ INICIO RÁPIDO: PROBAR CON TU MEZCLADOR
 2. Conecta el mezclador al Mac con su cable USB.
 3. Haz doble clic en Pruebas.command y síguelo hasta el final (unos 18
    min en un Sixty-Four, sin los pasos opcionales).
-4. Ve a https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
+4. Ve a
+   https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
    (hace falta una cuenta gratuita de GitHub), elige el "test report"
    de tu mezclador, rellénalo y arrastra el zip que el kit dejó en tu
    Escritorio.
@@ -77,7 +78,8 @@ macOS 12 a 14: clic derecho sobre el comando -> Abrir, y otra vez Abrir.
   incluye el diagnóstico.
 - Panel-de-Control.command muestra el estado del mezclador (la app
   Sixty Control Panel).
-Issues en GitHub: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
+Issues en GitHub:
+https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
 LO QUE NECESITAS
@@ -146,8 +148,8 @@ ENTÉRATE DE LO NUEVO
   * Cada mezclador aparece como tarjeta de sonido a 48 kHz en Ableton
     Live, Traktor, Mixxx, Logic Pro y el audio del sistema de macOS,
     y como dispositivo MIDI.
-- Arquitectura: Driver CoreAudio en espacio de usuario (HAL Plug-In sobre
-  IOUSBHost), driver MIDI (SixtyMidiDriver.plugin) y las librerías
+- Arquitectura: Driver CoreAudio en espacio de usuario (HAL Plug-In
+  sobre IOUSBHost), driver MIDI (SixtyMidiDriver.plugin) y las librerías
   SixtyOneApi, SixtyTwoApi y SIXTY-EIGHTApi.framework para Serato. NO
   utiliza extensiones de kernel (.kext) activas, por lo que NO requiere
   desactivar la seguridad del Mac (SIP / Reduced Security). En
@@ -181,9 +183,9 @@ En la carpeta de arriba:
                                     las librerías SixtyOneApi,
                                     SixtyTwoApi y SIXTY-EIGHTApi para
                                     Serato DJ Pro 2.5.5, la app Sixty
-                                    Control Panel (en Aplicaciones) y las
-                                    utilidades sixtypanel, sixtydump,
-                                    sixtydiag y sixtykit (en
+                                    Control Panel (en Aplicaciones) y
+                                    las utilidades sixtypanel,
+                                    sixtydump, sixtydiag y sixtykit (en
                                     /usr/local/bin).
 - Install.command, Uninstall.command, Control-Panel.command,
   Test-Kit.command               -> Los mismos comandos, en inglés.
@@ -224,9 +226,10 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
 3. Sigue los pasos del instalador, y apruébalo cuando macOS lo pida
    (con la contraseña de tu Mac o con Touch ID).
 
-* NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O DESCARGA:
-  Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de Apple,
-  abre la app Terminal y escribe:
+* NOTA SI EL OTRO MAC BLOQUEA LOS ARCHIVOS COPIADOS POR PENDRIVE O
+  DESCARGA:
+  Si al copiar la carpeta a otro Mac te salta el aviso de seguridad de
+  Apple, abre la app Terminal y escribe:
     xattr -cr
   (con un espacio al final), arrastra la carpeta Rane-Sixty-Installer
   dentro de la Terminal y pulsa Retorno. Luego abre "Instalar.command"
@@ -255,8 +258,8 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
 
 5. CÓMO FUNCIONA EL DRIVER EN EL DÍA A DÍA
 ------------------------------------------
-- Conexión en caliente: puedes enchufar y desenchufar el mezclador por USB
-  en cualquier momento.
+- Conexión en caliente: puedes enchufar y desenchufar el mezclador por
+  USB en cualquier momento.
 - Canales de Audio, a 48 kHz:
     * Sixty-One y Sixty-Two: 8 salidas y 12 entradas.
     * Sixty-Four y Sixty-Eight: 10 salidas y 12 entradas.
@@ -277,13 +280,13 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
   el mezclador por el puerto al que está conectado. Un solo mezclador
   por Mac.
 - En un Mac antiguo cuyo USB es solo USB 2 (sin puertos USB 3, como un
-  MacBook Air de 2010), el driver da por sí solo más tiempo a la entrada (un
-  margen de seguridad de entrada de 6 ms). Ahí, el trabajo de fondo que
-  mueve mucha memoria (exportar un vídeo, copiar un archivo grande, muchas
-  pestañas del navegador con vídeo) puede causar cortes breves en la
-  entrada, que Serato en REL oye como un corte y un pequeño desfase que se
-  queda. Cierra ese trabajo mientras pinchas. Un margen más largo no ayuda;
-  otras apps que ocupan el procesador no molestan.
+  MacBook Air de 2010), el driver da por sí solo más tiempo a la entrada
+  (un margen de seguridad de entrada de 6 ms). Ahí, el trabajo de fondo
+  que mueve mucha memoria (exportar un vídeo, copiar un archivo grande,
+  muchas pestañas del navegador con vídeo) puede causar cortes breves en
+  la entrada, que Serato en REL oye como un corte y un pequeño desfase
+  que se queda. Cierra ese trabajo mientras pinchas. Un margen más largo
+  no ayuda; otras apps que ocupan el procesador no molestan.
 
 
 6. PROBAR E INFORMAR
@@ -292,18 +295,17 @@ Tus resultados ayudan. Nunca pruebes antes de una actuación. Cómo
 probarlo, y qué averigua cada paso: docs/COMMUNITY-TESTING.md en el
 proyecto en GitHub (en inglés).
 
-- "Pruebas.command" (el kit de pruebas) comprueba el driver paso a
-  paso y te pide hacer algunas cosas: conectar y desconectar el
-  mezclador, mover sus controles, reproducir una fuente. Tarda unos 18
-  min en un Sixty-Four, sin los pasos opcionales. Cada paso se puede saltar, y se puede parar
-  y volver a ejecutar para seguir. Solo toca tonos de prueba suaves.
-  Mantén bajos el master, la cabina y los auriculares del mezclador.
-  Nunca actualiza el firmware. Deja
+- "Pruebas.command" (el kit de pruebas) comprueba el driver paso a paso
+  y te pide hacer algunas cosas: conectar y desconectar el mezclador,
+  mover sus controles, reproducir una fuente. Tarda unos 18 min en un
+  Sixty-Four, sin los pasos opcionales. Cada paso se puede saltar, y se
+  puede parar y volver a ejecutar para seguir. Solo toca tonos de prueba
+  suaves. Mantén bajos el master, la cabina y los auriculares del
+  mezclador. Nunca actualiza el firmware. Deja
   rane-sixty-results-<modelo>-<fecha>.zip en tu Escritorio, con el
-  diagnóstico dentro: adjunta el zip al formulario de informe de
-  pruebas de tu mezclador en GitHub. Si no puede probar el mezclador,
-  deja igualmente un archivo para adjuntar, y sus últimas líneas dicen
-  cuál.
+  diagnóstico dentro: adjunta el zip al formulario de informe de pruebas
+  de tu mezclador en GitHub. Si no puede probar el mezclador, deja
+  igualmente un archivo para adjuntar, y sus últimas líneas dicen cuál.
 - "Diagnostic-Capture.command" (el diagnóstico, en la carpeta de
   arriba). Para cuando algo falla: sin preguntas, un archivo de texto en
   el Escritorio para adjuntar a un "Bug report". Deja

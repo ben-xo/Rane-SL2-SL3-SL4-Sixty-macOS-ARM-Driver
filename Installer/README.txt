@@ -1,6 +1,6 @@
 ========================================================================
         RANE SIXTY-SERIES MACOS DRIVER (APPLE SILICON AND INTEL)
-          Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four, Sixty-Eight
+    Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four, Sixty-Eight
        Built on the Rane SL drivers by pepelee (PPLEE), @pepeleedj,
                        and Ben XO, @benxo
 ========================================================================
@@ -31,7 +31,8 @@ QUICK START: TESTING WITH YOUR MIXER
 2. Plug the mixer into the Mac with its USB cable.
 3. Double-click Test-Kit.command, and follow it to the end (about 18
    min on a Sixty-Four, without the optional steps).
-4. Go to https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
+4. Go to
+   https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
    (a free GitHub account is needed), choose your mixer's "test
    report", fill it in, and drag in the zip the kit left on your
    Desktop.
@@ -69,7 +70,8 @@ WHICH ONE DO I RUN?
   in it.
 - Control-Panel.command shows the mixer's status (the Sixty Control
   Panel app).
-GitHub issues: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
+GitHub issues:
+https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 
 
 YOU NEED
@@ -257,13 +259,14 @@ OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
 - With two USB ports (Sixty-Two, Sixty-Four, Sixty-Eight), each Mac
   sees the mixer through the port it is connected to. One mixer per
   Mac.
-- On an older Mac whose USB is USB 2 only (no USB 3 ports, such as a 2010
-  MacBook Air), the driver gives the input more time by itself (an input
-  safety offset of 6 ms). There, memory-heavy work in the background (a
-  video export, a large file copy, many browser tabs playing video) can
-  cause brief input dropouts, which Serato in REL hears as a dropout and a
-  small slip that stays. Close such work while you play. A longer offset
-  doesn't help; other apps keeping the processor busy are fine.
+- On an older Mac whose USB is USB 2 only (no USB 3 ports, such as a
+  2010 MacBook Air), the driver gives the input more time by itself (an
+  input safety offset of 6 ms). There, memory-heavy work in the
+  background (a video export, a large file copy, many browser tabs
+  playing video) can cause brief input dropouts, which Serato in REL
+  hears as a dropout and a small slip that stays. Close such work while
+  you play. A longer offset doesn't help; other apps keeping the
+  processor busy are fine.
 
 
 6. TESTING AND REPORTING
