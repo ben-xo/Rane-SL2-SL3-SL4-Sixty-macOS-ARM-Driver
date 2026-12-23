@@ -9,7 +9,7 @@
 > sends `0x14`, `0x16` and `0x17`; the driver never sends them itself (its `'sixh'` passthrough forwards
 > what a client writes, unfiltered, as Rane's driver did), `sixtydump` never does, and nothing in this
 > project sends `0x1a` or `0x1b`. `0x15` only reads the summary table, in the updater; `sixtyflash` and
-> `sixtydump` send it. **`sixtyflash` has never been used on a mixer.**
+> `sixtydump` send it. `sixtyflash` runs only as a step in a run plan Ben approves (`AGENTS.md`, "Safety first").
 
 This document is started with what the firmware tools need: the commands they send, the firmware image
 format and Rane's update sequence. The rest of the protocol (Hidi, the unsolicited reports, the USB
@@ -189,11 +189,10 @@ the Sixties' boot program and application handlers haven't been disassembled.
   answers `0x13`.
 - `0x17`, in the running application, adds 1 to the table's byte `0x0A` (a byte of entry 0's CRC) and
   rewrites flash sector 4, so the boot program stays in its updater at every power-up until the table and
-  sections are valid again. `sixtyflash --leave-updater` (untested) relies on this mark.
+  sections are valid again. `sixtyflash --leave-updater` relies on this mark.
 - The updater refuses to write below 0x4000, where the boot program and its own USB firmware are, so an
   update interrupted at any point after `0x17` leaves the mixer in its updater, where it can be written
-  again. **This recovery depends on the updater staying intact, and has never been tried on a
-  Sixty-series mixer.**
+  again. **This recovery depends on the updater staying intact** [inferred, as this whole section].
 - The first `0x14` claims the update for its USB port; the other port then gets `0xFD`.
 - Nothing but the table sector can be read back: `0x15` reads only 0x4000–0x4FFF, and only in the updater.
 

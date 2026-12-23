@@ -3,14 +3,13 @@
 Everything for getting firmware onto a Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four or
 Sixty-Eight.
 
-> **`sixtyflash` has never been used on a mixer.** No Sixty-series mixer has been available to try it on.
-> None of these tools is in the installer package or the download (`PLAN.md`, decision 5): build them from
+> **`sixtyflash` writes the mixer's flash.** It runs only as a step in a run plan Ben approves (`AGENTS.md`,
+> "Safety first"). None of these tools is in the installer package or the download (`PLAN.md`, decision 5): build them from
 > this repository (`make flash`).
 > The protocol and the image format come from the analysis of Rane's drivers, Api frameworks and firmware
 > (`docs/SIXTY-COMMANDS.md`, "Firmware images" and "Firmware update"). If an update stops part way, the
 > mixer should stay in its firmware updater, where `sixtyflash` can write it again; that recovery depends on
-> the updater staying intact, which is read from Rane's code and has never been tried on a Sixty-series
-> mixer.
+> the updater staying intact, which is read from Rane's code [inferred].
 
 The mixers are built on the Rane SL 4's platform. Their firmware lives in the flash of the main processor
 (an ARM7, LPC2148-class): a protected boot program at 0x0000–0x3FFF, a summary table at 0x4000 (address,
@@ -64,7 +63,7 @@ range; every page is acknowledged as programmed; the table reads back as written
 program accepts every section's CRC at the restart (the firmware runs only if it does), after which
 `sixtyflash` reads the version.
 
-**If it fails.** According to the analysis of Rane's code (untested on any Sixty-series mixer), an update
+**If it fails.** According to the analysis of Rane's code [inferred], an update
 interrupted at any point after `0x17`, or a section written wrongly, leaves the mixer in its updater: the
 boot program and the updater's own USB firmware are below 0x4000, which the updater refuses to write, and
 the boot program won't start firmware whose CRCs don't match. Run `sixtyflash` again; it rewrites every
@@ -86,10 +85,10 @@ Its other guarantees:
 - It says what it will do and asks for a typed `yes` before changing the mixer (`--yes` skips the
   question; with no terminal and no `--yes` it changes nothing).
 
-`--leave-updater` (**untested**) is for a mixer left in its updater by `0x17` alone (an update that stopped
+`--leave-updater` is for a mixer left in its updater by `0x17` alone (an update that stopped
 before writing anything): if the mixer's table differs from a valid one only by `0x17`'s mark, and the
 rest of the table sector is blank, it rewrites the table page with the byte put back and restarts the
-mixer. If the other sections are intact, the mixer then runs the firmware it already had; if not, it stays
+mixer. If the other sections are intact, the mixer then runs the firmware it already had [inferred]; if not, it stays
 in its updater, as before. It never writes a section.
 
 ## Usage
@@ -104,12 +103,12 @@ make flash dump
 ./sixtyflash --check                 # check the image and the mixer, say what --update would do; change nothing
 ./sixtyflash --update                # update the mixer if the image is newer than what it runs (asks first)
 ./sixtyflash --backup-only           # (mixer in its updater) save its table; change nothing
-./sixtyflash --leave-updater         # UNTESTED: (mixer in its updater) undo 0x17's mark and restart it
+./sixtyflash --leave-updater         # (mixer in its updater) undo 0x17's mark and restart it
 ./sixtyflash --help
 ```
 
 **`sixtyflash` acts only when told to by name: exactly one action.**
-- `--update` writes the mixer's flash, and `--leave-updater` (untested) rewrites its table and restarts it.
+- `--update` writes the mixer's flash, and `--leave-updater` rewrites its table and restarts it.
   These are the two actions that change the mixer. `--force` goes with `--update` only, and `--yes` with
   either.
 - `--check` (or `--dry-run`) and `--backup-only` change nothing, and take neither option. `--backup-only`

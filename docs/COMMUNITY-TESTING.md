@@ -1,9 +1,9 @@
 # Community testing
 
-**Status: built, and run once on a mixer:** a Sixty-Four, with 0.1.1's driver and test kit (#8; `PLAN.md`,
-"Measured so far", has what it answered). No other model has been tested. Ben approved this design on 2026-12-03
-(section 7 gives his answers). The project has no Sixty-series mixer, so only owners run this driver on one. This is how
-their testing is made safe, quick, and useful to us: the diagnostic (section 1), the issue forms (section 2),
+**Status: built, and run on a Sixty-Four** with 0.1.1's driver and test kit (#8; `PLAN.md`, "Measured so far", has
+what it answered). What is left to test, by model, is in `docs/TO-TEST.md`. Ben approved this design on 2026-12-03
+(section 7 gives his answers). Owners test this driver on their mixers. This is how their testing is made safe, quick,
+and useful to us: the diagnostic (section 1), the issue forms (section 2),
 the test script (section 3) and the test kit that runs it (section 8).
 
 What the testing has to answer, one question per ID, is in `docs/OPEN-QUESTIONS.md`, the test kit's specification.
@@ -114,8 +114,8 @@ steps that need the tester, grouped by where the tester is.
 
 ## 4. Installing and uninstalling a pre-release safely
 
-- Test builds are GitHub **pre-releases** (`docs/RELEASING.md`). Their notes say, first, that the build is
-  untested, and link to the test page.
+- Test builds are GitHub **pre-releases** (`docs/RELEASING.md`). Their notes say, first, that it is a test
+  build, and link to the test page.
 - **Never test before a gig.** Nor install a test build on a Mac you can't afford to have misbehave. Installing restarts
   macOS's audio and MIDI services, which interrupts every app using sound.
 - **macOS blocks the first command a tester opens**, because the download isn't notarized. Unzipping a
@@ -197,8 +197,7 @@ Ben's answers to this design's questions (2026-12-03):
 ## 8. The test kit
 
 `sixtykit` (`tools/kit/`), run by double-clicking `Test-Kit.command` (in Spanish, `Español/Pruebas.command`) or from Terminal.
-Tested on one Sixty-Four so far (#8: kit 0.1.1); a Sixty-Eight has run the driver (#11: 0.2.0) but not the kit, and the
-Sixty-One and Sixty-Two have never been tried.
+What it has measured is in `PLAN.md`, "Measured so far", and what is left to test, by model, in `docs/TO-TEST.md`.
 
 **Two roles in one run.**
 - **It checks what is built**, step by step, as `make hwtest` does: the driver's status, the read-only
@@ -212,8 +211,8 @@ Sixty-One and Sixty-Two have never been tried.
 **How it runs** (review lens 36; `docs/TEST-DESIGN.md`: physical test steps respect the tester's time).
 - **What to expect, what you need, what to do; no list.** The kit says first what to expect: its time, from
   the steps' times for the model as `sixtykit --plan` adds them up, on the model the run timed (on any other,
-  "not yet timed on this model", with the timed model's time beside it), the automatic checks first, the last
-  steps optional. Each step's time is what it took in the one run timed so far, #8's [measured: a Sixty-Four, kit
+  the timed model's time, with the model named), the automatic checks first, the last
+  steps optional. Each step's time is what it took in #8's run [measured: a Sixty-Four, kit
   0.1.1; 18 minutes in all, 1079 s from its first report to its last, with the optional steps skipped, so
   their times are for skipping them]; a step that run didn't have is untimed (the Api framework and timecode
   steps, `midi.api` and `serato.dvs`, on the other three models), and `sixtykit --plan` names them; what the tester will need (the mixer connected, a turntable or CD player
@@ -282,8 +281,7 @@ Sixty-One and Sixty-Two have never been tried.
   tester's Serato uses (four decks: 1-2 on the leftmost pair of channels, or on the centre pair) and
   records it.
 - Every step can be skipped ("x": I can't do this), and the skip is recorded. A step that fails or is
-  skipped never stops the run. It took 18 minutes on #8's Sixty-Four, the optional steps skipped; the other
-  models haven't been timed. A run stopped at any point carries on from
+  skipped never stops the run. It took 18 minutes on #8's Sixty-Four, the optional steps skipped. A run stopped at any point carries on from
   there when the kit is run again, at the step it stopped in.
 - **Every run leaves one file to attach, and its last lines name it** (Ben, 2026-12-07: "simple and foolproof").
   Before the run, with no mixer connected, the kit asks for it and waits (`start.plug`, 300 s); with both of a

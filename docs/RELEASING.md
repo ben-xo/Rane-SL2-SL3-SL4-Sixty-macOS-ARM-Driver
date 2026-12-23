@@ -119,7 +119,7 @@ everything ran. Otherwise the last line names each section that was left out or 
 wasn't done (not a full validation)": whether a missing one matters for this release is for you to judge. Then the mixer
 in Audio MIDI Setup (audio and MIDI), the Sixty Control Panel and `sixtypanel`, playback and capture, and
 Serato DJ Pro 2.5.5. While releases are pre-releases, push the two commits to `main` once the tests pass, and
-the release notes say what was tested on hardware, on what, and what was not. From the first full release,
+the release notes say what is left to test (`docs/TO-TEST.md`). From the first full release,
 raise a pull request instead: its description says what was tested on hardware, on what, and what was not,
 and it is merged when it is ready.
 
@@ -138,28 +138,27 @@ git push origin vX.Y.Z
 ```
 
 The release's files come from that commit, so they are exactly what is committed. Its notes are short,
-for a stranger to read first: whether the release has been tested on hardware, the quick start, what to do if
+for a stranger to read first: that it is a test build, with what is left to test, the quick start, what to do if
 macOS blocks it, how to stay up to date, the version's CHANGELOG section down to its known gaps (what is new
-in it is left to the CHANGELOG, linked at the tag), and the files' SHA-256. Until every model has been tested
-on a mixer, its notes say plainly which have and which haven't, and it is published as a pre-release
+in it is left to the CHANGELOG, linked at the tag), and the files' SHA-256. A test build is published as a pre-release
 (`--prerelease`).
 
 **Known gaps carry over.** Each gap in the last release's notes goes into this one's too, until it is fixed: compare the
 two before publishing, and take a gap out of the block below only with the fix. `GAPS`, which the block puts at the
 end of the CHANGELOG section's known gaps, holds any such gap that the section doesn't give itself; none at present. Intel
-Macs, the last one, came out with 0.2.0, which has the fix, and its section says no mixer has been tried on one:
+Macs, the last one, came out with 0.2.0, which has the fix:
 
 ```bash
 D=$(mktemp -d)
 git show $C:Installer/RaneSixty-macOS-Universal.pkg > $D/RaneSixty-macOS-Universal.pkg
 git show $C:Rane-Sixty-Installer-macOS-Universal.zip > $D/Rane-Sixty-Installer-macOS-Universal.zip
 export GAPS=''
-{ echo '**Tested on one Sixty-Four and one Sixty-Eight so far** (#8, with 0.1.1; #11, with 0.2.0). The Sixty-One and Sixty-Two have never been tried, nor any mixer on macOS 12 to 15 or on an Intel Mac. Never test before a gig. Nor on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels low. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
+{ echo '**This is a test build.** What is left to test, by model: [docs/TO-TEST.md](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/docs/TO-TEST.md). Never test before a gig. Nor on a Mac you can'"'"'t afford to have misbehave. Keep the mixer'"'"'s master, booth and headphone levels low. Installing it removes Rane'"'"'s own driver for these mixers; `Uninstall.command` removes this one.'
   echo
   echo '**Quick start: testing with your mixer**'
   echo '1. Download `Rane-Sixty-Installer-macOS-Universal.zip` below and double-click it. In the `Rane-Sixty-Installer` folder, double-click `Install.command` and approve it when macOS asks (with your Mac'"'"'s password or Touch ID). The first time, macOS blocks it (see below); it then unblocks the rest of the folder.'
   echo '2. Plug the mixer into the Mac with its USB cable.'
-  echo '3. Double-click `Test-Kit.command` and follow it to the end (about 18 min on a Sixty-Four; not yet timed on the other models. That'"'"'s without the optional steps).'
+  echo '3. Double-click `Test-Kit.command` and follow it to the end (about 18 min on a Sixty-Four, without the optional steps).'
   echo '4. [Open a new issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose), choose your mixer'"'"'s "test report", and drag in the file the kit'"'"'s last lines name: the zip it left on your Desktop.'
   echo
   echo 'Run `Diagnostic-Capture.command` for when something'"'"'s wrong: no questions, one text file on your Desktop to attach to a Bug report, at the same link. `README.txt` in the folder has the rest. En español: la carpeta `Español` (`LEEME.txt`, `Instalar.command`, `Pruebas.command`).'
@@ -222,7 +221,7 @@ Install the released package (`open Installer/RaneSixty-macOS-Universal.pkg`) an
 
 Each release, once published:
 - **One comment on the pinned "Sixty testing: status" issue**, from the template at the end of
-  `docs/TESTING-STATUS.md`: what is fixed (with its issues), what to test, what is still known. On 0.1.0's
+  `docs/TESTING-STATUS.md`: what is fixed (with its issues), and what to test, from `docs/TO-TEST.md`. On 0.1.0's
   release day the issue is created instead, from that document's first post, shown to the maintainers before it
   is posted, then pinned and locked (Issues → the issue → Pin issue, Lock conversation), so that only maintainers
   post there and a subscriber gets one notification per release.

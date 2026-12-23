@@ -153,7 +153,7 @@ where the installer (phase 5) puts it.
   - A device added with `MIDISetupAddDevice` from a version 2 driver's Start appears to clients; one added only
     to Start's list doesn't [measured: a probe plug-in in MIDIServer, macOS 27.0.1, Apple silicon, no mixer].
   - The probe used `MIDIDeviceAddEntity`; this driver uses `MIDIDeviceNewEntity`, which takes the protocol
-    (MIDI 1.0). Whether that makes any difference in MIDIServer is untested.
+    (MIDI 1.0). Whether that makes any difference in MIDIServer is SYS-02's to answer (`docs/OPEN-QUESTIONS.md`).
 - **Interface:** version 3 (`kMIDIDriverInterface3ID`, macOS 12), whose MIDI is Universal MIDI Packets
   (`SendPackets` out, `MIDIReceivedEventList` in). Version 2 (`Send`, byte packets) is accepted too, from the
   same table, in case MIDIServer asks for it; version 1 is refused. Which version MIDIServer takes is logged at
@@ -263,11 +263,10 @@ Installed from the package on a Mac with no mixer [measured: the phase 6 package
 - No sandbox denial is logged.
 - The plug-in stays loaded through a restart of coreaudiod.
 
-## Not checked yet
+## To check on a mixer
 
-With no mixer the driver publishes no device, so everything left needs one. One has run it, a Sixty-Four (#8;
-`PLAN.md`, "Measured so far", has what it showed and the test configuration): what that settled for the Sixty-Four is
-said here, and stays open for the other models.
+With no mixer the driver publishes no device, so each of these needs one. What a run settled for one model is said
+here, and stays open for the others (`PLAN.md`, "Measured so far", has the results and the test configurations).
 
 **The driver's own paths:**
 - Its devices appear, go offline when the mixer goes, and keep their unique IDs across a restart of MIDIServer. On the

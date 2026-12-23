@@ -4,10 +4,9 @@ These tools measure what a DJ feels: the round trip from the mixer, through the 
 and whether that audio ever breaks up. They come from the Rane SL 2 and SL 4 drivers, whose engine this
 driver shares (`docs/SIXTY-AUDIO-ENGINE.md`), adapted to the Sixty-series mixers.
 
-**None of this has been run on a Sixty-series mixer yet.** One tester's Sixty-Four has run the test kit, which sends
-its own clicks and tones over the same loopback: the route below works there [measured: #8], and is [inferred] for the
-other models. The pass criteria are the SL drivers'. Please report what the tools give (an issue with the output of
-`make hwtest` helps most).
+The test kit sends its own clicks and tones over the same loopback: on a Sixty-Four the route below works [measured:
+#8], and on the other models it is [inferred]. The pass criteria are the SL drivers'. Please report what the tools give
+(an issue with the output of `make hwtest` helps most).
 
 `[measured: #8]` here is a Sixty-Four, firmware 1.11, on USB port A through one hub, with macOS 27.2.1 on Apple
 silicon, and the driver and test kit 0.1.1.
@@ -160,8 +159,7 @@ than assume one. `rtlat`, `sinetest`, `startcheck`,
 `meters`, `chtone` and `chrec` stop, saying so (exit status 3), if the device goes away (the mixer unplugged,
 the driver reloaded) or its rate changes while they run, rather than report what they measured after it:
 run the tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
-stops only if the device goes away. `run.h` has this, the same in all four drivers. It is built but [inferred]: it
-hasn't been seen on a mixer.
+stops only if the device goes away. `run.h` has this, the same in all four drivers; on a mixer it is [inferred].
 
 `chrec` and `sinetest` also say how far they've got on stderr every 10 s in a terminal, and Ctrl-C (or SIGTERM) ends
 a run early, with the results so far marked "cut short" rather than nothing; their output, and `startcheck`'s, is
