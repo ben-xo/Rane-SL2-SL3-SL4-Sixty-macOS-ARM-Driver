@@ -2497,7 +2497,10 @@ static bool usb_ensure_hid_do(void) {
    closed object) ends in each of them: one that went further would leave g_mutex locked, and every later call into
    the driver would wait for it for ever. In the first four the mixer is closed (usb_fault), the caller sees an
    ordinary failure, and the next use opens it from scratch. In hid_cmd only that command fails: the mixer stays
-   open, as hid_cmd holds the HID locks that closing it needs. usb_guard: true if work finished. */
+   open, as hid_cmd holds the HID locks that closing it needs. Not covered: USB calls made in blocks on g_q (the completion
+   handlers' re-queues in cap_submit, dp_submit and hid_read, dp_ref_refresh's frame and microframe calls). libdispatch
+   ends the process on an exception that leaves a block, so one there would stop coreaudiod's host for the driver; every
+   method called there is one check-macos-calls finds on macOS 12. usb_guard: true if work finished. */
 static bool usb_guard(const char *what, dispatch_block_t work) {
     @try {
         work();
