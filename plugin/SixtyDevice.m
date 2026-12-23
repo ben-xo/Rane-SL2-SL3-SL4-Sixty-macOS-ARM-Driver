@@ -120,6 +120,7 @@ enum {
     SIXTY_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
     SIXTY_CMD_DBG_RESERVE    = 0xF8,   /* [5] n, signed: keep n samples more (or fewer) in the mixer's playback reserve than DP_RESERVE */
     SIXTY_CMD_DBG_OLDCLOCK   = 0xF6,   /* [5] 1: the USB clock from frame numbers, as on macOS 12 to 15; 0: as this macOS has it */
+    SIXTY_CMD_DBG_LOSE       = 0xF9,   /* [5..6] ms, big-endian: the next capture request skips this many USB frames, once */
 };
 #define SIXTY_RATE_48K   48000
 
@@ -139,7 +140,7 @@ static os_log_t g_log;
 #endif
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
-   "DBG" log lines), the 'sixh' debug commands 0xF3-0xF8 (test hooks,
+   "DBG" log lines), the 'sixh' debug commands 0xF3-0xF9 (test hooks,
    handled by the driver and never sent to the box; see dbg_command), and the simulated mixer
    (SixtySim.m, switched on by sixtysim). A release build compiles none of it, and refuses every 'sixh'
    command from 0xF0 up. */
@@ -180,6 +181,7 @@ static _Atomic uint32_t dbg_stall_ms;      /* 0xF3: hold the USB queue (g_q) thi
 static _Atomic uint32_t dbg_err_pkts;      /* 0xF4: treat this many more capture packets as errored */
 static _Atomic bool     dbg_no_early;      /* 0xF5: the early reader places nothing, as where it can't work */
 static _Atomic int      dbg_reserve;       /* 0xF8: samples more (or fewer) than DP_RESERVE in the mixer's playback reserve; from the next stream */
+static _Atomic uint32_t dbg_lose_ms;       /* 0xF9: the next capture request skips this many USB frames, once */
 static _Atomic bool     dbg_old_clock;     /* 0xF6: the USB clock from frame numbers, whatever this macOS has */
 static uint32_t dbg_fn_edges, dbg_fn_wide, dbg_fn_missed;   /* frame starts used; thrown away (interrupted); not found when looked for */
 static double   dbg_fn_width_max, dbg_fn_diff_max;          /* ms: the widest used; the furthest from currentMicroframeWithTime:, where there is one */
@@ -2121,6 +2123,10 @@ static void cap_submit_for(int idx, uint32_t gen, uint64_t want) {
         if (want > now_f + DP_DRY_LEAD) f = want;
         else {
             if (g_cap_frame < now_f + DP_DRY_LEAD) g_cap_frame = now_f + DP_START_LEAD;
+#if SIXTY_DEBUG   /* lose input (0xF9): skip frames, which the next completion finds missed, as after a stall */
+            uint32_t lose = atomic_exchange(&dbg_lose_ms, 0);
+            if (lose) { DBG_LOG("DBG capture skips %u USB frames from frame %llu", lose, g_cap_frame); g_cap_frame += lose; }
+#endif
             f = g_cap_frame++;
         }
         want = 0;
@@ -3720,7 +3726,8 @@ static OSStatus SIXTY_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
      0xF4 <n>          treat the next n capture packets as errored
      0xF5 <0|1>        1: the early reader places nothing, as on a Mac where it can't work
      0xF6 <0|1>        1: the USB clock from frame numbers, as on macOS 12 to 15
-     0xF8 <n>          n samples more (or fewer, signed) in the mixer's playback reserve, from the next stream */
+     0xF8 <n>          n samples more (or fewer, signed) in the mixer's playback reserve, from the next stream
+     0xF9 <ms hi> <lo> the next capture request skips this many USB frames: input lost, playback untouched */
 static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
     /* Every command needs at least its first argument byte, [5]. */
     if (len < 6) return kAudioHardwareBadPropertySizeError;
@@ -3737,6 +3744,11 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
         case SIXTY_CMD_DBG_NOEARLY:
             atomic_store(&dbg_no_early, c[5] != 0);
             DBG_LOG("DBG early capture read %{public}s", c[5] ? "off" : "on");
+            return 0;
+        case SIXTY_CMD_DBG_LOSE:
+            if (len < 7) return kAudioHardwareBadPropertySizeError;
+            atomic_store(&dbg_lose_ms, ((uint32_t)c[5] << 8) | c[6]);
+            DBG_LOG("DBG the next capture request skips %u USB frames", atomic_load(&dbg_lose_ms));
             return 0;
         case SIXTY_CMD_DBG_RESERVE:
             atomic_store(&dbg_reserve, (int8_t)c[5]);
