@@ -7,9 +7,12 @@ design they share: the deep-scheduled late-write playback, the early-read captur
 page-aligned transaction lists. This doc gives only what differs, and this driver's own bug catalogue.
 
 The engine's sections that are the same in the four Rane drivers are files in `plugin/engine/`, which
-`plugin/SixtyDevice.m` includes where each belongs (`tools/shared.txt` lists them): the timeline clock (`clk_*`,
-`clock.inc.m`), following the mixer's clock (`clk_first_capture`, `clk_track`, `clock-track.inc.m`) and the
-USB frame clock (`dp_ref_*`, `frame-clock.inc.m`).
+`plugin/SixtyDevice.m` includes where each belongs (`tools/shared.txt` lists them):
+
+- `clock.inc.m`: the timeline clock (`clk_*`);
+- `clock-track.inc.m`: following the mixer's clock (`clk_first_capture`, `clk_track`);
+- `frame-clock.inc.m`: the USB frame clock (`dp_ref_*`);
+- `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`).
 
 Facts are marked [read] (from Rane's drivers, Api frameworks or firmware, or Serato DJ Pro 2.5.5, with the binary
 and address), [measured] (with the report and its test configuration), [inferred] or [unknown]. What has been
