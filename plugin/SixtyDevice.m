@@ -10,7 +10,7 @@
  * Capabilities:
  *   - The model's channels (8 or 10 out, 12 in: plugin/SixtyModels.h), 32-bit float Isochronous
  *     USB Audio at 48 kHz, the mixers' only rate (docs/SIXTY-COMMANDS.md)
- *   - Low-latency playback: transfers queued 128 ms ahead, audio written into them shortly
+ *   - Low-latency playback: transfers queued 256 ms ahead, audio written into them shortly
  *     before they play; packet sizes predicted from the box's clock and steered to match capture
  *     (docs/SIXTY-AUDIO-ENGINE.md)
  *   - Full HID Command/Response + Unsolicited Report Queue ('sixh', 'sixs', 'sixq'), with the
@@ -144,7 +144,7 @@ static os_log_t g_log;
 #endif
 
 /* Debug build (make plugin DEBUG=1): streaming diagnostics (counters, timing histograms, periodic
-   "DBG" log lines), the 'sixh' debug commands 0xF0-0xFC (test hooks,
+   "DBG" log lines), the 'sixh' debug commands (SIXTY_CMD_DBG_*, from 0xF0 up: test hooks,
    handled by the driver and never sent to the box; see dbg_command), and the simulated mixer
    (SixtySim.m, switched on by sixtysim). A release build compiles none of it, and refuses every 'sixh'
    command from 0xF0 up. */
@@ -3793,16 +3793,7 @@ static OSStatus SIXTY_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
 }
 
 #if SIXTY_DEBUG
-/* 'sixh' debug commands. Each takes its argument from byte [5] onwards:
-     0xF0 <n hi> <lo>  the next streams' capture requests in flight (0: the driver's own)
-     0xF1 <n>          the next streams' first capture request n frames ahead (0: the driver's 32)
-     0xF3 <ms hi> <lo> hold the USB queue this long, once, as a completion stall would
-     0xF4 <n>          treat the next n capture packets as errored
-     0xF5 <0|1>        1: the early reader places nothing, as on a Mac where it can't work
-     0xF6 <0|1>        1: the USB clock from frame numbers, as on macOS 12 to 15
-     0xF8 <n>          n samples more (or fewer, signed) in the mixer's playback reserve, from the next stream
-     0xF9 <ms hi> <lo> the next capture request skips this many USB frames: input lost, playback untouched
-     0xFC <n hi> <lo>  the next streams' playback transfers queued (0: the driver's own) */
+/* 'sixh' debug commands: SIXTY_CMD_DBG_* (the enum at the top gives each one's arguments, from byte [5] onwards). */
 static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
     /* Every command needs at least its first argument byte, [5]. */
     if (len < 6) return kAudioHardwareBadPropertySizeError;
