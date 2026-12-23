@@ -27,9 +27,19 @@ static kern_return_t service_regid(io_registry_entry_t e, uint64_t *id) {
     return KERN_SUCCESS;
 }
 #define IORegistryEntryGetRegistryEntryID service_regid
+static CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IOOptionBits o);   // below
+#define IORegistryEntryCreateCFProperty service_property
 #define IOObjectRelease(o) ((void)(o))
 #include "../../plugin/SixtyDevice.m"
 #undef IOServiceMatching
+// The iterator's services' vendor ID (Rane's), product ID and bcdDevice: a Sixty-Four running its firmware, unless a test
+// says otherwise (-1: none to read).
+static int services_pid = 0x0017, services_bcd = 0x0100;
+static CFTypeRef service_property(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IOOptionBits o) {
+    int v = CFEqual(key, CFSTR(kUSBVendorID)) ? VID : CFEqual(key, CFSTR(kUSBProductID)) ? services_pid :
+            CFEqual(key, CFSTR("bcdDevice")) ? services_bcd : -1;
+    return v >= 0 ? CFNumberCreate(NULL, kCFNumberIntType, &v) : NULL;
+}
 
 typedef void (^Done)(IOReturn, NSUInteger);
 static const char *throw_at = "";   // the method that throws
@@ -294,6 +304,22 @@ int main(void) { @autoreleasepool {
           "StartIO with no mixer attached is refused and opens nothing", "");
     atomic_store(&g_box_present, true);
     check(stream_runs(), "  and with the mixer back, a stream starts", "");
+
+    // A mixer that restarts: its new device arriving while the old one is open gets nothing, nor does the old one; the old
+    // one's removal opens the new one (that half needs a mixer: the stand-in can't report a device still attached).
+    plug_in();
+    pthread_mutex_lock(&g_mutex);
+    usb_ensure_hid();
+    pthread_mutex_unlock(&g_mutex);
+    atomic_store(&g_dev_regid, 7);
+    uint32_t gen_before = atomic_load(&g_conn_gen);
+    cmds_sent = 0;
+    services = 1; services_regid = 9;
+    on_usb_added(NULL, 0);
+    check(cmds_sent == 0 && atomic_load(&g_conn_gen) == gen_before && atomic_load(&g_box_present),
+          "a mixer's new device arriving while the old one is open: nothing sent, no new connection yet", "");
+    services_regid = 0;
+    unplug();
 
     // An unplug knows the device the driver has open by its registry entry ID (open_device_removed), and the close forgets it.
     throw_at = "";

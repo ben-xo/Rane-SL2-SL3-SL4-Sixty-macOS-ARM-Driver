@@ -487,3 +487,17 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    report before the device is added, and one while it is set up again, tell the HAL nothing; one once it is listed, and once
    it is back, tell it once each (on the code before, once each time); `make midipushtest` (the push's latency, with the device
    listed) PASS. Not yet shown on a Sixty-series mixer.
+35. **A mixer that restarted while streaming left its clients on a dead stream.** Symptom: [read; no case seen on a mixer] when a
+   mixer restarts, its new USB device can arrive before the old one is removed. The arrival started a connection on the old
+   device, still open (its settle check would go to the old device's pipes), and the removal closed the old device and opened
+   the new one without telling the HAL: the device stayed listed, its clients' stream had ended with the old device, and
+   nothing told them to start again. Cause: `on_usb_added` ran `connect_box` for any arrival, and `connect_box` found the old
+   device still open; the removal's reopen kept the device listed throughout, so no notification was sent. Fix: an arrival
+   while a device is open (`g_dev_regid`) sends nothing and waits; the old device's removal opens the new one as a new
+   connection (`connection_begin`, which the arrival uses too: the early read and the input losses judged afresh, and a new
+   `g_conn_gen`) and, if clients were streaming, sets the device up again (`relist_device`), so the HAL tells them and they
+   start again. Ben's decision 4 of the lifecycle design (12-23, C8). Test: `make faulttest`: with a stand-in mixer open, a new
+   device's arrival sends nothing and starts no connection (on the code before, it started one); the stand-in's services now
+   read as a Sixty-Four running its firmware. The removal's half needs a device still attached, which the stand-in can't
+   report: on a mixer, restart it while streaming. From the SL 2's `8ae8028` (its entry 115). Not yet shown on a Sixty-series
+   mixer.
