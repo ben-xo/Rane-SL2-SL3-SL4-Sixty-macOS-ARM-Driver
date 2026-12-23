@@ -342,3 +342,12 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    read inside the checked section, before the sequence is read again: a `clk_set` that takes its time after the reader's
    changes the sequence first, so the reader tries again. Test: both builds, `make faulttest` (its zero-timestamp checks run from
    one thread, so they can't make the race). From the SL 2's `417c957` (its entry 103). Not yet shown on a Sixty-series mixer.
+25. **On a USB 2 controller, the status said the early read was "not judged yet" until a stream had captured for a second.**
+   Symptom: none reported on a mixer; found in review, on the SL 2: `sixtypanel status` and the diagnostic would show "Early
+   Read: not judged yet" on an EHCI controller after every connect and every change of the input safety offset, and for good
+   with an app that only plays. This driver stores the same states [read]. Cause: the driver knows at open that the early read
+   isn't possible there (`g_late_input`, entry 16), but only `early_read_judge`, after a second of capture, stored that
+   (`EARLY_NONE`); a connect and a new offset setting stored "not judged". Fix: the open stores `EARLY_NONE` when it finds an
+   EHCI controller, and a new offset setting keeps it there. Test: `make faulttest`: on EHCI, a new setting leaves the state
+   "not possible"; on another controller, "not judged" until the next stream. The first fails on the code before. From the SL
+   2's `d252114` (its entry 104). Not yet shown on a Sixty-series mixer.

@@ -2427,6 +2427,7 @@ static bool usb_ensure_hid_do(void) {
         bool ehci;
         uint32_t hubs = usb_hub_depth(svc, &ehci);
         atomic_store(&g_late_input, ehci);
+        if (ehci) atomic_store(&g_early_state, EARLY_NONE);   /* known now: nothing to judge on this controller */
         atomic_store(&g_hub_depth, hubs);
         if (hubs) LOG("%{public}s is connected through %u USB hub%{public}s", sixty_model()->product, hubs,
                       hubs > 1 ? "s" : "");
@@ -3867,7 +3868,7 @@ static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
             us < IN_SAFETY_MIN_US || us > IN_SAFETY_MAX_US) return kAudioHardwareIllegalOperationError;
         if (atomic_load(&g_io_running)) return kAudioHardwareIllegalOperationError;
         atomic_store(&g_in_safety_set_us, us == in_safety_auto() ? 0 : us);   /* what the driver would choose: leave it to it */
-        atomic_store(&g_early_state, EARLY_UNKNOWN);
+        atomic_store(&g_early_state, atomic_load(&g_late_input) ? EARLY_NONE : EARLY_UNKNOWN);   /* judged again, where it can be */
         in_safety_save();
         LOG("Input safety offset setting: %.1f ms", us / 1000.0);
         relist_if_safety_changed();

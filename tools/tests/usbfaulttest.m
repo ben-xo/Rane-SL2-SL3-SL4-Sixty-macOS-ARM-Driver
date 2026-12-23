@@ -365,7 +365,11 @@ int main(void) { @autoreleasepool {
     atomic_store(&g_early_state, EARLY_UNKNOWN);
     early_read_judge();
     check(atomic_load(&g_early_state) == EARLY_NONE, "the early read isn't judged there: it isn't possible", "");
+    check(CHOOSE(8000) == 0 && atomic_load(&g_early_state) == EARLY_NONE,
+          "  and a new setting leaves it so, without a stream (not \"not judged yet\")", "");
+    check(CHOOSE(6000) == 0, "  (the setting given back)", "");
     atomic_store(&g_late_input, false);
+    check(CHOOSE(1500) == 0 && atomic_load(&g_early_state) == EARLY_UNKNOWN, "  on another controller, judged again at the next stream", "");
 
     // The clock from frame numbers. The error: where the driver thinks the bus is, against where the stand-in's is, over 2 s
     // of refreshing as a stream does, at every point of a frame. Within half of the early read's wait (CAP_SETTLE_UF).
