@@ -13,7 +13,7 @@ endif
 # -Werror=unguarded-availability: a call that Apple's headers mark as newer than macOS 12 stops the build. What they don't
 # mark, check-macos-calls looks for in the built programs
 OLDEST = -mmacosx-version-min=12.0 -Werror=unguarded-availability
-CFLAGS = -fobjc-arc -O2 $(OLDEST) -DSIXTY_VERSION=\"$(VERSION)\"
+CFLAGS = -fobjc-arc -O2 -Wall $(OLDEST) -DSIXTY_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics, its debug commands and the simulated
 # mixer (plugin/SixtySim.m, docs/SIMULATOR.md), which a release build has none of
 PLUGIN_DEFS = $(if $(DEBUG),-DSIXTY_DEBUG=1 $(SIMDATA_INC))
