@@ -360,3 +360,14 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    open one, before it reads anything. Test: `make faulttest`: the stand-in completes the HID read queued before an unplug whose
    abort or destroy throws, with a report; on the code before, a segmentation fault. From the SL 2's `81a0445` (its entry 105).
    Not yet shown on a Sixty-series mixer.
+27. **On a USB 2 controller, an input safety offset under the driver's own went unremarked, and the status said it allowed for the
+   missing early read.** Symptom: none seen; found by reading, in review. 0.1.x stored its offset whenever one was set, whether or
+   not anyone chose it (hwtest's offset test put 1.5 ms back) [read: v0.1.4], and from 0.2.0 a stored offset comes before the
+   driver's own (entry 16). On a USB 2 Mac that means 1.5 ms, not 6, with no early read, while `sixtypanel status` said "the input
+   safety offset allows for it" and the control panel warned only where the early read was judged not working (2). Fix: the control
+   panel warns when the early read isn't possible (3) and the offset is under the driver's own, naming it ("Set the input safety
+   offset to 6 ms (default)."); `sixtypanel status` marks an offset that is a setting, with the driver's own beside it, and says
+   "use an input safety offset of N ms" instead of "allows for it" when it is under it. Test: `make controlpaneltest`: the warning
+   on USB 2 at 1.5 ms, none at 6 ms, and the one for an early read that doesn't work; the USB 2 case fails on the code before. On a
+   mixer on a USB 2 Mac: `sixtypanel safety 1.5`, then the status. From the SL 2's `f327d45` (its entry 107). Not yet shown on a
+   Sixty-series mixer.

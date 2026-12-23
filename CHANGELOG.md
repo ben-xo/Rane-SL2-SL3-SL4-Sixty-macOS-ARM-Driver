@@ -9,6 +9,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - The credits in the download, the installer's pages, the commands and the README name both authors of the SL drivers this one is built on, pepelee and Ben XO, with Instagram @benxo beside @pepeleedj.
 
 ### Fixed
+- On a Mac with a USB 2 controller, the Sixty Control Panel warns when the input safety offset is under the driver's own (a setting kept from 0.1.x, say), and `sixtypanel status` marks an offset that is a setting and no longer says it allows for the missing early read when it doesn't (bug catalogue entry 27).
 - On a Mac with a USB 2 controller, the driver keeps 256 ms of capture and playback queued, as on USB 3, so a busy moment up to about 250 ms no longer breaks the mixer's output there either (bug catalogue entry 23). Seen on an SL 2, not on a mixer.
 - On a Mac with a USB 2 controller, the driver no longer logs "Capture enqueue refused" as a stream stops: it was the stop's own abort, not a limit of the controller, and hwtest's restarts failed on it (bug catalogue entry 22). Seen on an SL 2, not on a mixer.
 - On a Mac with a USB 3 controller, a busy moment up to about 250 ms no longer breaks the mixer's output either: the driver keeps 256 ms of playback queued, not 128. On an SL 2, a longer one had left Serato in REL playing late for the rest of the set (bug catalogue entry 21). Seen on an SL 2, not on a mixer.

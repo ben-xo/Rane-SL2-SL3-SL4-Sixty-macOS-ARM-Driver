@@ -2,6 +2,8 @@
 // test-control-panel.sh builds it with the app's own source. Prints PASS or FAIL for each check, and exits 1 if any failed.
 //   - the input safety offset menu: its default is what the driver says it chooses, the same before a stream has judged the
 //     early read as after, and 1.5 ms from a driver too old to say;
+//   - what it warns of about the input: the offset against the early read, where it doesn't work (under 8 ms) and where it isn't
+//     possible (USB 2: under the driver's own offset), and nothing at the driver's own;
 //   - the window is told only of a change: refreshing a state that hasn't changed tells it nothing; a climbing dropout count,
 //     only as its warning first shows, then at most every 5 s;
 //   - the meters: 20 updates a second, falling 180 dB a second, one colour for the level; drawn outside SwiftUI, a meter's bar
@@ -36,6 +38,21 @@ enum ControlPanelTest {
               "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (default), 2 ms, 3 ms, 4 ms, 8 ms")
         let older = MixerState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, dropouts: 0)
         check("from a driver too old to say: 1.5 ms is the default", PanelView.safetyNote(1500, older), " (default)")
+        // What it warns of: the input safety offset against the early read. Where it doesn't work, under 8 ms; where it isn't
+        // possible (USB 2), under the driver's own offset, a setting kept from an older version, say; at the driver's own, nothing.
+        let four = SixtyDriver.model(pid: 0x0017)!
+        func warned(safety: Int, auto: Int, early: UInt32) -> String {
+            let m = MixerState(model: four, streaming: false, sampleRate: 48000, firmware: "1.11", firmwareOutdated: false, serial: "RH.01.00",
+                               port: 1, otherPort: 0, fullSpeed: false, outputLatencyMs: 2, inputLatencyMs: 2,
+                               input: MixerState.InputHealth(safetyUs: safety, safetyAutoUs: auto, earlyRead: early, hubs: 0, dropouts: 0),
+                               midi: nil, simulated: false, replay: false)
+            return PanelView.warnings(m).joined(separator: " | ")
+        }
+        check("the early read not working, at 1.5 ms", warned(safety: 1500, auto: 1500, early: 2),
+              "Input can't be read early on this Mac, so it can drop out at 1.5 ms. Set the input safety offset to 8 ms.")
+        check("on USB 2, a setting of 1.5 ms", warned(safety: 1500, auto: 6000, early: 3),
+              "Input can't be read early on this Mac's USB, so it can drop out at 1.5 ms. Set the input safety offset to 6 ms (default).")
+        check("  and at the driver's 6 ms", warned(safety: 6000, auto: 6000, early: 3), "")
         // The window is told only of a change: refreshing a state that hasn't changed tells it nothing (here, no mixer and
         // whatever this Mac's driver is), and a change does.
         let m = PanelModel()
@@ -49,7 +66,6 @@ enum ControlPanelTest {
         watcher.cancel()
         // A climbing dropout count: the window is told when its warning first shows, then not again for 5 s, however often the
         // count changes; with no wait, at the next change. On a Sixty-Four, streaming, as the driver's status would give it.
-        let four = SixtyDriver.model(pid: 0x0017)!
         func connected(_ dropouts: UInt64) -> PanelState {
             .connected(MixerState(model: four, streaming: true, sampleRate: 48000, firmware: "1.11", firmwareOutdated: false, serial: "RH.01.00",
                                   port: 1, otherPort: 0, fullSpeed: false, outputLatencyMs: 2, inputLatencyMs: 2,
