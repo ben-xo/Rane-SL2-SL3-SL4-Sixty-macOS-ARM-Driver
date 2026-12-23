@@ -2429,7 +2429,8 @@ static const char *svc_name(io_service_t s) {
    the SL 4, which loses what the driver set at connect at both [measured on an SL 4]), so they are enabled again,
    streaming or not, on the mixer open now (settle_check doesn't open one, and it may have closed since), and only for
    the connection the check is for (gen: another may have started since settle_check looked). The rate's check
-   (rate_reconcile) has nothing to do on a mixer, which has one rate. */
+   (rate_reconcile) has nothing to do on a mixer, which has one rate. This is the SL drivers' shared settle_box (their
+   engine/deck.inc.m) with no decks to put back and no state dump to ask for. */
 static void settle_box(const char *why, uint32_t gen) {
     pthread_mutex_lock(&g_mutex);
     if (atomic_load(&g_hw_connected) && gen == atomic_load(&g_conn_gen)) {
