@@ -280,10 +280,11 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    what the HAL had read. Fix: the driver notes the input offset the HAL last read (`g_hal_safety_us`), and after every open of
    the mixer sets the device up again if that isn't its choice (`relist_if_hal_stale`). A stream running then puts that off, so
    it is tried again once nothing has streamed for a second (`relist_after_idle`): not at the stop itself, where an app's brief
-   stop would lose the device. Whether the HAL reads the offset again at a configuration change, in place of a relist, isn't
+   stop would lose the device. The driver logs when a stream puts it off, as that stream's input has the HAL's offset.
+   Whether the HAL reads the offset again at a configuration change, in place of a relist, isn't
    measured. Test: `make faulttest`: the HAL reads 1.5 ms, the mixer opens on USB 2, and the HAL then reads 6 ms; and with a
    stream running at the open, 6 ms a second after it stops. Each fails on the code before. From the SL 2's `56fd750` and
-   `b11f04b`. Not run on a mixer.
+   `b11f04b`, and the log from its `0aa9279`. Not run on a mixer.
 20. **On a USB 3 controller, a busy Mac could lose the mixer's input for moments: "N ms not captured".** Symptom: none reported
    on a mixer; on an SL 2 (its #59, a MacBookPro13,2 with macOS 12.7.6 and a USB 3 controller), input lost 26 times in about 20
    minutes, gaps of 5 to 108 ms, in bursts that came with load (`log show`, a video in a browser), audible in REL [measured

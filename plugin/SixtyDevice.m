@@ -2917,7 +2917,12 @@ static void relist_if_hal_stale(void) {
     if (!g_hotplug_q) return;
     dispatch_async(g_hotplug_q, ^{
         int read = atomic_load(&g_hal_safety_us);
-        if (read >= 0 && read != in_safety_setting()) relist_device();
+        if (read < 0 || read == in_safety_setting()) return;
+        /* A stream running now keeps the offset the HAL read until it stops: say so, as that stream's input has it. */
+        if (atomic_load(&g_io_running))
+            LOG("The HAL set the device up with an input safety offset of %.1f ms, not %.1f ms: the device is set up again once "
+                "nothing has streamed for a second", read / 1000.0, in_safety_setting() / 1000.0);
+        relist_device();
     });
 }
 /* ... once nothing has streamed for IDLE_RELIST_MS: a check put off because a stream ran (relist_device does nothing while one
