@@ -138,6 +138,7 @@ enum {
 
 static os_log_t g_log;
 #define LOG(fmt, ...) os_log(g_log, "[SIXTY] " fmt, ##__VA_ARGS__)
+#define LOG_BOX(fmt, ...) LOG("%{public}s" fmt, sixty_model()->product, ##__VA_ARGS__)   /* a line that starts with the mixer's name (fmt continues it) */
 #ifndef LOG_ERR   /* (a host test may supply its own, to read what is logged) */
 #define LOG_ERR(fmt, ...) os_log_error(g_log, "[SIXTY] " fmt, ##__VA_ARGS__)
 #endif
@@ -776,60 +777,21 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
     return accepted;
 }
 
-/* The mixer's reports (Hidi 0x40, port 0x46/0x49 and bridge 0x43, queued for clients by hid_read) come
-   only once 0x36 has enabled them. The box clears the enable at every connect, and drops reports
-   raised while it is off. Enable them, and only that: no state dump is asked for (c.f. the SL 4's
-   request_state, which also asks for one, for its decks' thru, which the mixers don't have). */
-static void reports_on(void) {
-    uint8_t enable[1] = { 1 };   /* exactly 1: the box takes any other value as "off" */
-    hid_cmd(SIXTY_CMD_REPORTS, enable, 1, NULL, NULL);
-}
+/* What the driver reads from a box it has just opened, and turning its reports on (hw_read_version,
+   refresh_hw_status, reports_on), shared with the other drivers; under the names it uses for the commands. */
+#define CMD_VERSION     SIXTY_CMD_VERSION
+#define CMD_PORT_SPEED  SIXTY_CMD_PORT_SPEED
+#define CMD_PORT_STATUS SIXTY_CMD_PORT_STATUS
+#define CMD_REPORTS     SIXTY_CMD_REPORTS
+#include "engine/hw-status.inc.m"
 
-static void refresh_hw_status(void) {
-    /* Firmware version via HID command 0x01, as Rane's SixtyApi reads it (reply[5] = major, reply[6] =
-       minor, 01 02 = 1.02, a 32-bit build stamp at reply[7..10]). bcdDevice is only a mode marker
-       (0x0100 = running firmware, 0x9900 = the firmware updater), not the version. */
-    uint8_t r[64];
-    uint8_t maj = 0, min = 0;   /* 0.00, not the previous box's, if this one doesn't answer */
-    for (int attempt = 0; attempt < 2; attempt++) {   /* the box may still be starting up */
-        if (hid_cmd(SIXTY_CMD_VERSION, NULL, 0, r, NULL)) {
-            maj = r[5];
-            min = r[6];
-            break;
-        }
-    }
-    ST_LOCK();
-    g_st.version_maj = maj; g_st.version_min = min;
-    g_st.port_a = g_st.port_b = 0;
-    g_st.usb_link = 0;
-    ST_UNLOCK();
-    /* USB speed (0x0a: 1 = full speed, 2 = high speed). At full speed the box offers only its HID
-       interface, so there is no audio: say so, as the only other sign is a failed stream start. */
-    if (hid_cmd(SIXTY_CMD_PORT_SPEED, NULL, 0, r, NULL)) {
-        ST_LOCK(); g_st.usb_link = r[5]; ST_UNLOCK();
-        if (r[5] == 1)
-            LOG("The mixer is on a full-speed (USB 1.1) link: no audio. Connect it to a USB 2.0 high-speed port.");
-    }
-    /* Serial from the USB iSerialNumber string. It is the same on every mixer, of every model
-       ("RH.01.00" [read]): the mixer has no command that gives a per-unit serial. */
-    CFTypeRef ser = IORegistryEntryCreateCFProperty(g_dev.ioService, CFSTR("USB Serial Number"), kCFAllocatorDefault, 0);
-    if (ser) {
-        char sb[sizeof g_st.serial] = {0};
-        if (CFGetTypeID(ser) == CFStringGetTypeID() && CFStringGetCString((CFStringRef)ser, sb, sizeof sb, kCFStringEncodingUTF8)) {
-            ST_LOCK(); memcpy(g_st.serial, sb, sizeof sb); ST_UNLOCK();
-        }
-        CFRelease(ser);
-    }
-    /* Which of the box's two USB ports this Mac is on, and whether a computer is on the other (0x45:
-       [5] this port's index, 0 = A, 1 = B; [6] 1 if the other port is connected). Numbered 1 = A,
-       2 = B in the status, as Rane's SixtyApi numbers them. */
-    if (hid_cmd(SIXTY_CMD_PORT_STATUS, NULL, 0, r, NULL)) {
-        uint8_t me = r[5] ? 2 : 1;
-        ST_LOCK(); g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0; ST_UNLOCK();
-    }
-    /* The reports. */
-    reports_on();
-}
+/* The mixer's own part of it. version_is_loader: never: a mixer's only loader is its firmware updater (bcdDevice
+   0x9900), which svc_kind tells from USB and the driver never opens, and 1.02 is a running firmware. box_read_state:
+   nothing is asked for: the mixer's reports (Hidi 0x40, port 0x46/0x49 and bridge 0x43, queued for clients by
+   hid_read) come as its controls move, and the driver asks for no state dump (Serato asks for one itself at every
+   connect; c.f. the SL drivers' dump, for their decks' thru, which the mixers don't have). */
+static bool version_is_loader(uint8_t maj, uint8_t min) { return false; }
+static void box_read_state(void) { }
 
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {
     const IOUSBConfigurationDescriptor *cfg = intf.configurationDescriptor;
@@ -2066,6 +2028,8 @@ static bool usb_ensure_hid_do(void) {
     pthread_mutex_unlock(&g_hout_mtx);
     memset(g_unknown_reports, 0, sizeof g_unknown_reports);   /* no read is queued on the new pipe yet */
     hid_read();
+    /* The version first, then the rest of the status. */
+    hw_read_version();
     refresh_hw_status();
     /* Connected. (Only a mixer of the model in use running its firmware is opened, find_box_service.) */
     atomic_store(&g_hw_connected, true);
@@ -2408,9 +2372,6 @@ static void note_bootloader_device(void) {
 }
 
 static dispatch_queue_t g_hotplug_q;
-
-/* Log a line that starts with the mixer's name (fmt continues it). */
-#define LOG_BOX(fmt, ...) LOG("%{public}s" fmt, sixty_model()->product, ##__VA_ARGS__)
 
 /* The box arriving and leaving, the settle check and setting the device up again (connect_box, on_usb_added,
    on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */

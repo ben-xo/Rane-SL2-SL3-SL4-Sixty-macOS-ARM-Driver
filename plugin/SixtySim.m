@@ -578,6 +578,7 @@ static void sim_turn_on(const SixtyModel *m, bool z, int port, SimRpLoad *rp) {
     if (sim_rp(SIM_RP_ON)) sim_rp_log();
     /* The driver's own connect: its queries and the reports' enable, answered by the simulator. */
     pthread_mutex_lock(&g_mutex);
+    hw_read_version();
     refresh_hw_status();
     atomic_store(&g_hw_connected, true);
     pthread_mutex_unlock(&g_mutex);

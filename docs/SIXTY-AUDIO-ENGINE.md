@@ -13,6 +13,11 @@ The engine's sections that are the same in the four Rane drivers are files in `p
 - `clock.inc.m`: the timeline clock (`clk_*`);
 - `clock-track.inc.m`: following the mixer's clock (`clk_first_capture`, `clk_track`);
 - `frame-clock.inc.m`: the USB frame clock (`dp_ref_*`);
+- `hw-status.inc.m`: what the driver reads from a mixer it has just opened: the version first (`hw_read_version`:
+  0x01), then `refresh_hw_status`: the USB link (0x0a), the serial string, the USB ports (0x45: `port_a` this Mac's,
+  1 = A or 2 = B; `port_b` the other computer's, or 0), and the reports turned on (0x36, `reports_on`), followed in
+  the driver by the Sixty's own part of it (`version_is_loader`: never; `box_read_state`: nothing, as the driver asks
+  a mixer for no state dump);
 - `lifecycle.inc.m`: the mixer arriving and leaving, the settle check after connecting and after a wake, and setting
   the device up again for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`,
   `on_power`, `relist_device`), and watching for it (`start_hotplug_monitor`, `start_power_monitor`, and the start's
