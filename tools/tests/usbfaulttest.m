@@ -43,6 +43,7 @@ static int cap_ok, cap_refused;     // capture requests the stand-in took, and r
 static uint64_t refuse_play_ahead;  // the playback pipe refuses a request further ahead than this many frames (0: none)
 static int play_ok, play_refused;   // playback requests the stand-in took (their frames in play_f), and refused
 static uint64_t play_f[512];
+static int cmds_sent;               // commands sent to the mixer
 static int buffers_fail;            // the next this many buffer allocations fail (nil, no exception)
 
 static void maybe_throw(SEL s) {
@@ -81,7 +82,11 @@ static void maybe_throw(SEL s) {
     cap_ok++;
     return YES;
 }
-- (BOOL)sendIORequestWithData:(NSMutableData *)b bytesTransferred:(NSUInteger *)n completionTimeout:(NSTimeInterval)t error:(NSError **)e { maybe_throw(_cmd); return NO; }
+- (BOOL)sendIORequestWithData:(NSMutableData *)b bytesTransferred:(NSUInteger *)n completionTimeout:(NSTimeInterval)t error:(NSError **)e {
+    maybe_throw(_cmd);
+    cmds_sent++;
+    return NO;
+}
 - (BOOL)clearStallWithError:(NSError **)e { maybe_throw(_cmd); return YES; }
 - (BOOL)abortWithError:(NSError **)e { maybe_throw(_cmd); return YES; }
 - (BOOL)selectAlternateSetting:(NSUInteger)a error:(NSError **)e { maybe_throw(_cmd); return YES; }
@@ -233,7 +238,7 @@ int main(void) { @autoreleasepool {
     // Connecting.
     plug_in();
     throw_at = "copyPipeWithAddress:error:"; thrown = 0;
-    connect_box(CONNECT_TRIES - 1);
+    connect_box(CONNECT_TRIES - 1, atomic_load(&g_conn_gen));
     check(thrown && all_unlocked() && nothing_held(), "connecting fails and lets go of everything", throw_at);
     check(stream_runs(), "  and the next stream starts", "");
 
@@ -249,6 +254,27 @@ int main(void) { @autoreleasepool {
     pthread_mutex_unlock(&g_mutex);
     check(!first_open && half_open && next_open && g_hbuf_in && g_hbuf_out && atomic_load(&g_hw_connected) && hid_read_done,
           "an open that failed after its pipes is finished by the next one", "");
+    unplug();
+
+    // Work queued for a connection does nothing once another has started (g_conn_gen), and the settle check opens no mixer.
+    plug_in();
+    pthread_mutex_lock(&g_mutex);
+    usb_ensure_hid();
+    pthread_mutex_unlock(&g_mutex);
+    uint32_t old_gen = atomic_fetch_add(&g_conn_gen, 1);   // a mixer arrived since
+    cmds_sent = 0;
+    settle_check("test", old_gen);
+    bool old_check_quiet = cmds_sent == 0;
+    settle_check("test", atomic_load(&g_conn_gen));
+    bool new_check_runs = cmds_sent > 0;
+    unplug();
+    plug_in();   // attached, not open
+    settle_check("test", atomic_load(&g_conn_gen));
+    bool not_opened = !atomic_load(&g_hw_connected) && !g_hpipe_out;
+    connect_box(1, old_gen);
+    bool old_retry_quiet = !atomic_load(&g_hw_connected) && !g_hpipe_out;
+    check(old_check_quiet && new_check_runs && not_opened && old_retry_quiet,
+          "a settle check or a retry for an earlier connection does nothing, and the settle check opens no mixer", "");
     unplug();
 
     // An unplug knows the device the driver has open by its registry entry ID (open_device_removed), and the close forgets it.
@@ -357,7 +383,7 @@ int main(void) { @autoreleasepool {
     bool early = atomic_load(&g_hal_safety_us) == 1500;
     plug_in();
     atomic_store(&g_late_input, true);   // as the open finds the controller
-    connect_box(0);
+    connect_box(0, atomic_load(&g_conn_gen));
     usleep(900 * 1000);
     SIXTY_GetPropertyData(NULL, kObjDevice, 0, &sa, 0, NULL, fsize, &fsize, &frames);
     check(early && atomic_load(&g_in_safety_us) == 6000 && atomic_load(&g_hal_safety_us) == 6000,

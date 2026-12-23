@@ -434,3 +434,15 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    nothing, as before. Test: `make faulttest`: the stand-in's first buffer allocation fails (nil); the open fails with its
    pipes there and no input buffer, and the next allocates both, queues the read and marks the mixer connected (on the code
    before, FAIL). From the SL 2's `a88a09f` (its entry 111). Not yet shown on a Sixty-series mixer.
+31. **Retries and settle checks ran against whichever mixer was attached by then, and a settle check could open one.** Symptom:
+   [read; no case seen on a mixer] after an unplug and a replug within 2 s, the first connection's settle check ran against the
+   second, and its retries, if it was still retrying, ran beside the second's. A settle check on a mixer that wasn't open (after
+   a fault, say) opened it, without the relist check an open at connect has. Cause: `connect_box`'s retries and `settle_check`
+   checked only that a mixer was present; `settle_box` opened the mixer with `usb_ensure_hid`. Fix: each connection has a number
+   (`g_conn_gen`), counted up by each arrival and by the reopen of a restarted mixer; the retries, the settle check after
+   connecting and the one after a wake carry the number of the connection they are for, and do nothing for another. The settle
+   check runs only on a mixer that is open, and the Sixty's `settle_box(why, gen)` enables the reports only on the mixer open
+   then, under `g_mutex`. The simulator's own settle step is as before. Test: `make faulttest`: with a newer connection started,
+   a settle check for the older sends nothing and its retry opens nothing; for the current one it runs; on a mixer attached and
+   not open it opens nothing (on the code before, the settle check opened it). From the SL 2's `b9f6e41` (its entry 112). Not
+   yet shown on a Sixty-series mixer.
