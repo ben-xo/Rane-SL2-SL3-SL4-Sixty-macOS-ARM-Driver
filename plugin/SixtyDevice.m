@@ -1886,60 +1886,14 @@ static int svc_bcd(io_service_t svc) {
     return v;
 }
 
-/* An integer property of a USB device service (idVendor, idProduct), or -1 if it has none. */
-static int svc_int(io_service_t svc, CFStringRef key) {
-    CFNumberRef n = IORegistryEntryCreateCFProperty(svc, key, kCFAllocatorDefault, 0);
-    if (!n) return -1;
-    int v = -1;
-    CFNumberGetValue(n, kCFNumberIntType, &v);
-    CFRelease(n);
-    return v;
-}
+static int svc_int(io_service_t svc, CFStringRef key);   /* engine/lifecycle.inc.m */
+static CFMutableDictionaryRef usb_matching(void);        /* engine/usb-close.inc.m */
 
 /* The model of a USB device service, from its vendor and product IDs, or NULL if it isn't a Sixty-series
    mixer. */
 static const SixtyModel *svc_model(io_service_t svc) {
     if (svc_int(svc, CFSTR(kUSBVendorID)) != VID) return NULL;
     return sixty_model_for_pid(svc_int(svc, CFSTR(kUSBProductID)));
-}
-
-/* A matching dictionary for every USB device; svc_model picks out the mixers. It holds no USB keys:
-   IOUSBHostDevice matches a dictionary's USB keys only in the combinations the USB matching rules allow
-   (the vendor ID needs the product ID with it), so a vendor ID alone matches no device at all [measured:
-   macOS 27.0.1, every USB device attached], and one dictionary can't hold the four models' product IDs.
-   The class is the modern entry's, which IOUSBHost opens. On an Intel Mac a device has an older one too
-   (IOUSBDevice), a separate object that IOUSBHost refuses; on Apple silicon one entry answers to both names. */
-static CFMutableDictionaryRef usb_matching(void) {
-    return IOServiceMatching(kIOUSBHostDeviceClassName);
-}
-
-/* What the driver can see on USB as it starts, logged once, one line per device with Rane's vendor ID: its
-   product ID and bcdDevice, and the model it is, or that there is none. A mixer the USB registry lists that
-   this doesn't name was invisible to the driver's own process, which tells a driver that can't see the mixer
-   from one that saw it and failed to open it. */
-static void usb_log_visible(void) {
-    /* The same search as the hot-plug notifications'. */
-    CFMutableDictionaryRef m = usb_matching();
-    io_iterator_t it = 0;
-    kern_return_t kr = m ? IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) : KERN_FAILURE;
-    if (kr != KERN_SUCCESS) {
-        LOG("USB at start: the USB registry couldn't be searched (0x%x)", kr);
-        return;
-    }
-    /* Each device with Rane's vendor ID it finds, then the count. */
-    int n = 0;
-    io_service_t s;
-    while ((s = IOIteratorNext(it))) {
-        if (svc_int(s, CFSTR(kUSBVendorID)) == VID) {
-            const SixtyModel *sm = svc_model(s);
-            LOG("USB at start: sees %{public}s (%04x:%04x), bcdDevice 0x%04x", sm ? sm->product : "a Rane USB device that isn't a Sixty-series mixer",
-                VID, svc_int(s, CFSTR(kUSBProductID)) & 0xffff, svc_bcd(s) & 0xffff);
-            n++;
-        }
-        IOObjectRelease(s);
-    }
-    IOObjectRelease(it);
-    if (!n) LOG("USB at start: sees no Rane USB device (vendor 0x%04x)", VID);
 }
 
 /* A mixer of model m is the one attached now (on the hot-plug queue, with none attached): the device
@@ -1975,7 +1929,7 @@ static uint32_t usb_hub_depth(io_service_t svc, bool *ehci) {
 /* The attached mixer of the device's model running its firmware (the caller releases it), or
    IO_OBJECT_NULL. */
 static io_service_t find_sixty_service(void) {
-    /* Every USB device; svc_model picks out the mixers. */
+    /* Every USB device (usb_matching); svc_model picks out the mixers. */
     CFMutableDictionaryRef m = usb_matching();
     if (!m) return IO_OBJECT_NULL;
     io_iterator_t it = 0;
@@ -2425,11 +2379,10 @@ static void usb_stop_streaming(bool box_attached) {
 
 /* The mixer's own part of closing it, and of finding it: what the shared code above calls.
    usb_forget_box: nothing to reset as the mixer closes. usb_match_pid: -1, as the four models' product IDs can't share
-   one matching dictionary (usb_matching), so the scan looks at every USB device and svc_kind picks out the mixers; the
-   scan builds that dictionary itself, the same as usb_matching's, which usbmatchtest checks. svc_kind: a mixer of the
-   device's model, running its firmware or in its firmware updater (bcdDevice 0x9900); a mixer of another model (one
-   mixer at a time: usb_set_model); or not a mixer. box_stand_in: the simulator, while it stands in for a mixer (a debug
-   build only). device_list_changing: nothing to note. */
+   one matching dictionary, so usb_matching, which usbmatchtest checks, gives every USB device and svc_kind picks out
+   the mixers. svc_kind: a mixer of the device's model, running its firmware or in its firmware updater (bcdDevice
+   0x9900); a mixer of another model (one mixer at a time: usb_set_model); or not a mixer. box_stand_in: the simulator,
+   while it stands in for a mixer (a debug build only). device_list_changing: nothing to note. */
 static void usb_forget_box(void) { }
 static int usb_match_pid(void) { return -1; }
 static SvcKind svc_kind(io_service_t s) {
@@ -2470,10 +2423,19 @@ static dispatch_queue_t g_hotplug_q;
    on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */
 #include "engine/lifecycle.inc.m"
 
-/* The mixer's own part of it. box_adopt: with no mixer attached, the first to arrive sets the model.
-   note_other_device: a mixer of another model arriving while one is attached is left alone. box_loader_open: the
-   driver opens a mixer only running its firmware (find_sixty_service). box_before_open, box_connected, box_leaving,
-   box_left: nothing to set or remember. relist_other_way: none. */
+/* The mixer's own part of it. box_arrivals_held: while the simulator stands in for a mixer, a real one arriving is left
+   alone until it goes off (sim_holds_usb, a debug build only). box_adopt: with no mixer attached, the first to arrive
+   sets the model. note_other_device: a mixer of another model arriving while one is attached is left alone.
+   box_loader_open: the driver opens a mixer only running its firmware (find_sixty_service). box_before_open,
+   box_connected, box_leaving, box_left: nothing to set or remember. relist_other_way: none. svc_name: what the start's
+   log calls a device it sees. */
+static bool box_arrivals_held(io_iterator_t iter) {
+#if ENGINE_DEBUG
+    return sim_holds_usb(iter);
+#else
+    return false;
+#endif
+}
 static void box_adopt(io_service_t s, bool first) {
     const SixtyModel *m = svc_model(s);
     if (m && first && !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode)) usb_set_model(m);
@@ -2490,6 +2452,10 @@ static void box_connected(bool routed) { }
 static void box_leaving(void) { }
 static void box_left(void) { }
 static bool relist_other_way(void) { return false; }
+static const char *svc_name(io_service_t s) {
+    const SixtyModel *m = svc_model(s);
+    return m ? m->product : "a Rane USB device that isn't a Sixty-series mixer";
+}
 
 /* The settle check on the mixers: the reports can be off again after connect_box has enabled them [inferred] (c.f.
    the SL 4, which loses what the driver set at connect at both [measured on an SL 4]), so they are enabled again,
@@ -2514,47 +2480,6 @@ static void relist_after_idle(void) {
         bool idle = wait == g_idle_wait && g_io_clients == 0;
         pthread_mutex_unlock(&g_mutex);
         if (idle) relist_if_hal_stale();
-    });
-}
-
-/* Hot-plug arrivals, as the notification and the first drain deliver them: while the simulator stands in for a mixer, a
-   real one is left alone until it goes off. */
-static void on_usb_arrived(void *refcon, io_iterator_t iter) {
-#if ENGINE_DEBUG
-    if (sim_holds_usb(iter)) return;
-#endif
-    on_usb_added(refcon, iter);
-}
-static void start_power_monitor(void) {
-    g_pm_root = IORegisterForSystemPower(NULL, &g_pm_port, on_power, &g_pm_notifier);
-    if (!g_pm_root) { LOG("System wake notifications could not be set up: the reports aren't enabled again after a wake"); return; }
-    IONotificationPortSetDispatchQueue(g_pm_port, g_hotplug_q);
-}
-
-/* Watch for the box being plugged in and unplugged, and handle one already attached. */
-static void start_hotplug_monitor(void) {
-    /* A serial queue for hot-plug work, and an IOKit notification port that delivers onto it. */
-    dispatch_queue_t hq = g_hotplug_q = dispatch_queue_create(DRIVER_ID ".hotplug", DISPATCH_QUEUE_SERIAL);
-    g_notify_port = IONotificationPortCreate(kIOMainPortDefault);
-    IONotificationPortSetDispatchQueue(g_notify_port, hq);
-
-    /* Notifications for USB devices arriving and leaving (both delivered on the hot-plug queue;
-       on_usb_added and on_usb_removed pick out the mixers). */
-    kern_return_t k1 = IOServiceAddMatchingNotification(g_notify_port, kIOFirstMatchNotification, usb_matching(),
-                                                        on_usb_arrived, NULL, &g_added_iter);
-    kern_return_t k2 = IOServiceAddMatchingNotification(g_notify_port, kIOTerminatedNotification, usb_matching(),
-                                                        on_usb_removed, NULL, &g_removed_iter);
-    if (k1 != KERN_SUCCESS || k2 != KERN_SUCCESS)
-        LOG("USB hot-plug notifications could not be set up (0x%x, 0x%x): plug and unplug won't be seen", k1, k2);
-
-    /* Each iterator must be drained once to arm it. Do that on the hot-plug queue too, so a box
-       already attached is handled there like any later arrival (not inside Initialize), after logging
-       what the driver can see. */
-    dispatch_async(hq, ^{
-        usb_log_visible();
-        on_usb_arrived(NULL, g_added_iter);
-        io_service_t o;
-        while ((o = IOIteratorNext(g_removed_iter))) IOObjectRelease(o);
     });
 }
 

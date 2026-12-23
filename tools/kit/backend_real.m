@@ -329,7 +329,7 @@ static BOOL sixty_pid(int pid) {
     if (sim) return @[ kit_sim_usb_entry(sim, st.port_a == 2, st.streaming, @((const char *)st.serial)) ];
     NSMutableArray *out = [NSMutableArray array];
     /* Every USB device, the mixers picked out below by vendor and product ID: a dictionary with the vendor ID
-       alone matches no device (USB matching takes the vendor ID only with the product ID: plugin/SixtyDevice.m,
+       alone matches no device (USB matching takes the vendor ID only with the product ID: plugin/engine/usb-close.inc.m,
        usb_matching). */
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
     if (!m) return out;

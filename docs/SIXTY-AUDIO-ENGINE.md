@@ -15,14 +15,17 @@ The engine's sections that are the same in the four Rane drivers are files in `p
 - `frame-clock.inc.m`: the USB frame clock (`dp_ref_*`);
 - `lifecycle.inc.m`: the mixer arriving and leaving, the settle check after connecting and after a wake, and setting
   the device up again for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`,
-  `on_power`, `relist_device`), followed in the driver by the Sixty's own part of it (`box_adopt`,
-  `note_other_device`, `box_loader_open`, `box_before_open`, `box_connected`, `box_leaving`, `box_left`, `settle_box`,
-  `relist_other_way`). A removal knows the device the driver has open by its registry entry ID (`g_dev_regid`, set when
-  the device is opened and cleared when it closes), which a terminated service still has, so it needs no lock;
+  `on_power`, `relist_device`), and watching for it (`start_hotplug_monitor`, `start_power_monitor`, and the start's
+  device log, `usb_log_visible`), followed in the driver by the Sixty's own part of it (`box_arrivals_held`,
+  `box_adopt`, `note_other_device`, `box_loader_open`, `box_before_open`, `box_connected`, `box_leaving`, `box_left`,
+  `settle_box`, `relist_other_way`, `svc_name`). A removal knows the device the driver has open by its registry entry
+  ID (`g_dev_regid`, set when the device is opened and cleared when it closes), which a terminated service still has,
+  so it needs no lock;
 - `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`);
 - `usb-close.inc.m`: closing the mixer and telling the HAL the device list changed (`usb_release_hid` to
-  `notify_device_list_changed`), followed in the driver by the Sixty's own part of it (`usb_forget_box`,
-  `usb_match_pid`, `svc_kind`, `box_stand_in`, `device_list_changing`).
+  `notify_device_list_changed`), and the one USB matching the hot-plug notifications, the scan of what is attached,
+  the search for the mixer to open and the rescans use (`usb_matching`), followed in the driver by the Sixty's own
+  part of it (`usb_forget_box`, `usb_match_pid`, `svc_kind`, `box_stand_in`, `device_list_changing`).
 
 Facts are marked [read] (from Rane's drivers, Api frameworks or firmware, or Serato DJ Pro 2.5.5, with the binary
 and address), [measured] (with the report and its test configuration), [inferred] or [unknown]. What has been
