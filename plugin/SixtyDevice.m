@@ -2453,7 +2453,7 @@ static void usb_fault(void) {
 /* The mixer is gone: stop streaming, then release the HID side (on g_q, like the audio side). */
 static void usb_close_all(void) {
     usb_stop_streaming(false);
-    if (!usb_guard("closing the mixer", ^{ usb_release_hid(); })) usb_fault();
+    if (!usb_guard("closing the box", ^{ usb_release_hid(); })) usb_fault();
 }
 
 /* The device is published (in the plug-in's device list, so it shows in the system's device
