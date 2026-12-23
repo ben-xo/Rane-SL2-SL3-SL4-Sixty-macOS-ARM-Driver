@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // reporttest.m: what the driver does with the reports the mixer sends (make reporttest): one of a type it doesn't know
-// is logged once a connection and goes to no client, and a reply that comes too late isn't taken for one. And that each of
-// the driver's own properties is declared to the HAL. The driver's
-// own source, with a stand-in for the mixer's HID interface and the log's lines kept here. Needs no mixer, and opens none:
-// usb_ensure_hid looks for one only when it has no device, and the stand-in is there first.
+// is logged once a connection and goes to no client, and a reply that comes too late isn't taken for one. That each of
+// the driver's own properties is declared to the HAL. And that the rate sends the mixer nothing and opens it for nothing.
+// The driver's own source, with a stand-in for the mixer's HID interface and the log's lines kept here. Needs no mixer,
+// and opens none: usb_ensure_hid looks for one only when it has no device, and the stand-in is there first.
 #import <Foundation/Foundation.h>
 #import <IOUSBHost/IOUSBHost.h>
 #include <os/log.h>
@@ -137,6 +137,21 @@ int main(void) { @autoreleasepool {
         for (UInt32 k = 0; k < got / sizeof *listed; k++) there += listed[k].mSelector == own[i] && SIXTY_HasProperty(NULL, kObjDevice, 0, &oa);
     }
     check("each of the driver's own properties is declared, once", size == got && there == sizeof own / sizeof *own && got == sizeof own / sizeof *own * sizeof *listed);
+
+    // The rate (engine/rate.inc.m): a mixer has one, 48 kHz, and no rate command. Nothing is sent to it at connect, at a
+    // stream start, in the settle check, or when a client sets 48 kHz or asks for another rate, and none of these opens
+    // it: with the stand-in closed (as after a close), an open would set g_hw_connected and a command would overwrite
+    // last_cmd's marker (an opcode 0x00 too).
+    atomic_store(&g_hw_connected, false);
+    g_hpipe_in = g_hpipe_out = nil;
+    memset(last_cmd, 0xAA, sizeof last_cmd);
+    pthread_mutex_lock(&g_mutex); rate_at_connect(); rate_at_stream_start(); rate_reconcile("Test"); pthread_mutex_unlock(&g_mutex);
+    check("the rate: nothing sent at connect, at a stream start or in the settle check", last_cmd[0] == 0xAA);
+    check("48 kHz: taken, nothing sent", request_sample_rate(48000.0) == kAudioHardwareNoError && last_cmd[0] == 0xAA);
+    check("44.1 kHz: refused, by a client's request and by a configuration change, nothing sent",
+          request_sample_rate(44100.0) == kAudioDeviceUnsupportedFormatError &&
+          config_change(kObjDevice, 44100) == kAudioHardwareBadObjectError && last_cmd[0] == 0xAA && g_sr == 48000.0);
+    check("and the mixer isn't opened", !atomic_load(&g_hw_connected) && g_hpipe_out == nil);
 
     printf("reporttest: %s\n", failed ? "FAIL" : "PASS");
     return failed != 0;

@@ -250,7 +250,7 @@ static pthread_mutex_t g_unsol_mtx = PTHREAD_MUTEX_INITIALIZER;
 
 /* The sample rate: 48 kHz, the mixers' only rate. Their clock is internal and fixed, they have no rate
    command, and Rane's driver offers 48 kHz alone [read: the clock source descriptor, the HID dispatch
-   in each model's firmware, Rane's kexts]. */
+   in each model's firmware, Rane's kexts]. Nothing writes it (engine/rate.inc.m, RATE_FIXED). */
 static const Float64 g_sr = SIXTY_RATE_48K;
 static UInt32   g_io_clients = 0;
 #define IO_CLIENTS_MAX 64
@@ -2174,6 +2174,17 @@ static void usb_release_audio(void) {
     if (g_play) { [g_play selectAlternateSetting:0 error:nil]; [g_play destroy]; g_play = nil; }
 }
 
+/* The rate (engine/rate.inc.m): the mixers have one, 48 kHz (g_sr), and no command to read or set it, so there is nothing
+   to send, follow or reconcile, and a client asking for another rate is refused. */
+#define RATE_FIXED       1
+#define RATE_BY_BOX      0
+#define RATES            48000.0
+#define BOX_NAME         "the mixer"
+#if ENGINE_DEBUG
+#define CFG_SAFETY 1   /* the configuration change action for a new input safety offset (a rate change's action is the rate) */
+#endif
+#include "engine/rate.inc.m"
+
 /* Start streaming: claim the audio interfaces, open their isochronous pipes and queue the capture
    transfers (playback starts from the capture handler). On any failure, everything opened so far is
    released again. */
@@ -2208,7 +2219,8 @@ static bool usb_open_all_do(void) {
         return false;
     }
 
-    /* Select the streaming alternate settings and open the pipes. */
+    /* The mixer's rate (none to set), then the streaming alternate settings and the pipes. */
+    rate_at_stream_start();
     [g_play selectAlternateSetting:1 error:&e];
     g_ppipe = copy_isoch_pipe(g_play, kIOUSBEndpointDirectionOut, EP_PLAY, 0x02);
     [g_cap selectAlternateSetting:1 error:&e];
@@ -2382,7 +2394,8 @@ static dispatch_queue_t g_hotplug_q;
 /* The mixer's own part of it. box_arrivals_held: while the simulator stands in for a mixer, a real one arriving is left
    alone until it goes off (sim_holds_usb, a debug build only). box_adopt: with no mixer attached, the first to arrive
    sets the model. note_other_device: a mixer of another model arriving while one is attached is left alone.
-   box_before_open, box_connected, box_leaving, box_left: nothing to set or remember. relist_other_way: none.
+   box_connected: the rate at connect (none to set). box_before_open, box_leaving, box_left: nothing to set or remember.
+   relist_other_way: none.
    svc_name: what the start's log calls a device it sees. */
 static bool box_arrivals_held(io_iterator_t iter) {
 #if ENGINE_DEBUG
@@ -2402,7 +2415,7 @@ static void note_other_device(io_service_t s) {
                m->product, sixty_model()->name);
 }
 static void box_before_open(void) { }
-static void box_connected(bool routed) { }
+static void box_connected(bool routed) { rate_at_connect(); }
 static void box_leaving(void) { }
 static void box_left(void) { }
 static bool relist_other_way(void) { return false; }
@@ -2414,10 +2427,14 @@ static const char *svc_name(io_service_t s) {
 /* The settle check on the mixers: the reports can be off again after connect_box has enabled them [inferred] (c.f.
    the SL 4, which loses what the driver set at connect at both [measured on an SL 4]), so they are enabled again,
    streaming or not, on the mixer open now (settle_check doesn't open one, and it may have closed since), and only for
-   the connection the check is for (gen: another may have started since settle_check looked). */
+   the connection the check is for (gen: another may have started since settle_check looked). The rate's check
+   (rate_reconcile) has nothing to do on a mixer, which has one rate. */
 static void settle_box(const char *why, uint32_t gen) {
     pthread_mutex_lock(&g_mutex);
-    if (atomic_load(&g_hw_connected) && gen == atomic_load(&g_conn_gen)) reports_on();
+    if (atomic_load(&g_hw_connected) && gen == atomic_load(&g_conn_gen)) {
+        rate_reconcile(why);
+        reports_on();
+    }
     pthread_mutex_unlock(&g_mutex);
 }
 
@@ -2483,14 +2500,10 @@ static OSStatus SIXTY_CreateDevice(AudioServerPlugInDriverRef d, CFDictionaryRef
 static OSStatus SIXTY_DestroyDevice(AudioServerPlugInDriverRef d, AudioObjectID id) { return kAudioHardwareUnsupportedOperationError; }
 static OSStatus SIXTY_AddDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
 static OSStatus SIXTY_RemoveDeviceClient(AudioServerPlugInDriverRef d, AudioObjectID id, const AudioServerPlugInClientInfo *ci) { return kAudioHardwareNoError; }
-/* The device never asks the HAL for a configuration change: its rate is fixed, and its formats change
-   only with the model, while it is out of the HAL's list (on_usb_removed). */
-static OSStatus SIXTY_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) { return kAudioHardwareNoError; }
-/* A client asks for a rate: only 48 kHz, the device's, is accepted. */
-static OSStatus request_sample_rate(Float64 rate) {
-    if (rate == g_sr) return kAudioHardwareNoError;
-    LOG("A client asked for %.0f Hz: the mixers run at %.0f Hz only", rate, g_sr);
-    return kAudioDeviceUnsupportedFormatError;
+/* The HAL's configuration change (engine/rate.inc.m, config_change): no rate change comes, as the rate is fixed, and the
+   formats change only with the model, while the device is out of the HAL's list (on_usb_removed). */
+static OSStatus SIXTY_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) {
+    return config_change(id, action);
 }
 static OSStatus SIXTY_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) { return kAudioHardwareNoError; }
 

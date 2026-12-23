@@ -35,6 +35,11 @@ The engine's sections that are the same in the four Rane drivers are files in `p
   its firmware). A Sixty-series mixer has only the first: its firmware updater (bcdDevice 0x9900) is never opened, so
   `g_loader_open` stays false;
 - `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`);
+- `rate.inc.m`: the device's sample rate and the box's, made to agree, under one of three modes. The mixers have one
+  rate and no command for it (`RATE_FIXED 1`): nothing writes `g_sr` (const, 48 kHz), so the hot paths read a
+  constant; `rate_at_connect`, `rate_at_stream_start` and the settle check's `rate_reconcile` do nothing, so nothing is
+  sent to the mixer and nothing opens it; `request_sample_rate` takes 48 kHz and refuses any other rate, with a log
+  line; and `config_change`, the HAL's configuration change, takes only the debug build's safety-offset trial;
 - `usb-close.inc.m`: closing the mixer and telling the HAL the device list changed (`usb_release_hid` to
   `notify_device_list_changed`), the search for the mixer to open (`find_box_service`: the first device `svc_kind`
   calls the mixer running its firmware), and the one USB matching the hot-plug notifications, the scan of what is
