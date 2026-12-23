@@ -9,6 +9,7 @@ page-aligned transaction lists. This doc gives only what differs, and this drive
 The engine's sections that are the same in the four Rane drivers are files in `plugin/engine/`, which
 `plugin/SixtyDevice.m` includes where each belongs (`tools/shared.txt` lists them):
 
+- `capture-progress.inc.m`: the capture completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`);
 - `clock.inc.m`: the timeline clock (`clk_*`);
 - `clock-track.inc.m`: following the mixer's clock (`clk_first_capture`, `clk_track`);
 - `frame-clock.inc.m`: the USB frame clock (`dp_ref_*`);
