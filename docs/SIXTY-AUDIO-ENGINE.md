@@ -252,6 +252,14 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    registry) the driver reads nothing early and chooses 6 ms by itself, the smallest with no glitch there, idle and busy.
    It is decided when the mixer is opened, before the device is listed, so no app sees it change. A setting somebody chose
    comes first, and setting the driver's own value gives the choice back to it. Every other Mac keeps 1.5 ms.
+   What load 6 ms takes [measured on the same SL 2 and Air: the debug build, a 128-frame buffer, a glitch test on a loop while
+   each load ran, 20 s per load at 6 to 12 ms and 120 s at 6 ms, 2026-12-18]: idle, one or both cores busy, and `log show` run
+   over and over gave no input glitch. A load saturating memory bandwidth (both cores, 3.3 to 3.5 GB/s) gave about 2 brief
+   glitches a minute, now and then with a stall of 57 to 131 ms. 8, 10 and 12 ms did no better: the glitches come from rare
+   long stalls in completion delivery, which no offset a DJ would accept covers, so 6 ms stays. Serato in REL hears such a
+   glitch as a dropout and a small lasting slip (a DVS test on the same Air). The user docs therefore say: memory-heavy work
+   on an older Mac causes brief input dropouts; close it while playing. Not measured: a mixer, or Serato itself under these
+   loads; from the SL 2's `7227cbd`.
    `sixtypanel`, the control panel and the test kit's CAP-02 say it isn't possible on that Mac, not that it failed. Test:
    `make faulttest`: the choice on each kind of controller, somebody's own setting, and no judgement. From the SL 2's
    `06ec4b4`, with its `bd2c57b` (the control panel) and the test from `65e2d9a`. Not run on a mixer.
