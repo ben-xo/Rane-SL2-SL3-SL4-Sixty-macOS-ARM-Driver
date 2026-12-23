@@ -299,3 +299,19 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    `make check-txlists`. Test: `make faulttest`: 256 requests queued, those a stand-in refuses as more than 150 frames ahead
    asked for once more and taken; 64 on EHCI; on the code before, 64 are taken and it fails. On a mixer: `sixtydbg stall 100`
    and `150` during a stream leave no gap. From the SL 2's `c30036f` (its entry 99). Not yet shown on a Sixty-series mixer.
+21. **On a USB 3 controller, a stall over about 120 ms would still break the output.** Symptom: none reported on a mixer; on an SL 2
+   (its #59's Serato DVS test, with capture already 256 deep, entry 20 here), stalls of 130, 150 and 165 ms gave output dropouts
+   of 30, 49 and 65 ms, and Serato's track in REL then played 20, 40 and 57 ms late for the rest of the run [measured there,
+   2026-12-18, recorded on a second box]. Cause: the playback schedule held 128 ms, so a longer stall emptied it and it restarted
+   (`dp_anchor`), passing over the positions of the frames that got nothing. The driver keeps time through that: with a plain
+   player instead of Serato, the SL 2's output came back on time (offsets within 0.1 ms) [measured there]. The lasting delay is
+   Serato's own response to the output's gap, so the cure is not to have the gap. This driver's schedule held the same 128 ms
+   [read]. Fix: 256 transfers on a USB 3 (XHCI) controller (`DP_SLOTS`), the depth capture has there, and 128 on EHCI
+   (`DP_SLOTS_EHCI`), what was known to work there. A slot whose request is refused for a frame more than 128 ahead (`DP_FAR`)
+   gives the frame back, with its packet sizing as it was (the reserve too, entry 17), and stays out for the stream, logged once:
+   the schedule keeps within what the controller takes, with no frame left without a transfer. The buffers still come from
+   `ioDataWithCapacity:`, one per slot, 8 packets of the model's output packet: about 0.6 MB for 256 on the Sixty-Four and
+   Sixty-Eight (280 bytes a packet) [read: `plugin/SixtyModels.h`]; `DP_SCHED_N` is 1024. Test: `make faulttest`: 256 slots;
+   with a stand-in refusing playback more than 150 frames ahead, 143 taken and 113 left out once, the frames and their positions
+   in a row; 128 on EHCI; on the code before, 128 are taken and it fails. From the SL 2's `8c3c0af` (its entry 100). Not yet
+   shown on a Sixty-series mixer.
