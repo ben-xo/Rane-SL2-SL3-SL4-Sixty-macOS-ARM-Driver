@@ -1,2 +1,3 @@
-/* The installer's title (Distribution.xml's <title>DISTRIBUTION_TITLE</title>), in Spanish. */
-"DISTRIBUTION_TITLE" = "Rane Sixty-One, Sixty-Two, Sixty-Four y Sixty-Eight — Driver para macOS (Apple Silicon e Intel)";
+/* The installer's title (Distribution.xml's <title>DISTRIBUTION_TITLE</title>; Installer/build-pkg.sh fills in
+   the title from its device block's TITLE and TITLE_ES), in Spanish. */
+"DISTRIBUTION_TITLE" = "@TITLE@";
