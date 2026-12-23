@@ -502,3 +502,12 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    read as a Sixty-Four running its firmware. The removal's half needs a device still attached, which the stand-in can't
    report: on a mixer, restart it while streaming. From the SL 2's `8ae8028` (its entry 115). Not yet shown on a Sixty-series
    mixer.
+36. **After a replug, the offset the HAL had read for the previous setup was compared with the new one's.** Symptom: [inferred; no
+   case seen on a mixer] after the mixer moved between a USB 2 and a USB 3 port, the relist check after its open could find the
+   HAL's last read (for the old setup) different from the driver's choice, and set the device up again for nothing, or skip one
+   it needed until the next idle second. Cause: `g_hal_safety_us`, the offset the HAL last read, was kept across the device
+   leaving the list. Fix: `notify_device_list_changed` forgets it (-1: not read) when it tells the HAL the device has left the
+   list (shared, in `plugin/engine/usb-close.inc.m`); the HAL reads it again when it sets the device up. The simulator going
+   off forgets it too. Lifecycle design C11. Test: `make faulttest`: after an unplug the offset read is forgotten, and the
+   relist check after it does nothing (on the code before, the old read was kept). From the SL 2's `2416423` (its entry 116).
+   Not yet shown on a Sixty-series mixer.
