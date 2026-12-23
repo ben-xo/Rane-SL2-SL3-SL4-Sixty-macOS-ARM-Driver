@@ -54,6 +54,9 @@
     BOOL _noDump;                   /* the answer sim.dump: never: the mixer sends no state dump, and its clock goes on */
     BOOL _clockToHost;              /* the answer sim.beat_clock_send: on: the MIDI driver's beat-clock send setting, off by
                                        default, so the clock reaches CoreMIDI too */
+    NSString *_mic;                 /* the answer sim.mic: refused, macOS has refused the kit the microphone from the start;
+                                       refused_at_prompt, it refuses at the first capture, as a tester's "Don't Allow" does.
+                                       Either way every capture is silence */
     NSMutableArray<SimEvent *> *_due;
     void (^_reports)(double, NSData *);
     void (^_midi)(double, NSData *);
@@ -94,6 +97,7 @@
         _bpmSysex = [_answers[@"sim.bpm_sysex"] isEqual:@"on"];
         _sameLocation = [_answers[@"sim.usb_location"] isEqual:@"same"];
         _clockToHost = [_answers[@"sim.beat_clock_send"] isEqual:@"on"];
+        _mic = [_answers[@"sim.mic"] isKindOfClass:[NSString class]] ? _answers[@"sim.mic"] : nil;
         _lastFrames = (uint64_t)([_answers[@"sim.earlier_stream_s"] doubleValue] * KIT_RATE);
         _connectedAt = -600;
         _due = [NSMutableArray array];
@@ -522,6 +526,13 @@
 
 /* ---- Audio ---- */
 
+/* As the real backend gives it: refused from the start, or once the first capture has asked (sim.mic). */
+- (NSString *)microphoneRefusal {
+    if ([_mic isEqual:@"refused"] || ([_mic isEqual:@"refused_at_prompt"] && _streams + (_spec != nil) > 0))
+        return @"macOS has refused the microphone to the app running the kit (System Settings > Privacy & Security > Microphone), so every capture is silence";
+    return nil;
+}
+
 - (NSString *)audioStart:(KitAudioSpec *)spec {
     if (!_attached || _noDriver) return @"no device";
     _spec = spec;
@@ -606,6 +617,8 @@
                 }
         }
     }
+    /* macOS refusing the microphone: the input is silence, every sample 0, whatever the mixer sent. */
+    if (_mic) memset(c.samples.mutableBytes, 0, c.samples.length);
     return c;
 }
 

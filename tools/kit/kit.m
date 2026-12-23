@@ -392,7 +392,7 @@ NSTask *kit_start_program(NSString *path, NSArray<NSString *> *args, NSFileHandl
     NSMutableDictionary *p = self.parts[qid] ?: (self.parts[qid] = [NSMutableDictionary dictionary]);
     p[part] = @{ @"status": status, @"value": value ?: [NSNull null], @"evidence": evidence ?: @[],
                  @"notes": notes ?: @"" };
-    [self.stepParts addObject:@{ @"qid": qid, @"status": status, @"notes": notes ?: @"" }];
+    [self.stepParts addObject:@{ @"qid": qid, @"name": part, @"status": status, @"notes": notes ?: @"" }];
 }
 
 - (void)resultLine:(NSString *)mark text:(NSString *)text {
@@ -410,6 +410,7 @@ NSTask *kit_start_program(NSString *path, NSArray<NSString *> *args, NSFileHandl
     [self.validation addObject:@{ @"name": name, @"result": result, @"detail": detail ?: @"" }];
     const char *mark = [result isEqual:@"pass"] ? "PASS" : [result isEqual:@"fail"] ? "FAIL" : "SKIP";
     [self.stepChecks addObject:@(mark)];
+    [self.stepCheckNames addObject:name];
     g_lastWasResult = YES;
     printf("    %s  %s%s%s\n", mark, name.UTF8String, detail.length ? "  — " : "", detail.length ? detail.UTF8String : "");
 }
@@ -1014,6 +1015,51 @@ static BOOL wait_driver(KitRun *k) {
     return NO;
 }
 
+/* ---- The microphone ---- */
+
+/* The check that names macOS's refusal, in the results; and what the tester is told. */
+static NSString *const kMicCheck = @"macOS lets the kit record (System Settings > Privacy & Security > Microphone)";
+
+/* Whether the step's results come from the capture: always, or with the loopback cable in. */
+static BOOL measures_capture(const KitStep *s) {
+    return s->capture == KitCaptureAlways || (s->capture == KitCaptureCable && kit_leave_out(@"listening"));
+}
+
+/* Whether macOS has refused the kit the microphone, asked of the backend until it says so (macOS asks at the first
+   capture, so a refusal can come in the middle of a run): the reason every step that measures the capture is skipped
+   from then on, or nil. The first time, the tester is told how to put it right (the steps skipped for it aren't done,
+   so a run carried on after that does them), and the config and a check say so. */
+NSString *kit_mic_refused(KitRun *k) {
+    if (k.micRefused) return k.micRefused;
+    NSString *why = [k.be microphoneRefusal];
+    if (!why) return nil;
+    k.micRefused = [@"not run: " stringByAppendingString:why];
+    k.config[@"microphone"] = @"refused";
+    [k.validation addObject:@{ @"name": kMicCheck, @"result": @"fail",
+                               @"detail": [why stringByAppendingString:@"; the steps that measure a recording were skipped"] }];
+    flush_skips();
+    [k sayEn:@"\nmacOS has refused the microphone to the app running the kit, so everything it records is silence: the steps that measure a recording are "
+              "skipped. To include them, turn on Terminal in System Settings > Privacy & Security > Microphone, quit Terminal, and run the kit again: it "
+              "carries on where it was."
+          es:@"\nmacOS ha negado el micrófono a la app que ejecuta el kit, así que todo lo que graba es silencio: se saltan los pasos que miden una "
+              "grabación. Para incluirlos, activa Terminal en Ajustes del Sistema > Privacidad y seguridad > Micrófono, cierra Terminal y vuelve a "
+              "ejecutar el kit: sigue donde estaba."];
+    [k save];
+    return k.micRefused;
+}
+
+/* A step that measures the capture, during which macOS refused the microphone: what it recorded came from silence, so
+   each part it recorded is skipped and each check it made, with the reason, and it says so last. */
+static void set_aside(KitRun *k, NSArray<NSDictionary *> *parts, NSArray<NSString *> *checks) {
+    for (NSDictionary *p in parts)
+        k.parts[p[@"qid"]][p[@"name"]] = @{ @"status": @"skipped", @"value": [NSNull null], @"evidence": @[], @"notes": k.micRefused };
+    for (NSUInteger i = 0; i < k.validation.count; i++)
+        if ([checks containsObject:k.validation[i][@"name"]])
+            k.validation[i] = @{ @"name": k.validation[i][@"name"], @"result": @"skip", @"detail": k.micRefused };
+    printf("    SKIP  %s; what this step recorded is set aside\n", [k.micRefused substringFromIndex:9].UTF8String);
+    fflush(stdout);
+}
+
 /* The driver's log, scrubbed, into the results, for a run that ends before the whole run's analysis writes it
    (step_end_analysis): the reason the driver had no device is most likely there. */
 static void write_driver_log(KitRun *k) {
@@ -1098,6 +1144,8 @@ NSString *kit_run_all(KitRun *k) {
             NSString *skip = simSkip;
             if (!skip && k.nobody && (s->kind == 'g' || s->after)) skip = k.nobody;
             if (!skip && k.noDriver && !needs_no_driver(s)) skip = k.noDriver;
+            /* macOS refusing the microphone: a step that measures the capture would measure silence. */
+            if (!skip && measures_capture(s)) skip = kit_mic_refused(k);
             if (skip) {
                 note_skip(key, kit_l(@(s->en), @(s->es)), skip);
                 skip_step(k, s, skip);
@@ -1116,6 +1164,7 @@ NSString *kit_run_all(KitRun *k) {
             NSString *status = @"done";
             k.stepParts = [NSMutableArray array];
             k.stepChecks = [NSMutableArray array];
+            k.stepCheckNames = [NSMutableArray array];
             g_lastWasResult = NO;
             @try {
                 s->run(k);
@@ -1127,8 +1176,11 @@ NSString *kit_run_all(KitRun *k) {
                 [k resultLine:@"FAIL" text:[NSString stringWithFormat:kit_l(@"the step failed (%@); going on", @"el paso fallo (%@); se sigue"), e.reason]];
             }
             if (!g_lastWasResult) print_step_result(k.stepParts, k.stepChecks);
+            /* macOS refused the microphone while it ran (its prompt, at the first capture): its results are set aside. */
+            if (measures_capture(s) && kit_mic_refused(k)) set_aside(k, k.stepParts, k.stepCheckNames);
             k.stepParts = nil;
             k.stepChecks = nil;
+            k.stepCheckNames = nil;
             k.stepState[key] = @{ @"status": status, @"seconds": @(round(([k.be now] - t0) * 10) / 10) };
             k.forTester = NO;
             if (forTester && k.scratch[@"at_box_start"]) k.scratch[@"at_box_end"] = @([k.be now] - k.runStart);

@@ -192,7 +192,7 @@ KIT_SRC = tools/kit/sixtykit.m tools/kit/kit.m tools/kit/steps.m tools/kit/label
           tools/SixtyPassthrough.m midi/hidi.c midi/ump.c
 kit: $(SIMDATA_H) $(KITBOXES_H)
 	$(CC) $(ARCH) $(CFLAGS) -Wall -Wextra -Wno-unused-parameter -Itools -Iplugin -Imidi -Itools/latency $(SIMDATA_INC) -framework Foundation \
-	    -framework CoreAudio -framework CoreMIDI -framework IOKit -framework SystemConfiguration $(KIT_SRC) -o sixtykit
+	    -framework CoreAudio -framework CoreMIDI -framework IOKit -framework SystemConfiguration -framework AVFoundation $(KIT_SRC) -o sixtykit
 
 # kittest: the kit simulated for every model, non-interactively (tools/kit/kittest.py): every question in
 # docs/OPEN-QUESTIONS.md has its record, the results file matches its schema, nothing private is in it, and

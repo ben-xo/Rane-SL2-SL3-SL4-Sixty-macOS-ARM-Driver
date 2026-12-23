@@ -864,6 +864,70 @@ def check_one_file(date):
             print(r.stdout[-2000:], r.stderr[-2000:])
 
 
+def capture_steps(box):
+    """The steps of a box's table whose results come from the capture: {key: its question IDs}."""
+    t = json.loads((ROOT / "tools" / "kit" / "boxes" / f"{box}.json").read_text())
+    return {s["key"]: [q for q in s["ids"].split(",") if q] for s in t["steps"] if s.get("capture") == "always"}
+
+
+def step_blocks(out):
+    """A run's output by step: {key: its lines}, a "-- <n> steps: a, b" block given to each of its keys."""
+    blocks, cur = {}, None
+    for line in out.splitlines():
+        m = re.match(r"^-- \[([a-z0-9._-]+)\]", line) or re.match(r"^-- \d+ (?:steps|pasos): (.*)$", line)
+        if m:
+            cur = [line]
+            for k_ in re.split(r",\s*", m.group(1)):
+                blocks[k_] = cur
+            continue
+        if line.startswith("=== "):
+            cur = None
+        elif cur is not None:
+            cur.append(line)
+    return blocks
+
+
+MIC_WHY = "macOS has refused the microphone"
+
+
+def check_mic_refused(model, date, box="sixty", extra=None):
+    """A run in which macOS has refused the kit the microphone (sim.mic, refused or refused_at_prompt): each step that
+    measures the capture ends SKIP with the reason, none of its questions' parts is answered from silence, no check it
+    makes passes, the config and a check say so, and the tester is told how to put it right."""
+    want = capture_steps(box)
+    with tempfile.TemporaryDirectory() as tmp:
+        ans = pathlib.Path(tmp) / "answers.json"
+        ans.write_text(json.dumps(dict({"sim.mic": "refused"}, **(extra or {}))))
+        args = [str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp]
+        r = subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+        tag = f"{model}, the microphone refused{' (' + ', '.join(f'{k}: {v}' for k, v in extra.items()) + ')' if extra else ''}:"
+        zips = list(pathlib.Path(tmp).glob("*.zip"))
+        if not check(r.returncode == 0 and zips, f"{tag} the run finishes, its zip written"):
+            print(r.stdout[-2000:], r.stderr[-2000:])
+            return
+        top = zips[0].stem
+        res = json.loads(zipfile.ZipFile(zips[0]).read(f"{top}/results.json"))
+        blocks = step_blocks(r.stdout)
+        ran = {k_: b for k_, b in blocks.items() if k_ in want}
+        unskipped = [k_ for k_, b in ran.items() if not any(l.startswith("    SKIP  ") and MIC_WHY in l for l in b)]
+        passed = [f"{k_}: {l.strip()[:60]}" for k_, b in ran.items() for l in b if l.startswith("    PASS  ")]
+        check(set(ran) == set(want) and not unskipped,
+              f"{tag} each step that measures the capture ({len(want)}) ends SKIP, saying macOS refused the microphone"
+              + (f" (not: {unskipped[:4]}; not seen: {sorted(set(want) - set(ran))[:4]})" if unskipped or set(ran) != set(want) else ""))
+        check(not passed, f"{tag} no check a step that measures the capture makes passes" + (f" (passed: {passed[:3]})" if passed else ""))
+        recs = res["records"]
+        silent = [f"{q} {k_}" for k_, qs in want.items() for q in qs if recs[q]["parts"].get(k_) != "skipped"]
+        check(not silent, f"{tag} no question is answered from the silent capture: each such step's part is skipped, named for it"
+              + (f" (not: {silent[:4]})" if silent else ""))
+        mic = [c for c in res["validation"] if "microphone" in c["name"].lower()]
+        check(res["config"].get("microphone") == "refused" and len(mic) == 1 and mic[0]["result"] == "fail" and MIC_WHY in mic[0]["detail"],
+              f"{tag} the config says the microphone was refused, and one check names it" + (f" ({mic})" if len(mic) != 1 else ""))
+        told = [l for l in r.stdout.splitlines() if "Privacy & Security > Microphone" in l and not l.startswith("    ")]
+        check(len(told) == 1, f"{tag} the tester is told once how to allow it ({len(told)} times)")
+        check_prompts(tag, r.stdout)
+        check_results(tag, r.stdout)
+
+
 def main():
     if not KIT.exists():
         check(False, "sixtykit is built (make kit)")
@@ -984,6 +1048,9 @@ def main():
             check(not failed, f"{tag} nothing failed" + (f" ({failed[:3]})" if failed else ""))
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
+    # 3b2. macOS refuses the kit the microphone (sim.mic: refused): every capture is silence, so no step that measures one
+    # may pass a check or record an answer; each skips, saying why, and the run goes on.
+    check_mic_refused("sixty-eight", date)
     # 3c. FMT-03 with the driver's line: the simulation logs it at the first stream's stop (sim.nonfinite).
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"

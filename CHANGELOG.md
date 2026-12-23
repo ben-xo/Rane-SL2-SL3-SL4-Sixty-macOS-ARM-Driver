@@ -23,6 +23,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Fixed
 - A mixer of the model in use that is neither running its firmware nor in its firmware updater (another bcdDevice, or none readable) is now logged and left alone; it had been listed as a mixer that then failed to open ten times. An SL box or any other Rane device beside the mixer is left alone and not logged (bug catalogue entry 38).
+- When macOS has refused the microphone to the app running the test kit (Terminal), the kit says so and how to allow it, and skips the steps that measure a recording, saying why, rather than recording silence as answers or failing the loopback set-up and asking to check it again.
 - With one mixer in its firmware updater and another of the same model running its firmware attached, the status keeps saying boot mode after the second arrives, until the first is unplugged; it had said no (bug catalogue entry 37).
 - After a replug, the driver no longer compares the input safety offset the Mac read for the previous connection with its choice for the new one, which could set the device up again for nothing when the mixer moved between a USB 2 and a USB 3 port (bug catalogue entry 36).
 - A mixer that restarts while streaming (a power glitch, a firmware reset) no longer leaves its apps on a silent stream: the driver sets the device up again, so they start again on it; and the old device, still open as the new one arrives, is sent nothing meant for the new one (bug catalogue entry 35).

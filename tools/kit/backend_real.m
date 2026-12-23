@@ -10,6 +10,7 @@
  */
 #import "kit.h"
 #import "SixtyPassthrough.h"
+#import <AVFoundation/AVFoundation.h>
 #import <CoreMIDI/CoreMIDI.h>
 #import <IOKit/IOKitLib.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
@@ -688,6 +689,18 @@ static void on_event(const HidiEvent *ev, void *ctx) { ump_from_event(ev, on_wor
         return [NSString stringWithFormat:@"IO didn't start (error %d)", (int)e];
     }
     _adev = dev;
+    return nil;
+}
+
+/* The app's microphone access as macOS's privacy settings (TCC) have it, for the process responsible for this one: the
+   Terminal a tester runs the kit in. authorizationStatusForMediaType: only reads it [read: AVFoundation's
+   AVCaptureDevice.h: requestAccessForMediaType: is what asks]; a denied or restricted app's input comes back as silence. */
+- (NSString *)microphoneRefusal {
+    AVAuthorizationStatus s = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
+    if (s == AVAuthorizationStatusDenied)
+        return @"macOS has refused the microphone to the app running the kit (System Settings > Privacy & Security > Microphone), so every capture is silence";
+    if (s == AVAuthorizationStatusRestricted)
+        return @"macOS restricts the microphone on this Mac (a configuration profile or Screen Time), so every capture is silence";
     return nil;
 }
 

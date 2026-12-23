@@ -238,6 +238,10 @@ double kit_gate_wait(void);
 - (BOOL)midiSend:(NSData *)bytes;
 - (void)midiClose;
 
+/* Whether macOS has refused the app running the kit (Terminal, as a tester runs it) the microphone: every capture is
+   then silence, whatever the box sends (docs/COMMUNITY-TESTING.md, "The microphone"). nil while it is allowed, or not
+   asked yet (macOS asks at the first capture); otherwise why, for the results. Reading it raises no prompt. */
+- (NSString *)microphoneRefusal;
 /* Audio on the mixer's device: start IO (nil = started, else why not); stop it and take the capture. */
 - (NSString *)audioStart:(KitAudioSpec *)spec;
 - (KitCapture *)audioStop;
@@ -339,6 +343,9 @@ void kit_say_no_answer(double limit);
                                               on from an earlier session): where a log read over the whole run starts */
 @property BOOL forTester;                  /* the running step is one for the tester, in a guided phase: its first
                                               prompt and the first change it sees time the steps at the mixer */
+@property NSString *micRefused;            /* set once macOS is seen to refuse the kit the microphone (the backend's
+                                              microphoneRefusal): why every step that measures the capture is skipped */
+@property NSMutableArray *stepCheckNames;  /* the names of the checks the running step has made */
 
 /* Record one part of a question's answer. status: answered, partial, skipped, not-asked, failed. */
 - (void)part:(NSString *)qid name:(NSString *)part status:(NSString *)status value:(id)value
@@ -565,5 +572,8 @@ NSString *kit_run_all(KitRun *k);
    connected, switch it off and on) and the kit waits for that, KIT_WAIT_PERSON a time. Returns the box's product
    ID. If it never comes right, it writes the diagnostic to dir, says to attach it to an issue, and returns 0. */
 uint16_t kit_preflight(id<KitBackend> be, const KitBox *b, NSString *dir);
+/* Whether macOS has refused the kit the microphone, so every capture is silence: "not run: <why>", or nil (kit.m). The
+   first time it is seen, the tester is told how to put it right, and the config and a check say so. */
+NSString *kit_mic_refused(KitRun *k);
 /* The results file's records, from the parts recorded (kit.m). */
 NSDictionary *kit_records(KitRun *k);

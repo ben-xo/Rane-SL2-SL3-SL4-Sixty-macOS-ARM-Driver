@@ -615,7 +615,8 @@
       "kind": "g",
       "est": 44,
       "plan_en": "Set up the loopback: {ch1.source} on {ch1.source.usb}, {ch1.fader} up, its knobs centred and {q:ch.flexfx} off; {proc.through}; every other fader down, {proc.mic_off}, {main.level} and {phones.level} down.",
-      "plan_es": "Prepara el bucle: {ch1.source} en {ch1.source.usb}, {ch1.fader} arriba, sus mandos centrados y {q:ch.flexfx} apagado; {proc.through}; el resto de faders abajo, {proc.mic_off}, {main.level} y {phones.level} abajo."
+      "plan_es": "Prepara el bucle: {ch1.source} en {ch1.source.usb}, {ch1.fader} arriba, sus mandos centrados y {q:ch.flexfx} apagado; {proc.through}; el resto de faders abajo, {proc.mic_off}, {main.level} y {phones.level} abajo.",
+      "capture": "always"
     },
     {
       "key": "loop.levels",
@@ -630,7 +631,8 @@
       "est": 3,
       "after": "loop.setup",
       "plan_en": "Automatic, on loop.setup's loopback: two levels and the sample format. Nothing to do.",
-      "plan_es": "Automático, con el bucle de loop.setup: dos niveles y el formato de muestra. Nada que hacer."
+      "plan_es": "Automático, con el bucle de loop.setup: dos niveles y el formato de muestra. Nada que hacer.",
+      "capture": "always"
     },
     {
       "key": "loop.stale",
@@ -645,7 +647,8 @@
       "est": 6,
       "after": "loop.setup",
       "plan_en": "Automatic, on the loopback: stream starts, stale audio and from cold. Nothing to do.",
-      "plan_es": "Automático, con el bucle: inicios de stream, audio viejo y en frío. Nada que hacer."
+      "plan_es": "Automático, con el bucle: inicios de stream, audio viejo y en frío. Nada que hacer.",
+      "capture": "always"
     },
     {
       "key": "loop.glitch",
@@ -660,7 +663,8 @@
       "est": 30,
       "after": "loop.setup",
       "plan_en": "Automatic, on the loopback: a 30 s glitch test. Nothing to do.",
-      "plan_es": "Automático, con el bucle: una prueba de cortes de 30 s. Nada que hacer."
+      "plan_es": "Automático, con el bucle: una prueba de cortes de 30 s. Nada que hacer.",
+      "capture": "always"
     },
     {
       "key": "loop.latency",
@@ -675,7 +679,8 @@
       "est": 36,
       "after": "loop.setup",
       "plan_en": "Automatic for about 35 s, on the loopback: latency at each buffer size; then turn {ch1.source} back to its usual position.",
-      "plan_es": "Automático unos 35 s, con el bucle: la latencia con cada tamaño de buffer; después vuelve a poner {ch1.source} en su posición habitual."
+      "plan_es": "Automático unos 35 s, con el bucle: la latencia con cada tamaño de buffer; después vuelve a poner {ch1.source} en su posición habitual.",
+      "capture": "always"
     },
     {
       "key": "panel.labels",
@@ -755,7 +760,8 @@
       "est": 93,
       "plan_en": "Play a source (a turntable, a CD player, a phone) into each channel in turn, its selector on that input, Return while it plays; then stop it.",
       "plan_es": "Reproduce una fuente (un plato, un CD, un móvil) en cada canal por turno, con su selector en esa entrada, Retorno mientras suena; después parala.",
-      "against_simulator": "panel"
+      "against_simulator": "panel",
+      "capture": "always"
     },
     {
       "key": "in.settings",
@@ -770,7 +776,8 @@
       "est": 124,
       "plan_en": "A source into {ch1}: its fader up, then down; {q:ch.eq_low} down; its selector moved{?proc.record_source|; its record source changed in the mixer's menu}, Return after each; then put them back.",
       "plan_es": "Una fuente en {ch1}: su fader arriba y abajo; {q:ch.eq_low} al mínimo; su selector cambiado{?proc.record_source|; su fuente de grabación cambiada en el menú del mezclador}, Retorno tras cada uno; después deshazlo.",
-      "against_simulator": "panel"
+      "against_simulator": "panel",
+      "capture": "always"
     },
     {
       "key": "in.clip",
@@ -785,7 +792,8 @@
       "est": 47,
       "plan_en": "Turn {q:ch.level} of {ch1} up until the top (red) lamp of its meter lights, Return while it does; then turn it down and stop the source.",
       "plan_es": "Sube {q:ch.level} de {ch1} hasta que se encienda el piloto de arriba (rojo) de su medidor, Retorno mientras lo hace; después bájalo y para la fuente.",
-      "against_simulator": "panel"
+      "against_simulator": "panel",
+      "capture": "always"
     },
     {
       "key": "phys.replug",

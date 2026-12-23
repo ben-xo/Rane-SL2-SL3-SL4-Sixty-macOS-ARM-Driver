@@ -1154,8 +1154,10 @@ static void step_out_pairs(KitRun *k) {
         NSScanner *sc = ans ? [NSScanner scannerWithString:ans] : nil;
         NSInteger place = 0;
         BOOL hasPlace = sc && [sc scanInteger:&place];
+        /* The inputs that carried the tone, from the capture; macOS refusing the microphone makes it silence. */
+        NSString *refused = kit_mic_refused(k);
         v[pn] = @{ @"answer": ans ?: [NSNull null], @"place_from_left": hasPlace ? @(place) : [NSNull null],
-                   @"inputs_with_signal": cap ? pairs_with_signal(k, cap, a, cap.frames) : @[] };
+                   @"inputs_with_signal": refused ? (id)refused : cap ? pairs_with_signal(k, cap, a, cap.frames) : @[] };
         if (ans) answered++;
         if ([pn hasPrefix:@"Deck "] && ans) places[pn] = hasPlace ? @(place) : ans;
     }
@@ -1206,9 +1208,11 @@ static void step_aux_insert(KitRun *k) {
     double pk = 0;
     if (cap) level(cap, (UInt32)ii, cap.frames / 2, cap.frames, &pk, NULL);
     NSString *wav = cap ? [k writeWav:cap from:cap.frames / 2 frames:12000 name:@"insert.wav"] : nil;
+    /* The insert's send, from the capture; macOS refusing the microphone makes it silence, so only the tester's answer is kept. */
+    NSString *refused = kit_mic_refused(k);
     [k part:@"CH-05" name:@"insert" status:cap ? ANS : FLD
-      value:@{ @"insert_in_peak_dbfs": num(dbfs(pk)), @"played_dbfs": num(dbfs(k.level)), @"answer": ans ?: [NSNull null],
-               @"inputs_with_signal": cap ? pairs_with_signal(k, cap, cap.frames / 2, cap.frames) : @[] }
+      value:@{ @"insert_in_peak_dbfs": refused ? (id)refused : num(dbfs(pk)), @"played_dbfs": num(dbfs(k.level)), @"answer": ans ?: [NSNull null],
+               @"inputs_with_signal": refused ? (id)refused : cap ? pairs_with_signal(k, cap, cap.frames / 2, cap.frames) : @[] }
    evidence:wav ? @[ wav ] : @[] notes:err ?: @"the FlexFX bus's USB insert, with the leftmost channel on the bus: the tone played to its return, its send recorded"];
 }
 
@@ -1435,7 +1439,7 @@ static void step_loop_levels(KitRun *k) {
 static void step_loop_stale(KitRun *k) {
     if (!k.loopbackWorks) { no_loopback(k, @[ @"START-05", @"START-06" ]); return; }
     int lo = loop_out(k), li = loop_in(k);
-    int bad = 0, runs = 5;
+    int bad = 0, deaf = 0, runs = 5;
     NSMutableArray *rv = [NSMutableArray array];
     for (int r = 0; r < runs; r++) {
         KitCapture *t = play(k, tone(3u << lo, 440.0, k.level), 0.5, 0, NULL);
@@ -1443,6 +1447,8 @@ static void step_loop_stale(KitRun *k) {
         if (!t || !s) continue;
         double tp;
         level(t, (UInt32)li, 0, t.frames, &tp, NULL);
+        /* A tone stream that brought no tone back judges nothing: the silent stream after it would show no stale audio either way. */
+        if (tp < k.level * 0.1) { deaf++; continue; }
         int cnt = 0, first = -1;
         for (size_t i = 0; i < s.frames; i++)
             if (fabs(s.data[i * s.nch + li]) > k.level * 0.0025) { if (first < 0) first = (int)i; cnt++; }
@@ -1452,8 +1458,9 @@ static void step_loop_stale(KitRun *k) {
     [k part:@"START-05" name:@"no_stale_audio" status:rv.count == (NSUInteger)runs ? ANS : PAR value:@{ @"runs": rv, @"with_stale_audio": @(bad) }
    evidence:nil notes:@"a tone stream, then a silent one recorded: any signal in the silent one is the earlier stream's audio"];
     [k part:@"START-05" name:@"packet_sizes" status:NAK value:nil evidence:nil notes:DEBUG_ONLY];
-    [k check:@"no stale audio at stream start" result:bad == 0 && rv.count ? @"pass" : @"fail"
-      detail:[NSString stringWithFormat:@"%d of %lu runs", bad, (unsigned long)rv.count]];
+    [k check:@"no stale audio at stream start" result:bad == 0 && rv.count && !deaf ? @"pass" : @"fail"
+      detail:deaf ? [NSString stringWithFormat:@"the tone didn't come back in %d of %d runs, so they show nothing", deaf, runs]
+                  : [NSString stringWithFormat:@"%d of %lu runs", bad, (unsigned long)rv.count]];
     /* From cold, the tone playing from the first sample: what comes before it. */
     KitCapture *c = play(k, tone(3u << lo, 440.0, k.level), 0.6, 0, NULL);
     if (!c) { [k part:@"START-06" name:@"from_cold" status:FLD value:nil evidence:nil notes:@"IO didn't start"]; return; }
@@ -1486,7 +1493,9 @@ static void step_loop_glitch(KitRun *k) {
     if (!cap) { [k part:@"START-02" name:@"sine" status:FLD value:nil evidence:nil notes:err]; return; }
     note_capture(cap);
     NSDictionary *sc = sine_check(cap, (UInt32)li, 997.0);
-    BOOL clean = [sc[@"glitches"] intValue] == 0 && [sc[@"level_drops"] intValue] == 0;
+    /* A capture with no tone in it has no glitches to find: it isn't a clean run. */
+    BOOL heard = [sc[@"peak"] doubleValue] > k.level * 0.1;
+    BOOL clean = heard && [sc[@"glitches"] intValue] == 0 && [sc[@"level_drops"] intValue] == 0;
     long long dplay = (long long)(s1.play_frames - s0.play_frames), dcap = (long long)(s1.cap_frames - s0.cap_frames);
     [k part:@"START-02" name:@"sine" status:ANS value:sc evidence:nil notes:@"no 0x37 heartbeat is sent: any level drop would show"];
     [k part:@"PLAY-01" name:@"idle" status:ANS value:@{ @"sine_check": sc, @"played_less_captured_frames": @(dplay - dcap) } evidence:nil notes:nil];
@@ -1500,7 +1509,7 @@ static void step_loop_glitch(KitRun *k) {
     [k part:@"LAT-02" name:@"margin" status:NAK value:nil evidence:nil notes:DEBUG_ONLY];
     [k part:@"FMT-05" name:@"clock" status:ANS value:clock_rate(cap) evidence:nil notes:@"the mixer's clock against the Mac's, over the run"];
     [k check:@"glitch test, 30 s, no heartbeat" result:clean ? @"pass" : @"fail"
-      detail:[NSString stringWithFormat:@"%@ glitches, %@ level drops", sc[@"glitches"], sc[@"level_drops"]]];
+      detail:heard ? [NSString stringWithFormat:@"%@ glitches, %@ level drops", sc[@"glitches"], sc[@"level_drops"]] : @"no tone captured on Record In"];
 }
 
 /* The round trip at each IO buffer size (LAT-01), and restarts. */
