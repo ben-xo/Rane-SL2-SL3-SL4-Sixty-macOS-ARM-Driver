@@ -284,3 +284,18 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    measured. Test: `make faulttest`: the HAL reads 1.5 ms, the mixer opens on USB 2, and the HAL then reads 6 ms; and with a
    stream running at the open, 6 ms a second after it stops. Each fails on the code before. From the SL 2's `56fd750` and
    `b11f04b`. Not run on a mixer.
+20. **On a USB 3 controller, a busy Mac could lose the mixer's input for moments: "N ms not captured".** Symptom: none reported
+   on a mixer; on an SL 2 (its #59, a MacBookPro13,2 with macOS 12.7.6 and a USB 3 controller), input lost 26 times in about 20
+   minutes, gaps of 5 to 108 ms, in bursts that came with load (`log show`, a video in a browser), audible in REL [measured
+   there]. Cause: a gap is USB frames with no capture request queued. The driver kept 64 requests of 1 ms queued, each re-queued
+   from its own completion, so a completion stall of more than about 60 ms left the next frame passed [inferred: the SL 2's gaps
+   put the stalls at about 60 to 170 ms]. This driver queued the same 64 [read]. The input safety offset can't cover it: the
+   input was never collected. Fix: 256 requests on a USB 3 (XHCI) controller (`CAP_NXF`), well inside what the xHCI
+   specification allows (isochronous transfers up to 895 ms ahead, its section 4.11.2.5; Apple's driver may take less); 64 on an
+   EHCI one (`CAP_NXF_EHCI`), which refused a request 63 frames ahead on the SL 2. A request refused for a frame more than 64
+   ahead (`CAP_FAR`) waits until it is 64 ahead and asks for that frame again, logged once a stream, so a controller that takes
+   less keeps what it takes. The buffers still come from `ioDataWithCapacity:`, one per transfer, 8 packets of the largest
+   model's 336 bytes: about 0.7 MB for 256 [read: `plugin/SixtyModels.h`]; the transaction lists are unchanged and still pass
+   `make check-txlists`. Test: `make faulttest`: 256 requests queued, those a stand-in refuses as more than 150 frames ahead
+   asked for once more and taken; 64 on EHCI; on the code before, 64 are taken and it fails. On a mixer: `sixtydbg stall 100`
+   and `150` during a stream leave no gap. From the SL 2's `c30036f` (its entry 99). Not yet shown on a Sixty-series mixer.
