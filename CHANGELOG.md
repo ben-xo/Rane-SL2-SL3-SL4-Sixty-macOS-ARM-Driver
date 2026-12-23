@@ -9,6 +9,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Changed
 - Install.command, Uninstall.command and Control-Panel.command are one template shared by the four Rane drivers: each reads the driver's names from tools/device.sh, now beside it in the download, and keeps only what is the Sixty-series' own in its device block. Install lists the Control Panel app and the Terminal tools it installed.
+- The package's install scripts and Distribution.xml are shared by the four Rane drivers, with the names from tools/device.sh; the package installs and removes the same files as before, and now clears the quarantine flag on the empty kexts too.
 - Diagnostic-Capture opens a Finder window with its file selected, as the test kit does with its zip, not the file in TextEdit; it no longer says to read the file before attaching it; it, the test kit and the instructions say to run one of the two, not both, as the kit's zip has the diagnostic in it.
 - README.md, README.txt and LEEME.txt advise users of older USB 2 Macs: memory-heavy background work (a video export, a large copy) can cause brief input dropouts, so close it while playing; the driver's 6 ms stays, as a longer offset doesn't help.
 - The instructions in the download (README.txt, LEEME.txt), the installer's pages and Install.command say it is a test build and how to help, without a count of the mixers it has been tested on or a list of what has never been tried, which go out of date.

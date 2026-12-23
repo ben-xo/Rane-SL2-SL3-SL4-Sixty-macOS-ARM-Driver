@@ -35,8 +35,8 @@
 #   /usr/local/bin/sixtydiag, sixtykit                  the diagnostic (tools/sixtydiag.sh) and the test kit
 #                                                       (tools/kit/), docs/COMMUNITY-TESTING.md
 # The driver, the MIDI plug-in, the frameworks, the app and the tools are ad-hoc signed. The package runs
-# Installer/package/scripts as its pre- and post-install scripts (the preinstall removes Rane's own
-# drivers for all four mixers).
+# Installer/package/scripts as its pre- and post-install scripts, with tools/device.sh beside them, which they
+# read (the preinstall removes Rane's own drivers for all four mixers).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # The device's facts: the driver's binary, the package's file and receipt, the zip's files and folder.
@@ -119,13 +119,18 @@ i=0
 while plutil -replace "$i.BundleIsRelocatable" -bool NO "$WORK/components.plist" 2>/dev/null; do
     i=$((i + 1))
 done
-mkdir -p "$WORK/pkgs"
-pkgbuild --root "$STAGE" --component-plist "$WORK/components.plist" --scripts "$PKGSRC/scripts" \
+# The install scripts, with tools/device.sh beside them: they read the names from it.
+mkdir -p "$WORK/pkgs" "$WORK/scripts"
+cp -X "$PKGSRC"/scripts/* tools/device.sh "$WORK/scripts/"
+CORE_PKG=${PKG_FILE%-macOS-Universal.pkg}-Core.pkg
+pkgbuild --root "$STAGE" --component-plist "$WORK/components.plist" --scripts "$WORK/scripts" \
     --identifier "$PKG_ID" --version "$VERSION" --install-location / \
-    "$WORK/pkgs/RaneSixty-Core.pkg"
+    "$WORK/pkgs/$CORE_PKG"
 
 # The product package, with the installer's pages, and its background drawn from the control panel's icon.
-sed "s/@VERSION@/$VERSION/" "$PKGSRC/Distribution.xml" > "$WORK/Distribution.xml"
+# Distribution.xml takes the version, the receipt, the component package and the organization.
+sed -e "s/@VERSION@/$VERSION/g" -e "s/@PKG_ID@/$PKG_ID/g" -e "s/@CORE_PKG@/$CORE_PKG/g" -e "s/@ORG@/io.github.${REPO%%/*}/g" \
+    "$PKGSRC/Distribution.xml" > "$WORK/Distribution.xml"
 cp -R "$PKGSRC/resources" "$WORK/resources"
 for f in "$WORK"/resources/*.lproj/*.html; do sed -i '' "s/@VERSION@/$VERSION/g" "$f"; done
 # The run-through package says what it is, before anything else, in its title and its Welcome pages, in

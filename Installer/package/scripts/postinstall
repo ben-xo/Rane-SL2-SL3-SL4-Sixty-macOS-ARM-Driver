@@ -1,33 +1,20 @@
 #!/bin/bash
-# Post-install script for the Rane Sixty-series macOS driver
+# postinstall: sets the installed files' owner and permissions, clears quarantine, and restarts the audio (and MIDI)
+# servers so the driver loads without a restart. The same in every Rane driver; the names come from tools/device.sh,
+# which Installer/build-pkg.sh puts beside this script.
+. "$(dirname "$0")/device.sh"
 
-chown -R root:wheel "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
-chmod -R 755 "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
+# Owned by root, readable by all: the driver, the frameworks, the app, the kexts and the MIDI driver.
+BUNDLES=("$DRIVER_PATH" "$APP_PATH")
+for fw in $API_FRAMEWORKS; do BUNDLES+=("/Library/Frameworks/$fw.framework"); done
+for k in $STUB_KEXTS; do BUNDLES+=("/Library/Extensions/$k.10.9.kext"); done
+[ -z "$MIDI_DRIVER" ] || BUNDLES+=("/Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin")
+for b in "${BUNDLES[@]}"; do
+    chown -R root:wheel "$b"
+    chmod -R 755 "$b"
+done
 
-chown -R root:wheel "/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
-chmod -R 755 "/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
-
-chown -R root:wheel "/Library/Frameworks/SixtyOneApi.framework"
-chmod -R 755 "/Library/Frameworks/SixtyOneApi.framework"
-chown -R root:wheel "/Library/Frameworks/SixtyTwoApi.framework"
-chmod -R 755 "/Library/Frameworks/SixtyTwoApi.framework"
-chown -R root:wheel "/Library/Frameworks/SIXTY-EIGHTApi.framework"
-chmod -R 755 "/Library/Frameworks/SIXTY-EIGHTApi.framework"
-
-chown -R root:wheel "/Library/Extensions/SixtyOne.10.9.kext"
-chmod -R 755 "/Library/Extensions/SixtyOne.10.9.kext"
-chown -R root:wheel "/Library/Extensions/SixtyTwo.10.9.kext"
-chmod -R 755 "/Library/Extensions/SixtyTwo.10.9.kext"
-chown -R root:wheel "/Library/Extensions/SixtyFour.10.9.kext"
-chmod -R 755 "/Library/Extensions/SixtyFour.10.9.kext"
-chown -R root:wheel "/Library/Extensions/SIXTY-EIGHT.10.9.kext"
-chmod -R 755 "/Library/Extensions/SIXTY-EIGHT.10.9.kext"
-
-chown -R root:wheel "/Applications/Sixty Control Panel.app"
-chmod -R 755 "/Applications/Sixty Control Panel.app"
-
-# sixtysim only from the debug run-through package (docs/SIMULATOR.md)
-for tool in sixtypanel sixtydump sixtydiag sixtykit sixtysim; do
+for tool in $BIN_TOOLS; do
     if [ -f "/usr/local/bin/$tool" ]; then
         chown root:wheel "/usr/local/bin/$tool"
         chmod 755 "/usr/local/bin/$tool"
@@ -35,12 +22,7 @@ for tool in sixtypanel sixtydump sixtydiag sixtykit sixtysim; do
 done
 
 # Remove quarantine attributes if present
-xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" 2>/dev/null || true
-xattr -dr com.apple.quarantine "/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin" 2>/dev/null || true
-xattr -dr com.apple.quarantine "/Library/Frameworks/SixtyOneApi.framework" 2>/dev/null || true
-xattr -dr com.apple.quarantine "/Library/Frameworks/SixtyTwoApi.framework" 2>/dev/null || true
-xattr -dr com.apple.quarantine "/Library/Frameworks/SIXTY-EIGHTApi.framework" 2>/dev/null || true
-xattr -dr com.apple.quarantine "/Applications/Sixty Control Panel.app" 2>/dev/null || true
+for b in "${BUNDLES[@]}"; do xattr -dr com.apple.quarantine "$b" 2>/dev/null || true; done
 
 # Restart CoreAudio daemon so the HAL driver loads immediately without rebooting
 killall -9 coreaudiod 2>/dev/null || launchctl kickstart -kp system/com.apple.audio.coreaudiod 2>/dev/null || true
@@ -48,11 +30,8 @@ killall -9 coreaudiod 2>/dev/null || launchctl kickstart -kp system/com.apple.au
 # keeping coreaudiod busy and every app that uses audio slow, the keyboard and mouse with them, until both are
 # restarted (tools/restart-audio.sh). launchd starts it again; it ignores SIGTERM.
 killall -9 AirPlayXPCHelper 2>/dev/null || true
-
-# Restart MIDIServer, so that it loads SixtyMidiDriver.plugin and lets go of Rane's MIDI plug-ins, which the
-# preinstall removed. MIDIServer runs once for each logged-in user, and this script runs as root, so this
-# stops every logged-in user's MIDIServer, and with it MIDI in every user's open apps. launchd starts it
-# again when an app next uses MIDI; an app that was open may need reopening to see the mixer.
-killall MIDIServer 2>/dev/null || true
+# MIDIServer runs once for each logged-in user; as root, this stops every user's, so none keeps an older MIDI
+# driver loaded. launchd starts it again when an app next uses MIDI.
+[ -z "$MIDI_DRIVER" ] || killall MIDIServer 2>/dev/null || true
 
 exit 0
