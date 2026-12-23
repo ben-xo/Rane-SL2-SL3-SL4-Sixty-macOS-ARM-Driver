@@ -67,6 +67,8 @@ WHICH ONE DO I RUN?
 - Diagnostic-Capture.command. For when something's wrong: no questions,
   one text file on your Desktop to attach to a Bug report. It works
   before installing too.
+- Run one of those two, not both: the test kit's zip has the diagnostic
+  in it.
 - Control-Panel.command shows the mixer's status (the Sixty Control
   Panel app).
 GitHub issues: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues

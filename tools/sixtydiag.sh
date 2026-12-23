@@ -436,6 +436,7 @@ REPORT="$OUTDIR/rane-sixty-diagnostic-$(date '+%Y-%m-%d-%H%M%S').txt"
 msg "Collecting the diagnostic..." "Recogiendo el diagnóstico..."
 report | scrub > "$REPORT"
 msg "Written: $REPORT" "Escrito: $REPORT"
-msg "Read it, then drag it into your GitHub issue." "Léelo, y después arrástralo a tu issue de GitHub."
-[ -z "$SIM" ] && open -t "$REPORT" 2>/dev/null
+# Then a Finder window on the Desktop with the file selected, as the test kit does with its zip, said before it opens.
+msg "Drag it into your GitHub issue. A Finder window opens with the file selected." "Arrástralo a tu issue de GitHub. Se abre una ventana del Finder con el archivo seleccionado."
+[ -z "$SIM" ] && open -R "$REPORT" 2>/dev/null
 exit 0

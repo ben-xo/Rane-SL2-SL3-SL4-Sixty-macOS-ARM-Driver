@@ -5,6 +5,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 ## [Unreleased]
 
 ### Changed
+- Diagnostic-Capture opens a Finder window with its file selected, as the test kit does with its zip, not the file in TextEdit; it no longer says to read the file before attaching it; it, the test kit and the instructions say to run one of the two, not both, as the kit's zip has the diagnostic in it.
 - README.md, README.txt and LEEME.txt advise users of older USB 2 Macs: memory-heavy background work (a video export, a large copy) can cause brief input dropouts, so close it while playing; the driver's 6 ms stays, as a longer offset doesn't help. Measured with an SL 2, not with a mixer.
 - The instructions in the download (README.txt, LEEME.txt), the installer's pages and Install.command say it is a test build and how to help, without a count of the mixers it has been tested on or a list of what has never been tried, which go out of date; the test kit, docs/TESTING-STATUS.md and the release notes keep those.
 - The credits in the download, the installer's pages, the commands and the README name both authors of the SL drivers this one is built on, pepelee and Ben XO, with Instagram @benxo beside @pepeleedj.
