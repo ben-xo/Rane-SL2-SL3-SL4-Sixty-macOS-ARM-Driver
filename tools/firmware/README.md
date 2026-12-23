@@ -30,6 +30,9 @@ repository. Each image is embedded, obfuscated, in the mixer's Api framework:
 | Sixty-Four | `RaneSixtyFour_2.0.0b3.pkg` | `SixtyFourApi` | `0017` | 1.11 |
 | Sixty-Eight | `RaneSixtyEight_2.0.0b3.pkg` | `SIXTY-EIGHTApi` | `0004` | 1.40 |
 
+The earlier versions in the field, and the Rane driver package each came in, are in `docs/FIELD-FIRMWARE.md`,
+"Firmware Rane released".
+
 Serato DJ Pro 2.5.5 carries these packages among its resources, and Rane published the same packages on
 its download page. `sixtyflash` and the extractor know
 these four images by their SHA-256 ("Rane's known build" for each model); any other image needs
