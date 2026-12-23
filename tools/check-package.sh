@@ -115,19 +115,17 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # The device: everything here is particular to the Sixty-series, with its facts in tools/device.sh. The rest of this
 # file is the same in all four.
 # Paths in the payload are from its root. Check 2 reads each one's version, and check 3 each bundle's signature.
-MIDI="Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
-API_FRAMEWORKS=(SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi)
-VERSION_BINS=("${DRIVER_PATH#/}/Contents/MacOS/$DRIVER" "$MIDI/Contents/MacOS/SixtyMidiDriver" "usr/local/bin/$PANEL_NAME"
+MIDI="Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin"
+VERSION_BINS=("${DRIVER_PATH#/}/Contents/MacOS/$DRIVER" "$MIDI/Contents/MacOS/$MIDI_DRIVER" "usr/local/bin/$PANEL_NAME"
               usr/local/bin/sixtykit)
-for f in "${API_FRAMEWORKS[@]}"; do VERSION_BINS+=("Library/Frameworks/$f.framework/Versions/A/$f"); done
-VERSION_BUNDLES=("${DRIVER_PATH#/}" "$MIDI" "Applications/Sixty Control Panel.app")
-STUB_KEXTS=(SixtyOne SixtyTwo SixtyFour SIXTY-EIGHT)
-TOOLS=(sixtypanel sixtydump sixtydiag sixtykit)
+for f in $API_FRAMEWORKS; do VERSION_BINS+=("Library/Frameworks/$f.framework/Versions/A/$f"); done
+VERSION_BUNDLES=("${DRIVER_PATH#/}" "$MIDI" "${APP_PATH#/}")
 KIT_SH=
 ZIP_SCRIPTS=(tools/sixtydiag.sh)
-# Not tools/device.sh: nothing in the download reads it. The diagnostic is also installed, on its own, in
-# /usr/local/bin, so it holds its facts itself, and check_sixty compares them with tools/device.sh's.
-ZIP_FILES=("${ZIP_SCRIPTS[@]}")
+# tools/device.sh: the install, uninstall and control panel commands read it. The diagnostic doesn't: it is also
+# installed, on its own, in /usr/local/bin, so it holds its facts itself, and check_facts compares them with
+# tools/device.sh's.
+ZIP_FILES=("${ZIP_SCRIPTS[@]}" tools/device.sh)
 ZIP_TREES=()
 ES_COMMANDS=(Instalar:Install Desinstalar:Uninstall Panel-de-Control:Control-Panel Pruebas:Test-Kit)
 # What writes a mixer's flash or changes how it enumerates, as a pattern no line of ZIP_SCRIPTS may have: the commands
@@ -137,8 +135,9 @@ FIRMWARE_WORDS='0x1[467abAB]([^0-9a-fA-F]|$)'
 SIM_MARK="DEBUG / SIMULATOR BUILD: not for testers"
 dev_option() {
     [ "$1" = --sim ] || return 1
+    # sixtysim: check_sim looks for it in /usr/local/bin.
     OPTION_ZIP=$ZIP_FILE_SIM; DRIVER_BUILD=debug; EXTRA_PAYLOAD=./usr/local/bin/sixtysim
-    TOOLS+=(sixtysim); ZIP_TREES=(tools/sim/scripts)
+    ZIP_TREES=(tools/sim/scripts)
 }
 # 10. The simulated mixer (plugin/SixtySim.m, docs/SIMULATOR.md): no Mach-O file in the package holds any of it
 # (tools/check-sim.sh absent: no sim_ symbol and no 'sixS' marker, on any slice), sixtysim isn't in it, the zip has no
@@ -178,7 +177,7 @@ check_sim() {
 # the repository for later).
 check_sixty() {
     local mark=$FAILS f t DIAG="$P/usr/local/bin/sixtydiag"
-    for f in "$P/usr/local/bin/sixtykit" "$P/Applications/Sixty Control Panel.app/Contents/MacOS/SixtyControlPanel" "$P/usr/local/bin/sixtypanel" "$P/usr/local/bin/sixtydump"; do
+    for f in "$P/usr/local/bin/sixtykit" "$P$APP_PATH/Contents/MacOS/SixtyControlPanel" "$P/usr/local/bin/sixtypanel" "$P/usr/local/bin/sixtydump"; do
         [ -f "$f" ] || { fail "no ${f##*/} in the package"; continue; }
         if strings "$f" | grep -iE 'tested on .+ so far|tested on o[n]e|never been (tried|run|tested)|not yet (timed|tested)|probado con|sin crono' >/dev/null; then fail "${f##*/} says how far it has been tested, which docs/TO-TEST.md holds"; fi
     done
@@ -269,7 +268,7 @@ check_versions() {
             same_version "$b ($a)" "${v% }"
         done
     done
-    for f in "${API_FRAMEWORKS[@]}"; do
+    for f in $API_FRAMEWORKS; do
         b=Library/Frameworks/$f.framework/Versions/A/$f
         for a in arm64 x86_64; do
             v=$(otool -arch "$a" -l "$P/$b" 2>/dev/null | awk '/LC_ID_DYLIB/ { p = 1 } p && /current version/ { print $3; p = 0 }' || true)
@@ -293,7 +292,7 @@ check_versions() {
         same_version "the zip's $KIT_SH" "$(sed -nE 's/^KIT_VERSION=//p' "$TOP/$KIT_SH" 2>/dev/null | head -n 1)"
     fi
     if [ "$FAILS" = "$mark" ]; then
-        v=$(for b in "${VERSION_BINS[@]}" "${VERSION_BUNDLES[@]}" "${API_FRAMEWORKS[@]}" ${KIT_SH:+"$KIT_SH"}; do printf '%s, ' "${b##*/}"; done)
+        v=$(for b in "${VERSION_BINS[@]}" "${VERSION_BUNDLES[@]}" $API_FRAMEWORKS ${KIT_SH:+"$KIT_SH"}; do printf '%s, ' "${b##*/}"; done)
         pass "every part is version $VERSION: ${v}the package and its pages; the receipt is $PKG_ID, and the background is there"
     fi
 }
@@ -322,8 +321,8 @@ check_binaries() {
     b=release
     [ ! -f "$f" ] || [ "$(strings "$f" | grep -c 'DBG ' || true)" = 0 ] || b=debug
     [ -f "$f" ] && [ "$b" = "$DRIVER_BUILD" ] || fail "the driver isn't a $DRIVER_BUILD build"
-    for b in "${VERSION_BUNDLES[@]}" "${API_FRAMEWORKS[@]/%/.framework}"; do
-        case $b in */*) ;; *) b=Library/Frameworks/$b ;; esac
+    for b in "${VERSION_BUNDLES[@]}" $API_FRAMEWORKS; do
+        case $b in */*) ;; *) b=Library/Frameworks/$b.framework ;; esac
         codesign --verify --deep --strict "$P/$b" 2>/dev/null || fail "$b: the bundle's signature isn't valid"
     done
     [ "$n" -gt 0 ] || fail "no Mach-O files in the payload"
@@ -365,7 +364,7 @@ check_stub_kext() {   # <kext>
     if at_least_2_0_0b3 "$v"; then pass "$k: CFBundleVersion $v reads as $parts, at least 2.0.0b3"
     else fail "$k: CFBundleVersion $v reads as $parts, older than 2.0.0b3"; fi
 }
-for k in "${STUB_KEXTS[@]}"; do check_stub_kext "$k.10.9.kext"; done
+for k in $STUB_KEXTS; do check_stub_kext "$k.10.9.kext"; done
 
 # 5. Every script parses, in macOS's own bash.
 # quote_in_expansion <script>: its lines, numbered, with a single quote in a ${NAME:-word} expansion's word before
@@ -406,7 +405,7 @@ check_scripts_parse
 # 6. The tools, the zip, and no firmware image anywhere.
 check_tools_zip() {
     local mark=$FAILS t f
-    for t in "${TOOLS[@]}"; do
+    for t in $BIN_TOOLS; do
         [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
     done
     if [ -d "$WORK/zip" ]; then
@@ -422,7 +421,7 @@ check_tools_zip() {
         case "$f" in *.bin) fail "a .bin file in the package or zip: ${f#"$WORK"/}"; continue ;; esac
         [ "$(head -c 12 "$f" 2>/dev/null)" = "Copyright 20" ] && fail "a firmware image in the package or zip: ${f#"$WORK"/}"
     done < <(find "$P" "$WORK/zip" -type f -print0 2>/dev/null)
-    if [ "$FAILS" = "$mark" ]; then pass "$(commas "${TOOLS[@]}") are in /usr/local/bin; the zip's $(commas "${ZIP_SCRIPTS[@]##*/}") have their version and no firmware tool in them, with the repository's tools/device.sh; no firmware image"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "$(commas $BIN_TOOLS) are in /usr/local/bin; the zip's $(commas "${ZIP_SCRIPTS[@]##*/}") have their version and no firmware tool in them, with the repository's tools/device.sh; no firmware image"; fi
 }
 check_tools_zip
 

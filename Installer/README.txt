@@ -182,6 +182,9 @@ STAY UP TO DATE
                                    test-kit commands in Spanish.
 - tools/sixtydiag.sh            -> The diagnostic that
                                    Diagnostic-Capture.command runs.
+- tools/device.sh               -> The driver's names, which the
+                                   install, uninstall and control-panel
+                                   commands read.
 
 
 3. HOW TO INSTALL IT ON ANY MAC

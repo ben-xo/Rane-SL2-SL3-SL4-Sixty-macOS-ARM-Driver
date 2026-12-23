@@ -196,6 +196,9 @@ En la carpeta de arriba:
 - README.txt                     -> Estas instrucciones, en inglés.
 - tools/sixtydiag.sh             -> El diagnóstico que ejecuta
                                     Diagnostic-Capture.command.
+- tools/device.sh                -> Los nombres del driver, que leen
+                                    los comandos de instalar,
+                                    desinstalar y panel de control.
 
 
 3. CÓMO INSTALARLO EN CUALQUIER MAC

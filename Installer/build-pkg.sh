@@ -3,8 +3,9 @@
 # names tools/device.sh gives them (PKG_FILE, ZIP_FILE, ZIP_TOP):
 #   build/RaneSixty-macOS-Universal.pkg             what Install.command installs
 #   build/Rane-Sixty-Installer-macOS-Universal.zip  one folder, Rane-Sixty-Installer: the commands, the
-#                                                   instructions, the package, Español/ and the
-#                                                   diagnostic, as published (no firmware tool)
+#                                                   instructions, the package, Español/, the
+#                                                   diagnostic and tools/device.sh, as published (no
+#                                                   firmware tool)
 # Nothing committed is touched: copy the results over Installer/RaneSixty-macOS-Universal.pkg and
 # Rane-Sixty-Installer-macOS-Universal.zip to publish them. Run by `make package` (VERSION=x.y.z).
 #
@@ -154,13 +155,16 @@ productbuild --distribution "$WORK/Distribution.xml" --resources "$WORK/resource
 # The download zip (for --sim, named so: never published), one folder, Rane-Sixty-Installer
 # (tools/check-package.sh, check 14, checks its layout): at its top the English commands (install, uninstall,
 # control panel, test kit, diagnostic capture), README.txt and the new package; Español/, the Spanish
-# instructions (LEEME.txt) and the Spanish commands, each of which runs its English twin in Spanish; and the
+# instructions (LEEME.txt) and the Spanish commands, each of which runs its English twin in Spanish; the
 # diagnostic, which Diagnostic-Capture.command runs from the download, so it works before the driver is
-# installed. No firmware tool (check-package, check 6). For --sim, the simulator's scripts too (tools/sim/scripts).
+# installed; and tools/device.sh, the driver's names, which the install, uninstall and control panel commands
+# read, as it is in the repository. No firmware tool (check-package, check 6). For --sim, the simulator's scripts
+# too (tools/sim/scripts).
 T="$WORK/zip/$ZIP_TOP"
 mkdir -p "$T/Español" "$T/tools"
 cp Installer/*.command Installer/README.txt "$OUT/$PKG_FILE" "$T/"
 cp Installer/Español/*.command Installer/Español/LEEME.txt "$T/Español/"
+cp tools/device.sh "$T/tools/"
 # The run-through zip only: the simulator's scripts, as committed, for sixtysim script (docs/SIMULATOR.md, "Scripts").
 [ $SIM = 1 ] && git ls-files -z tools/sim/scripts | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$T" && tar xf -)
 sed "s/@VERSION@/$VERSION/" tools/sixtydiag.sh > "$T/tools/sixtydiag.sh"

@@ -1,7 +1,8 @@
 #!/bin/bash
+# Install.command: installs the driver's package, which sits beside it, and says what went where. The same in
+# every Rane driver but for its device block; the names come from tools/device.sh (tools/shared.txt).
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
-PKG="$DIR/RaneSixty-macOS-Universal.pkg"
 
 # >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
 # copies are identical. UI_LANG comes from the environment: es when one of the download's Español/ commands runs
@@ -15,26 +16,57 @@ msg() {
 # <<< ui-lang
 
 clear 2>/dev/null || true   # no screen to clear (TERM=dumb or none: sudo from a script, ssh) is no reason to stop
+
+# The device's names, from tools/device.sh: beside this command in the download, one folder up in the repository.
+for d in "$DIR/tools" "$DIR/../tools"; do
+    if [ -f "$d/device.sh" ]; then . "$d/device.sh"; break; fi
+done
+if [ -z "${PKG_FILE:-}" ]; then
+    msg "Error: tools/device.sh isn't here. Run this from the download's folder, as it came." \
+        "Error: No se encuentra tools/device.sh. Ejecútalo desde la carpeta de la descarga, tal como venía."
+    read -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")" || true
+    exit 1
+fi
+# The names in capitals, for the title lines.
+PRODUCT_UP=$(tr '[:lower:]' '[:upper:]' <<< "$PRODUCT")
+PRODUCT_ES_UP=$(tr '[:lower:]' '[:upper:]' <<< "$PRODUCT_ES")
+PKG="$DIR/$PKG_FILE"
+
+# ============================================================================================================
+# The device: what only the Sixty-series' installer says.
+# banner: the lines under the title. notice: anything to read before installing. closing: the lines under
+# "INSTALLATION COMPLETE".
+banner() {
+    msg "   Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight" \
+        "   Sixty-One, Sixty-Two, Sixty-Four y Sixty-Eight"
+    msg "   Built on the Rane SL drivers by pepelee and Ben XO" \
+        "   Basado en los drivers Rane SL de pepelee y Ben XO"
+    msg "   Instagram: https://www.instagram.com/pepeleedj/" \
+        "   Instagram: https://www.instagram.com/pepeleedj/"
+    msg "   Instagram: https://www.instagram.com/benxo/" \
+        "   Instagram: https://www.instagram.com/benxo/"
+}
+notice() {
+    msg "This is a test build. If it doesn't work for you," \
+        "Es una versión de prueba. Si no te funciona,"
+    msg "Uninstall.command removes it." \
+        "Desinstalar.command lo elimina."
+    echo ""
+}
+closing() {
+    # The package's preinstall removes Rane's own Sixty-series drivers (Installer/package/scripts/preinstall).
+    msg "   If Rane's original driver was installed, it has been removed." \
+        "   Si estaba instalado el driver original de Rane, se ha eliminado."
+}
+# ============================================================================================================
+
 echo "=========================================================="
-msg "   RANE SIXTY-SERIES DRIVER INSTALLER                     " \
-    "   INSTALADOR DRIVER RANE SERIE SIXTY                     "
-msg "   Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight       " \
-    "   Sixty-One, Sixty-Two, Sixty-Four y Sixty-Eight         "
-msg "   (Apple Silicon and Intel)                              " \
-    "   (Apple Silicon e Intel)                                "
-msg "   Built on the Rane SL drivers by pepelee and Ben XO     " \
-    "   Basado en los drivers Rane SL de pepelee y Ben XO      "
-msg "   Instagram: https://www.instagram.com/pepeleedj/        " \
-    "   Instagram: https://www.instagram.com/pepeleedj/        "
-msg "   Instagram: https://www.instagram.com/benxo/            " \
-    "   Instagram: https://www.instagram.com/benxo/            "
+msg "   RANE $PRODUCT_UP DRIVER INSTALLER (Apple Silicon and Intel)" \
+    "   INSTALADOR DEL DRIVER RANE $PRODUCT_ES_UP (Apple Silicon e Intel)"
+banner
 echo "=========================================================="
 echo ""
-msg "This is a test build. If it doesn't work for you," \
-    "Es una versión de prueba. Si no te funciona,"
-msg "Uninstall.command removes it." \
-    "Desinstalar.command lo elimina."
-echo ""
+notice
 
 if [ ! -f "$PKG" ]; then
     msg "Error: $PKG isn't in this folder." \
@@ -47,8 +79,9 @@ msg "Removing macOS's quarantine block (Gatekeeper)..." \
     "Eliminando bloqueo de cuarentena de macOS (Gatekeeper)..."
 xattr -cr "$DIR" 2>/dev/null || true
 
-msg "Installing the Rane Sixty-series CoreAudio and MIDI driver and its libraries for Serato DJ..." \
-    "Instalando el driver CoreAudio y MIDI de Rane serie Sixty y sus librerías para Serato DJ..."
+APIS=${API_FRAMEWORKS// /, }
+msg "Installing the Rane $PRODUCT CoreAudio driver, $APIS (Serato DJ) and the Control Panel..." \
+    "Instalando el driver CoreAudio de Rane $PRODUCT_ES, $APIS (Serato DJ) y el Panel de Control..."
 msg "(Approve it when macOS asks: with your Mac's password or Touch ID.)" \
     "(Apruébalo cuando macOS lo pida: con la contraseña de tu Mac o con Touch ID.)"
 echo ""
@@ -56,25 +89,34 @@ sudo installer -pkg "$PKG" -target /
 
 echo ""
 echo "=========================================================="
-msg "   INSTALLATION COMPLETE                                  " \
-    "   INSTALACIÓN COMPLETADA                                 "
+msg "   INSTALLATION COMPLETE" \
+    "   INSTALACIÓN COMPLETADA"
+closing
 echo "=========================================================="
-msg " - CoreAudio driver: /Library/Audio/Plug-Ins/HAL/SixtyDevice.driver" \
-    " - Driver CoreAudio: /Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
-msg " - MIDI driver: /Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin" \
-    " - Driver MIDI: /Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
-msg " - Serato DJ (2.5.5) libraries: SixtyOneApi, SixtyTwoApi and" \
-    " - Librerías Serato DJ (2.5.5): SixtyOneApi, SixtyTwoApi y"
-msg "   SIXTY-EIGHTApi.framework, in /Library/Frameworks" \
-    "   SIXTY-EIGHTApi.framework, en /Library/Frameworks"
-msg " - The audio engine (coreaudiod) has been restarted. So has the MIDI server (MIDIServer)." \
-    " - Se ha reiniciado el motor de audio (coreaudiod). También el servidor MIDI (MIDIServer)."
-msg " - If Rane's original driver was installed, it has been removed." \
-    " - Si estaba instalado el driver original de Rane, se ha eliminado."
-# Rane's own kexts (com.rane.driver.sixtyone, .sixtytwo, .sixtyfour and .sixtyeight in its 2.0.0b3), on an Intel Mac: the
-# installer unloads them where it can, and only a restart takes out one still loaded. Checked here, so the notice is definite.
+msg " - CoreAudio driver: $DRIVER_PATH" \
+    " - Driver CoreAudio: $DRIVER_PATH"
+if [ -n "$MIDI_DRIVER" ]; then
+    msg " - MIDI driver: /Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin" \
+        " - Driver MIDI: /Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin"
+fi
+for fw in $API_FRAMEWORKS; do
+    msg " - Serato DJ (2.5.5) library: /Library/Frameworks/$fw.framework" \
+        " - Librería Serato DJ (2.5.5): /Library/Frameworks/$fw.framework"
+done
+msg " - Control app: $APP_PATH" \
+    " - App de control: $APP_PATH"
+msg " - Terminal tools: /usr/local/bin/${BIN_TOOLS// /, }" \
+    " - Utilidades de Terminal: /usr/local/bin/${BIN_TOOLS// /, }"
+msg " - The audio engine (coreaudiod) has been restarted." \
+    " - Se ha reiniciado el motor de audio (coreaudiod)."
+if [ -n "$MIDI_DRIVER" ]; then
+    msg " - So has the MIDI server (MIDIServer)." \
+        " - También el servidor MIDI (MIDIServer)."
+fi
+# Rane's own kext, on an Intel Mac: the installer unloads it where it can, and only a restart takes out one still
+# loaded. Checked here, so the notice is definite.
 rane_kext=""
-for id in com.rane.driver.sixtyone com.rane.driver.sixtytwo com.rane.driver.sixtyfour com.rane.driver.sixtyeight; do
+for id in $RANE_KEXTS; do
     kmutil showloaded --list-only -b "$id" 2>/dev/null | grep -q "$id" && rane_kext=$id
 done
 if [ -n "$rane_kext" ]; then

@@ -1,5 +1,7 @@
 #!/bin/bash
-set -e
+# Uninstall.command: removes everything the driver's package installs, and macOS's record of it. The same in every
+# Rane driver but for its device block; the names come from tools/device.sh (tools/shared.txt).
+DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # >>> ui-lang: the same in every end-user script that speaks Spanish; tools/check-package.sh (check 8) checks the
 # copies are identical. UI_LANG comes from the environment: es when one of the download's Español/ commands runs
@@ -13,49 +15,70 @@ msg() {
 # <<< ui-lang
 
 clear 2>/dev/null || true   # no screen to clear (TERM=dumb or none: sudo from a script, ssh) is no reason to stop
+
+# The device's names, from tools/device.sh: beside this command in the download, one folder up in the repository.
+for d in "$DIR/tools" "$DIR/../tools"; do
+    if [ -f "$d/device.sh" ]; then . "$d/device.sh"; break; fi
+done
+if [ -z "${PKG_FILE:-}" ]; then
+    msg "Error: tools/device.sh isn't here. Run this from the download's folder, as it came." \
+        "Error: No se encuentra tools/device.sh. Ejecútalo desde la carpeta de la descarga, tal como venía."
+    read -p "$(msg "Press Return to quit..." "Pulsa Retorno para salir...")" || true
+    exit 1
+fi
+# The names in capitals, for the title lines.
+PRODUCT_UP=$(tr '[:lower:]' '[:upper:]' <<< "$PRODUCT")
+PRODUCT_ES_UP=$(tr '[:lower:]' '[:upper:]' <<< "$PRODUCT_ES")
+
+# ============================================================================================================
+# The device: what only the Sixty-series removes besides what the package installs. leftovers: run with sudo's
+# approval already given.
+leftovers() {
+    # sixtysim, which only the debug run-through package installs (docs/SIMULATOR.md), and sixtyflash, which stays
+    # in the repository (make flash) and is installed only from the source.
+    sudo rm -f "/usr/local/bin/sixtysim" "/usr/local/bin/sixtyflash"
+}
+# ============================================================================================================
+
 echo "=========================================================="
-msg "   RANE SIXTY-SERIES DRIVER UNINSTALLER                   " \
-    "   DESINSTALADOR DRIVER RANE SERIE SIXTY                  "
+msg "   RANE $PRODUCT_UP DRIVER UNINSTALLER" \
+    "   DESINSTALADOR DRIVER RANE $PRODUCT_ES_UP"
 echo "=========================================================="
 echo ""
-msg "This removes the SixtyDevice.driver driver, the SixtyMidiDriver.plugin MIDI driver," \
-    "Se eliminarán el driver SixtyDevice.driver, el driver MIDI SixtyMidiDriver.plugin,"
-msg "SixtyOneApi, SixtyTwoApi and SIXTY-EIGHTApi.framework, the empty extensions" \
-    "SixtyOneApi, SixtyTwoApi y SIXTY-EIGHTApi.framework, las extensiones vacías"
-msg "Serato DJ Pro 2.5.5 looks for in /Library/Extensions, the Sixty Control Panel app," \
-    "que Serato DJ Pro 2.5.5 busca en /Library/Extensions, la app Sixty Control Panel,"
-msg "the sixtypanel, sixtydump, sixtydiag and sixtykit tools (and sixtysim, from a debug" \
-    "las utilidades sixtypanel, sixtydump, sixtydiag y sixtykit (y sixtysim, de un paquete de"
-msg "run-through package), and any developer tools and firmware images installed from the source." \
-    "depuración), y las herramientas de desarrollo e imágenes de firmware instaladas desde el código fuente."
+APIS=${API_FRAMEWORKS// /, }
+msg "This removes the $DRIVER_BUNDLE driver, the firmware image on this Mac, $APIS.framework," \
+    "Se eliminarán el driver $DRIVER_BUNDLE, la imagen de firmware de este Mac, $APIS.framework,"
+if [ -n "$MIDI_DRIVER" ]; then
+    msg "the $MIDI_DRIVER.plugin MIDI driver," \
+        "el driver MIDI $MIDI_DRIVER.plugin,"
+fi
+msg "the $APP_NAME app and the Terminal tools (${BIN_TOOLS// /, })." \
+    "la app $APP_NAME y las utilidades de Terminal (${BIN_TOOLS// /, })."
 msg "(Approve it when macOS asks: with your Mac's password or Touch ID.)" \
     "(Apruébalo cuando macOS lo pida: con la contraseña de tu Mac o con Touch ID.)"
 echo ""
 
-sudo rm -rf "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
-sudo rm -rf "/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin"
-sudo rm -rf "/Library/Frameworks/SixtyOneApi.framework"
-sudo rm -rf "/Library/Frameworks/SixtyTwoApi.framework"
-sudo rm -rf "/Library/Frameworks/SIXTY-EIGHTApi.framework"
-sudo rm -rf "/Library/Extensions/SixtyOne.10.9.kext"
-sudo rm -rf "/Library/Extensions/SixtyTwo.10.9.kext"
-sudo rm -rf "/Library/Extensions/SixtyFour.10.9.kext"
-sudo rm -rf "/Library/Extensions/SIXTY-EIGHT.10.9.kext"
-sudo rm -rf "/Applications/Sixty Control Panel.app"
-sudo rm -f "/usr/local/bin/sixtypanel" "/usr/local/bin/sixtydump" "/usr/local/bin/sixtyflash"
-sudo rm -f "/usr/local/bin/sixtydiag" "/usr/local/bin/sixtykit" "/usr/local/bin/sixtysim"
-sudo rm -rf "/Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware"
-sudo pkgutil --forget io.github.ben-xo.ranesixty.driver >/dev/null 2>&1 || true
+# What the package installs, and the firmware image the flasher keeps beside the driver.
+sudo rm -rf "$DRIVER_PATH"
+sudo rm -rf "${DRIVER_PATH%.driver}.firmware"
+for fw in $API_FRAMEWORKS; do sudo rm -rf "/Library/Frameworks/$fw.framework"; done
+for k in $STUB_KEXTS; do sudo rm -rf "/Library/Extensions/$k.10.9.kext"; done
+[ -z "$MIDI_DRIVER" ] || sudo rm -rf "/Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin"
+sudo rm -rf "$APP_PATH"
+for t in $BIN_TOOLS; do sudo rm -f "/usr/local/bin/$t"; done
+leftovers
+# macOS's record that the package is installed, so nothing that asks macOS still finds it there.
+sudo pkgutil --forget "$PKG_ID" >/dev/null 2>&1 || true
 sudo launchctl kickstart -kp system/com.apple.audio.coreaudiod >/dev/null 2>&1 || sudo killall coreaudiod >/dev/null 2>&1 || true
 # AirPlayXPCHelper with it: one that was running before can loop re-registering with the new coreaudiod, keeping
 # coreaudiod busy and every app that uses audio slow. launchd starts it again; it ignores SIGTERM.
 sudo killall -9 AirPlayXPCHelper >/dev/null 2>&1 || true
-# MIDIServer runs once for each logged-in user; as root, this stops every user's, so none keeps the MIDI
-# driver loaded. launchd starts it again when an app next uses MIDI.
-sudo killall MIDIServer >/dev/null 2>&1 || true
+# MIDIServer runs once for each logged-in user; as root, this stops every user's, so none keeps the MIDI driver
+# loaded. launchd starts it again when an app next uses MIDI.
+[ -z "$MIDI_DRIVER" ] || sudo killall MIDIServer >/dev/null 2>&1 || true
 
 echo ""
-msg "The Rane Sixty-series driver has been uninstalled." \
-    "Driver Rane serie Sixty desinstalado correctamente."
+msg "The Rane $PRODUCT driver has been uninstalled." \
+    "Driver Rane $PRODUCT_ES desinstalado correctamente."
 echo ""
 read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true
