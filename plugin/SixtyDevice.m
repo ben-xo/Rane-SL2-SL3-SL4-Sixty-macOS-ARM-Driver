@@ -272,6 +272,7 @@ static bool stream_live(uint32_t gen) {
 static _Atomic bool g_hw_connected = false;
 static _Atomic bool g_boot_mode = false;     /* a box in its firmware updater is attached: no audio */
 static _Atomic bool g_box_present = false;   /* a box with running firmware is attached */
+static _Atomic uint64_t g_dev_regid;         /* registry entry ID of the device g_dev opened, 0 if none */
 static uint64_t g_box_arrived;               /* host time the box last appeared (on_usb_added) */
 /* The attached mixer's model (SixtyModels.h). The first mixer to arrive with none attached sets it
    (usb_set_model), and it stays until a mixer of another model arrives with none attached: one mixer
@@ -2056,6 +2057,9 @@ static bool usb_ensure_hid_do(void) {
         if (!svc) return false;
         g_dev = [[IOUSBHostDevice alloc] initWithIOService:svc options:IOUSBHostObjectInitOptionsNone queue:g_q error:&e interestHandler:nil];
         g_hid_reconfigured = false;
+        uint64_t rid = 0;
+        IORegistryEntryGetRegistryEntryID(svc, &rid);
+        atomic_store(&g_dev_regid, g_dev ? rid : 0);
         bool ehci;
         uint32_t hubs = usb_hub_depth(svc, &ehci);
         atomic_store(&g_late_input, ehci);
@@ -2466,26 +2470,10 @@ static dispatch_queue_t g_hotplug_q;
    on_usb_removed, settle_check, on_power, relist_device ..), shared with the other drivers. */
 #include "engine/lifecycle.inc.m"
 
-/* The mixer's own part of it. open_device_removed: which device the driver has open is known from g_dev's service,
-   compared with each terminated one. box_adopt: with no mixer attached, the first to arrive sets the model.
+/* The mixer's own part of it. box_adopt: with no mixer attached, the first to arrive sets the model.
    note_other_device: a mixer of another model arriving while one is attached is left alone. box_loader_open: the
    driver opens a mixer only running its firmware (find_sixty_service). box_before_open, box_connected, box_leaving,
    box_left: nothing to set or remember. relist_other_way: none. */
-static bool open_device_removed(io_iterator_t iter, bool *removed) {
-    pthread_mutex_lock(&g_mutex);
-    io_service_t open_svc = g_dev ? g_dev.ioService : IO_OBJECT_NULL;
-    if (open_svc) IOObjectRetain(open_svc);
-    pthread_mutex_unlock(&g_mutex);
-    io_service_t s;
-    bool ours = false;
-    while ((s = IOIteratorNext(iter))) {
-        if (open_svc && IOObjectIsEqualTo(s, open_svc)) ours = true;
-        IOObjectRelease(s);
-        *removed = true;
-    }
-    if (open_svc) IOObjectRelease(open_svc);
-    return ours;
-}
 static void box_adopt(io_service_t s, bool first) {
     const SixtyModel *m = svc_model(s);
     if (m && first && !atomic_load(&g_box_present) && !atomic_load(&g_boot_mode)) usb_set_model(m);

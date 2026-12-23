@@ -15,9 +15,10 @@ The engine's sections that are the same in the four Rane drivers are files in `p
 - `frame-clock.inc.m`: the USB frame clock (`dp_ref_*`);
 - `lifecycle.inc.m`: the mixer arriving and leaving, the settle check after connecting and after a wake, and setting
   the device up again for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`,
-  `on_power`, `relist_device`), followed in the driver by the Sixty's own part of it (`open_device_removed`,
-  `box_adopt`, `note_other_device`, `box_loader_open`, `box_before_open`, `box_connected`, `box_leaving`, `box_left`,
-  `settle_box`, `relist_other_way`);
+  `on_power`, `relist_device`), followed in the driver by the Sixty's own part of it (`box_adopt`,
+  `note_other_device`, `box_loader_open`, `box_before_open`, `box_connected`, `box_leaving`, `box_left`, `settle_box`,
+  `relist_other_way`). A removal knows the device the driver has open by its registry entry ID (`g_dev_regid`, set when
+  the device is opened and cleared when it closes), which a terminated service still has, so it needs no lock;
 - `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`);
 - `usb-close.inc.m`: closing the mixer and telling the HAL the device list changed (`usb_release_hid` to
   `notify_device_list_changed`), followed in the driver by the Sixty's own part of it (`usb_forget_box`,
@@ -409,4 +410,15 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    `FN_WIDTH_MS`; whether a Mac's frame starts are ever all that wide isn't measured (`sixtydbg oldclock`'s counts would show
    it). Test: `make faulttest`: with the frame number stuck after an overdue look, the next 5 completions ask for it 0
    times, one after 2 ms does; on the code before, 311966 times. From the SL 2's `0df6d3c` (its entry 108). Not yet shown on a
+   Sixty-series mixer.
+29. **A removal waited for the driver's lock just to learn which device the driver had open.** Symptom: [inferred] a USB removal
+   on the hot-plug queue waits while a HAL thread holds `g_mutex`, up to about a second when a mixer being opened doesn't answer
+   its commands (9 commands of up to 150 ms each). The close and the HAL's notification wait with it. No case seen on a mixer.
+   Cause: `on_usb_removed` took `g_mutex` to read `g_dev`'s service, retained it, and compared each terminated service with it.
+   Fix: the open device's registry entry ID is stored when it is opened (`g_dev_regid`) and cleared when it closes, before the
+   connection is marked closed; a removal compares each terminated service's ID with it, with no lock (`open_device_removed`,
+   shared, in `plugin/engine/lifecycle.inc.m`). The SL 3 driver's form, carried over to the four. Test: `make faulttest`: the
+   stand-in's services have a registry ID; the open device's removal is known by it, another device's isn't, and none is when
+   nothing is open; the close clears it (on the code before, both FAIL). On a mixer: unplug while streaming and while idle, the
+   log says "disconnected" and the mixer reopens on replug. From the SL 2's `401a128` (its entry 110). Not yet shown on a
    Sixty-series mixer.

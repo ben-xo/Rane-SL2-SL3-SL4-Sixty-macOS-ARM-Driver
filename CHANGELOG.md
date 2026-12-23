@@ -15,6 +15,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - The instructions in the download (README.txt, LEEME.txt), the installer's pages and Install.command say it is a test build and how to help, without a count of the mixers it has been tested on or a list of what has never been tried, which go out of date.
 - The instructions, the installer, the test kit, the issue forms and the tools no longer say what hasn't been tested yet, and the user texts give no evidence tags or where a measurement was made; docs/TO-TEST.md lists what's left to test, by model.
 - The credits in the download, the installer's pages, the commands and the README name both authors of the SL drivers this one is built on, pepelee and Ben XO, with Instagram @benxo beside @pepeleedj.
+- When a USB device is removed, the driver tells whether it was the mixer it has open by the device's registry entry ID, as the SL 3 driver does, rather than by asking for the open device under the driver's lock: a removal is no longer held up while the HAL is using the mixer (bug catalogue entry 29).
 
 ### Fixed
 - The Sixty Control Panel's level meters are green up to -12 dB, yellow up to -3 dB and red above, each part in its own colour, as in 0.1.x; in 0.2.0 the whole bar took the colour of its level.
