@@ -22,6 +22,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Changed and fixed, for people working on the driver
 - `make faulttest` builds and runs its test twice, release and debug: the debug build also checks that `sixtydbg`'s capture depth, playback depth and playback reserve take effect from the next stream, and the release build that it refuses them.
+- The latency tools: `sinetest` stops with "no sample rate" where it can't read the device's rate rather than assume 48 kHz, and Ctrl-C ends its run early with the results so far, marked "cut short"; `startcheck`'s output is line-buffered; `dptest.sh` takes the device, the log subsystem and its tag from `tools/device.sh`, and the loop's output from hwtest's device block; `channel_arg` is in `run.h`, the same in all four drivers.
 
 ## [0.2.0] — 2026-12-17
 

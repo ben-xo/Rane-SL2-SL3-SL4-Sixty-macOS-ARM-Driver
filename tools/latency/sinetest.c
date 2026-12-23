@@ -21,7 +21,7 @@
 #define AMP  0.4
 
 static int g_out_ch, g_in_ch;
-static double g_sr = 48000, g_phase;
+static double g_sr, g_phase;
 static float *g_in;
 static size_t g_len, g_n;
 static double g_last_in_end = -1;
@@ -102,12 +102,14 @@ int main(int argc, char **argv) {
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "device not found\n"); return 1; }
     stop_if_device_changes(d, "sinetest");   // a replug or a rate change stops it (run.h)
-    g_out_ch = (int)channel_arg(d, kAudioObjectPropertyScopeOutput, argv[2]); g_in_ch = (int)channel_arg(d, kAudioObjectPropertyScopeInput, argv[3]);
-    if (!g_out_ch || !g_in_ch) { fprintf(stderr, "no output \"%s\" or no input \"%s\" on the device\n", argv[2], argv[3]); return 2; }
+    g_out_ch = channel_arg(d, kAudioObjectPropertyScopeOutput, argv[2]);
+    g_in_ch = channel_arg(d, kAudioObjectPropertyScopeInput, argv[3]);
+    if (!g_out_ch || !g_in_ch) { fprintf(stderr, "\"%s\" is not one of the device's outputs, or \"%s\" one of its inputs (a number from 1, or its name)\n", argv[2], argv[3]); return 2; }
     double secs = atof(argv[4]);
     // Read the sample rate, apply the IO buffer size if given, and read back the size in use.
     AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    UInt32 s = sizeof g_sr; AudioObjectGetPropertyData(d, &ra, 0, NULL, &s, &g_sr);
+    UInt32 s = sizeof g_sr;
+    if (AudioObjectGetPropertyData(d, &ra, 0, NULL, &s, &g_sr) || g_sr <= 0) { fprintf(stderr, "no sample rate\n"); return 1; }
     AudioObjectPropertyAddress ba = { kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     if (argc > 5) { UInt32 bf = (UInt32)atoi(argv[5]); AudioObjectSetPropertyData(d, &ba, 0, NULL, sizeof bf, &bf); }
     UInt32 bufsz = 0; s = sizeof bufsz; AudioObjectGetPropertyData(d, &ba, 0, NULL, &s, &bufsz);
@@ -121,7 +123,7 @@ int main(int argc, char **argv) {
     AudioDeviceIOProcID id = NULL;
     if (AudioDeviceCreateIOProcID(d, proc, NULL, &id)) { fprintf(stderr, "CreateIOProcID failed\n"); return 1; }
     AudioDeviceStart(d, id);
-    usleep((useconds_t)(secs * 1e6));
+    run_for(secs, "sinetest");   // Ctrl-C stops early and reports what was captured (run.h)
     AudioDeviceStop(d, id);
     AudioDeviceDestroyIOProcID(d, id);
     AudioObjectRemovePropertyListener(d, &oa, overload_listener, NULL);

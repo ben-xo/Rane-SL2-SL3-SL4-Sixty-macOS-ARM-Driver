@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include "run.h"           // device_channels, which channel_arg calls
+#include "run.h"           // device_channels, channel_arg, and what every tool does while it streams
 #include "SixtyModels.h"   // the models, for the driver's device UIDs (plugin/; the Makefile passes -Iplugin)
 
 // The attached Sixty-series mixer's device, whichever model it is: the driver lists one, with the UID
@@ -41,28 +41,6 @@ static inline AudioObjectID find(const char *sub) {
         if (strstr(buf, sub)) return ids[i];
     }
     return kAudioObjectUnknown;
-}
-
-// A channel given on the command line, in one direction: its number, from 1, or its name as the device
-// gives it (kAudioObjectPropertyElementName: on the Sixty-series driver's device, the model's channel
-// names in plugin/SixtyModels.h, such as "Deck 1 Out L" or "Record In L"). 0 if it is neither.
-static inline UInt32 channel_arg(AudioObjectID d, AudioObjectPropertyScope scope, const char *arg) {
-    UInt32 n = device_channels(d, scope);
-    // A number: the channel, if the device has it.
-    char *end = NULL;
-    long v = strtol(arg, &end, 10);
-    if (end != arg && *end == 0) return v >= 1 && v <= (long)n ? (UInt32)v : 0;
-    // A name: the channel that has it.
-    for (UInt32 c = 1; c <= n; c++) {
-        AudioObjectPropertyAddress a = { kAudioObjectPropertyElementName, scope, c };
-        CFStringRef nm = NULL; UInt32 s = sizeof nm;
-        if (AudioObjectGetPropertyData(d, &a, 0, NULL, &s, &nm) || !nm) continue;
-        char buf[128] = "";
-        CFStringGetCString(nm, buf, sizeof buf, kCFStringEncodingUTF8);
-        CFRelease(nm);
-        if (!strcmp(buf, arg)) return c;
-    }
-    return 0;
 }
 
 // Two samples equal but for the lowest bit of the mantissa. Capture from a Sixty-series mixer isn't

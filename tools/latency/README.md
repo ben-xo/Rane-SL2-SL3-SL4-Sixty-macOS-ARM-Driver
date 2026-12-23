@@ -15,8 +15,9 @@ silicon, and the driver and test kit 0.1.1.
 The measurement tools work with any CoreAudio device: give them `mixer` for the attached Sixty-series mixer
 (whichever model: they find the driver's device by its UID, from `plugin/SixtyModels.h`), or a device name.
 Channels can be given by number, from 1, or by their name on the device, which is the model's name for
-them (`sixtypanel channels` lists them). `dptest.sh`, `restartcheck.sh` and `logq.sh` take the device and the
-driver's log subsystem from environment variables, and `dptest.sh` and `restartcheck.sh` the loopback too:
+them (`sixtypanel channels` lists them). `restartcheck.sh` and `logq.sh` take the device and the driver's log
+subsystem from environment variables, and `dptest.sh` from `tools/device.sh`; `dptest.sh` and `restartcheck.sh` take
+the loopback from environment variables:
 `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets
 (default 1, Deck 1 Out L, and 11, Record In L); or `SL_LOOP_CH`, one channel for both:
 
@@ -154,15 +155,17 @@ the debug build's counters and hooks; run it again with a debug build to cover t
 
 ## Tools
 
-Each tool takes the device, its channels and its rate once, at the start. `rtlat`, `sinetest`, `startcheck`,
+Each tool takes the device, its channels and its rate once, at the start; `sinetest` without the device's rate stops rather
+than assume one. `rtlat`, `sinetest`, `startcheck`,
 `meters`, `chtone` and `chrec` stop, saying so (exit status 3), if the device goes away (the mixer unplugged,
 the driver reloaded) or its rate changes while they run, rather than report what they measured after it:
 run the tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
 stops only if the device goes away. `run.h` has this, the same in all four drivers. It is built but [inferred]: it
 hasn't been seen on a mixer.
 
-`chrec` also says how far it has got on stderr every 10 s in a terminal, and Ctrl-C (or SIGTERM) ends it early,
-with what it recorded so far, marked "cut short". A second Ctrl-C quits at once.
+`chrec` and `sinetest` also say how far they've got on stderr every 10 s in a terminal, and Ctrl-C (or SIGTERM) ends
+a run early, with the results so far marked "cut short" rather than nothing; their output, and `startcheck`'s, is
+line-buffered, so a pipe gets each line as it's printed. A second Ctrl-C quits at once.
 
 | Tool | What it does | Pass |
 |---|---|---|
