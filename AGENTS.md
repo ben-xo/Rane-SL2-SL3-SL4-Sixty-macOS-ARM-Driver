@@ -138,7 +138,7 @@ section or page.
 - libASPL, a C++ library for AudioServerPlugIns, for how others read that header:
   <https://github.com/gavv/libASPL>
 
-## Facts about the box
+## Facts about the hardware
 
 <!-- per-device { -->
 What has been measured on a mixer is in `PLAN.md`, "Measured so far", for the model and test configuration it was
@@ -190,7 +190,8 @@ the design:
   `ioDataWithCapacity:` buffers before the next stream claims the interface.
 - **Respect the HAL's contracts**: clamp every property write to the caller's `inDataSize`; declare custom
   properties in `kAudioObjectPropertyCustomPropertyInfoList`; keep the zero-timestamp period at or above
-  the documented minimum; change the sample rate through the configuration-change handshake; send
+  the documented minimum; where the device has more than one rate, change it through the configuration-change
+  handshake; send
   `PropertiesChanged` when the device list or owned objects change.
 - **Report latency you have measured** with `tools/latency/rtlat`, not latency you have calculated.
 - **The HAL reads safety offsets only at device setup**, so test changes to them after restarting
@@ -238,8 +239,8 @@ the design:
   table or from the device, never from a constant of their own.
 <!-- } -->
 - Debug-only code goes behind `SIXTY_DEBUG` (`DBG_LOG`, `DBG_DO`, the `dbg_` block). The release build must <!-- per-device: the code prefix -->
-  stay quiet: log connect, disconnect, stream start and stop, rate changes, retries, refusals and errors,
-  nothing per-cycle. The release build refuses debug commands (`0xF0` and above).
+  stay quiet: log connect, disconnect, stream start and stop, rate changes (where the device has more than one
+  rate), retries, refusals and errors, nothing per-cycle. The release build refuses debug commands (`0xF0` and above).
 - Code that is replaced is removed from the tip in its own commit, so it stays findable in history. Don't
   leave dead paths or switches for old behaviour in the tip.
 - Shared helpers live in one place (`SixtyPassthrough`, `tools/latency/common.h`); don't copy them. <!-- per-device: the passthrough -->
@@ -438,9 +439,11 @@ and 6. Which tests each kind of change needs:
   Live relays cost tokens and attention and add nothing.
 - **The run asks for its own setup.** If it needs a cable or a switch set, its opening prompt asks for it, so
   the message to the person is the command alone.
-- **A loopback run has nothing else on the box's audio:** no mixer, speakers, listening or timecode in its steps.
-  Anything that needs listening is a separate run at the DJ booth, with the loopback out. The loopback is a
-  route through the mixer, no cable: the leftmost channel plays USB 1-2 to the record bus, which comes back as `Record In L`. <!-- per-device: the loopback -->
+<!-- per-device { -->
+- **A loopback run has nothing else on the mixer's audio:** no speakers, listening or timecode in its steps.
+  Anything that needs listening is a separate run. The loopback is a route through the mixer, no cable: the
+  leftmost channel plays USB 1-2 to the record bus, which comes back as `Record In L`.
+<!-- } -->
 - **Prompts don't explain what's obvious.** Name a labelled control as printed and stop: no location, no "the
   pair of sockets marked 1", nothing about what a step doesn't need. Say where only when the label is ambiguous.
   Don't add a line to guard against a one-off slip. Testers are DJs.
