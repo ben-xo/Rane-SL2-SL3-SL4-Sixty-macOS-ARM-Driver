@@ -333,3 +333,12 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    streams at 256 and 256, no refusal and no glitch; 3 with a 150 ms stall, no playback restart and nothing unscheduled, the input
    late as silence (no early read on EHCI, entry 16) [measured there]. Test: `make faulttest`: 256 for both on EHCI too; on the
    code before, 64 and 128 there, and it fails. From the SL 2's `7279632` (its entry 102). Not yet shown on a Sixty-series mixer.
+24. **A period boundary could still get two host times, when `GetZeroTimeStamp` ran as the clock's line changed.** Symptom: none
+   seen; found by reading, in review. The condition entry 14 fixes, which on macOS 12 skips an IO cycle. Cause: `clk_zero` checked
+   the sequence lock, then read the time. A `clk_set` in between took its own, later time, stored the boundary at that time on
+   the old line as given (N), and changed the line; the reader's time could then be past boundary N+1, which it returned with
+   the old line's host time, and every later call worked N+1 out on the new line. It needs a boundary (every 16384 frames) to
+   fall in those few instructions, so it is very rare [inferred]. This driver's `clk_zero` is the same [read]. Fix: the time is
+   read inside the checked section, before the sequence is read again: a `clk_set` that takes its time after the reader's
+   changes the sequence first, so the reader tries again. Test: both builds, `make faulttest` (its zero-timestamp checks run from
+   one thread, so they can't make the race). From the SL 2's `417c957` (its entry 103). Not yet shown on a Sixty-series mixer.
