@@ -24,11 +24,10 @@
  *     reports it — in the log and via a boot_mode flag in the 'sixs' status — and leaves that mixer
  *     to the firmware tools.
  *
- * None of this has been run on a Sixty-series mixer yet: the mixers' facts come from Rane's drivers,
- * Api frameworks and firmware and from Serato DJ Pro's device descriptions (PLAN.md;
- * docs/SIXTY-COMMANDS.md will say which are confirmed). The engine is the Rane SL 4 driver's
- * (docs/UPSTREAM.md), and a figure this file gives as measured was measured with it on an SL box,
- * not on a mixer.
+ * The mixers' facts come from Rane's drivers, Api frameworks and firmware and from Serato DJ Pro's
+ * device descriptions, except those a mixer has shown (PLAN.md, "Measured so far"). The engine is the
+ * Rane SL 4 driver's (docs/UPSTREAM.md), and a figure this file gives as measured was measured with it
+ * on an SL box, not on a mixer, unless it names the mixer.
  */
 
 #import <Foundation/Foundation.h>
