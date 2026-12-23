@@ -239,7 +239,7 @@ the design:
 - **Every per-model fact lives in `plugin/SixtyModels.h`.** Clients read channel counts and names from the
   table or from the device, never from a constant of their own.
 <!-- } -->
-- Debug-only code goes behind `SIXTY_DEBUG` (`DBG_LOG`, `DBG_DO`, the `dbg_` block). The release build must <!-- per-device: the code prefix -->
+- Debug-only code goes behind `ENGINE_DEBUG` (`DBG_LOG`, `DBG_DO`, the `dbg_` block). The release build must
   stay quiet: log connect, disconnect, stream start and stop, rate changes (where the device has more than one
   rate), retries, refusals and errors, nothing per-cycle. The release build refuses debug commands (`0xF0` and above).
 - Code that is replaced is removed from the tip in its own commit, so it stays findable in history. Don't

@@ -150,9 +150,11 @@ static os_log_t g_log;
 #ifndef SIXTY_DEBUG
 #define SIXTY_DEBUG 0
 #endif
-/* The engine files (plugin/engine/) test ENGINE_DEBUG: the same switch, under a name every Rane driver defines. */
+/* The same switch under a name every Rane driver defines, which the engine (plugin/engine/ and the code that is the
+   same in the four drivers) tests; and the driver's reverse-DNS name, for its log subsystem and queue labels. */
 #define ENGINE_DEBUG SIXTY_DEBUG
-#if SIXTY_DEBUG
+#define DRIVER_ID "com.rane.sixty"
+#if ENGINE_DEBUG
 #define DBG_LOG(fmt, ...) LOG(fmt, ##__VA_ARGS__)
 #define DBG_DO(stmt)      do { stmt; } while (0)
 #else
@@ -160,7 +162,7 @@ static os_log_t g_log;
 #define DBG_DO(stmt)      do { } while (0)
 #endif
 
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
 /* Debug-only state. The counters and histograms describe one stream: dbg_reset clears them when
    it starts. The test hooks are set by the 'sixh' debug commands (dbg_command). */
 static uint32_t dbg_capdelay_hist[24];   /* capture handler time - bus start of its frame: 0.5 ms bins from -2 ms */
@@ -688,7 +690,7 @@ static void hid_read(void) {
    the reply returned. True if the box answered and accepted the command; reply_out then holds the
    reply, and holds the refusal (0xFF, 0xFE, 0xFD) if it refused it. */
 static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_out, const uint8_t *client_tag) {
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     /* The simulator answers in place of the HID pipe. */
     if (sim_on()) return sim_hid_cmd(cmd, pl, plen, reply_out, client_tag);
 #endif
@@ -963,7 +965,7 @@ static bool dp_gone(IOReturn st) {
            st == kIOReturnOffline;
 }
 
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
 /* Count a completed playback transfer's packets (its handler, on g_q), and those whose status isn't success.
    Nothing else in the driver shows one that the controller didn't send: the transfer still completes, its slot is
    queued again as usual, and every other counter stays clean, while the mixer has no audio for that 125 us. So a
@@ -993,7 +995,7 @@ static void dp_submit(int slot, uint32_t gen) {
         if (g_dp_next_frame < now_f + DP_DRY_LEAD) {
             /* The schedule has (almost) run dry: under DP_DRY_LEAD frames ahead of the bus, after
                a completion stall of nearly DP_SLOTS ms (or repeated refusals). Re-anchor ahead. */
-#if SIXTY_DEBUG   /* how far the restart moves the content: frames the mixer got nothing for, and the positions passed over */
+#if ENGINE_DEBUG   /* how far the restart moves the content: frames the mixer got nothing for, and the positions passed over */
             uint64_t was_f = g_dp_next_frame, was_pos = g_dp_next_pos;
 #endif
             dp_anchor(now_f + DP_START_LEAD);
@@ -1077,7 +1079,7 @@ static void dp_submit(int slot, uint32_t gen) {
 static bool dp_alloc(void) {
     NSError *e = nil;
     g_dp_slots = DP_SLOTS;
-#if SIXTY_DEBUG   /* 0xFC: another depth, for an experiment */
+#if ENGINE_DEBUG   /* 0xFC: another depth, for an experiment */
     uint32_t pd = atomic_load(&dbg_play_depth);
     if (pd) { g_dp_slots = pd < DP_SLOTS ? (int)pd : DP_SLOTS; DBG_LOG("DBG playback depth %d (hook)", g_dp_slots); }
 #endif
@@ -1363,7 +1365,7 @@ static _Atomic uint64_t g_in_dropouts;            /* IO cycles in which some inp
 static _Atomic uint32_t g_in_lost;                /* gaps in capture filled with silence since the mixer connected: input
                                                      that never came, which a longer input safety offset can't help */
 static _Atomic int64_t  g_in_lost_at;             /* when the last one was (time()) */
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
 static _Atomic uint32_t dbg_er_restarts, dbg_er_torn, dbg_er_cc_differs, dbg_er_errored;
 static _Atomic uint32_t dbg_er_by_kernel_count;   /* the template matched off a frame boundary: counted by completeCount */
 static _Atomic uint32_t dbg_er_left;              /* ... with no completeCount yet: left to the completion */
@@ -1473,7 +1475,7 @@ static inline int cap_written_bytes(const volatile uint8_t *p, const uint8_t *fi
 /* ReadInput (IO thread): place the packets that have arrived since the last completion (see "Early
    read"). No locks, no allocation, no IOKit calls. */
 static void cap_read_early(void) {
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     if (atomic_load_explicit(&dbg_no_early, memory_order_relaxed)) return;   /* test hook 0xF5 */
 #endif
     if (atomic_load_explicit(&g_late_input, memory_order_relaxed)) return;   /* an EHCI controller: nothing to rely on */
@@ -1489,7 +1491,7 @@ static void cap_read_early(void) {
        from them (a new stream, the completions overtook us, or they placed frames differently). */
     uint64_t at = pfc & (CAP_MAP_N - 1);
     if (g_er_gen != gen || g_er_fc < pfc || g_er_at_fc[at] != pfc || g_er_at_pos[at] != ppos) {
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
         if (g_er_gen == gen && g_er_fc > pfc) atomic_fetch_add_explicit(&dbg_er_restarts, 1, memory_order_relaxed);
 #endif
         g_er_gen = gen; g_er_fc = pfc; g_er_k = 0; g_er_pos = ppos;
@@ -1614,7 +1616,7 @@ static void early_read_judge(void) {
 
 static void cap_submit(int idx, uint32_t gen);
 
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
 /* Log a capture packet that is errored, or not live audio (cap_bytes_live): where it came in the
    stream, its neighbours in its transfer, and how many frames had been captured before it. At most 8
    per stream. */
@@ -1634,7 +1636,7 @@ static void dbg_cap_odd_log(const IOUSBHostIsochronousTransaction *done, int k, 
 /* A capture transfer for USB frame fc completed: put its frames in the ring, keep the clock and the
    playback steering up to date, and queue the transfer again. */
 static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *done, uint32_t gen) {
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     {   /* test hook 0xF3: hold g_q, as a stall in the USB stack's completion delivery would */
         uint32_t ms = atomic_exchange(&dbg_stall_ms, 0);
         if (ms) { DBG_LOG("DBG stalling the USB queue for %u ms", ms); usleep(ms * 1000); }
@@ -1643,10 +1645,10 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     /* Times below are bus times, from the USB frame clock (dp_ref_*): a completion's own
        timeStamp is when the stack processed it, which can be many ms after the bus. */
     if ((double)(mach_absolute_time() - g_dp_last_refresh) > 0.5 * ticks_per_ms()) dp_ref_refresh();
-#if SIXTY_DEBUG   /* for a refusal of the request this completion queues next: which frame finished, and how late it was handled */
+#if ENGINE_DEBUG   /* for a refusal of the request this completion queues next: which frame finished, and how late it was handled */
     dbg_cap_inflight--; dbg_cap_done_fc = fc; dbg_cap_done_late = dp_frame_at(mach_absolute_time()) - (double)fc;
 #endif
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     {   /* when this handler runs, and the stack's completion stamp, relative to the bus
            start of the transfer's frame (the transfer covers [0, 1) ms of it) */
         double start = (double)usb_frame_time((double)fc);
@@ -1669,7 +1671,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
        within the same millisecond. None of it is live audio. */
     if (before == 0 && g_cap_start_left > 0) {
         g_cap_start_left--;
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
         if (!dbg_cap_fc0) dbg_cap_fc0 = fc;
         for (int k = 0; k < CAP_PKTS; k++)
             if (done[k].status != kIOReturnSuccess || !cap_bytes_live(done[k].completeCount))
@@ -1690,7 +1692,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     uint64_t ring_pos = g_cap_base + before;   /* timeline position of the next frame to write */
     uint64_t early_head = atomic_load_explicit(&g_cap_early_head, memory_order_acquire);   /* placed early below it */
     bool xfer_early = false, xfer_differs = false;   /* this transfer held early-placed frames; any different */
-    bool check_early = SIXTY_DEBUG || !atomic_load(&g_er_judged);   /* the same-frame check, until judged */
+    bool check_early = ENGINE_DEBUG || !atomic_load(&g_er_judged);   /* the same-frame check, until judged */
     uint64_t got = 0;                          /* frames placed by this completion, fill included */
     uint64_t missed = 0, filled = 0;           /* USB frames with no capture request before it, and the fill for them */
     uint64_t ts = 0;                           /* bus time of the first of them */
@@ -1720,7 +1722,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
            the packet's slot): the box clocked a packet's worth of frames regardless. */
         bool bad = done[k].status != kIOReturnSuccess || done[k].completeCount > m->pkt_in ||
                    !cap_bytes_live(done[k].completeCount);
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
         if (!bad && dbg_take_err_pkt()) bad = true;   /* test hook 0xF4 */
 #endif
         if (!ts) ts = usb_frame_time((double)fc + k / 8.0);
@@ -1800,7 +1802,7 @@ static void cap_submit_for(int idx, uint32_t gen, uint64_t want) {
         if (want > now_f + DP_DRY_LEAD) f = want;
         else {
             if (g_cap_frame < now_f + DP_DRY_LEAD) g_cap_frame = now_f + DP_START_LEAD;
-#if SIXTY_DEBUG   /* lose input (0xF9): skip frames, which the next completion finds missed, as after a stall */
+#if ENGINE_DEBUG   /* lose input (0xF9): skip frames, which the next completion finds missed, as after a stall */
             uint32_t lose = atomic_exchange(&dbg_lose_ms, 0);
             if (lose) { DBG_LOG("DBG capture skips %u USB frames from frame %llu", lose, g_cap_frame); g_cap_frame += lose; }
 #endif
@@ -1994,7 +1996,7 @@ static io_service_t find_sixty_service(void) {
    docs/SIXTY-AUDIO-ENGINE.md. */
 static dispatch_queue_t usb_queue_create(void) {
     dispatch_queue_attr_t qa = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0);
-    return dispatch_queue_create("com.rane.sixty.usb", qa);
+    return dispatch_queue_create(DRIVER_ID ".usb", qa);
 }
 
 /* Open the box's interface ifnum (its bInterfaceNumber) if it is there and nobody else holds it. *there
@@ -2009,7 +2011,7 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
     IORegistryEntryGetChildIterator(g_dev.ioService, kIOServicePlane, &it);
     io_service_t ch;
     while ((ch = IOIteratorNext(it))) {
-        /* Only the modern interface entries, as for the device (usb_matching). */
+        /* Only the modern interface entries, as for the device itself. */
         if (!IOObjectConformsTo(ch, kIOUSBHostInterfaceClassName)) { IOObjectRelease(ch); continue; }
         CFNumberRef n = IORegistryEntryCreateCFProperty(ch, CFSTR("bInterfaceNumber"), kCFAllocatorDefault, 0);
         if (n) {
@@ -2037,7 +2039,7 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
    is opened once and kept: if its HID interface isn't registered yet (interfaces appear
    asynchronously after the device is configured), a later call only looks for it again. */
 static bool usb_ensure_hid_do(void) {
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     /* The simulator has no USB device to open: its commands go to sim_hid_cmd. */
     if (sim_on()) return true;
 #endif
@@ -2168,7 +2170,7 @@ static void dp_release(void) {
 static bool cap_alloc(void) {
     NSError *e = nil;
     g_cap_nxf = CAP_NXF;
-#if SIXTY_DEBUG   /* 0xF0: another depth, for an experiment */
+#if ENGINE_DEBUG   /* 0xF0: another depth, for an experiment */
     uint32_t cd = atomic_load(&dbg_cap_depth);
     if (cd) { g_cap_nxf = cd < CAP_NXF ? (int)cd : CAP_NXF; DBG_LOG("DBG capture depth %d (hook)", g_cap_nxf); }
 #endif
@@ -2235,7 +2237,7 @@ static void usb_release_audio(void) {
         cap_release();
         g_cpipe = nil; g_ppipe = nil;
     });
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     /* Transfers still queued now: time how long they take to complete (dbg_xf_done), or say at the next
        stream's start how many are left. The time is set before the count is read again, so the completion
        that brings it to 0 either finds the time or has already brought it to 0 here. */
@@ -2254,7 +2256,7 @@ static void usb_release_audio(void) {
    transfers (playback starts from the capture handler). On any failure, everything opened so far is
    released again. */
 static bool usb_open_all_do(void) {
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     /* The simulator streams on a timer of its own, with no USB. */
     if (sim_on()) return sim_io_start();
 #endif
@@ -2262,7 +2264,7 @@ static bool usb_open_all_do(void) {
     NSError *e = nil;
 
     /* Transfers the last stop left queued and still not completed. */
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     uint64_t drain_t0 = atomic_exchange(&dbg_drain_t0, 0);
     if (drain_t0)
         LOG("DBG stop: still %d transfer(s) queued %.1f ms after the last release, at this stream's start",
@@ -2339,7 +2341,7 @@ static bool usb_open_all_do(void) {
     uint32_t gen = atomic_fetch_add(&g_stream_gen, 1) + 1;
     atomic_store(&g_io_running, true);
     uint64_t lead = 32;
-#if SIXTY_DEBUG   /* 0xF1: another lead, for an experiment */
+#if ENGINE_DEBUG   /* 0xF1: another lead, for an experiment */
     if (atomic_load(&dbg_cap_lead)) { lead = atomic_load(&dbg_cap_lead); DBG_LOG("DBG capture lead %llu frames (hook)", lead); }
     dbg_cap_inflight = 0; dbg_cap_done_fc = 0;
 #endif
@@ -2360,7 +2362,7 @@ static bool usb_open_all(void) {
 
 /* Stop streaming. box_attached false means the box is gone (for the log). */
 static void usb_stop_streaming_do(bool box_attached) {
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     /* The simulator's stream. */
     if (atomic_load(&g_sim_io)) { sim_io_stop(box_attached); return; }
 #endif
@@ -2368,7 +2370,7 @@ static void usb_stop_streaming_do(bool box_attached) {
     /* Nothing more to do if no stream is running. */
     if (!atomic_exchange(&g_io_running, false)) return;
     atomic_fetch_add(&g_stream_gen, 1);   /* completions and retries of this stream now do nothing */
-#if SIXTY_DEBUG   /* this stream's results */
+#if ENGINE_DEBUG   /* this stream's results */
     if (g_dp_started)
         DBG_LOG("DBG dp result: written %u, late %u, unscheduled %u | enqueue refused %u, resyncs %u | "
             "sent-captured now %.1f, max %.1f frames | playback packets failed on USB %u of %u",
@@ -2460,7 +2462,7 @@ static void usb_close_all(void) {
 static _Atomic bool g_unlisted;   /* briefly out of the list, to be set up again (relist_device) */
 static bool device_published(void) {
     if (atomic_load(&g_unlisted)) return false;
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     /* The simulator's device, while it stands in for a mixer. */
     if (sim_on()) return true;
 #endif
@@ -2620,7 +2622,7 @@ static void connect_box(int attempt) {
 
 /* Hot-plug: USB devices appeared (on the hot-plug queue); svc_model picks out the mixers. */
 static void on_usb_added(void *refcon, io_iterator_t iter) {
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     /* While the simulator stands in for a mixer, a real one is left alone until it goes off. */
     if (sim_holds_usb(iter)) return;
 #endif
@@ -2750,7 +2752,7 @@ static void start_power_monitor(void) {
 /* Watch for the box being plugged in and unplugged, and handle one already attached. */
 static void start_hotplug_monitor(void) {
     /* A serial queue for hot-plug work, and an IOKit notification port that delivers onto it. */
-    dispatch_queue_t hq = g_hotplug_q = dispatch_queue_create("com.rane.sixty.hotplug", DISPATCH_QUEUE_SERIAL);
+    dispatch_queue_t hq = g_hotplug_q = dispatch_queue_create(DRIVER_ID ".hotplug", DISPATCH_QUEUE_SERIAL);
     g_notify_port = IONotificationPortCreate(kIOMainPortDefault);
     IONotificationPortSetDispatchQueue(g_notify_port, hq);
 
@@ -2774,7 +2776,7 @@ static void start_hotplug_monitor(void) {
     });
 }
 
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
 #include "SixtySim.m"
 #endif
 
@@ -2801,9 +2803,9 @@ static ULONG SIXTY_AddRef(void *inDriver) { return ++g_ref_count; }
 static ULONG SIXTY_Release(void *inDriver) { return g_ref_count > 0 ? --g_ref_count : 0; }
 
 static OSStatus SIXTY_Initialize(AudioServerPlugInDriverRef inDriver, AudioServerPlugInHostRef inHost) {
-    g_log = os_log_create("com.rane.sixty", "HAL");
+    g_log = os_log_create(DRIVER_ID, "HAL");
     g_host = inHost;
-    g_unsol_notify_q = dispatch_queue_create("com.rane.sixty.notify", DISPATCH_QUEUE_SERIAL);
+    g_unsol_notify_q = dispatch_queue_create(DRIVER_ID ".notify", DISPATCH_QUEUE_SERIAL);
     in_safety_load();
     midi_settings_load();
     in_safety_apply();
@@ -2811,7 +2813,7 @@ static OSStatus SIXTY_Initialize(AudioServerPlugInDriverRef inDriver, AudioServe
     clk_reset();
     start_hotplug_monitor();
     start_power_monitor();
-    LOG("SixtyDevice %{public}s (%{public}s) AudioServerPlugIn Initialized", SIXTY_VERSION, SIXTY_DEBUG ? "DEBUG" : "release");
+    LOG("SixtyDevice %{public}s (%{public}s) AudioServerPlugIn Initialized", SIXTY_VERSION, ENGINE_DEBUG ? "DEBUG" : "release");
     return kAudioHardwareNoError;
 }
 
@@ -2858,7 +2860,7 @@ static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid
             case kAudioPlugInPropertyDeviceList:
             case kAudioPlugInPropertyTranslateUIDToDevice:
             case kAudioPlugInPropertyResourceBundle:
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
             /* The simulator's switch */
             case kAudioObjectPropertyCustomPropertyInfoList:
             case kSixtyPropSim:
@@ -2935,7 +2937,7 @@ static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid
 
 static OSStatus SIXTY_IsPropertySettable(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr, Boolean *outSettable) {
     *outSettable = false;
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     if (oid == kObjPlugIn && addr->mSelector == kSixtyPropSim) *outSettable = true;   /* the simulator's switch */
 #endif
     if (oid == kObjDevice && (addr->mSelector == kAudioDevicePropertyNominalSampleRate || addr->mSelector == kSixtyPropHIDCommand ||
@@ -2980,7 +2982,7 @@ static CFStringRef device_uid_copy(void) {
    mixer, or " (SIMULATED REPLAY)" while it replays a tester's results, so every app shows it (the caller
    releases it). */
 static CFStringRef device_name_copy(const char *name) {
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     if (sim_on()) return CFStringCreateWithFormat(NULL, NULL, CFSTR("%s%s"), name, sim_name_mark());
 #endif
     return CFStringCreateWithCString(NULL, name, kCFStringEncodingUTF8);
@@ -3024,7 +3026,7 @@ static OSStatus SIXTY_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObj
                 return 0;
             case kAudioPlugInPropertyDeviceList: *outSize = device_published() ? sizeof(AudioObjectID) : 0; return 0;
             case kAudioPlugInPropertyTranslateUIDToDevice: *outSize = sizeof(AudioObjectID); return 0;
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
             /* The simulator's switch */
             case kAudioObjectPropertyCustomPropertyInfoList: *outSize = sizeof(AudioServerPlugInCustomPropertyInfo); return 0;
             case kSixtyPropSim: *outSize = sizeof(CFPropertyListRef); return 0;
@@ -3139,7 +3141,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *outSize = sizeof(AudioObjectID);
                 return 0;
             }
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
             /* The simulator's switch, declared so the HAL marshals it to sixtysim, and its state. */
             case kAudioObjectPropertyCustomPropertyInfoList: {
                 static const AudioServerPlugInCustomPropertyInfo sim = {
@@ -3284,7 +3286,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.cap_frames = atomic_load(&g_total_cap_frames);
                 g_st.play_frames = atomic_load(&g_total_play_frames);
                 g_st.boot_mode = atomic_load(&g_boot_mode) ? 1 : 0;
-                g_st.debug_build = SIXTY_DEBUG ? 1 : 0;
+                g_st.debug_build = ENGINE_DEBUG ? 1 : 0;
                 g_st.in_safety_us = (uint32_t)atomic_load(&g_in_safety_us);
                 g_st.early_read = atomic_load(&g_early_state);
                 g_st.in_safety_auto_us = (uint32_t)in_safety_auto();
@@ -3292,7 +3294,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.in_dropouts = atomic_load(&g_in_dropouts);
                 g_st.in_lost = atomic_load(&g_in_lost);
                 g_st.in_lost_at = (uint64_t)atomic_load(&g_in_lost_at);
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
                 g_st.simulated = sim_on() ? sim_status_mark() : 0;
 #endif
                 SixtyStatusPacket copy = g_st;
@@ -3430,7 +3432,7 @@ static OSStatus SIXTY_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
     return 0;
 }
 
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
 /* 'sixh' debug commands: SIXTY_CMD_DBG_* (the enum at the top gives each one's arguments, from byte [5] onwards). */
 static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
     /* Every command needs at least its first argument byte, [5]. */
@@ -3484,7 +3486,7 @@ static OSStatus dbg_command(const uint8_t *c, CFIndex len) {
 #endif
 
 static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID oid, pid_t pid, const AudioObjectPropertyAddress *addr, UInt32 qsz, const void *qd, UInt32 inSize, const void *inData) {
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     /* 'sixS': the simulator's switch and its events (SixtySim.m). */
     if (oid == kObjPlugIn && addr->mSelector == kSixtyPropSim) {
         if (inSize != sizeof(CFPropertyListRef) || !inData) return kAudioHardwareBadPropertySizeError;
@@ -3543,7 +3545,7 @@ static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
             /* Debug commands (SIXTY_CMD_DEBUG_FIRST and up) are handled by the driver, never sent to the box. */
             if (cd && CFGetTypeID(cd) == CFDataGetTypeID() && CFDataGetLength(cd) >= 1 &&
                 CFDataGetBytePtr(cd)[0] >= SIXTY_CMD_DEBUG_FIRST) {
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
                 return dbg_command(CFDataGetBytePtr(cd), CFDataGetLength(cd));
 #else
                 return kAudioHardwareIllegalOperationError;
@@ -3657,7 +3659,7 @@ static OSStatus SIXTY_BeginIOOperation(AudioServerPlugInDriverRef d, AudioObject
 
 static OSStatus SIXTY_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID oid, AudioObjectID sid, UInt32 cid, UInt32 op, UInt32 frames, const AudioServerPlugInIOCycleInfo *ci, void *ioMain, void *ioSec) {
     float *buf = (float*)ioMain;
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
     /* The simulator's stream: its own IO, never the USB engine's. */
     if (atomic_load_explicit(&g_sim_io, memory_order_acquire)) return sim_do_io(op, sid, frames, ci, buf);
 #endif
@@ -3674,13 +3676,13 @@ static OSStatus SIXTY_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID 
         /* After the first capture: count what ReadInput asked for, and, once capture has caught up with it, the cycles it
            had to fill with silence because the frames weren't captured in time. */
         if (done_head) {
-            if (SIXTY_DEBUG || !atomic_load_explicit(&g_er_judged, memory_order_relaxed))
+            if (ENGINE_DEBUG || !atomic_load_explicit(&g_er_judged, memory_order_relaxed))
                 atomic_fetch_add_explicit(&g_rd_frames, frames, memory_order_relaxed);
             if (pos + frames <= head) atomic_store_explicit(&g_rd_served, true, memory_order_relaxed);
             else if (atomic_load_explicit(&g_rd_served, memory_order_relaxed))
                 atomic_fetch_add_explicit(&g_in_dropouts, 1, memory_order_relaxed);
         }
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
         if (done_head) {   /* how much the early read gave, and the margin */
             uint64_t end = pos + frames;
             if (end > done_head) {
@@ -3725,7 +3727,7 @@ static OSStatus SIXTY_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID 
            or this call sees the schedule switched off. */
         int writers = atomic_fetch_add_explicit(&g_dp_writers, 1, memory_order_seq_cst);
         if (atomic_load_explicit(&g_dp_active, memory_order_seq_cst)) {
-#if SIXTY_DEBUG
+#if ENGINE_DEBUG
             {   /* WriteMix calling pattern: with several clients the HAL calls it from more than one
                    IO thread, but never concurrently and never for a position already written (each
                    call carries the full mix; these counters check that), which is what lets
