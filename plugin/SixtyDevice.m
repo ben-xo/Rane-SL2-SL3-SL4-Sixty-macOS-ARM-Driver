@@ -66,9 +66,10 @@
    out, 12 in; 4 bytes per channel, a 32-bit float; packets of up to 7 frames).
    Storage for them is sized for the largest model (SIXTY_NCH_OUT_MAX and friends). */
 #define CAP_PKTS     8       /* 1 ms per transfer */
-#define CAP_NXF      256     /* capture transfers kept queued on a USB 3 (XHCI) controller: a completion stall up to about
-                                250 ms loses no input [inferred: the SL 2's #59, gaps of 5 to 108 ms under load from stalls of about 60 to 170 ms] */
-#define CAP_NXF_EHCI 64      /* on an EHCI controller, which refuses a request 63 frames ahead [measured: the SL 2, a 2010 MacBook Air] */
+#define CAP_NXF      256     /* capture transfers kept queued: a completion stall up to about 250 ms loses no input [inferred: the
+                                SL 2's #59, gaps of 5 to 108 ms under load from stalls of about 60 to 170 ms]. On EHCI too [measured
+                                on the SL 2: a 2010 MacBook Air took 256 with no refusal], where input held up by a stall still
+                                reaches the HAL late, as silence, as there is no early read there */
 #define PLAY_PKTS    8       /* 1 ms per transfer */
 #define RING_FRAMES  131072  /* ~2.7 s */
 #define RING_MASK    (RING_FRAMES - 1)
@@ -980,9 +981,8 @@ static void clk_track(uint64_t count_before, int frames, uint64_t ts) {
  * controller reads a transfer's buffer when the transfer starts: audio written into a queued
  * ioDataWithCapacity: buffer before then is what gets sent. Completions only queue new transfers
  * at the far end of the schedule, so a stall in completion delivery does not interrupt the audio
- * unless it outlasts the queue: about 250 ms at small IO buffers on a USB 3 controller (the 256 ms
- * queued, less how far ahead the HAL writes: about two IO buffers plus the safety offset), about
- * 120 ms on an EHCI one (128 ms queued).
+ * unless it outlasts the queue: about 250 ms at small IO buffers (the 256 ms queued, less how far
+ * ahead the HAL writes: about two IO buffers plus the safety offset).
  *
  * Each queued USB frame carries a contiguous run of HAL timeline positions, published in
  * g_dp_sched (indexed by frame number) for the IO thread to look up. When the schedule is
@@ -999,11 +999,11 @@ static void clk_track(uint64_t count_before, int frames, uint64_t ts) {
  * sent: its positions move to the next frame (the audio stays continuous) and it does not count
  * as sent, so the steering makes up the frames the box missed.
  * ============================================================================ */
-#define DP_SLOTS       256         /* transfers kept queued on a USB 3 (XHCI) controller: 256 ms, covering how far
-                                      ahead the HAL writes (~2 IO buffers + safety) and completion stalls up to about
-                                      250 ms [measured on the SL 2: a stall that empties the schedule leaves a dropout,
-                                      and Serato in REL plays late by the frames lost, for good (its #59, entry 100)] */
-#define DP_SLOTS_EHCI  128         /* on an EHCI controller: what is known to work there (the SL 2's Monterey Mac) */
+#define DP_SLOTS       256         /* transfers kept queued: 256 ms, covering how far ahead the HAL writes (~2 IO buffers
+                                      + safety) and completion stalls up to about 250 ms [measured on the SL 2: a stall
+                                      that empties the schedule leaves a dropout, and Serato in REL plays late by the
+                                      frames lost, for good (its #59, entry 100)]. On EHCI too [measured on the SL 2: a
+                                      2010 MacBook Air took 256] */
 #define DP_FAR         128         /* a playback request refused for a frame further ahead than this was too far ahead */
 #define DP_SCHED_N     1024        /* schedule ring entries: power of two, >= 2 x (DP_SLOTS + HAL lead) */
 #define DP_START_LEAD  8           /* (re)anchor this many frames ahead of the bus (a transfer only
@@ -1035,7 +1035,7 @@ static _Atomic uint64_t g_dp_newest;          /* newest published frame: where W
 
 /* The schedule's bookkeeping, used only on g_q (reset by usb_open_all before capture starts). */
 static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (TxList: one aligned block) */
-static int      g_dp_slots = DP_SLOTS;        /* this stream's slots: DP_SLOTS, or DP_SLOTS_EHCI (dp_alloc) */
+static int      g_dp_slots = DP_SLOTS;        /* this stream's slots: DP_SLOTS, or a debug hook's (dp_alloc) */
 static bool     g_dp_far_logged;              /* a slot left out as too far ahead was logged this stream (g_q) */
 static bool     g_dp_started;
 static uint64_t g_dp_next_frame, g_dp_next_pos, g_dp_sent_cum, g_dp_in_cum;
@@ -1358,8 +1358,7 @@ static void dp_submit(int slot, uint32_t gen) {
    playback interface; dp_release frees them). */
 static bool dp_alloc(void) {
     NSError *e = nil;
-    /* How many: on EHCI, what is known to work there. */
-    g_dp_slots = atomic_load(&g_late_input) ? DP_SLOTS_EHCI : DP_SLOTS;
+    g_dp_slots = DP_SLOTS;
 #if SIXTY_DEBUG   /* 0xFC: another depth, for an experiment */
     uint32_t pd = atomic_load(&dbg_play_depth);
     if (pd) { g_dp_slots = pd < DP_SLOTS ? (int)pd : DP_SLOTS; DBG_LOG("DBG playback depth %d (hook)", g_dp_slots); }
@@ -1661,7 +1660,7 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
 #define CAP_SETTLE_UF  1           /* microframes after a packet's own before it is read early */
 #define CAP_MAP_N      512         /* USB frame -> transfer map entries: power of two, >= 2 x CAP_NXF */
 #define CAP_FAR        64          /* a request refused for a frame further ahead than this was too far ahead, not too late */
-static int  g_cap_nxf = CAP_NXF;   /* this stream's capture transfers: CAP_NXF, or CAP_NXF_EHCI (cap_alloc) */
+static int  g_cap_nxf = CAP_NXF;   /* this stream's capture transfers: CAP_NXF, or a debug hook's (cap_alloc) */
 static bool g_cap_far_logged;      /* a request too far ahead was logged this stream (g_q) */
 static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread (cap_alloc) */
 static _Atomic uint64_t g_cap_tag[CAP_NXF];       /* USB frame the buffer holds, 0 while refilled */
@@ -2531,8 +2530,7 @@ static void dp_release(void) {
    schedule's, they hold the interface open, so cap_release frees them before the interface goes. */
 static bool cap_alloc(void) {
     NSError *e = nil;
-    /* How many: an EHCI controller refuses requests as far ahead as the deeper queue makes. */
-    g_cap_nxf = atomic_load(&g_late_input) ? CAP_NXF_EHCI : CAP_NXF;
+    g_cap_nxf = CAP_NXF;
 #if SIXTY_DEBUG   /* 0xFA: another depth, for an experiment */
     uint32_t cd = atomic_load(&dbg_cap_depth);
     if (cd) { g_cap_nxf = cd < CAP_NXF ? (int)cd : CAP_NXF; DBG_LOG("DBG capture depth %d (hook)", g_cap_nxf); }

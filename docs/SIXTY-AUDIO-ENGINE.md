@@ -325,3 +325,11 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    refused once the stream has stopped is the stop's own: capture (`cap_submit_for`) and playback (`dp_submit`) return without a
    word. Test: none here can make the abort race on demand; on the SL 2's Mac, hwtest's restarts with no such line. From the SL
    2's `65a5379` (its entry 101). Not yet shown on a Sixty-series mixer.
+23. **On a USB 2 controller, a stall over about 120 ms would still break the output.** Symptom: none reported on a mixer; on an SL 2
+   on a 2010 MacBook Air (EHCI), playback held 128 ms there (entry 21 here), so a longer stall emptied it. Cause: 128 and
+   capture's 64 were kept for EHCI as all that was known to work, and for refusals later explained as the stop's own (entry 22).
+   Fix: 256 for both on every controller (`DP_SLOTS`, `CAP_NXF`); `DP_SLOTS_EHCI` and `CAP_NXF_EHCI` go, and the far-ahead
+   guards (`DP_FAR`, `CAP_FAR`) stay for a controller that takes less. Shown first on the SL 2's Mac with the debug hooks: 6
+   streams at 256 and 256, no refusal and no glitch; 3 with a 150 ms stall, no playback restart and nothing unscheduled, the input
+   late as silence (no early read on EHCI, entry 16) [measured there]. Test: `make faulttest`: 256 for both on EHCI too; on the
+   code before, 64 and 128 there, and it fails. From the SL 2's `7279632` (its entry 102). Not yet shown on a Sixty-series mixer.

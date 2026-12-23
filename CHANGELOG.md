@@ -8,6 +8,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - The instructions in the download (README.txt, LEEME.txt), the installer's pages and Install.command say it is a test build and how to help, without a count of the mixers it has been tested on or a list of what has never been tried, which go out of date; the test kit, docs/TESTING-STATUS.md and the release notes keep those.
 
 ### Fixed
+- On a Mac with a USB 2 controller, the driver keeps 256 ms of capture and playback queued, as on USB 3, so a busy moment up to about 250 ms no longer breaks the mixer's output there either (bug catalogue entry 23). Seen on an SL 2, not on a mixer.
 - On a Mac with a USB 2 controller, the driver no longer logs "Capture enqueue refused" as a stream stops: it was the stop's own abort, not a limit of the controller, and hwtest's restarts failed on it (bug catalogue entry 22). Seen on an SL 2, not on a mixer.
 - On a Mac with a USB 3 controller, a busy moment up to about 250 ms no longer breaks the mixer's output either: the driver keeps 256 ms of playback queued, not 128. On an SL 2, a longer one had left Serato in REL playing late for the rest of the set (bug catalogue entry 21). Seen on an SL 2, not on a mixer.
 - On a Mac with a USB 3 controller, a busy moment no longer loses the mixer's input ("N ms not captured"): the driver keeps 256 ms of capture requests queued, not 64, so a stall in the Mac's USB completions up to about 250 ms loses nothing (bug catalogue entry 20). Seen on an SL 2, not on a mixer.

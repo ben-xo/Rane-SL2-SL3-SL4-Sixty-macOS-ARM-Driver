@@ -5,7 +5,7 @@
 //   sixtydbg errpkts <n>        treat the next n capture packets as errored
 //   sixtydbg lose <ms>          the next capture request skips that many USB frames (1-1000): that much input is lost,
 //                             filled with silence and counted as after a long stall, with playback untouched; the gap
-//                             comes where the capture queue ends, its depth (64 or 256 ms) later
+//                             comes where the capture queue ends, its depth (256 ms, or capdepth's) later
 //   sixtydbg capdepth <n>       the next streams' capture requests in flight (0: the driver's own; 1-256)
 //   sixtydbg caplead <n>        the next streams' first capture request n frames ahead (0: the driver's 32; 8-200)
 //   sixtydbg playdepth <n>      the next streams' playback transfers queued (0: the driver's own; 1-256)
