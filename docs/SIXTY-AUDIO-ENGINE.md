@@ -8,7 +8,7 @@ page-aligned transaction lists. This doc gives only what differs, and this drive
 
 The engine's sections that are the same in the four Rane drivers are files in `plugin/engine/`, which
 `plugin/SixtyDevice.m` includes where each belongs (`tools/shared.txt` lists them): the timeline clock (`clk_*`,
-`clock.inc.m`).
+`clock.inc.m`) and the USB frame clock (`dp_ref_*`, `frame-clock.inc.m`).
 
 Facts are marked [read] (from Rane's drivers, Api frameworks or firmware, or Serato DJ Pro 2.5.5, with the binary
 and address), [measured] (with the report and its test configuration), [inferred] or [unknown]. What has been
