@@ -145,9 +145,9 @@ flash:
 # the package's static checks (tools/check-package.sh: the payload against Installer/package/payload.txt,
 # architectures, signatures, versions, Serato's kext version check, every script's syntax). Installs nothing.
 # hosttests: every test that needs no mixer and is safe with one attached (the driver's code on stand-ins and on the host,
-# the simulated mixer, the MIDI driver, the Api frameworks, the control panel, the kit, the flasher's arguments), each
-# ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
-hosttests: captest reporttest faulttest sixctest apisettest miditest midipushtest kittest sixstest simtest mixtest flashargstest usbmatchtest controlpaneltest
+# the simulated mixer, the MIDI driver, the Api frameworks, the control panel, the kit, the flasher's and the dump tool's
+# arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
+hosttests: captest reporttest faulttest sixctest apisettest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest
 
 package: hosttests
 	Installer/build-pkg.sh $(VERSION)
@@ -293,8 +293,13 @@ flashargstest:
 	tools/firmware/test-sixtyflash-check.sh
 	tools/firmware/test-rane-attached.sh
 
+# dumpargstest: sixtydump's argument rules, --help and --version, on a build that stops after parsing them: reads no
+# image and looks for no device (tools/test-sixtydump-args.sh)
+dumpargstest:
+	tools/test-sixtydump-args.sh
+
 clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/reporttest tools/tests/usbfaulttest tools/tests/usbfaulttest-debug tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest

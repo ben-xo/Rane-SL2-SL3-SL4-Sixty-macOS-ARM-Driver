@@ -5,6 +5,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 ## [Unreleased]
 
 ### Added
+- `sixtyflash` and `sixtydump` answer `--version`, and `sixtydump --help` gives each option and the exit statuses, both without looking for a mixer; `sixtydump` names what is wrong with its arguments (an unknown option, or `--image` or `--save-table` without a file).
 - The Sixty Control Panel says when the Mac missed input from the mixer, how often since it was connected and when last, with what to try. It says it instead of the input dropouts each loss also causes, as a longer input safety offset doesn't help. `sixtypanel status` shows it ("Input Lost"), the status carries it (`in_lost`, `in_lost_at`), and the test kit records it with the input dropouts of its 30 s glitch test (LAT-02).
 
 ### Changed

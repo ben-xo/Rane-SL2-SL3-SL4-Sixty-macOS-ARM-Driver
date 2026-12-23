@@ -5,9 +5,11 @@
  *
  *   sixtyflash --update | --check | --backup-only | --leave-updater [options]
  *   sixtyflash --check [--model MODEL] IMAGE
+ *   sixtyflash --help | --version
  *
  *   Exactly one action. With none, sixtyflash prints its usage and does nothing: it never changes the
- *   mixer unless asked to by name.
+ *   mixer unless asked to by name. --help (or -h) and --version print and exit at once, whatever else
+ *   is given.
  *     --update         write the image for the attached mixer's model, if it is newer than what the mixer
  *                      runs (it says what it will do and asks for a typed "yes" first)
  *     --check          check the image and the mixer and say what --update would do; change nothing
@@ -37,6 +39,7 @@
  *   --check asks a running mixer only 0x01, 0x13, 0x45 and 0x0a, and a mixer already in its updater
  *   also its summary table (0x15).
  *     --help           say what sixtyflash does and how far it can be trusted
+ *     --version        the version of the driver sixtyflash came with
  *     IMAGE            with --check: check that image file alone, as sixtyflash checks an image before
  *                      writing it, and never look for a mixer: for the model --model names, or else the
  *                      one its header names. Exit status 0 if --update would write it, 1 if not
@@ -901,6 +904,7 @@ static int leave_updater(const flash_model_t *m, uint64_t updater_id, const devt
 static void usage(FILE *out, const char *argv0) {
     fprintf(out, "usage: %s --update | --check | --backup-only | --leave-updater [options]\n"
                     "       %s --check [--model MODEL] IMAGE\n"
+                    "       %s --help | --version\n"
                     "actions (exactly one; with none, nothing is done):\n"
                     "  --update         write the image for the mixer's model, if newer (asks first)\n"
                     "  --check          say what --update would do; change nothing (--dry-run is the same)\n"
@@ -909,7 +913,7 @@ static void usage(FILE *out, const char *argv0) {
                     "  --leave-updater  restart a mixer that 0x17 alone left in its updater\n"
                     "options, with any action: --model MODEL, --firmware PATH, --wait SECONDS\n"
                     "options for the actions that change the mixer: --force, --yes with --update; --yes with\n"
-                    "--leave-updater (--check and --backup-only change nothing, and take neither)\n", argv0, argv0);
+                    "--leave-updater (--check and --backup-only change nothing, and take neither)\n", argv0, argv0, argv0);
 }
 /* A usage error: why, then the usage, on stderr; exit status 2. */
 static int usage_error(const char *argv0, const char *why) {
@@ -950,6 +954,7 @@ static void help(const char *argv0) {
            "  --wait SECONDS   wait up to this long for the mixer to be connected\n"
            "  --leave-updater  restart a mixer that 0x17 alone left in its updater, without a reflash\n"
            "  --help           this\n"
+           "  --version        the version of the driver sixtyflash came with\n"
            "\n"
            "Images come from your own copy of Rane's drivers: tools/firmware/extract-sixty-firmware.py. Exit status:\n"
            "0 done or nothing to do (or, with IMAGE, --update would write the image); 1 failed or refused; 2 bad\n"
@@ -1001,6 +1006,7 @@ int main(int argc, char **argv) {
        are valid, so a mistyped or missing action never reaches the mixer. */
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { help(argv[0]); return 0; }
+        else if (!strcmp(argv[i], "--version")) { printf("sixtyflash %s\n", SIXTY_VERSION); return 0; }
         else if (!strcmp(argv[i], "--update")) { update = true; actions++; }
         else if (!strcmp(argv[i], "--check") || !strcmp(argv[i], "--dry-run")) { check = true; actions++; }
         else if (!strcmp(argv[i], "--backup-only")) { backup_only = true; actions++; }

@@ -6,6 +6,7 @@
 #   IMAGE without --check, and unknown arguments: a usage error (exit 2) that names the actions, before
 #   anything else.
 # - Each valid action, with its options: parsed as given (exit 0).
+# - --help (-h) and --version: printed on stdout, exit 0, whatever else is given.
 # Prints PASS or FAIL for each case, then the summary; exit status 0 = every case passed.
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -50,6 +51,12 @@ case_ 2 "only for --check"       --check --firmware /x some.bin
 case_ 2 "unknown argument"       --upgrade
 case_ 2 "unknown model"          --update --model sixty-nine
 case_ 2 "--update | --check | --backup-only | --leave-updater"    # the usage names the actions
+# --help and --version: answered at once, before the other arguments are judged.
+case_ 0 "IT WRITES THE MIXER'S FLASH"                       --help
+case_ 0 "Exit status:"                                     -h
+case_ 0 "--update | --check | --backup-only | --leave-updater"    --help --update --check
+case_ 0 "sixtyflash args-test"                             --version
+case_ 0 "sixtyflash args-test"                             --version --upgrade
 # Valid: parsed as given.
 case_ 0 "action update; force 0; yes 0"                    --update
 case_ 0 "action update; force 1; yes 1"                    --update --force --yes

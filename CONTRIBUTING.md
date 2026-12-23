@@ -78,7 +78,7 @@ For anything that touches the box you also need a Sixty-series mixer (a Sixty-On
 ```bash
 make plugin DEBUG=1   # the debug driver (diagnostics and debug commands); also checks its kernel buffers
 make plugin api midi panel dump flash controlpanel   # the release build: the driver, the Api frameworks, the MIDI driver, sixtypanel, sixtydump, sixtyflash, the control panel app
-make hosttests        # every test that needs no mixer, safe with one attached: the driver's code on stand-ins and the simulated mixer's scripts, the MIDI driver, the Api frameworks, the control panel, the kit simulated for every model, sixtyflash's arguments
+make hosttests        # every test that needs no mixer, safe with one attached: the driver's code on stand-ins and the simulated mixer's scripts, the MIDI driver, the Api frameworks, the control panel, the kit simulated for every model, sixtyflash's and sixtydump's arguments
 make package-sim      # the debug run-through package, with the simulated mixer (docs/SIMULATOR.md): never for testers
 make package          # make hosttests, then the installer package and zip, into build/, then tools/check-package.sh
 ```

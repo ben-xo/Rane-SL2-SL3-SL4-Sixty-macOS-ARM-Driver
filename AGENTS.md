@@ -383,7 +383,7 @@ and 6. Which tests each kind of change needs:
 - **Without a mixer**, every change can still be built and checked: `make plugin` and `make plugin DEBUG=1`
   (each runs `check-txlists`), `make api midi panel dump flash controlpanel latency apitest`, the host-side
   tests, `make hosttests` (`captest reporttest faulttest sixctest apisettest miditest midipushtest kittest sixstest simtest mixtest
-  flashargstest usbmatchtest controlpaneltest`; `kittest` builds `make kit`), which `make package` runs first, and
+  flashargstest dumpargstest usbmatchtest controlpaneltest`; `kittest` builds `make kit`), which `make package` runs first, and
   `make package` (which runs `tools/check-package.sh`). Build every slice: arm64 and x86_64, with no warnings.
 - **With no mixer, run the driver and its clients against the simulated mixer** (`docs/SIMULATOR.md`):
   `make package-sim` builds the debug run-through package, with `sixtysim`, marked "DEBUG / SIMULATOR BUILD: not
