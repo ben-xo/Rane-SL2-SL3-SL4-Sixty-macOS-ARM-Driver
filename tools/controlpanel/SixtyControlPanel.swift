@@ -618,12 +618,22 @@ struct PairMeters: View {
     let meters: MeterModel
     let names: [String]   // the direction's channel names, in order
     let first: Int        // index into meters.levels of its first channel: 0 for inputs, after them outputs
+    let labelWidth: CGFloat   // every pair's name this wide on macOS 12, so the meters line up (labelWidth(_:))
     var body: some View {
         ForEach(0..<names.count / 2, id: \.self) { pair in
-            LabeledRow(Self.pairName(names, pair)) {
+            LabeledRow(Self.pairName(names, pair), labelWidth: labelWidth) {
                 StereoMeter(meters: meters, left: first + 2 * pair, right: first + 2 * pair + 1)
             }
         }
+    }
+
+    /// The widest pair name of the directions given, in the window's text: on macOS 12 each name takes this width, so
+    /// every meter starts at the same x, as the form lays them out from macOS 13.
+    static func labelWidth(_ directions: [String]...) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let widths = directions.flatMap { names in (0..<names.count / 2).map { pairName(names, $0) } }
+            .map { ($0 as NSString).size(withAttributes: [.font: font]).width }
+        return ceil(widths.max() ?? 0) + 1
     }
 
     /// A pair's name from its left channel's, e.g. "Deck 1 In L" -> "Deck 1 (5/6)".
@@ -680,16 +690,23 @@ struct SwitchRow: View {
 /// A form row: a label, and its value or control at the trailing edge.
 struct LabeledRow<Content: View>: View {
     let title: String
+    let labelWidth: CGFloat?   // on macOS 12, the label this wide and the content in the rest; nil: the content at the end
     let content: Content
-    init(_ title: String, @ViewBuilder content: () -> Content) {
+    init(_ title: String, labelWidth: CGFloat? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.labelWidth = labelWidth
         self.content = content()
     }
     var body: some View {
         // LabeledContent, which lays the row out in the form's style: macOS 13 and later. On macOS 12,
-        // the label and the value in a row.
+        // the label and the value in a row: the value at the end, or, with a label width, after a label that wide.
         if #available(macOS 13, *), !Legacy.views {
             LabeledContent { content } label: { Text(title) }
+        } else if let labelWidth {
+            HStack {
+                Text(title).frame(width: labelWidth, alignment: .leading)
+                content
+            }
         } else {
             HStack {
                 Text(title)
@@ -970,7 +987,8 @@ struct PanelView: View {
             // The meters as one block (a VStack, or the overlay would collapse the rows into one),
             // greyed out with a note over them while nothing streams.
             VStack(spacing: 12) {
-                PairMeters(meters: model.meters, names: mixer.model.inNames, first: 0)
+                PairMeters(meters: model.meters, names: mixer.model.inNames, first: 0,
+                           labelWidth: PairMeters.labelWidth(mixer.model.inNames, mixer.model.outNames))
             }
             .padding(.vertical, 4)
             .opacity(mixer.streaming ? 1 : 0.3)
@@ -991,7 +1009,8 @@ struct PanelView: View {
                 .foregroundStyle(.secondary)
         }
         PanelSection {
-            PairMeters(meters: model.meters, names: mixer.model.outNames, first: mixer.model.inNames.count)
+            PairMeters(meters: model.meters, names: mixer.model.outNames, first: mixer.model.inNames.count,
+                       labelWidth: PairMeters.labelWidth(mixer.model.inNames, mixer.model.outNames))
         } header: {
             Text("Outputs")
         } footer: {

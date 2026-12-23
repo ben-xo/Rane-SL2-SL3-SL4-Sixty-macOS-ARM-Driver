@@ -131,8 +131,27 @@ enum ControlPanelTest {
         let drawn12 = render(connected(0))
         check("macOS 12: the window drawn with its own layout",
               drawn12.map { $0.pixelsWide > 200 && $0.pixelsHigh > 200 && $0.pixelsHigh != drawn13?.pixelsHigh ? "drawn" : "\($0.pixelsWide) x \($0.pixelsHigh)" } ?? "not drawn", "drawn")
+        // On macOS 12 the meters line up in one column, as the form lays them out from macOS 13: every pair's meter starts
+        // at the same x, in both directions. (A plain row lets each meter start where its pair's name ends.)
+        let starts = meterStarts(connected(0))
+        check("macOS 12: every meter starts at the same x",
+              starts.isEmpty ? "no meters" : Set(starts).count == 1 ? "yes" : "no, at \(Array(Set(starts)).sorted().map { Int($0) })", "yes")
         Legacy.views = false
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
+    }
+    /// Where each meter starts, in the window, for a state: its bar's left edge, rounded to a point.
+    @MainActor static func meterStarts(_ state: PanelState) -> [CGFloat] {
+        let model = PanelModel(); model.state = state
+        let view = NSHostingView(rootView: PanelView(model: model))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = view; window.setContentSize(view.fittingSize); view.layoutSubtreeIfNeeded()
+        var starts: [CGFloat] = []
+        func walk(_ v: NSView) {
+            if v is MeterBar { starts.append(v.convert(v.bounds, to: nil).minX.rounded()) }
+            v.subviews.forEach(walk)
+        }
+        walk(view)
+        return starts
     }
     /// The window's content for a state, drawn without showing it. The model's own refresh doesn't run meanwhile (no run loop),
     /// so the state stays the one given.
