@@ -448,9 +448,10 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    (`g_conn_gen`), counted up by each arrival and by the reopen of a restarted mixer; the retries, the settle check after
    connecting and the one after a wake carry the number of the connection they are for, and do nothing for another. The settle
    check runs only on a mixer that is open, and the Sixty's `settle_box(why, gen)` enables the reports only on the mixer open
-   then, under `g_mutex`. The simulator's own settle step is as before. Test: `make faulttest`: with a newer connection started,
+   then, and only for its connection, under `g_mutex`. The simulator's own settle step is as before. Test: `make faulttest`: with a newer connection started,
    a settle check for the older sends nothing and its retry opens nothing; for the current one it runs; on a mixer attached and
-   not open it opens nothing (on the code before, the settle check opened it). From the SL 2's `b9f6e41` (its entry 112). Not
+   not open it opens nothing (on the code before, the settle check opened it); the Sixty's settle step for an earlier connection
+   sends nothing. From the SL 2's `b9f6e41` (its entry 112). Not
    yet shown on a Sixty-series mixer.
 32. **A stream could start on a mixer being unplugged.** Symptom: [read; no case seen on a mixer] a client's StartIO between an
    unplug's notification and its close opened the departing mixer's interfaces and queued transfers on it; the close then

@@ -286,6 +286,9 @@ int main(void) { @autoreleasepool {
     bool old_check_quiet = cmds_sent == 0;
     settle_check("test", atomic_load(&g_conn_gen));
     bool new_check_runs = cmds_sent > 0;
+    cmds_sent = 0;
+    settle_box("test", old_gen);   // as when a connection starts between settle_check's test and the hook
+    bool old_hook_quiet = cmds_sent == 0;
     unplug();
     plug_in();   // attached, not open
     settle_check("test", atomic_load(&g_conn_gen));
@@ -294,6 +297,7 @@ int main(void) { @autoreleasepool {
     bool old_retry_quiet = !atomic_load(&g_hw_connected) && !g_hpipe_out;
     check(old_check_quiet && new_check_runs && not_opened && old_retry_quiet,
           "a settle check or a retry for an earlier connection does nothing, and the settle check opens no mixer", "");
+    check(old_hook_quiet, "  and the mixer's settle step for an earlier connection sends nothing", "");
     unplug();
 
     // StartIO with no mixer attached (unplugged, or only one in its firmware updater): refused, nothing opened.

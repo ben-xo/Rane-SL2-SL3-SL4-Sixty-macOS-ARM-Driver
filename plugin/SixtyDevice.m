@@ -2466,10 +2466,11 @@ static const char *svc_name(io_service_t s) {
 
 /* The settle check on the mixers: the reports can be off again after connect_box has enabled them [inferred] (c.f.
    the SL 4, which loses what the driver set at connect at both [measured on an SL 4]), so they are enabled again,
-   streaming or not, on the mixer open now (settle_check doesn't open one, and it may have closed since). */
+   streaming or not, on the mixer open now (settle_check doesn't open one, and it may have closed since), and only for
+   the connection the check is for (gen: another may have started since settle_check looked). */
 static void settle_box(const char *why, uint32_t gen) {
     pthread_mutex_lock(&g_mutex);
-    if (atomic_load(&g_hw_connected)) reports_on();
+    if (atomic_load(&g_hw_connected) && gen == atomic_load(&g_conn_gen)) reports_on();
     pthread_mutex_unlock(&g_mutex);
 }
 
