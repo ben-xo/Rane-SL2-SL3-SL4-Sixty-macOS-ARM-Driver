@@ -6,7 +6,8 @@
 //      caller is told, nothing of the mixer is still held, and the next stream starts.
 //   2. GetZeroTimeStamp: a boundary has one host time, whenever it is asked for, while the clock's rate is being corrected.
 //   3. Playback after a long stall: the schedule restarts in the middle of a gap in capture, and what was missed before it
-//      isn't counted as sent too little.
+//      isn't counted as sent too little. Input lost in mid-stream (a gap in capture) is counted once, with its time, in
+//      the status.
 //   4. The input safety offset on a USB 2 (EHCI) controller: the driver's choice, somebody's own, and no early read.
 //   5. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
 //   6. The test hooks (sixtydbg's capture and playback depth and playback reserve): a release build refuses them; a debug
@@ -119,6 +120,18 @@ static void plug_in(void) {
     usb_set_model(sixty_model_for_pid(0x0017));
     g_has_microframes = false;
     atomic_store(&g_box_present, true);
+}
+// The driver's status ('sixs'), as a client reads it.
+static SixtyStatusPacket status_now(void) {
+    SixtyStatusPacket st = { 0 };
+    AudioObjectPropertyAddress a = { kSixtyPropStatus, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFDataRef d = NULL;
+    UInt32 sz = sizeof d;
+    if (SIXTY_GetPropertyData(NULL, kObjDevice, 0, &a, 0, NULL, sz, &sz, &d) == 0 && d) {
+        memcpy(&st, CFDataGetBytePtr(d), MIN((size_t)CFDataGetLength(d), sizeof st));
+        CFRelease(d);
+    }
+    return st;
 }
 static bool stream_runs(void) {
     throw_at = "";
@@ -260,6 +273,22 @@ int main(void) { @autoreleasepool {
     check(atomic_load(&g_in_dropouts) == 1, "once a read has been filled, one capture can't fill is a dropout", "");
     SIXTY_StopIO(NULL, kObjDevice, 7);
     atomic_store(&g_late_input, false);
+
+    // Input lost in mid-stream: 50 USB frames with no capture request before a completion. The gap is filled, counted once, and
+    // its time kept, for the status.
+    throw_at = "";
+    plug_in();
+    bool streaming = SIXTY_StartIO(NULL, kObjDevice, 7) == 0;
+    atomic_store(&g_in_lost, 0);
+    atomic_store(&g_total_cap_frames, 1000);
+    g_cap_next_fc = 100;
+    IOUSBHostIsochronousTransaction none[CAP_PKTS] = {0};
+    int64_t lost_t0 = (int64_t)time(NULL);
+    cap_complete(0, 150, none, atomic_load(&g_stream_gen));
+    SixtyStatusPacket lost_st = status_now();
+    check(streaming && atomic_load(&g_in_lost) == 1 && atomic_load(&g_in_lost_at) >= lost_t0 &&
+          lost_st.in_lost == 1 && (int64_t)lost_st.in_lost_at >= lost_t0, "input lost in mid-stream is counted once, with its time, in the status", "");
+    SIXTY_StopIO(NULL, kObjDevice, 7);
 
     // The input safety offset the HAL reads, when coreaudiod starts with the mixer attached: it can set the device up before the
     // mixer is open, so at 1.5 ms. Once the mixer is open on a USB 2 controller, the device is set up again, and the HAL reads 6 ms.

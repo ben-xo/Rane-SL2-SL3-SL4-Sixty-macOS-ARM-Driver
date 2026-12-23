@@ -4,6 +4,9 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+### Added
+- The Sixty Control Panel says when the Mac missed input from the mixer, how often since it was connected and when last, with what to try. It says it instead of the input dropouts each loss also causes, as a longer input safety offset doesn't help. `sixtypanel status` shows it ("Input Lost"), the status carries it (`in_lost`, `in_lost_at`), and the test kit records it with the input dropouts of its 30 s glitch test (LAT-02).
+
 ### Changed
 - Diagnostic-Capture opens a Finder window with its file selected, as the test kit does with its zip, not the file in TextEdit; it no longer says to read the file before attaching it; it, the test kit and the instructions say to run one of the two, not both, as the kit's zip has the diagnostic in it.
 - README.md, README.txt and LEEME.txt advise users of older USB 2 Macs: memory-heavy background work (a video export, a large copy) can cause brief input dropouts, so close it while playing; the driver's 6 ms stays, as a longer offset doesn't help.

@@ -289,9 +289,12 @@ struct MixerState: Equatable {
         let hubs: Int            // USB hubs between the mixer and the Mac
         let dropouts: UInt64     // IO cycles in which input wasn't captured in time, since the mixer
                                  // connected or the input safety offset changed
+        let lost: Int            // times the Mac missed input from the mixer altogether, since it connected
+        let lostAt: Date?        // the last of them
         /// These, with the counts of another.
         func withCounts(of o: InputHealth) -> InputHealth {
-            InputHealth(safetyUs: safetyUs, safetyAutoUs: safetyAutoUs, earlyRead: earlyRead, hubs: hubs, dropouts: o.dropouts)
+            InputHealth(safetyUs: safetyUs, safetyAutoUs: safetyAutoUs, earlyRead: earlyRead, hubs: hubs,
+                        dropouts: o.dropouts, lost: o.lost, lostAt: o.lostAt)
         }
     }
 }
@@ -414,17 +417,18 @@ final class PanelModel: ObservableObject {
             inputLatencyMs: Double(SixtyDriver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
             input: s.in_safety_us == 0 ? nil : MixerState.InputHealth(
                 safetyUs: Int(s.in_safety_us), safetyAutoUs: Int(s.in_safety_auto_us), earlyRead: s.early_read,
-                hubs: Int(s.hub_depth), dropouts: s.in_dropouts),
+                hubs: Int(s.hub_depth), dropouts: s.in_dropouts, lost: Int(s.in_lost),
+                lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at))),
             midi: SixtyDriver.midiSettings(dev, pid: model.pid),
             simulated: s.simulated != 0,
             replay: s.simulated == UInt32(SIXTY_SIMULATED_REPLAY))))
     }
 
-    /// The dropout count climbs with every IO cycle input is late, many times a second under load. Each change would redraw
+    /// The input counts climb with every IO cycle input is late, many times a second under load. Each change would redraw
     /// the whole window [the SL 2's panel: a slider's redraw alone was about 25 ms of CPU on a 2010 MacBook Air with macOS
-    /// 12.7.6, inferred from a sample, 2026-12-17]. So a state whose count alone changed keeps the count shown before, unless
-    /// a warning's text would change, and then only countsEvery after the last time it was shown. A warning that wasn't there
-    /// before shows at once.
+    /// 12.7.6, inferred from a sample, 2026-12-17]. So a state whose counts alone changed keeps the counts shown before, unless
+    /// a warning's text would change, and then only countsEvery after the last time they were shown. A warning that wasn't
+    /// there before shows at once.
     static let countsEvery: TimeInterval = 5
     static var countsEveryForTest: TimeInterval?   // the test's own wait, in place of countsEvery
     private var countsShown = Date.distantPast
@@ -432,7 +436,7 @@ final class PanelModel: ObservableObject {
         guard case .connected(var mixer) = next, case .connected(let shown) = state,
               let fresh = mixer.input, let before = shown.input else { return next }
         let held = fresh.withCounts(of: before)
-        if held != before { return next }   // more than the count changed
+        if held != before { return next }   // more than the counts changed
         let was = PanelView.warnings(shown), now = PanelView.warnings(mixer)
         if was == now { mixer.input = held; return .connected(mixer) }   // nothing on screen changes
         if !was.isEmpty && Date().timeIntervalSince(countsShown) < (Self.countsEveryForTest ?? Self.countsEvery) { mixer.input = held; return .connected(mixer) }
@@ -951,7 +955,7 @@ struct PanelView: View {
     }
 
     /// What the panel warns about: a full-speed USB connection, input the driver couldn't
-    /// read early, and input dropouts.
+    /// read early, and input that was lost, or else came late.
     static func warnings(_ mixer: MixerState) -> [String] {
         var w: [String] = []
         let name = mixer.model.name
@@ -969,7 +973,13 @@ struct PanelView: View {
         if input.earlyRead == 3 && input.safetyAutoUs > 0 && input.safetyUs < input.safetyAutoUs {
             w.append("Input can't be read early on this Mac's USB, so it can drop out at \(ms(input.safetyUs)). Set the input safety offset to \(ms(input.safetyAutoUs)) (default).")
         }
-        if input.dropouts > 0 {
+        // Input that never came: a longer offset can't help, and each loss also counts as many dropouts, so it is said
+        // instead of them.
+        if input.lost > 0 {
+            let times = input.lost == 1 ? "once" : "\(input.lost) times"
+            let at = input.lostAt.map { ", last at " + $0.formatted(date: .omitted, time: .shortened) } ?? ""
+            w.append("The Mac missed input from the \(name) \(times) since it was connected\(at). Each time the \(name)'s input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
+        } else if input.dropouts > 0 {
             let times = input.dropouts == 1 ? "once" : "\(input.dropouts) times"
             w.append("Input dropped out \(times) since the \(name) was connected or the input safety offset changed. If you hear gaps in the input, raise the input safety offset.")
         }

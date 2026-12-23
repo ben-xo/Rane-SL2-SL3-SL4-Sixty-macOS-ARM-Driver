@@ -3,9 +3,10 @@
 //   - the input safety offset menu: its default is what the driver says it chooses, the same before a stream has judged the
 //     early read as after, and 1.5 ms from a driver too old to say;
 //   - what it warns of about the input: the offset against the early read, where it doesn't work (under 8 ms) and where it isn't
-//     possible (USB 2: under the driver's own offset), and nothing at the driver's own;
-//   - the window is told only of a change: refreshing a state that hasn't changed tells it nothing; a climbing dropout count,
-//     only as its warning first shows, then at most every 5 s;
+//     possible (USB 2: under the driver's own offset), and nothing at the driver's own; lost input instead of the dropouts it
+//     also caused, with the time of the last; dropouts alone; neither;
+//   - the window is told only of a change: refreshing a state that hasn't changed tells it nothing; climbing input counts,
+//     only as a warning first shows, then at most every 5 s;
 //   - the meters: 20 updates a second, falling 180 dB a second; green to -12 dB, yellow to -3 dB, red above, along the meter;
 //     drawn outside SwiftUI, a meter's bar covers its level's share of its width, a move under a pixel changes no layer, and 100 ticks of 22 meters cost under
 //     100 ms of CPU;
@@ -29,7 +30,7 @@ enum ControlPanelTest {
         // The input safety offset menu on a USB 2 controller, where the driver chooses 6 ms: the same before a stream has judged
         // the early read (0) as after (3), and after a setting of 2 ms.
         func menu(_ setting: Int, _ early: UInt32, auto: Int = 6000) -> String {
-            let i = MixerState.InputHealth(safetyUs: setting, safetyAutoUs: auto, earlyRead: early, hubs: 0, dropouts: 0)
+            let i = MixerState.InputHealth(safetyUs: setting, safetyAutoUs: auto, earlyRead: early, hubs: 0, dropouts: 0, lost: 0, lostAt: nil)
             return PanelView.safetyChoices(i).map { PanelView.ms($0) + PanelView.safetyNote($0, i) }.joined(separator: ", ")
         }
         let ehci = "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (not recommended), 2 ms (not recommended), 3 ms (not recommended), 4 ms (not recommended), 6 ms (default), 8 ms"
@@ -38,15 +39,16 @@ enum ControlPanelTest {
         check("  after a setting of 2 ms", menu(2000, 0), ehci)
         check("on any other controller", menu(1500, 1, auto: 1500),
               "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (default), 2 ms, 3 ms, 4 ms, 8 ms")
-        let older = MixerState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, dropouts: 0)
+        let older = MixerState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, dropouts: 0, lost: 0, lostAt: nil)
         check("from a driver too old to say: 1.5 ms is the default", PanelView.safetyNote(1500, older), " (default)")
         // What it warns of: the input safety offset against the early read. Where it doesn't work, under 8 ms; where it isn't
         // possible (USB 2), under the driver's own offset, a setting kept from an older version, say; at the driver's own, nothing.
         let four = SixtyDriver.model(pid: 0x0017)!
-        func warned(safety: Int, auto: Int, early: UInt32) -> String {
+        func warned(safety: Int, auto: Int, early: UInt32, dropouts: UInt64 = 0, lost: Int = 0, at: Date? = nil) -> String {
             let m = MixerState(model: four, streaming: false, sampleRate: 48000, firmware: "1.11", firmwareOutdated: false, serial: "RH.01.00",
                                port: 1, otherPort: 0, fullSpeed: false, outputLatencyMs: 2, inputLatencyMs: 2,
-                               input: MixerState.InputHealth(safetyUs: safety, safetyAutoUs: auto, earlyRead: early, hubs: 0, dropouts: 0),
+                               input: MixerState.InputHealth(safetyUs: safety, safetyAutoUs: auto, earlyRead: early, hubs: 0, dropouts: dropouts,
+                                                             lost: lost, lostAt: at),
                                midi: nil, simulated: false, replay: false)
             return PanelView.warnings(m).joined(separator: " | ")
         }
@@ -55,6 +57,16 @@ enum ControlPanelTest {
         check("on USB 2, a setting of 1.5 ms", warned(safety: 1500, auto: 6000, early: 3),
               "Input can't be read early on this Mac's USB, so it can drop out at 1.5 ms. Set the input safety offset to 6 ms (default).")
         check("  and at the driver's 6 ms", warned(safety: 6000, auto: 6000, early: 3), "")
+        // What it says about the input: lost input instead of the dropouts it also caused; dropouts alone; nothing.
+        func said(_ lost: Int, _ dropouts: UInt64, at: Date? = nil) -> String {
+            warned(safety: 1500, auto: 1500, early: 1, dropouts: dropouts, lost: lost, at: at)
+        }
+        check("input lost 3 times, and dropouts", said(3, 40),
+              "The Mac missed input from the Sixty-Four 3 times since it was connected. Each time the Sixty-Four's input was silent for a moment. If it keeps happening, quit other apps, then try another USB port.")
+        check("input lost once, with its time", String(said(1, 0, at: Date()).prefix(82)),
+              "The Mac missed input from the Sixty-Four once since it was connected, last at \(Date().formatted(date: .omitted, time: .shortened).prefix(4))")
+        check("dropouts only", String(said(0, 2).prefix(51)), "Input dropped out 2 times since the Sixty-Four was ")
+        check("neither", said(0, 0), "")
         // The window is told only of a change: refreshing a state that hasn't changed tells it nothing (here, no mixer and
         // whatever this Mac's driver is), and a change does.
         let m = PanelModel()
@@ -66,12 +78,13 @@ enum ControlPanelTest {
         m.state = m.state == .noMixer ? .driverMissing(nil) : .noMixer
         check("  and of one that has", told > 0 ? "told" : "not told", "told")
         watcher.cancel()
-        // A climbing dropout count: the window is told when its warning first shows, then not again for 5 s, however often the
-        // count changes; with no wait, at the next change. On a Sixty-Four, streaming, as the driver's status would give it.
-        func connected(_ dropouts: UInt64) -> PanelState {
+        // Climbing input counts: the window is told when a warning first shows, then not again for 5 s, however often they
+        // change; with no wait, at the next change. On a Sixty-Four, streaming, as the driver's status would give it.
+        func connected(_ dropouts: UInt64, lost: Int = 0) -> PanelState {
             .connected(MixerState(model: four, streaming: true, sampleRate: 48000, firmware: "1.11", firmwareOutdated: false, serial: "RH.01.00",
                                   port: 1, otherPort: 0, fullSpeed: false, outputLatencyMs: 2, inputLatencyMs: 2,
-                                  input: MixerState.InputHealth(safetyUs: 1500, safetyAutoUs: 1500, earlyRead: 1, hubs: 0, dropouts: dropouts),
+                                  input: MixerState.InputHealth(safetyUs: 1500, safetyAutoUs: 1500, earlyRead: 1, hubs: 0, dropouts: dropouts,
+                                                                lost: lost, lostAt: lost > 0 ? Date(timeIntervalSince1970: 1797500000) : nil),
                                   midi: nil, simulated: false, replay: false))
         }
         let c = PanelModel()
@@ -80,9 +93,15 @@ enum ControlPanelTest {
         let counted = c.objectWillChange.sink { _ in told += 1 }
         for i in 1...10 { c.state = c.holdingCounts(connected(UInt64(7 * i))) }
         check("ten refreshes with dropouts climbing: the window told", "\(told)", "1")
+        c.state = c.holdingCounts(connected(70, lost: 3))
+        check("  input lost too, within 5 s of that: not yet", "\(told)", "1")
         PanelModel.countsEveryForTest = 0
-        c.state = c.holdingCounts(connected(77))
+        c.state = c.holdingCounts(connected(77, lost: 3))
         check("  and with no wait, at the next change", "\(told)", "2")
+        // With the lost-input warning shown, dropouts climbing change nothing on screen.
+        told = 0
+        for i in 1...10 { c.state = c.holdingCounts(connected(UInt64(77 + 7 * i), lost: 3)) }
+        check("  with input lost shown, dropouts climbing: the window told", "\(told)", "0")
         counted.cancel(); PanelModel.countsEveryForTest = nil
         // The meters: 20 times a second, falling 180 dB a second.
         check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")

@@ -563,6 +563,8 @@ static void sim_turn_on(const SixtyModel *m, bool z, int port, SimRpLoad *rp) {
     atomic_store(&g_early_state, EARLY_UNKNOWN);
     atomic_store(&g_late_input, false);   /* no USB controller */
     atomic_store(&g_in_dropouts, 0);
+    atomic_store(&g_in_lost, 0);
+    atomic_store(&g_in_lost_at, 0);
     atomic_store(&g_hub_depth, hub);
     ST_LOCK();
     memset(g_st.serial, 0, sizeof g_st.serial);

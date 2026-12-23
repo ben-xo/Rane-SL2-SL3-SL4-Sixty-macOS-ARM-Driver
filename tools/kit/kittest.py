@@ -23,6 +23,7 @@
      record's evidence is in the zip;
    - the driver's host (SYS-09): the config names it, and the survival checks (the mid-stream replug, the
      model swap) watch its pid and coreaudiod's;
+   - LAT-02 gives the input dropouts and the input lost during the glitch test, from the driver's status;
    - nothing private: no home path, user name, host name, the Mac's serial, the simulated mixer's own
      serial or the MIDI device's unique ID;
    - every program it started (captures/programs.txt, recorded before each started) is there, the zip last, and
@@ -515,6 +516,10 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
           and fmt.get("streams", 0) >= fmt.get("streams_the_kit_started", 0) > 0 and fmt.get("samples_seen") is None
           and "No \"capture: assumption broken\" line" in z.read(f"{top}/captures/driver-log-capture.txt").decode(),
           f"{tag} FMT-03 answered from the driver's log: 0 non-finite samples in {fmt.get('streams')} streams, and the evidence says no line")
+    # LAT-02 from the driver's status: the input dropouts and the input lost during the 30 s glitch test, none in the simulation.
+    drops = (recs["LAT-02"]["value"] or {}).get("dropouts") or {}
+    check(drops.get("input_dropouts") == 0 and drops.get("input_lost") == 0,
+          f"{tag} LAT-02 gives the input dropouts and the input lost during the glitch test, none ({drops})")
     # The mid-stream replug always runs in the simulation; the model swap only with a second model.
     watched = {q: recs[q]["value"][p] for q, p in (("SYS-05", "streaming"), ("SYS-06", "swap")) if (recs[q]["value"] or {}).get(p)}
     check("SYS-05" in watched and all(w.get("driver_host") == "own" and w.get("driver_host_survived") is True

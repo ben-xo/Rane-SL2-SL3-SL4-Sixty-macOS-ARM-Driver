@@ -46,6 +46,10 @@ typedef struct {
                                        replay); 0 = a mixer */
     uint32_t in_safety_auto_us;     /* the input safety offset the driver chooses with no setting, for this Mac's USB
                                        controller, in us; 0 from a driver too old to say */
+    uint32_t in_lost;               /* times the Mac missed the mixer's input in mid-stream (a gap the driver filled
+                                       with silence: "ms not captured"), since the mixer connected */
+    uint8_t  reserved2[4];          /* always 0: the padding before in_lost_at, which is aligned to 8 bytes */
+    uint64_t in_lost_at;            /* when it last did, in seconds since 1970; 0 = never */
 } SixtyStatusPacket;
 
 /* The layout is fixed: clients read the packet by offset, including ones built apart from this repository, so a
@@ -74,7 +78,10 @@ _Static_assert(offsetof(SixtyStatusPacket, nch_out)      == 120, "status layout:
 _Static_assert(offsetof(SixtyStatusPacket, nch_in)       == 124, "status layout: nch_in");
 _Static_assert(offsetof(SixtyStatusPacket, simulated)    == 128, "status layout: simulated");
 _Static_assert(offsetof(SixtyStatusPacket, in_safety_auto_us) == 132, "status layout: in_safety_auto_us");
-_Static_assert(sizeof(SixtyStatusPacket)                 == 136, "status layout: size");
+_Static_assert(offsetof(SixtyStatusPacket, in_lost)      == 136, "status layout: in_lost");
+_Static_assert(offsetof(SixtyStatusPacket, reserved2)    == 140, "status layout: reserved2");
+_Static_assert(offsetof(SixtyStatusPacket, in_lost_at)   == 144, "status layout: in_lost_at");
+_Static_assert(sizeof(SixtyStatusPacket)                 == 152, "status layout: size");
 
 /* The status's simulated. */
 #define SIXTY_SIMULATED        1

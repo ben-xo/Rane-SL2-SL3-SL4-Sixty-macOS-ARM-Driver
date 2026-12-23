@@ -1491,7 +1491,11 @@ static void step_loop_glitch(KitRun *k) {
     [k part:@"START-02" name:@"sine" status:ANS value:sc evidence:nil notes:@"no 0x37 heartbeat is sent: any level drop would show"];
     [k part:@"PLAY-01" name:@"idle" status:ANS value:@{ @"sine_check": sc, @"played_less_captured_frames": @(dplay - dcap) } evidence:nil notes:nil];
     [k part:@"PLAY-01" name:@"under_load" status:NAK value:nil evidence:nil notes:DEBUG_ONLY];
-    [k part:@"LAT-02" name:@"dropouts" status:ANS value:@{ @"input_dropouts": @(s1.in_dropouts - s0.in_dropouts), @"input_safety_us": @(s1.in_safety_us) }
+    /* Input lost (a gap in capture the driver filled with silence) counts as many dropouts too, so each is given. A count
+       below the one before is a new connection's, from 0. */
+    uint32_t lost = s1.in_lost >= s0.in_lost ? s1.in_lost - s0.in_lost : s1.in_lost;
+    [k part:@"LAT-02" name:@"dropouts" status:ANS value:@{ @"input_dropouts": @(s1.in_dropouts - s0.in_dropouts), @"input_lost": @(lost),
+                                                            @"input_safety_us": @(s1.in_safety_us) }
    evidence:nil notes:nil];
     [k part:@"LAT-02" name:@"margin" status:NAK value:nil evidence:nil notes:DEBUG_ONLY];
     [k part:@"FMT-05" name:@"clock" status:ANS value:clock_rate(cap) evidence:nil notes:@"the mixer's clock against the Mac's, over the run"];

@@ -7,8 +7,8 @@
  *
  * It checks:
  *   - off, the driver lists no device; on, it lists one of the model asked for, named with " (SIMULATED)",
- *     whose status says simulated and connected, with the facts' firmware, link and port, and the HAL is
- *     told the device list changed;
+ *     whose status says simulated and connected, with the facts' firmware, link and port, and no input lost
+ *     from before it connected, and the HAL is told the device list changed;
  *   - 'sixh' queries are answered from the facts (tools/sim/simdata.json): the version and build stamp, the
  *     port speed, the boot device, the port status, the fake 0x37 answer, 0xFF for an opcode the mixer
  *     lacks; each with the client's tag;
@@ -499,9 +499,11 @@ int main(void) {
         CHECK(sim_set(@{ @"cmd": @"hidi", @"bytes": [NSData dataWithBytes:"\xB0\x00\x40" length:3] }) != 0, "an event was taken with the simulator off");
         CHECK(sim_set(@{ @"cmd": @"on", @"pid": @0x0011, @"port": @1 }) != 0, "the one-port Sixty-One was switched on on port B");
 
-        /* On as a Sixty-Eight: listed, named, and its status. */
+        /* On as a Sixty-Eight: listed, named, and its status, with no input lost from before it connected. */
         const SixtyModel *m68 = sixty_model_for_pid(0x0004), *m61 = sixty_model_for_pid(0x0011);
         int changed = g_list_changed;
+        atomic_store(&g_in_lost, 4);
+        atomic_store(&g_in_lost_at, 1797500000);
         CHECK(sim_set(@{ @"cmd": @"on", @"pid": @0x0004 }) == 0, "'sixS' on refused");
         CHECK(wait_for(^bool { return listed(); }), "no device listed after on");
         CHECK(wait_for(^bool { return g_list_changed > changed; }), "the HAL wasn't told the device list changed");
@@ -527,6 +529,8 @@ int main(void) {
         CHECK(st.version_maj == m68->fw_maj && st.version_min == m68->fw_min && st.usb_link == SIMDATA_PORT_SPEED && st.port_a == 1 && st.port_b == 0 &&
               !strcmp((const char *)st.serial, SIMDATA_SERIAL), "the status's firmware %u.%02u, link %u, port %u/%u, serial %s", st.version_maj, st.version_min,
               st.usb_link, st.port_a, st.port_b, st.serial);
+        CHECK(st.in_lost == 0 && st.in_lost_at == 0, "the status's input lost is from before the simulated mixer connected: %u, at %llu",
+              st.in_lost, st.in_lost_at);
 
         /* 'sixh': the queries, from the facts, with the client's tag. */
         uint8_t r[64];
