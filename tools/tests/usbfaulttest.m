@@ -9,6 +9,8 @@
 //      isn't counted as sent too little.
 //   4. The input safety offset on a USB 2 (EHCI) controller: the driver's choice, somebody's own, and no early read.
 //   5. The USB clock from frame numbers: against the stand-in's own frames, whose start is known.
+//   6. The test hooks (sixtydbg's capture and playback depth and playback reserve): a release build refuses them; a debug
+//      build (make faulttest builds both) applies them from the next stream.
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>
 #import <IOUSBHost/IOUSBHost.h>
@@ -352,6 +354,42 @@ int main(void) { @autoreleasepool {
           "a stream's first packets carry the reserve, two samples, one each", "");
     check(out_latency_frames() == 72 + DP_RESERVE, "and the output latency reported has it", "");
 
+    // The test hooks, sent as sixtydbg sends them: a 'sixh' command from SIXTY_CMD_DEBUG_FIRST up, its arguments from byte 5.
+    // A release build refuses them, and the next stream is the driver's own. A debug build's capture depth (0xF0), playback
+    // depth (0xFC) and playback reserve (0xF8) take effect from the next stream, and 0 gives the driver's own back.
+    #define HOOK(...) ({ uint8_t c_[] = { __VA_ARGS__ }; CFDataRef d_ = CFDataCreate(NULL, c_, sizeof c_); \
+        AudioObjectPropertyAddress ha_ = { kSixtyPropHIDCommand, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain }; \
+        OSStatus s_ = SIXTY_SetPropertyData(NULL, kObjDevice, 1, &ha_, 0, NULL, sizeof d_, &d_); CFRelease(d_); s_; })
+    #define CAP_REQUESTS() ({ throw_at = ""; plug_in(); atomic_store(&g_late_input, false); cap_ok = 0; \
+        bool r_ = SIXTY_StartIO(NULL, kObjDevice, 7) == 0; int n_ = cap_ok; SIXTY_StopIO(NULL, kObjDevice, 7); r_ ? n_ : -1; })
+    #define PLAY_SLOTS() ({ throw_at = ""; plug_in(); atomic_store(&g_late_input, false); play_ok = 0; \
+        bool r_ = SIXTY_StartIO(NULL, kObjDevice, 7) == 0; if (r_) dp_start(atomic_load(&g_stream_gen)); int n_ = play_ok; \
+        SIXTY_StopIO(NULL, kObjDevice, 7); r_ ? n_ : -1; })
+#if SIXTY_DEBUG
+    check(HOOK(SIXTY_CMD_DBG_CAPDEPTH, 0, 0, 0, 0, 0, 64) == 0 && CAP_REQUESTS() == 64, "debug: capture depth 64 (0xF0): the next stream queues 64 capture requests", "");
+    check(HOOK(SIXTY_CMD_DBG_CAPDEPTH, 0, 0, 0, 0, 0, 0) == 0 && CAP_REQUESTS() == CAP_NXF, "  and 0: the driver's own, 256", "");
+    check(HOOK(SIXTY_CMD_DBG_PLAYDEPTH, 0, 0, 0, 0, 0, 64) == 0 && PLAY_SLOTS() == 64, "debug: playback depth 64 (0xFC): the next stream queues 64 playback transfers", "");
+    check(HOOK(SIXTY_CMD_DBG_PLAYDEPTH, 0, 0, 0, 0, 0, 0) == 0 && PLAY_SLOTS() == DP_SLOTS, "  and 0: the driver's own, 256", "");
+    bool reserved = HOOK(SIXTY_CMD_DBG_RESERVE, 0, 0, 0, 0, 2) == 0;
+    clk_reset();
+    dp_anchor(1000);
+    sum = 0;
+    for (int i = 0; i < 6; i++) sum += first[i] = dp_packet_frames();
+    printf("      with 2 more: %d %d %d %d %d %d samples\n", first[0], first[1], first[2], first[3], first[4], first[5]);
+    check(reserved && first[3] == 7 && first[4] == 6 && sum == 6 * 6 + DP_RESERVE + 2 && g_dp_reserve_left == 0,
+          "debug: playback reserve +2 (0xF8): a stream's first four packets carry one more sample each", "");
+    check(HOOK(SIXTY_CMD_DBG_RESERVE, 0, 0, 0, 0, 0) == 0, "  (the reserve given back)", "");
+#else
+    check(HOOK(SIXTY_CMD_DBG_CAPDEPTH, 0, 0, 0, 0, 0, 64) == kAudioHardwareIllegalOperationError &&
+          HOOK(SIXTY_CMD_DBG_PLAYDEPTH, 0, 0, 0, 0, 0, 64) == kAudioHardwareIllegalOperationError &&
+          HOOK(SIXTY_CMD_DBG_RESERVE, 0, 0, 0, 0, 2) == kAudioHardwareIllegalOperationError,
+          "release: the test hooks are refused", "");
+    check(CAP_REQUESTS() == CAP_NXF && PLAY_SLOTS() == DP_SLOTS, "  and the next stream is the driver's own: 256 capture requests, 256 playback transfers", "");
+#endif
+    #undef HOOK
+    #undef CAP_REQUESTS
+    #undef PLAY_SLOTS
+
     // The input safety offset on a USB 2 (EHCI) controller: the driver's own choice is longer there, somebody's own setting
     // comes first, and nothing is read early. Set as an app sets it.
     throw_at = "";
@@ -419,7 +457,7 @@ int main(void) { @autoreleasepool {
     frames_stuck = false;
     check(stream_runs(), "  and the next stream starts", "");
 
-    printf("usbfaulttest: %s\n", failed ? "FAIL" : "PASS");
+    printf("usbfaulttest%s: %s\n", SIXTY_DEBUG ? " (debug build)" : "", failed ? "FAIL" : "PASS");
     fflush(stdout);
     _exit(failed != 0);   // a connect's later checks may still be waiting on the hot-plug queue
 } }

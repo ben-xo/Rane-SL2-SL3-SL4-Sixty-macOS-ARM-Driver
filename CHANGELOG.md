@@ -20,6 +20,9 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - On a Mac with a USB 3 controller, a busy moment up to about 250 ms no longer breaks the mixer's output either: the driver keeps 256 ms of playback queued, not 128. On an SL 2, a longer one had left Serato in REL playing late for the rest of the set (bug catalogue entry 21). Seen on an SL 2, not on a mixer.
 - On a Mac with a USB 3 controller, a busy moment no longer loses the mixer's input ("N ms not captured"): the driver keeps 256 ms of capture requests queued, not 64, so a stall in the Mac's USB completions up to about 250 ms loses nothing (bug catalogue entry 20). Seen on an SL 2, not on a mixer.
 
+### Changed and fixed, for people working on the driver
+- `make faulttest` builds and runs its test twice, release and debug: the debug build also checks that `sixtydbg`'s capture depth, playback depth and playback reserve take effect from the next stream, and the release build that it refuses them.
+
 ## [0.2.0] — 2026-12-17
 
 A test build: the driver should now play and record on macOS 12 to 15 and open the mixer on Intel Macs, as the SL drivers' 1.5.0 does, and the test kit can check a DJ changeover between two Macs.
