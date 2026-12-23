@@ -50,14 +50,19 @@ TOOLS="plugin panel dump apitest latency flash"   # make targets built first, be
                                              # dump: its live reads; flash: its read-only firmware checks)
 # The loopback's setup, for the prologue and validate-together's opening: no cable ("": the loop is inside the mixer), so
 # LOOP_AT is the whole instruction.
+# SL_LOOP_OUT and SL_LOOP_IN (a channel's number or its name), as hwtest takes them: another route through the mixer, for a run
+# that leaves the leftmost channel to something else. Its setting on the mixer is then the person's own.
 LOOP_CABLE=""
 LOOP_AT="Set the leftmost channel's selector to USB 1-2, with its fader up and every other channel down (each model's positions: tools/latency/README.md)"
+[ -n "${SL_LOOP_OUT:-}${SL_LOOP_IN:-}" ] &&
+    LOOP_AT="Set the mixer to bring the Mac's USB output ${SL_LOOP_OUT:-1} back on its USB input ${SL_LOOP_IN:-11}, with every other channel down"
 # When the person is needed: not yet timed. No validate run on a Sixty-series mixer exists (#8 was a test kit
 # run, not a validate run), so the prologue says so instead of giving times.
 AT_BOX_AFTER_MIN=""
 AT_BOX_FOR_MIN=""
 RUN_MIN=""
-RTLAT_ARGS=("Deck 1 Out L" "Record In L" 20 64)   # rtlat's out channel, in channel, clicks and IO buffer
+RTLAT_ARGS=("${SL_LOOP_OUT:-Deck 1 Out L}" "${SL_LOOP_IN:-Record In L}" 20 64)   # rtlat's out channel, in channel (the loop's),
+                                                                                 # clicks and IO buffer
 RTLAT_REF=""                                 # the round trip measured before at that buffer, at each rate
                                              # ("<Hz>:<ms> ..."): none, as no validate has run on a mixer
 PRE_CHECKS=('! ./sixtypanel status 2>/dev/null | grep -q "SIMULATED MIXER" || { echo "not run: the debug driver'"'"'s simulated mixer is on (sixtysim off first)"; exit 2; }')
