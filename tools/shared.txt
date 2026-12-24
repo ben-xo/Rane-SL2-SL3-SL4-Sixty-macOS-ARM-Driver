@@ -8,7 +8,7 @@ docs/TO-TEST.md                                    marked   75c0624750dfad54b687
 docs/RELEASING.md                                  marked   68395c9ab45377d55fef0d5e05fceb15 sl2,sl3,sl4
 docs/COMMUNITY-TESTING.md                          marked   12c5c5daee49978f7d3b12323cc37ac6 sl2,sl3,sl4
 docs/FIRMWARE-HISTORY.md                           marked   bf1653bf0fb4454cbaa8d52f0737cf89 all
-tools/latency/README.md                            marked   20545461496276d6c2fe57ddab47e907 sl2,sl3,sl4
+tools/latency/README.md                            marked   318cd208fb9ffc8f387f98a520fd6a82 all
 #
 # A file line: <path> <kind> <md5> <drivers>
 #   path     from the repository's top; BOX stands for the driver's slug (sl2, sl3, sl4, sixty)

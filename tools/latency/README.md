@@ -1,5 +1,6 @@
 # Latency and glitch test tools
 
+<!-- per-device { -->
 These tools measure what a DJ feels: the round trip from the mixer, through the computer, back to the mixer,
 and whether that audio ever breaks up. They come from the Rane SL 2 and SL 4 drivers, whose engine this
 driver shares (`docs/SIXTY-AUDIO-ENGINE.md`), adapted to the Sixty-series mixers.
@@ -10,15 +11,18 @@ The test kit sends its own clicks and tones over the same loopback: on a Sixty-F
 
 `[measured: #8]` here is a Sixty-Four, firmware 1.11, on USB port A through one hub, with macOS 27.2.1 on Apple
 silicon, and the driver and test kit 0.1.1.
+<!-- } -->
 
-The measurement tools work with any CoreAudio device: give them `mixer` for the attached Sixty-series mixer
-(whichever model: they find the driver's device by its UID, from `plugin/SixtyModels.h`), or a device name.
-Channels can be given by number, from 1, or by their name on the device, which is the model's name for
-them (`sixtypanel channels` lists them). The scripts read the device's name, the driver's log subsystem and its tag
-from `tools/device.sh`. `dptest.sh` and `restartcheck.sh` take the loopback from environment variables:
-`SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
-`SL_LOOP_CH`, one channel for both. By themselves they use the loop in hwtest's device block, `LOOP_CH` and
-`LOOP_IN_CH`: 1, Deck 1 Out L, and 11, Record In L, through the record bus. For example:
+Most of them are the same in the four drivers (`tools/shared.txt`), and the measurement tools work with any
+CoreAudio device. The scripts read the device's name, the driver's log subsystem and its tag from `tools/device.sh`.
+`dptest.sh` and `restartcheck.sh` take the
+loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
+`SL_LOOP_CH`, one channel for both. By themselves they use the loop in hwtest's device block, `LOOP_CH` and, where the loop comes back on another channel, `LOOP_IN_CH`: 1, Deck 1 Out L, and 11, Record In L, through the record bus. <!-- per-device: the default channel -->
+
+<!-- per-device { -->
+Give the measurement tools `mixer` for the attached Sixty-series mixer (whichever model: they find the driver's device
+by its UID, from `plugin/SixtyModels.h`), or a device name. A channel's name on the device is the model's name for it
+(`sixtypanel channels` lists them). For example:
 
 ```bash
 SL_LOOP_OUT="Deck 1 Out L" SL_LOOP_IN="Record In L" tools/latency/restartcheck.sh
@@ -94,24 +98,27 @@ What the route means for the results:
   steps at the mixer leave the loopback as it is. Set the mixer channel back to its usual input when you
   have finished testing.
 
+<!-- } -->
 ## Setup
 
-1. Build the tools: `make latency` (into `tools/latency/bin/`, both slices).
-2. Set up the loopback through the mixer, as above.
-3. Install the driver build under test: `make install` (add `DEBUG=1` for the driver's counters and
-   `sixtydbg`), which builds it and runs `sudo tools/install-sixty.sh`. The script replaces the binary
-   inside the installed driver, so the release package (`RaneSixty-macOS-Universal.pkg`) must be installed
-   first. It restarts coreaudiod, which stops every audio device on the Mac for a moment. Its other
-   options: `--api` also installs the built Api frameworks (`make api`), saving the previous ones;
-   `--restore-api` puts those back; `--midi` also installs the built MIDI driver (`make midi`) and restarts
-   MIDIServer.
+1. Build the tools: `make latency` (into `tools/latency/bin/`).
+2. Set up the loopback through the mixer, as above. <!-- per-device: the loopback, switch and install script -->
+
+3. Install the driver build under test: `make install` (add `DEBUG=1` for the driver's counters and <!-- per-device: the loopback, switch and install script -->
+   `sixtydbg`), which builds it and runs `sudo tools/install-sixty.sh`. The script replaces the binary <!-- per-device: the loopback, switch and install script -->
+   inside the installed driver, so the release package (`RaneSixty-macOS-Universal.pkg`) must be installed <!-- per-device: the loopback, switch and install script -->
+   first. It restarts coreaudiod, which stops every audio device on the Mac for a moment. Its other <!-- per-device: the loopback, switch and install script -->
+   options: `--api` also installs the built Api frameworks (`make api`), saving the previous ones; <!-- per-device: the loopback, switch and install script -->
+   `--restore-api` puts those back; `--midi` also installs the built MIDI driver (`make midi`) and restarts <!-- per-device: the loopback, switch and install script -->
+   MIDIServer. <!-- per-device: the loopback, switch and install script -->
 
 ## Running everything
 
-`make hwtest` runs the hardware tests in one go (`tools/hwtest.sh`) and ends with a PASS / FAIL / SKIP
-summary; the full output goes to a log file it names. `tools/hwtest.sh --help` describes every step. It
-runs them in the order that needs the fewest physical steps:
+`make hwtest` runs the Sixty-series' hardware tests in one go (`tools/hwtest.sh`) and ends with a PASS / FAIL / <!-- per-device: the box -->
+SKIP summary; the full output goes to a log file it names. It runs them in the order that needs the
+fewest physical steps:
 
+<!-- per-device { -->
 1. before anything else: the installed driver's transaction lists, none of which may cross a memory page. If one
    can, or with no mixer attached, one in its firmware updater, or the debug driver's simulated mixer on, it
    stops there, says so, and exits 2;
@@ -148,52 +155,59 @@ runs them in the order that needs the fewest physical steps:
    firmware, rate, link, USB port, hubs, build, macOS). The driver's log streams to a file beside hwtest's
    own for the whole run, synced to disk every second; both are named at the end.
 
-Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that need
-the debug build's counters and hooks; run it again with a debug build to cover those. `dptest.sh` (and so
-`--loopback` with a debug build) loads the memory system, with a thread on every CPU core, for about a minute.
+`tools/hwtest.sh --help` describes every step.
+<!-- } -->
+
+Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that
+need the debug build's counters and hooks; run it again with a debug build to cover those.
+`dptest.sh` (and so `--loopback` with a debug build) loads the memory system, with a thread on every CPU core, for about a minute. <!-- per-device: the load -->
 
 ## Tools
 
-Each tool takes the device, its channels and its rate once, at the start; a tool without the device's rate stops rather
-than assume one. `rtlat`, `sinetest`, `chancheck`, `startcheck`,
-`meters`, `chtone` and `chrec` stop, saying so (exit status 3), if the device goes away (the mixer unplugged,
-the driver reloaded) or its rate changes while they run, rather than report what they measured after it:
-run the tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
-stops only if the device goes away. `run.h` has this, the same in all four drivers; on a mixer it is [inferred].
+Each tool takes the device, its channels and its rate once, at the start. A channel is its number, from 1, or its name as the
+device gives it (`run.h`'s `channel_arg`); a tool without the device's rate stops rather than assume one. `rtlat`, `sinetest`, `startcheck`,
+`meters`, `chtone`, `chancheck` and `chrec` stop, saying so (exit status 3), if the device goes away (the box unplugged, the
+driver reloaded) or its rate changes while they run, rather than report what they measured after it: run the
+tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
+stops only if the device goes away. `run.h` has this, the same in all four drivers.
+On a mixer, this is [inferred]. <!-- per-device: what is known on the box -->
 
-`sinetest`, `rtlat`, `chrec` and `chtone` also say how far they've got on stderr every 10 s in a terminal, and Ctrl-C (or
-SIGTERM) ends a run early, with the results so far marked "cut short" rather than nothing (`meters` and `chancheck` too);
-their output, and `startcheck`'s, is line-buffered, so a pipe gets each line as it's printed. A second Ctrl-C quits at once.
+They also report as they go: their output is line-buffered, so a pipe gets each line as it's printed;
+`sinetest`, `rtlat`, `chrec` and `chtone` say how far they've got on stderr every 10 s in a terminal; and
+Ctrl-C (or SIGTERM) ends a run early, with the results so far marked "cut short" rather than nothing. A
+second Ctrl-C quits at once.
 
 | Tool | What it does | Pass |
 |---|---|---|
 | `bin/rtlat <device> <out-ch> <in-ch> [clicks] [buffer]` | Round-trip latency. Plays clicks, finds them in the input, and reports the latency the HAL's timestamps don't account for ("hidden") and the estimated DVS round trip | every click found; hidden latency close to the driver's reported total |
 | `bin/sinetest <device> <out-ch> <in-ch> <seconds> [buffer] [samples-file]` | Glitch test. Plays a continuous 997 Hz sine and checks every captured sample against the sine recurrence: any dropout, repeat, skip or click breaks it. Analysis starts after the first second. Each glitch is given with the Mac's time, a "FOUND:" line sums them up, and `[samples-file]` gets the samples around each of the first 10 | "0 glitches, 0 level drops" |
+| `bin/chancheck <device> <out-L> <out-R> <in-count>` | Which input each of two looped-back outputs comes back on: a different tone on each for 2 s, then each one's level in every input, in dB against what was played. The output volume has to be at 0 dB. hwtest judges it ("loopback channels"): a silent, swapped or misplaced channel | about 0 on its own input, -80 or lower elsewhere |
 | `dptest.sh <seconds> [keep]` | `sinetest` idle, then under `memload`, plus the driver's counters from its log (debug build) and the load `memload` applied. Its last line says what each half found, and when; with `[keep]`, the samples around each glitch go to `<keep>-idle-samples.txt` and `<keep>-loaded-samples.txt` | prints PASS |
 | `bin/memload [-t threads] [-m MB-per-thread] [-s seconds]` | A memory-bandwidth load: one thread per core, each copying over buffers far larger than the cache, so the memory system is loaded, not only the cores. At most a quarter of the Mac's memory, and 8 GB, so it never swaps. Runs until stopped (or for the seconds given) and prints the load it applied: "memload: N threads x M MB: X GB/s for S s" | — |
-| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them. What each stop left behind must pass `tools/stoplog.sh`, the rule `make validate` uses. It reads the device and its rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS |
 | `stopstress.sh [streams]` | Streams stopped while the early capture read runs: 50 (or the number given) 1 s capture streams, each with a 20 ms USB stall from the debug build's hook just before it ends. Every stream must record, and the driver's host process must survive them all. Debug build only; "not run" (exit 2) on a release build or with no device. hwtest runs it as "stops under stress" | prints PASS |
-| `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SixtyDevice.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid |
-| `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
-| `bin/sixtydbg stall <ms> \| errpkts <n> \| lose <ms> \| capdepth <n> \| caplead <n> \| playdepth <n> \| noearly 1\|0 \| reserve <n> \| oldclock 1\|0 \| fault \| relist` | Debug build only: test hooks (debug commands `0xF0`-`0xFC` through the driver's `sixh` property, never sent to the mixer) that stall the driver's USB queue, error capture packets, lose input, or switch the early capture read off; `fault` closes the mixer as after an exception in a USB call, and the next use opens it again; `relist` sets the device up again, as a new safety offset does. (The input safety offset is a setting in every build: `sixtypanel safety <ms>`.) | — |
-| `bin/chancheck <device> <out-L> <out-R> <in-count>` | Which input each of two looped-back outputs comes back on: a different tone on each for 2 s, then each one's level in every input, in dB against what was played. hwtest runs it ("loopback channels") only where two channels are looped, which they aren't here: the loop is taken as one channel | about 0 on its own input, -80 or lower elsewhere |
+| `restartcheck.sh` | Three streams in a row: each must start cleanly and find all its clicks, and the driver's host process must survive them (`SL_DRIVER_BUNDLE`, default `SixtyDevice.driver`). What each stop left behind must pass `tools/stoplog.sh`, the rule `make validate` uses. It reads the device and its rate once, at the start. With no device or no driver host it says "not run" (exit 2) | prints PASS | <!-- per-device: the driver bundle -->
+| `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SixtyDevice.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid | <!-- per-device: the driver bundle -->
+| `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone on output <out-ch>, then a silent one recorded on input <in-ch> through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't one of the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
+| `bin/sixtydbg stall <ms> \| errpkts <n> \| lose <ms> \| capdepth <n> \| caplead <n> \| playdepth <n> \| noearly 1\|0 \| reserve <n> \| oldclock 1\|0 \| fault \| relist` | Debug build only: test hooks (debug commands `0xF0`-`0xFC` through the driver's `sixh` property, never sent to the mixer) that stall the driver's USB queue, error capture packets, lose input, or switch the early capture read off; `fault` closes the mixer as after an exception in a USB call, and the next use opens it again; `relist` sets the device up again, as a new safety offset does. (The input safety offset is a setting in every build: `sixtypanel safety <ms>`.) | — | <!-- per-device: the debug hooks -->
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
-| `bin/chrec <device> <seconds> <out.wav \| ->` | Starts IO from cold and records every input channel, reporting when signal first appears and any dropouts (silence allowing the lowest mantissa bit); with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
-| `envelope.py <wav>` | Peak level of a `chrec` recording's first channel in 100 ms windows | — |
+| `bin/chrec <device> <seconds> <out.wav \| ->` | Starts IO from cold and records every input channel, reporting when signal first appears and any dropouts (32 or more silent frames in a row); with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
+| `envelope.py <wav>` | Peak level of channel 1 of a `chrec` recording in 100 ms windows | — |
 | `bin/devlist [uid-prefix]` | Every CoreAudio device, or those whose UID starts with the prefix: "<UID>, tab, <name>", one a line. `tools/lifecycle.sh` counts a driver's devices with it | — |
 | `bin/listencheck <device> <status-fourcc> <queue-fourcc> [seconds]` | A client that listens to the driver's status and report queue instead of polling them, and follows the device through changes of the device list: one line per notification, timed. `tools/lifecycle.sh`'s listen step runs it | — |
-| `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check, and the device's channel counts | — |
-| `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate it lists, asks for it (on a mixer, 48 kHz: it is already at it); one it doesn't list, it refuses (the mixers run at 48 kHz only); `try` asks anyway, and passes if the rate stays | — |
-| `bin/meters <device> [seconds] [every]` | Reads the driver's level meters (`sixm`, what the control panel shows: the model's inputs, then its outputs, as many as the device has each way) for a while and prints each channel's highest peak in dB, once at the end, or with `[every]` a line per that many seconds, with its time. Meter data of another length is an error, not silence. They move only while an app is streaming | — |
+| `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check: each stream's channels, the stereo pair and the channel layout | — |
+| `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate it lists, asks for it; one it doesn't list, it refuses, as where the box chooses its rate; `try` asks anyway, and passes if the rate stays | — |
+| `bin/meters <device> [seconds] [every]` | Reads the driver's level meters (`sixm`, what the control panel shows: the model's inputs, then its outputs, as many as the device has each way) for a while and prints each channel's highest peak in dB, once at the end, or with `[every]` a line per that many seconds, with its time. Meter data of another length is an error, not silence. They move only while an app is streaming | — | <!-- per-device: the meters property -->
 | `logq.sh [minutes] [lines]` | The driver's log, with coreaudiod's and Audio MIDI Setup's relevant lines | — |
 
-Also in `tools/`: `install-sixty.sh` installs a driver build and restarts coreaudiod and the processes that
+Also in `tools/`: `install-sixty.sh` installs a driver build and restarts coreaudiod and the processes that <!-- per-device: the install script -->
 go stale when it restarts; `restart-audio.sh` does the restart alone.
 
 ## Expected results
 
+<!-- per-device { -->
 None from these tools yet. Through the same loopback, the test kit measured a round trip of 7.6 ms at a 32-frame
 buffer, 9.0 ms at 64, 11.6 ms at 128 and 27.6 ms at 512, with 2.8 ms of it hidden from the HAL's timestamps
 [measured: #8]. Each result goes here with its test configuration: the model, its firmware, the USB port, the Mac and
 the driver build. For what the same engine gives on the SL boxes, jack to jack, see the SL 4 driver's `tools/latency/README.md`
 ([pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)).
+<!-- } -->
