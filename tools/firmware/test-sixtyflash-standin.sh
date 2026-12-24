@@ -307,6 +307,8 @@ run_ 0 "$DONE" "0x17 $DIFF 0x16" -- --update $F --force --yes
 run_ 0 "$DONE" "0x17 $ALL 0x16" BIN=known FAIL=read SAYS="^could not read the $UNIT's summary table; every section will be written" -- --update $F --yes
 run_ 1 "the $UNIT did not enter its updater and is still running $BOX_VER; nothing was written" "0x17" BIN=known FAIL=enter SAYS="^the $UNIT refused 0x17" -- --update $F --yes
 run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=gone -- --update $F --yes
+run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=alt SAYS="^the $UNIT did not come back in its updater within 45 s" -- --update $F --yes
+run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=stale SAYS="^the $UNIT did not come back in its updater within 45 s" -- --update $F --yes
 run_ 1 "the $UNIT stays in its updater; run $FLASHER --update again \(it continues from there\)" "0x17" BIN=known FAIL=open -- --update $F --yes
 run_ 1 "$FAILED" "0x17 0x14:04000 0x14:06000" BIN=known FAIL=write SAYS="writing the page at flash 0x06000: refused \(0xFE\)" -- --update $F --yes
 run_ 1 "$FAILED" "0x17 0x14:04000" BIN=known FAIL=port SAYS="writing the page at flash 0x04000: the update belongs to the $UNIT's other USB port \(0xFD\)" -- --update $F --yes

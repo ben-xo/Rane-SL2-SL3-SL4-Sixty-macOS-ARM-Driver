@@ -68,6 +68,7 @@ static const flash_family_t kFamily = {
     .analysis_note = "",
     .leave_mark = "",
     .leave_aside = "",
+    .check_asks = "0x01, 0x13, 0x45 and 0x0a",
     .check_image_arg = true,
     .vid = SIXTY_VID,
 };

@@ -70,6 +70,8 @@ typedef struct {
     const char *analysis_note;  /* the flasher's own note, ending "This is from the analysis of Rane's code%s.", or "" */
     const char *leave_mark;     /* --leave-updater's own note, before its description in the usage: "", or "NOTE: " */
     const char *leave_aside;    /* the same, in --check's mention of it: "", or ", NOTE," */
+    const char *check_asks;     /* the queries --check sends a running box, in "a running %s is asked only %s":
+                                   "0x01, 0x13, 0x45, 0x0a and 0x4A" */
     bool check_image_arg;       /* --check IMAGE, which checks an image file alone, is offered */
     uint16_t vid;               /* the USB vendor ID */
 } flash_family_t;

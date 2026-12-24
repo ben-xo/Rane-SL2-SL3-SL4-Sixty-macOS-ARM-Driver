@@ -147,8 +147,10 @@ tests it against a stand-in `ioreg`.
 `test-sixtyflash-standin.sh` (`make flashstandintest`) runs every way out of `sixtyflash` on a build whose mixer is
 a stand-in, with made-up images and a made-up flash: each refusal, `--check`'s answers, `--backup-only`,
 `--leave-updater` and `--update`, what each sends to the mixer, in order, each way an update can fail, with its
-own message, and the recovery path run by run: a mixer left in its updater by an update that stopped (gone after
-`0x17`, or a page refused) is checked, backed up and written whole, and runs again. The stand-in box
+own message (a mixer that comes back after `0x17` only under its alternate product ID, or only under the registry
+entry it had before, isn't taken for the mixer in its updater: nothing more is written), and the recovery path run
+by run: a mixer left in its updater by an update that stopped (gone after `0x17`, or a page refused) is checked,
+backed up and written whole, and runs again. The stand-in box
 (`test-armflash-standin.inc.m`, with `test-sixtyflash-standin.m` for the Sixty-Two it stands in for and its
 passthrough) takes the place of the USB registry, the driver's passthrough and IOUSBHost
 (`test-armflash-standin.h`, in place of its header), so the build links no IOUSBHost and calls no IOKit function

@@ -844,8 +844,8 @@ static void usage_to(FILE *out, const char *argv0) {
                  "  --update         write the image for the %s's model, if it is newer than what it runs\n"
                  "                   (saves the %s's summary table first, and asks before writing)\n"
                  "  --check          check the image and the %s, and say what --update would do; changes nothing\n"
-                 "                   (--dry-run is the same; a %s in its updater is also told whether --leave-updater\n"
-                 "                   would apply)\n"
+                 "                   (a running %s is asked only %s; --dry-run is the same;\n"
+                 "                   a %s in its updater is also told whether --leave-updater would apply)\n"
                  "  --backup-only    save the table of a %s already in its updater (a read, 0x15); never writes the\n"
                  "                   flash; a running %s is refused (its table is read only in the updater)\n"
                  "  --leave-updater  %srestart a %s that 0x17 alone left in its updater, without a reflash\n"
@@ -853,7 +853,7 @@ static void usage_to(FILE *out, const char *argv0) {
                  "options, with any action: --model MODEL, --firmware PATH, --wait SECONDS\n"
                  "options for the actions that change the %s: --force and --yes with --update; --yes with\n"
                  "--leave-updater (--check and --backup-only change nothing, and take neither)\n",
-            noun, noun, noun, noun, noun, noun, kFamily.leave_mark, noun, noun);
+            noun, noun, noun, noun, kFamily.check_asks, noun, noun, noun, kFamily.leave_mark, noun, noun);
 }
 /* A usage error: why, then the usage, on stderr; exit status 2. */
 static int usage_error(const char *argv0, const char *why) {
@@ -864,7 +864,7 @@ static int usage_error(const char *argv0, const char *why) {
 /* --help: what it does, the usage, each option, and the exit statuses, on stdout. */
 static void help(const char *argv0) {
     const char *noun = kFamily.noun, *tool = kFamily.tool;
-    printf("%s: write %s over USB, with Rane's own update sequence (0x17, 0x15, 0x14, 0x16).\n"
+    printf("%s: write %s over USB,\nwith Rane's own update sequence (0x17, 0x15, 0x14, 0x16).\n"
            "\n%s\n\n", tool, kFamily.what, kFamily.help_about);
     usage_to(stdout, argv0);
     printf("\n"
@@ -883,8 +883,9 @@ static void help(const char *argv0) {
            "  --version        the version of the driver %s came with\n"
            "\n"
            "Images come from %s: tools/firmware/%s. Exit status:\n"
-           "0 done or nothing to do%s; 1 failed or refused; 2 bad arguments (no action included); 3 (--check) the %s\n"
-           "would be written. See tools/firmware/README.md.\n",
+           "0 done or nothing to do%s;\n"
+           "1 failed or refused; 2 bad arguments (no action included); 3 (--check) the %s would be written.\n"
+           "See tools/firmware/README.md.\n",
            noun, noun, tool, kFamily.rane_copy, kFamily.extractor,
            kFamily.check_image_arg ? " (or, with IMAGE, --update would write the image)" : "", noun);
 }
