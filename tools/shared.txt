@@ -125,7 +125,7 @@ tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad1
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     8ef5a8acecbe77f32ae0f76270af23f7 all
-tools/hwtest.sh                                    body     db16836f3d3a776bd630ce8c720c8f9e all
+tools/hwtest.sh                                    body     004233dfd3d112bebc5e89add42ef382 all
 tools/kit/BOXkit.sh                                body     8d870e28d874375b9303e35ad8417301 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     5c717e262aa146b4a1e88ee6e1334219 all
 tools/device.sh                                    body     aa28f87095a1084e86f9d57819c3f710 all
