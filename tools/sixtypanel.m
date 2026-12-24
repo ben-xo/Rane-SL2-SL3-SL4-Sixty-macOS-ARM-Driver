@@ -25,7 +25,6 @@
 #import <IOKit/usb/IOUSBLib.h>
 #import <IOKit/usb/IOUSBHostFamilyDefinitions.h>
 #import "SixtyPassthrough.h"
-#include <ctype.h>
 #include <float.h>
 #include <math.h>
 #include <signal.h>
@@ -38,30 +37,11 @@
 #ifndef SIXTY_VERSION
 #error "SIXTY_VERSION is set by the Makefile, from VERSION"
 #endif
-#define kSixtyPropStatus       'sixs'
-#define kSixtyPropInSafety     'sixi'
-#define kSixtyPropMidiSettings 'sixc'
-
-#define SIXTY_VENDOR_ID     0x1cc5
 #define SIXTY_BCD_BOOT      0x9900    /* bcdDevice of a mixer in its firmware updater */
 
 /* ANSI colours for warnings, used only when stdout is a terminal. */
 static const char *warn_on(void)  { return isatty(STDOUT_FILENO) ? "\033[31m" : ""; }
 static const char *warn_off(void) { return isatty(STDOUT_FILENO) ? "\033[0m" : ""; }
-
-/* The model's name for messages, from its uid: "sixty-two" -> "Sixty-Two". */
-static const char *model_title(const RaneModel *m) {
-    static char buf[RANE_NMODELS][32];
-    char *t = buf[m - kRaneModels];
-    if (!t[0]) {
-        bool start = true;
-        for (size_t i = 0; m->uid[i] && i < sizeof buf[0] - 1; i++) {
-            t[i] = start ? (char)toupper((unsigned char)m->uid[i]) : m->uid[i];
-            start = m->uid[i] == '-';
-        }
-    }
-    return t;
-}
 
 /* A Sixty-series mixer in the USB registry, under its product ID or its alternate one. The driver only
    lists its device while a mixer is attached, so this tells "no mixer" from "driver not loaded". Sets
@@ -75,7 +55,7 @@ static const RaneModel *mixer_on_usb(bool *boot_mode) {
             /* Match USB devices with the model's vendor and product IDs. */
             CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (usb_matching) */
             if (!m) return NULL;
-            int v = SIXTY_VENDOR_ID, p = pids[k];
+            int v = SIXTY_VID, p = pids[k];
             CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
             CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
             CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
@@ -197,9 +177,9 @@ static bool print_status(AudioObjectID dev, const RaneModel *m) {
         printf("==================================================%s\n", warn_off());
     }
     printf("==================================================\n");
-    printf("  Rane %s — Hardware & CoreAudio Status\n", model_title(m));
+    printf("  Rane %s — Hardware & CoreAudio Status\n", m->title);
     printf("==================================================\n");
-    printf("  Model         : %s (product ID 0x%04x)\n", model_title(m), m->pid);
+    printf("  Model         : %s (product ID 0x%04x)\n", m->title, m->pid);
     printf("  Audio Device  : %s\n", m->name);
     printf("  USB Connected : %s\n", s.connected ? "YES" : "NO");
     printf("  Driver Build  : %s\n", s.debug_build ? "DEBUG" : "release");
@@ -217,7 +197,7 @@ static bool print_status(AudioObjectID dev, const RaneModel *m) {
     bool old = known && (s.version_maj < m->fw_maj || (s.version_maj == m->fw_maj && s.version_min < m->fw_min));
     if (!known)   printf("  Firmware Ver  : not known\n");
     else if (old) printf("  Firmware Ver  : %s%u.%02u (older than %u.%02u, Rane's last for the %s)%s\n", warn_on(), s.version_maj, s.version_min,
-                         m->fw_maj, m->fw_min, model_title(m), warn_off());
+                         m->fw_maj, m->fw_min, m->title, warn_off());
     else          printf("  Firmware Ver  : %u.%02u\n", s.version_maj, s.version_min);
     printf("  Serial Number : %s\n", s.serial[0] ? (const char *)s.serial : "N/A");
     printf("  USB Link      : %s%s%s\n", s.usb_link == 1 ? warn_on() : "",
@@ -261,7 +241,7 @@ static bool print_status(AudioObjectID dev, const RaneModel *m) {
 
 /* The model's channels, inputs then outputs, numbered as CoreAudio numbers them (from 1). */
 static void print_channels(const RaneModel *m) {
-    printf("%s: %u in, %u out\n", model_title(m), m->nch_in, m->nch_out);
+    printf("%s: %u in, %u out\n", m->title, m->nch_in, m->nch_out);
     for (unsigned c = 0; c < m->nch_in; c++)  printf("  in  %2u: %s\n", c + 1, m->in_names[c]);
     for (unsigned c = 0; c < m->nch_out; c++) printf("  out %2u: %s\n", c + 1, m->out_names[c]);
 }
@@ -375,7 +355,7 @@ static int stream(AudioObjectID dev, const RaneModel *m, double secs, int pair) 
     AudioObjectAddPropertyListener(dev, &aa, stream_listen, NULL);
     AudioDeviceIOProcID proc = NULL;
     if (AudioDeviceCreateIOProcID(dev, stream_io, NULL, &proc) != noErr || AudioDeviceStart(dev, proc) != noErr) {
-        printf("Error: could not start a stream on the %s.\n", model_title(m));
+        printf("Error: could not start a stream on the %s.\n", m->title);
         if (proc) AudioDeviceDestroyIOProcID(dev, proc);
         AudioObjectRemovePropertyListener(dev, &aa, stream_listen, NULL);
         return 1;
@@ -399,7 +379,7 @@ static int stream(AudioObjectID dev, const RaneModel *m, double secs, int pair) 
             gettimeofday(&t, NULL);
             elapsed = (double)(t.tv_sec - t0.tv_sec) + (t.tv_usec - t0.tv_usec) / 1e6;
         } while (elapsed < tick && elapsed < secs && !g_stream_stop && !atomic_load(&g_stream_gone));
-        if (atomic_load(&g_stream_gone)) { printf("Stopped at %.1f s: the %s went away.\n", elapsed, model_title(m)); rc = 3; break; }
+        if (atomic_load(&g_stream_gone)) { printf("Stopped at %.1f s: the %s went away.\n", elapsed, m->title); rc = 3; break; }
         char line[512];
         int o = snprintf(line, sizeof line, "%4.0f s  inputs (dBFS):", elapsed);
         for (int p = 0; p < m->nch_in / 2; p++) {
@@ -438,11 +418,13 @@ static double number(const char *arg, double max) {
 /* The models whose table entry offers a MIDI setting (SIXTY_OFFERS_*), for the help: "Sixty-Two,
    Sixty-Four". */
 static const char *models_offering(uint8_t setting, char *t, size_t n) {
+    size_t len = 0;
     t[0] = 0;
     for (size_t i = 0; i < RANE_NMODELS; i++) {
         if (!(kRaneModels[i].offers & setting)) continue;
-        if (t[0]) strlcat(t, ", ", n);
-        strlcat(t, model_title(&kRaneModels[i]), n);
+        int w = snprintf(t + len, n - len, "%s%s", len ? ", " : "", kRaneModels[i].title);
+        if (w < 0 || (size_t)w >= n - len) break;
+        len += (size_t)w;
     }
     return t;
 }
@@ -519,25 +501,25 @@ static int midi_command(AudioObjectID dev, const RaneModel *m, uint32_t field, i
     SixtyMidiSettings ms;
     /* No setting named: show them. */
     if (!field) {
-        if (!channels && !clock) { printf("The %s has no MIDI settings.\n", model_title(m)); return 0; }
-        if (!read_midi(dev, m, &ms)) { printf("The driver has no MIDI settings for the %s.\n", model_title(m)); return 1; }
+        if (!channels && !clock) { printf("The %s has no MIDI settings.\n", m->title); return 0; }
+        if (!read_midi(dev, m, &ms)) { printf("The driver has no MIDI settings for the %s.\n", m->title); return 1; }
         print_midi(dev, m);
         return 0;
     }
     /* Refused where the model table doesn't offer the setting: on the Sixty-Two, for one, the MIDI keeps the
        channels the mixer sends on, whatever the setting (SixtyModels.h). */
     if ((field & (SIXTY_MIDI_FIELD_IN_CHANNEL | SIXTY_MIDI_FIELD_OUT_CHANNEL)) && !channels) {
-        printf("Refused: the %s has no MIDI channel setting%s.\n", model_title(m),
+        printf("Refused: the %s has no MIDI channel setting%s.\n", m->title,
                m->midi_settings & SIXTY_MIDI_CHANNELS ? "" : ": its MIDI keeps the channels the mixer sends on");
         return 1;
     }
     if ((field & (SIXTY_MIDI_FIELD_CLOCK_SEND | SIXTY_MIDI_FIELD_CLOCK_RECEIVE)) && !clock) {
-        printf("The %s has no beat-clock setting.\n", model_title(m));
+        printf("The %s has no beat-clock setting.\n", m->title);
         return 1;
     }
     /* Set it, then show the settings as the driver now has them. */
     if (!write_midi(dev, m, field, value)) {
-        printf("Refused: the driver didn't take the setting (is the %s still the mixer attached?).\n", model_title(m));
+        printf("Refused: the driver didn't take the setting (is the %s still the mixer attached?).\n", m->title);
         return 1;
     }
     print_midi(dev, m);
@@ -589,9 +571,9 @@ int main(int argc, const char *argv[]) {
             if (!usb)
                 printf("No Sixty-series mixer connected.\n");
             else if (boot_mode)
-                printf("The %s is in its firmware updater: it passes no audio until its firmware is written again.\n", model_title(usb));
+                printf("The %s is in its firmware updater: it passes no audio until its firmware is written again.\n", usb->title);
             else
-                printf("Error: a %s is connected, but the Sixty-series CoreAudio driver has no device for it (is the driver loaded in coreaudiod?).\n", model_title(usb));
+                printf("Error: a %s is connected, but the Sixty-series CoreAudio driver has no device for it (is the driver loaded in coreaudiod?).\n", usb->title);
             return 1;
         }
         model = attached_model(dev, model);
@@ -603,7 +585,7 @@ int main(int argc, const char *argv[]) {
             return midi_command(dev, model, midi_field, midi_value);
         } else if (strcmp(cmd, "stream") == 0) {
             if (pair >= model->nch_out / 2) {
-                fprintf(stderr, "sixtypanel: the %s has USB playback pairs 1 to %d, not %d.\n", model_title(model), model->nch_out / 2, pair + 1);
+                fprintf(stderr, "sixtypanel: the %s has USB playback pairs 1 to %d, not %d.\n", model->title, model->nch_out / 2, pair + 1);
                 return 2;
             }
             return stream(dev, model, secs, pair);

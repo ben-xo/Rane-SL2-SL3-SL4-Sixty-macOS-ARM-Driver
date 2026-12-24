@@ -28,7 +28,6 @@
 #endif
 
 #define kPropSim         'sixS'                            /* the plug-in object's (SixtySim.m, "'sixS'") */
-#define kPropUnsolQueue  'sixq'                            /* the device's: the mixer's own reports (SixtyDevice.m) */
 #define DRIVER_BUNDLE_ID CFSTR("io.github.ben-xo.sixtydevice")
 #define WAIT_MS          3000                              /* for the device to come or go after on and off */
 
@@ -95,7 +94,7 @@ static AudioObjectID plugin_object(void) {
 
 static const AudioObjectPropertyAddress kSimAddr = { kPropSim, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
 static const AudioObjectPropertyAddress kListAddr = { kAudioPlugInPropertyDeviceList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-static const AudioObjectPropertyAddress kQueueAddr = { kPropUnsolQueue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+static const AudioObjectPropertyAddress kQueueAddr = { kSixtyPropUnsolQueue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
 
 static SixtysimFound ca_find(void) {
     AudioObjectID pl = plugin_object();

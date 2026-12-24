@@ -44,8 +44,6 @@
 
 /* ---- the Sixty-series mixers: everything here that is particular to them ---- */
 
-#define SIXTY_VID        0x1cc5
-
 static const flash_family_t kFamily = {
     .tool = "sixtyflash",
     .dump = "sixtydump",
@@ -74,8 +72,8 @@ static const flash_family_t kFamily = {
 };
 
 /* One row per model [read: each model's image in Rane's 2.0.0b3 driver, its header and summary table; the FX2
-   firmware's HID dispatch and descriptors]. The product IDs are plugin/SixtyModels.h's, which models_consistent()
-   checks at start, with the versions of Rane's builds. */
+   firmware's HID dispatch and descriptors]. The product IDs, names and --model names are plugin/SixtyModels.h's, which
+   models_consistent() checks at start, with the versions of Rane's builds. */
 static const flash_model_t kModels[] = {
     { 0x0011, 0x0012, "Sixty-One",   "sixty-one",   { 0x02, 0x1C, 0xC5, 0x00, 0x11, 0x01, 0x00 }, 7, 0x4000, 0x7D000,
       1, 20, "1120d01897cbb28facd4e2429f35a2c86f247ffa1de39c107988b147eedd0511" },
@@ -88,14 +86,15 @@ static const flash_model_t kModels[] = {
 };
 #define NMODELS (sizeof kModels / sizeof kModels[0])
 
-/* The rows against plugin/SixtyModels.h: the same models, product IDs and alternate product IDs, --model names
-   and Rane's build versions. A mismatch is a bug here. */
+/* The rows against plugin/SixtyModels.h: the same models, product IDs and alternate product IDs, names (its titles),
+   --model names (its uids) and Rane's build versions. A mismatch is a bug here. */
 static bool models_consistent(void) {
     if (NMODELS != RANE_NMODELS) return false;
     for (size_t i = 0; i < NMODELS; i++) {
         const flash_model_t *f = &kModels[i];
         const RaneModel *m = sixty_model_for_pid(f->pid);
-        if (!m || m->alt_pid != f->alt_pid || strcmp(m->uid, f->arg) != 0 || m->fw_maj != f->maj || m->fw_min != f->min) return false;
+        if (!m || m->alt_pid != f->alt_pid || strcmp(m->title, f->name) != 0 || strcmp(m->uid, f->arg) != 0 ||
+            m->fw_maj != f->maj || m->fw_min != f->min) return false;
     }
     return true;
 }

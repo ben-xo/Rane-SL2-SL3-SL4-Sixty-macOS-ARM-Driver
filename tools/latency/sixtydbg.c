@@ -79,7 +79,7 @@ int main(int argc, char **argv) {
 
     // Send it through the driver's 'sixh' property; a release build answers with an error.
     CFDataRef d = CFDataCreate(NULL, cmd, sizeof cmd);
-    AudioObjectPropertyAddress a = { 'sixh', kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioObjectPropertyAddress a = { kSixtyPropHIDCommand, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     OSStatus e = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(CFDataRef), &d);
     CFRelease(d);
     if (e) {

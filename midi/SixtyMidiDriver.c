@@ -60,7 +60,6 @@
 #error "SIXTY_VERSION is set by the Makefile, from VERSION"
 #endif
 
-#define SIXTY_MIDI_VID   0x1cc5   /* Rane's USB vendor ID; the product IDs are the models' (SixtyModels.h) */
 
 /* This plug-in's factory (midi/Info.plist, CFPlugInFactories): 94691F7B-7D54-4012-A9C0-F1A116FAB470 */
 #define kSixtyMidiFactoryID CFUUIDGetConstantUUIDWithBytes(NULL, 0x94, 0x69, 0x1F, 0x7B, 0x7D, 0x54, 0x40, 0x12, \
@@ -159,7 +158,7 @@ static void port_create(int i, uint32_t simulated) {
     MIDIEntityRef ent = 0;
     OSStatus e = MIDIDeviceCreate(g_self, name, CFSTR("Rane"), name, &dev);
     if (!e) e = MIDIDeviceNewEntity(dev, name, kMIDIProtocol_1_0, false, 1, 1, &ent);
-    if (!e) e = MIDIObjectSetIntegerProperty(dev, kPropUSBVendorProduct, (SInt32)(SIXTY_MIDI_VID << 16 | m->pid));
+    if (!e) e = MIDIObjectSetIntegerProperty(dev, kPropUSBVendorProduct, (SInt32)(SIXTY_VID << 16 | m->pid));
     if (!e) e = MIDISetupAddDevice(dev);
     if (name) CFRelease(name);
     if (e) { DRV_LOG("%{public}s: the MIDI device could not be made (%d)", m->midi_name, (int)e); return; }
@@ -366,7 +365,7 @@ static OSStatus drv_start(MIDIDriverRef self, MIDIDeviceListRef devs) {
         MIDIDeviceRef dev = MIDIDeviceListGetDevice(devs, k);
         SInt32 vp = 0;
         MIDIObjectGetIntegerProperty(dev, kPropUSBVendorProduct, &vp);
-        int i = ((uint32_t)vp >> 16) == SIXTY_MIDI_VID ? port_index(vp & 0xFFFF) : -1;
+        int i = ((uint32_t)vp >> 16) == SIXTY_VID ? port_index(vp & 0xFFFF) : -1;
         if (i >= 0 && !g_ports[i].dev) port_adopt(i, dev);
         MIDIObjectSetIntegerProperty(dev, kMIDIPropertyOffline, 1);
     }

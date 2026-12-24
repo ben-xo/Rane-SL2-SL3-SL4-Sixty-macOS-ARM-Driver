@@ -4,8 +4,7 @@
  * says how the four Rane drivers' model tables work), with what tells the models apart, and the facts the four share
  * given once, as macros. Everything else the driver needs is the same on all four (PLAN.md, section 2). Each value is
  * [read] from the FX2 descriptors in the model's firmware and from Rane's kexts, unless it is marked otherwise;
- * docs/SIXTY-COMMANDS.md will give the details. The driver reads the macros and the rows; the tools and the control
- * panel read the rows.
+ * docs/SIXTY-COMMANDS.md will give the details. The driver, the MIDI driver and the tools read the macros and the rows.
  */
 #ifndef SIXTY_MODELS_H
 #define SIXTY_MODELS_H
@@ -129,31 +128,38 @@ static const uint8_t kSixtyInitMidi62_68[] = { 0xB0, 0x2E, 0x7F, 0xF0, 0x17, 0x0
                                                0xF0, 0x17, 0x55, 0x00, 0xF7 };
 static const uint8_t kSixtyInitMidi64[]    = { 0xB0, 0x2E, 0x7F, 0xF0, 0x17, 0x04, 0xF7 };
 
+/* Each model's uid, which its row holds and the Api frameworks' device UIDs (SIXTY_DEVICE_UID_PREFIX and it) are built
+   from at compile time. */
+#define SIXTY_ONE_UID    "sixty-one"
+#define SIXTY_TWO_UID    "sixty-two"
+#define SIXTY_FOUR_UID   "sixty-four"
+#define SIXTY_EIGHT_UID  "sixty-eight"
+
 /* The Sixty-Two Z has no entry of its own: it probably reports the Sixty-Two's product ID [inferred]. */
 static const RaneModel kRaneModels[] = {
     { .pid = 0x0011, .alt_pid = 0x0012, .nch_out = 8, .nch_in = 12, .frame_out = 32, .frame_in = 48,
-      .pkt_out = 224, .pkt_in = 336, .name = "Sixty-One", .product = "Rane SIXTY-ONE", .uid = "sixty-one",
+      .pkt_out = 224, .pkt_in = 336, .name = "Sixty-One", .product = "Rane SIXTY-ONE", .uid = SIXTY_ONE_UID,
       .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn,
       .midi_name = "SixtyOne", .midi_settings = SIXTY_MIDI_CHANNELS,
       .offers = SIXTY_OFFERS_MIDI_CHANNELS, .usb_ports = 1, .fw_maj = 1, .fw_min = 20,
       .init_midi = kSixtyInitMidi61, .init_midi_len = sizeof kSixtyInitMidi61,
       .title = "Sixty-One", SIXTY_ROW_COMMON },
     { .pid = 0x0009, .alt_pid = 0x000A, .nch_out = 8, .nch_in = 12, .frame_out = 32, .frame_in = 48,
-      .pkt_out = 224, .pkt_in = 336, .name = "Sixty-Two", .product = "Rane SIXTY-TWO", .uid = "sixty-two",
+      .pkt_out = 224, .pkt_in = 336, .name = "Sixty-Two", .product = "Rane SIXTY-TWO", .uid = SIXTY_TWO_UID,
       .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn,
       .midi_name = "SixtyTwo", .midi_settings = SIXTY_MIDI_BEAT_CLOCK,
       .offers = SIXTY_OFFERS_BEAT_CLOCK, .usb_ports = 2, .fw_maj = 2, .fw_min = 53,
       .init_midi = kSixtyInitMidi62_68, .init_midi_len = sizeof kSixtyInitMidi62_68,
       .title = "Sixty-Two", SIXTY_ROW_COMMON },
     { .pid = 0x0017, .alt_pid = 0, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
-      .pkt_out = 280, .pkt_in = 336, .name = "Rane Sixty-Four", .product = "Rane Sixty-Four", .uid = "sixty-four",
+      .pkt_out = 280, .pkt_in = 336, .name = "Rane Sixty-Four", .product = "Rane Sixty-Four", .uid = SIXTY_FOUR_UID,
       .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn,
       .midi_name = "Rane Sixty-Four", .midi_settings = SIXTY_MIDI_BEAT_CLOCK,
       .offers = SIXTY_OFFERS_BEAT_CLOCK, .usb_ports = 2, .fw_maj = 1, .fw_min = 11,
       .init_midi = kSixtyInitMidi64, .init_midi_len = sizeof kSixtyInitMidi64,
       .title = "Sixty-Four", SIXTY_ROW_COMMON },
     { .pid = 0x0004, .alt_pid = 0x0005, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
-      .pkt_out = 280, .pkt_in = 336, .name = "SIXTY-EIGHT", .product = "Rane SIXTY-EIGHT", .uid = "sixty-eight",
+      .pkt_out = 280, .pkt_in = 336, .name = "SIXTY-EIGHT", .product = "Rane SIXTY-EIGHT", .uid = SIXTY_EIGHT_UID,
       .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn,
       .midi_name = "SIXTY-EIGHT", .midi_settings = SIXTY_MIDI_CHANNELS,
       .offers = SIXTY_OFFERS_MIDI_CHANNELS, .usb_ports = 2, .fw_maj = 1, .fw_min = 40,

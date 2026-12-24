@@ -61,39 +61,34 @@
 #error "SIXTY_VERSION is set by the Makefile, from VERSION"
 #endif
 
-/* Which framework this build is (the Makefile sets SIXTY_API_MODEL): its mixer's product ID, the
-   prefix of its own functions (the Sixty-Eight's are the bare RH_* ones), its log subsystem, which
-   also names its queue, and the firmware version Rane's framework embeds, the one in Rane's 2.0.0b3
-   package [read: the immediates in each framework's _RH_get_firmware_embedded_version, SixtyOneApi
-   0x2193, SixtyTwoApi 0x27d3, SIXTY-EIGHTApi 0x208b]. */
+/* Which framework this build is (the Makefile sets SIXTY_API_MODEL): its mixer's row in plugin/SixtyModels.h and uid,
+   the prefix of its own functions (the Sixty-Eight's are the bare RH_* ones), and its log subsystem, which also names its
+   queue. The row gives its product ID and the firmware version Rane's framework embeds, the one in Rane's 2.0.0b3 package,
+   which is the row's fw_maj and fw_min [read: the immediates in each framework's _RH_get_firmware_embedded_version,
+   SixtyOneApi 0x2193, SixtyTwoApi 0x27d3, SIXTY-EIGHTApi 0x208b]. */
 #if SIXTY_API_MODEL == 61
-#define PID              0x0011
+#define API_ROW          0
+#define API_UID          SIXTY_ONE_UID
 #define API_PREFIX       RH61_
 #define API_LOG          "com.rane.sixtyoneapi"
-#define FW_EMBEDDED_MAJOR 1
-#define FW_EMBEDDED_MINOR 20
 #elif SIXTY_API_MODEL == 62
-#define PID              0x0009
+#define API_ROW          1
+#define API_UID          SIXTY_TWO_UID
 #define API_PREFIX       RH62_
 #define API_LOG          "com.rane.sixtytwoapi"
-#define FW_EMBEDDED_MAJOR 2
-#define FW_EMBEDDED_MINOR 53
 #elif SIXTY_API_MODEL == 68
-#define PID              0x0004
+#define API_ROW          3
+#define API_UID          SIXTY_EIGHT_UID
 #define API_LOG          "com.rane.sixtyeightapi"
-#define FW_EMBEDDED_MAJOR 1
-#define FW_EMBEDDED_MINOR 40
 #else
 #error "SIXTY_API_MODEL is set by the Makefile: 61, 62 or 68"
 #endif
+#define PID              (kRaneModels[API_ROW].pid)
+#define FW_EMBEDDED_MAJOR (kRaneModels[API_ROW].fw_maj)
+#define FW_EMBEDDED_MINOR (kRaneModels[API_ROW].fw_min)
 
-#define VID              0x1cc5
+#define VID              SIXTY_VID
 #define BCD_RUNNING      0x0100   /* bcdDevice of the running firmware; 0x9900 = boot mode (no driver) */
-
-#define kSixtyPropHIDCommand  'sixh'
-#define kSixtyPropStatus      'sixs'
-#define kSixtyPropUnsolQueue  'sixq'
-#define kSixtyPropMidiSettings 'sixc'
 
 enum {
     RH_OK                = 0,
@@ -197,14 +192,8 @@ typedef void (*clock_cb_t)(MP26_midi_beat_clock_data_t *);
    sequence. Rane's Sixty frameworks ask the box whether it is a boot device (0x13) when it connects, and report {0, 0}
    when that fails or is refused [read: HandleDeviceConnected, SixtyTwoApi 2.0.0b3 at 0x6f44, the reply's opcode
    checked at 0x6f83; SixtyOneApi at 0x6854, SIXTY-EIGHTApi at 0x674c, the same code]: CMD_BOOT_DEVICE. The device UID
-   is this model's: the driver's com.rane.sixty.hal.device.<uid>, with the model's uid in plugin/SixtyModels.h. */
-#if SIXTY_API_MODEL == 61
-#define DEVICE_UID       "com.rane.sixty.hal.device.sixty-one"
-#elif SIXTY_API_MODEL == 62
-#define DEVICE_UID       "com.rane.sixty.hal.device.sixty-two"
-#else
-#define DEVICE_UID       "com.rane.sixty.hal.device.sixty-eight"
-#endif
+   is this model's: the driver's SIXTY_DEVICE_UID_PREFIX and the model's uid (plugin/SixtyModels.h). */
+#define DEVICE_UID       SIXTY_DEVICE_UID_PREFIX API_UID
 #define API_SUBSYSTEM    API_LOG
 #define API_EVENT_QUEUE  API_LOG ".events"
 #define PLUGIN_BUNDLE    "io.github.ben-xo.sixtydevice"

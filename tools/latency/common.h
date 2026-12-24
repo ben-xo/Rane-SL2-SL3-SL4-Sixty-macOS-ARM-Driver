@@ -6,14 +6,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include "run.h"           // device_channels, channel_arg, and what every tool does while it streams
-#include "SixtyModels.h"   // the models, for the driver's device UIDs (plugin/; the Makefile passes -Iplugin)
+#include "SixtyModels.h"   // the models and the driver's device UIDs and properties (plugin/; the Makefile passes -Iplugin)
 
 // The attached Sixty-series mixer's device, whichever model it is: the driver lists one, with the UID
-// com.rane.sixty.hal.device.<the model's uid>. kAudioObjectUnknown if there is none.
+// SIXTY_DEVICE_UID_PREFIX and the model's uid. kAudioObjectUnknown if there is none.
 static inline AudioObjectID find_mixer(void) {
     AudioObjectPropertyAddress a = { kAudioHardwarePropertyTranslateUIDToDevice, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     for (size_t i = 0; i < RANE_NMODELS; i++) {
-        CFStringRef uid = CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), kRaneModels[i].uid);
+        CFStringRef uid = CFStringCreateWithFormat(NULL, NULL, CFSTR(SIXTY_DEVICE_UID_PREFIX "%s"), kRaneModels[i].uid);
         AudioObjectID dev = kAudioObjectUnknown;
         UInt32 sz = sizeof dev;
         OSStatus e = AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof uid, &uid, &sz, &dev);

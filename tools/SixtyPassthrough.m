@@ -4,8 +4,6 @@
 #import <Foundation/Foundation.h>
 #include <string.h>
 
-#define kSixtyPropHIDCommand  'sixh'
-
 AudioObjectID sixh_find_device(const RaneModel **model) {
     AudioObjectPropertyAddress a = {
         kAudioHardwarePropertyTranslateUIDToDevice,
@@ -14,7 +12,7 @@ AudioObjectID sixh_find_device(const RaneModel **model) {
     };
     /* Each model's device UID in turn, as the driver forms it (plugin/SixtyDevice.m, device_uid_copy). */
     for (size_t i = 0; i < RANE_NMODELS; i++) {
-        CFStringRef uid = CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), kRaneModels[i].uid);
+        CFStringRef uid = CFStringCreateWithFormat(NULL, NULL, CFSTR(SIXTY_DEVICE_UID_PREFIX "%s"), kRaneModels[i].uid);
         AudioObjectID dev = kAudioObjectUnknown;
         UInt32 sz = sizeof(dev);
         OSStatus st = AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof(uid), &uid, &sz, &dev);

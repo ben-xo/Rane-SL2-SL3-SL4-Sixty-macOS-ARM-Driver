@@ -28,9 +28,6 @@
 
 extern char **environ;
 
-#define kSixtyPropStatus      'sixs'
-#define kSixtyPropUnsolQueue  'sixq'
-#define SIXTY_VENDOR          0x1cc5
 
 /* ---- Audio IO, on the IO thread: no allocation, no locks ---- */
 
@@ -422,7 +419,7 @@ static BOOL box_pid(const KitBox *b, int pid) {
     RaneStatusPacket st;
     const RaneModel *sim = [self status:&st] && st.simulated ? sixty_model_for_pid((int)st.model_pid) : NULL;
     if (sim && [name isEqual:@(sim->product)])
-        return @{ @"found": @YES, @"class": @"IOUSBHostDevice", @"idVendor": @(SIXTY_VENDOR), @"idProduct": @(sim->pid), @"simulated": @YES };
+        return @{ @"found": @YES, @"class": @"IOUSBHostDevice", @"idVendor": @(SIXTY_VID), @"idProduct": @(sim->pid), @"simulated": @YES };
     io_service_t s = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceNameMatching(name.UTF8String));
     if (!s) return @{ @"found": @NO };
     io_name_t cls;

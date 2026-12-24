@@ -448,7 +448,7 @@
 
 - (NSDictionary *)nameMatch:(NSString *)name {
     if (!_attached || ![name isEqual:@(_sm->product)]) return @{ @"found": @NO };
-    return @{ @"found": @YES, @"class": @"IOUSBHostDevice", @"idVendor": @0x1cc5, @"idProduct": @(_sm->pid) };
+    return @{ @"found": @YES, @"class": @"IOUSBHostDevice", @"idVendor": @(SIXTY_VID), @"idProduct": @(_sm->pid) };
 }
 
 /* ---- The driver ---- */
@@ -705,7 +705,7 @@ NSDictionary *kit_sim_usb_entry(const RaneModel *sm, int port, BOOL streaming, N
     for (int i = 0; i < 4; i++)
         [ifs addObject:@{ @"bInterfaceNumber": @(i), @"bAlternateSetting": @(i == 1 || i == 2 ? (streaming ? 1 : 0) : 0), @"bInterfaceClass": @(classes[i]),
                           @"bInterfaceSubClass": @0, @"bInterfaceProtocol": @0, @"bNumEndpoints": @(eps[i]) }];
-    return @{ @"props": @{ @"idVendor": @0x1cc5, @"idProduct": @(sm->pid), @"bcdDevice": @0x0100, @"kUSBProductString": @(sm->product),
+    return @{ @"props": @{ @"idVendor": @(SIXTY_VID), @"idProduct": @(sm->pid), @"bcdDevice": @0x0100, @"kUSBProductString": @(sm->product),
                            @"kUSBVendorString": @"Rane", @"kUSBSerialNumberString": serial ?: @"", @"Device Speed": @(SIMDATA_PORT_SPEED),
                            @"locationID": @(port ? 0x01200000 : 0x01100000) },
               @"interfaces": ifs, @"class": @"IOUSBHostDevice", @"simulated": @YES };

@@ -33,12 +33,6 @@
 #include <stdatomic.h>
 #include <string.h>
 
-/* The HAL plug-in's custom properties (plugin/SixtyDevice.m) */
-#define kTpPropHIDCommand   'sixh'
-#define kTpPropStatus       'sixs'
-#define kTpPropUnsolQueue   'sixq'
-#define kTpPropMidiSettings 'sixc'
-
 /* The mixer's HID reports (docs/SIXTY-MIDI.md): [0] opcode, [1..4] tag, [5] length, [6..] bytes. */
 enum {
     TP_REPORT_LEN  = 64,
@@ -94,7 +88,7 @@ static CFIndex tp_read_data(AudioObjectID dev, AudioObjectPropertySelector sel, 
 
 /* The plug-in's device for a model, by its UID, or kAudioObjectUnknown. */
 static AudioObjectID tp_device_for(const RaneModel *m) {
-    CFStringRef uid = CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), m->uid);
+    CFStringRef uid = CFStringCreateWithFormat(NULL, NULL, CFSTR(SIXTY_DEVICE_UID_PREFIX "%s"), m->uid);
     if (!uid) return kAudioObjectUnknown;
     AudioObjectPropertyAddress a = tp_addr(kAudioHardwarePropertyTranslateUIDToDevice);
     AudioObjectID dev = kAudioObjectUnknown;
@@ -109,7 +103,7 @@ static int tp_read_queue(void) {
     AudioObjectID dev = atomic_load(&g_tp_dev);
     int pid = atomic_load(&g_tp_pid);
     if (!pid) return 0;
-    AudioObjectPropertyAddress a = tp_addr(kTpPropUnsolQueue);
+    AudioObjectPropertyAddress a = tp_addr(kSixtyPropUnsolQueue);
     CFDataRef d = NULL;
     UInt32 sz = sizeof d;
     if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &d) != noErr || !d) return 0;
@@ -135,7 +129,7 @@ static void tp_read_settings(bool always) {
     int pid = atomic_load(&g_tp_pid);
     if (!pid) return;
     SixtyMidiSettingsBlock b;
-    if (tp_read_data(dev, kTpPropMidiSettings, &b, sizeof b) != (CFIndex)sizeof b || (int)b.model_pid != pid) return;
+    if (tp_read_data(dev, kSixtyPropMidiSettings, &b, sizeof b) != (CFIndex)sizeof b || (int)b.model_pid != pid) return;
     if (!always && memcmp(&b.s, &g_tp_settings, sizeof b.s) == 0) return;
     g_tp_settings = b.s;
     g_tp_cb.settings(pid, &b.s);
@@ -146,7 +140,7 @@ static void tp_detach(void) {
     int pid = atomic_load(&g_tp_pid);
     if (!pid) return;
     AudioObjectID dev = atomic_load(&g_tp_dev);
-    AudioObjectPropertyAddress q = tp_addr(kTpPropUnsolQueue), c = tp_addr(kTpPropMidiSettings);
+    AudioObjectPropertyAddress q = tp_addr(kSixtyPropUnsolQueue), c = tp_addr(kSixtyPropMidiSettings);
     AudioObjectRemovePropertyListenerBlock(dev, &q, g_tp_q, g_tp_on_queue);
     AudioObjectRemovePropertyListenerBlock(dev, &c, g_tp_q, g_tp_on_settings);
     atomic_store(&g_tp_pid, 0);
@@ -159,12 +153,12 @@ static void tp_detach(void) {
    first read also gives this process its place in the queue), and say it came, and whether the driver's
    simulator stands in for it. */
 static void tp_attach(AudioObjectID dev, int pid, uint32_t sim) {
-    AudioObjectPropertyAddress q = tp_addr(kTpPropUnsolQueue), c = tp_addr(kTpPropMidiSettings);
+    AudioObjectPropertyAddress q = tp_addr(kSixtyPropUnsolQueue), c = tp_addr(kSixtyPropMidiSettings);
     OSStatus e1 = AudioObjectAddPropertyListenerBlock(dev, &q, g_tp_q, g_tp_on_queue);
     OSStatus e2 = AudioObjectAddPropertyListenerBlock(dev, &c, g_tp_q, g_tp_on_settings);
     if (e1 || e2) os_log_error(tp_log(), "listening to the HAL device failed (%d, %d): the mixer's MIDI comes only every %d ms",
                                (int)e1, (int)e2, TP_BACKSTOP_MS);
-    tp_read_data(dev, kTpPropUnsolQueue, NULL, 0);
+    tp_read_data(dev, kSixtyPropUnsolQueue, NULL, 0);
     atomic_store(&g_tp_dev, dev);
     atomic_store(&g_tp_pid, pid);
     g_tp_sim = sim;
@@ -204,7 +198,7 @@ static void tp_rescan(void) {
     uint32_t sim = 0;
     if (dev != kAudioObjectUnknown) {
         RaneStatusPacket st;
-        CFIndex n = tp_read_data(dev, kTpPropStatus, &st, sizeof st);
+        CFIndex n = tp_read_data(dev, kSixtyPropStatus, &st, sizeof st);
         /* The model and simulated are read only from a status in the shared layout (plugin/RaneStatus.h: its
            whole length, with its mark); a driver whose status predates it has other fields there. */
         bool shared = n >= (CFIndex)sizeof st && st.status_layout == RANE_STATUS_LAYOUT;
@@ -285,7 +279,7 @@ bool tp_send_hidi(int pid, const uint8_t *msg, uint8_t len) {
     /* Written to 'sixh', which sends it and waits for the mixer's answer. */
     CFDataRef d = CFDataCreate(NULL, r, TP_REPORT_LEN);
     if (!d) return false;
-    AudioObjectPropertyAddress a = tp_addr(kTpPropHIDCommand);
+    AudioObjectPropertyAddress a = tp_addr(kSixtyPropHIDCommand);
     OSStatus st = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof d, &d);
     CFRelease(d);
     return st == noErr;
