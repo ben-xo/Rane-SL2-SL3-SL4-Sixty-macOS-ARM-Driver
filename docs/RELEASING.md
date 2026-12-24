@@ -4,10 +4,12 @@ How a maintainer cuts a release of the Sixty-series driver: the version, the ins
 GitHub release. Contributors don't need this: their pull requests leave the version and the committed
 installers alone.
 
-Changes are committed straight to `main`, and users get released versions, published as pre-releases. A
-release is two commits on `main`, "Version X.Y.Z" (step 2) and "Installers for X.Y.Z" (step 3), tested before
-they are pushed; the tag and the GitHub release are made from the second afterwards, and a last commit points
-`make validate`'s restore line at the new release (step 5).
+Changes go on one batch branch, `batch/after-<version>`, with one draft pull request to `main` per release
+(`docs/MAINTAINING.md`, section 8), and users get released versions, published as pre-releases. A release goes
+through that pull request. It carries the version bump, "Version X.Y.Z" (step 2), and the rebuilt installers,
+"Installers for X.Y.Z" (step 3), and is tested before it is merged; the tag and the GitHub release are made from
+the merge commit afterwards, and the next batch branch starts with a commit that points `make validate`'s restore
+line at the new release (step 5).
 
 ## 1. Choose the version
 
@@ -18,6 +20,9 @@ The version never needs to pass Serato DJ Pro 2.5.5's driver check: Serato reads
 which is Rane's `2.0.0b3`, not this one.
 
 ## 2. Bump it, and close the CHANGELOG section
+
+Work on the batch branch, with any newer `main` merged in first (`git fetch origin && git merge origin/main`), so
+the merge holds exactly the tree you test.
 
 `VERSION` is the one source of the version, and the only file a release changes besides the CHANGELOG.
 The Makefile passes it to the driver, the Api frameworks and the MIDI plug-in (`-DSIXTY_VERSION`, the
@@ -89,7 +94,7 @@ cp build/RaneSixty-macOS-Universal.pkg Installer/
 cp build/Rane-Sixty-Installer-macOS-Universal.zip .
 ```
 
-## 4. Test, and push to main (from the first full release, raise a pull request)
+## 4. Test, and merge the pull request
 
 Test the release as for any change. Without a mixer:
 - the builds and host-side tests `AGENTS.md`'s "Testing" lists: `make plugin`, `make plugin DEBUG=1` (each
@@ -118,26 +123,27 @@ takes, and waits for Return; it then asks for administrator approval once and ch
 everything ran. Otherwise the last line names each section that was left out or wasn't done, such as "PASS, but sleep
 wasn't done (not a full validation)": whether a missing one matters for this release is for you to judge. Then the mixer
 in Audio MIDI Setup (audio and MIDI), the Sixty Control Panel and `sixtypanel`, playback and capture, and
-Serato DJ Pro 2.5.5. While releases are pre-releases, push the two commits to `main` once the tests pass, and
-the release notes say what is left to test (`docs/TO-TEST.md`). From the first full release,
-raise a pull request instead: its description says what was tested on hardware, on what, and what was not,
-and it is merged when it is ready.
+Serato DJ Pro 2.5.5.
 
-## 5. Tag the "Installers" commit and publish the release (from the first full release, the merge commit)
+Once the tests pass, push the two commits to the batch branch. The pull request's description says what was tested
+on hardware, on what, and what was not (paste the validation summary, where there is one), and the release notes say
+what is left to test (`docs/TO-TEST.md`). The maintainer marks it ready and merges it.
 
-After the push, check `main` holds what was tested, then tag its "Installers for X.Y.Z" commit. Tags are
-annotated and signed, like the commits.
+## 5. Tag the merge commit and publish the release
+
+After the merge, check the merge commit holds what was tested, then tag it. Tags are annotated and
+signed, like the commits.
 
 ```bash
 git fetch origin
-C=$(git rev-parse HEAD)                              # the "Installers for X.Y.Z" commit you tested
-git diff --stat $C origin/main                       # nothing: main holds the tested tree
+C=$(gh pr view N -R ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver --json mergeCommit -q .mergeCommit.oid)   # N: the batch's pull request
+git diff --stat $C origin/batch/after-OLD            # nothing: the merge holds the tested tree
 git tag -s vX.Y.Z $C -m "Release X.Y.Z ..."          # a few lines on what the release brings
 git tag -v vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-The release's files come from that commit, so they are exactly what is committed. Its notes are short,
+The release's files come from the merge commit, so they are exactly what is committed. Its notes are short,
 for a stranger to read first: that it is a test build, with what is left to test, the quick start, what to do if
 macOS blocks it, how to stay up to date, the version's CHANGELOG section down to its known gaps (what is new
 in it is left to the CHANGELOG, linked at the tag), and the files' SHA-256. A test build is published as a pre-release
@@ -199,9 +205,10 @@ Last, point `make validate`'s restore line at the new release. If a validation r
 command that downloads and installs the released package (`RESTORE`, in `tools/validate.sh`'s device block). It
 names the release by its tag: GitHub's `releases/latest` skips pre-releases, and every release here is one. Move
 the tag once the release is published, so the command never names one that isn't there yet, and commit it on its
-own ("validate: restore X.Y.Z"):
+own ("validate: restore X.Y.Z"), as the first commit of the next batch branch, started from `main` after the merge:
 
 ```bash
+git fetch origin && git switch -c batch/after-X.Y.Z origin/main
 sed -i '' 's#/releases/download/v[0-9.]*/#/releases/download/vX.Y.Z/#' tools/validate.sh
 git diff tools/validate.sh                     # one line: the RESTORE URL, now vX.Y.Z
 curl -fsIL -o /dev/null -w '%{http_code}\n' https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases/download/vX.Y.Z/RaneSixty-macOS-Universal.pkg   # 200
