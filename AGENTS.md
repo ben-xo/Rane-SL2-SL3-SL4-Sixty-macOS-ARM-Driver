@@ -356,6 +356,8 @@ the design:
     - The package and `tools/install-sixty.sh --midi` restart MIDIServer, which stops MIDI in every app. <!-- per-device: MIDIServer -->
     - `dptest.sh` (and so `make hwtest ARGS="--loopback"`) loads every CPU core for about 30 s.
     - hwtest's physical steps include sleeping the Mac.
+    - `make lifecycle` asks for each attached box's USB cable to be unplugged and plugged in again while streams run, and
+      its listen step restarts `coreaudiod` (`restart-audio.sh`, with administrator approval).
 
 ## Commits and pull requests
 
