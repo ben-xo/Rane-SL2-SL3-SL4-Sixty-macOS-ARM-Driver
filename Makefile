@@ -169,11 +169,11 @@ flash:
 # the package's static checks (tools/check-package.sh: the payload against Installer/package/payload.txt,
 # architectures, signatures, versions, Serato's kext version check, every script's syntax). Installs nothing.
 # hosttests: every test that needs no mixer and is safe with one attached (the driver's code on stand-ins and on the host,
-# the simulated mixer, the MIDI driver, the Api frameworks, the control panel, the kit, the flasher's and the dump tool's
-# arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
+# the simulated mixer, the MIDI driver, the Api frameworks, the control panel, the kit, lifecycle.sh's run, the flasher's and
+# the dump tool's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
 # flashstandintest refuses while a Rane device is attached: then it says so, and check-package's last line names it
 # ("PASS (not run: ...)"), from build/hosttests-not-run.txt, which hosttests empties first.
-hosttests: hosttests-begin flashstandintest captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest paneltest
+hosttests: hosttests-begin flashstandintest captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest paneltest lifecycletest
 
 hosttests-begin:
 	@rm -f build/hosttests-not-run.txt
@@ -324,6 +324,12 @@ validate-together:
 lifecycle: latency
 	tools/lifecycle.sh $(WITH) $(ARGS)
 
+# lifecycletest: tools/lifecycle.sh's whole run, every step, on stand-ins for the mixers, their drivers and the person at
+# them, about 2 minutes (tools/test-lifecycle.sh); with WITH, for this checkout's mixer and each of WITH's at once:
+#   make lifecycletest WITH="<SL 2 checkout> <SL 4 checkout>"
+lifecycletest:
+	tools/test-lifecycle.sh $(WITH)
+
 # the run-through on a Mac with no mixer, in one window with one sudo prompt (tools/runthrough.sh;
 # docs/TEST-DESIGN.md, goal 1a): it builds both packages, installs the debug run-through package and
 # walks through the simulated mixer (sixtysim's scripts, the control panel, the test kit), uninstalls it, then
@@ -413,4 +419,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
+.PHONY: lifecycletest hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
