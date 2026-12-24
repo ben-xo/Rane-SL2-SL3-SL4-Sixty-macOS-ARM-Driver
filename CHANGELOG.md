@@ -10,6 +10,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ### Changed
 - The Sixty Control Panel shows its USB ports section only on a mixer with two USB ports: the Sixty-One's view no longer has a row for its one port.
+- A double-click install ends with the Sixty Control Panel open (`Install.command`, or the package opened in Installer); an install from the command line, or a managed one, opens nothing.
 - The download's README.txt and Español/LEEME.txt are wrapped at 72 characters, so they read whole in any text window; `make package` checks it.
 - The driver reads the mixer's replies and reports by the rules the four Rane drivers share: a report of the mixer's own is told from a late reply by Rane's vendor ID or a zero tag, so one with a zero tag is now logged once as a report of a type the driver doesn't know.
 - What the driver reads from a mixer it has just opened (version, USB link, serial, USB ports, reports) is one shared code path with the SL 2, SL 3 and SL 4 drivers; its log line for a mixer on a full-speed USB link names the model, not "The mixer".
