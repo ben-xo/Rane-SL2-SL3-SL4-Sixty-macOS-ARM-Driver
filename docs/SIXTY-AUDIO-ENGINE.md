@@ -649,3 +649,16 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
     The driver's own part is unchanged. Test: `make faulttest`: the old device closed by a USB error, its removal still
     opens the new one (on the code before, FAIL). From the SL 2's `fd7d318` (its entry 126). Not yet shown on a
     Sixty-series mixer.
+44. **A closed Api handle's callback could still run after its close returned.** Symptom: [read; no case seen with a
+    client] the Api core (`tools/RaneApiCore.inc.m`) calls each handle's callbacks on its poll queue from a copy of the open
+    handles (`clients_snapshot`); a handle closed meanwhile, on the client's own thread, still had its callback called
+    after `RH_close` returned. A client that frees what its callback reaches on close (on quitting, or switching device)
+    would crash on that queue. Cause: `close_handle` didn't wait for the poll queue. Rane's library has the same window,
+    wider (it walks its client map with no lock while its close erases from it): not a regression, but it breaks "no
+    handle used after close". Fix (shared, in `tools/RaneApiCore.inc.m`): `close_handle`, once the handle is forgotten,
+    waits for the poll queue (`dispatch_sync`), unless called from it (a callback closing a handle, which would wait for
+    itself): every block on the queue is a `POLL_Q_BLOCK`, which notes its thread (`pthread_self`), written as a macro,
+    not a function returning a block (that would need `objc_retainBlock`, not known on macOS 12). `SixtyApi.m` puts no
+    block of its own on the queue, so nothing of its own changes; its `RH_close` (and `RH61_close`, `RH62_close`) is
+    `close_handle`. Test: `make apicoretest`: a handle closed while another's callback runs gets none of its callbacks
+    once its close has returned (on the core before, FAIL). From the SL 2's `2e158c8` (its entry 133).
