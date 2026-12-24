@@ -51,7 +51,7 @@ static const double kSixtyRates[] = { SIXTY_RATE_48K };
    any. */
 #define SIXTY_ROW_COMMON .rates = kSixtyRates, .nrates = sizeof kSixtyRates / sizeof *kSixtyRates, \
                          .rate_owner = SIXTY_RATE_OWNER, .thru_pairs = 0, .thru_base = 0, .thru_stride = 0, \
-                         .pair_names = NULL, .phono_switches = 0, .reports_power = false, .overload_flags = 0, \
+                         .phono_switches = 0, .reports_power = false, .overload_flags = 0, \
                          .flasher_proven = false
 
 /* The fields of RaneModel that only the Sixty-series fills, each [read] as follows:

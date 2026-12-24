@@ -100,7 +100,7 @@ plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350
 plugin/engine/usb-close.inc.m                      whole    540d768596abf4c3f4c4ba0ffb851509 all
 plugin/engine/models.inc.m                         whole    9939edb1f74c6e968b47e9c46362868e all
 plugin/RaneStatus.h                                whole    7361f101e6828d802d1ee03114264523 all
-plugin/RaneModel.h                                 whole    0ff00473e685265b0fe094473e72a6a5 all
+plugin/RaneModel.h                                 whole    2f40b66c3ec19f76b71d333ed27ab525 all
 plugin/Device-Info.plist                           marked   0f39ef9cad7b28be572ba06ab23b1dee all
 plugin/engine/lifecycle.inc.m                      whole    82591d25a0b8319f4f8af233d11e84a4 all
 plugin/engine/hw-status.inc.m                      whole    b558c5034e28bd55b8bcf093738396b1 all
