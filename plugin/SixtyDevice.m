@@ -619,18 +619,14 @@ static bool first_seen(uint32_t seen[8], uint8_t v) {
 #include "engine/hid-rules.inc.m"
 
 /* An unsolicited report from the box: note what it says about the box, and queue it for clients. */
+static bool port_report(const uint8_t *b);    /* engine/hw-status.inc.m, below */
 static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
     if (b[0] == SIXTY_REPORT_HIDI) {
         /* The mixer's MIDI-style messages, [5] bytes long: for clients only. */
         unsol_push(b);
-    } else if (b[0] == SIXTY_REPORT_OTHER_GONE || b[0] == SIXTY_REPORT_OTHER_CAME) {
-        /* A computer on the box's other USB port went away or connected: [5] is that port's
-           index (0 = A, 1 = B). */
-        ST_LOCK(); g_st.port_b = b[0] == SIXTY_REPORT_OTHER_CAME ? (b[5] ? 2 : 1) : 0; ST_UNLOCK();
-        unsol_push(b);
-    } else if (b[0] == SIXTY_REPORT_BRIDGE) {
-        /* A packet from the computer on the other port, for this computer's clients. */
-        unsol_push(b);
+    } else if (port_report(b)) {
+        /* The other USB port's reports (port_report): a computer there going (0x46) or coming (0x49), into the
+           status's port_b, and a packet from it (0x43); each for clients. */
     } else if (report_is_boxs(b)) {
         /* A report of the mixer's own (report_is_boxs) of a type not known here: not for clients. */
         if (first_seen(g_unknown_reports, b[0]))
@@ -788,6 +784,9 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
 #define CMD_PORT_STATUS SIXTY_CMD_PORT_STATUS
 #define CMD_REPORTS     SIXTY_CMD_REPORTS
 #define STATE_BY_DUMP   0   /* the driver asks a mixer for no state dump: box_read_state below */
+/* other_computer_here, the shared query for a computer on the other port: nothing here asks it (the SL drivers' deck
+   code does, and the mixers have no decks), so it is marked unused, and the tests ask it. */
+static bool other_computer_here(void) __attribute__((unused));
 #include "engine/hw-status.inc.m"
 
 /* The mixer's own part of it. box_read_state: nothing is asked for: the mixer's reports (Hidi 0x40, port 0x46/0x49
@@ -797,6 +796,9 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
    a mixer's only loader is its firmware updater (bcdDevice 0x9900), which svc_kind tells from USB and the driver
    never opens, and 1.02 is a running firmware. */
 static void box_read_state(void) { }
+/* other_computer_left: nothing. The computer on the other port went (port_report has cleared port_b and passed the
+   report to clients); c.f. the SL 4, which then puts its decks back on thru: the mixers have no thru. */
+static void other_computer_left(void) { }
 
 static IOUSBHostPipe *copy_isoch_pipe(IOUSBHostInterface *intf, uint8_t dir, uint8_t fallback1, uint8_t fallback2) {
     const IOUSBConfigurationDescriptor *cfg = intf.configurationDescriptor;

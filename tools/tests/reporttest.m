@@ -88,6 +88,20 @@ int main(void) { @autoreleasepool {
     mixer_sends(SIXTY_REPORT_OTHER_CAME, 1); mixer_sends(SIXTY_REPORT_OTHER_GONE, 1);
     check("the four known reports: passed to clients, none logged", g_unsol_w - queued == 4 && lines == 0);
 
+    // The other USB port's reports (port_report), as a two-port mixer sends them ([5]: the other port's index, 0 = A,
+    // 1 = B): the status follows, clients get each, none is logged as unknown.
+    queued = g_unsol_w;
+    mixer_sends(SIXTY_REPORT_OTHER_CAME, 1);   // a computer came on port B
+    bool came = g_st.port_b == 2 && other_computer_here();
+    mixer_sends(SIXTY_REPORT_BRIDGE, 0);       // a packet from it
+    mixer_sends(SIXTY_REPORT_OTHER_GONE, 1);   // it went
+    bool went = g_st.port_b == 0 && !other_computer_here();
+    mixer_sends(SIXTY_REPORT_OTHER_CAME, 0);   // a computer came on port A (this Mac on B)
+    bool on_a = g_st.port_b == 1;
+    mixer_sends(SIXTY_REPORT_OTHER_GONE, 0);
+    check("the other port: a computer coming and going, and its packet, reach the status and the clients",
+          came && went && on_a && g_st.port_b == 0 && g_unsol_w - queued == 5 && lines == 0);
+
     // A type it doesn't know.
     queued = g_unsol_w;
     mixer_sends(0x3A, 0x55);

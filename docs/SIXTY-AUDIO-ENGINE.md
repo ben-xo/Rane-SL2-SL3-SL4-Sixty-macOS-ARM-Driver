@@ -21,7 +21,11 @@ The engine's sections that are the same in the four Rane drivers are files in `p
   0x01), then `refresh_hw_status`: the USB link (0x0a), the serial string, the USB ports (0x45: `port_a` this Mac's,
   1 = A or 2 = B; `port_b` the other computer's, or 0), and the reports turned on (0x36, `reports_on`), followed in
   the driver by the Sixty's own part of it (`box_read_state`: nothing, as the driver asks a mixer for no state dump,
-  `STATE_BY_DUMP 0`); whether the version is a loader's is the box table's (`version_is_loader`: never);
+  `STATE_BY_DUMP 0`); whether the version is a loader's is the box table's (`version_is_loader`: never); and the
+  other USB port's reports, which `hid_report` hands to `port_report`: a computer there going (0x46) or coming (0x49,
+  [5] its port's index) sets `port_b`, and a packet from it (0x43) is passed on, each to clients;
+  `other_computer_here` asks whether one is there, and `other_computer_left`, called when it goes, does nothing here
+  (c.f. the SL 4, which then puts its decks back on thru);
 - `lifecycle.inc.m`: the mixer arriving and leaving, the settle check after connecting and after a wake, and setting
   the device up again for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`,
   `on_power`, `relist_device`), and watching for it (`start_hotplug_monitor`, `start_power_monitor`, and the start's
