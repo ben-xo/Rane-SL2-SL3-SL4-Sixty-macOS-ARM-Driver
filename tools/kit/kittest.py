@@ -1422,8 +1422,13 @@ def main():
         code = "\n".join([". tools/device.sh; SINCE=", parts[0].replace("/usr/bin/log show", "refuse")] + lines
                           + [parts[1], "refuse() { echo 'Could not open the log' >&2; return 64; }", 'DRIVER_LINES=$(driver_lines); probe_log; probe_host_log'])
         out = subprocess.run(["/bin/bash", "-c", code], capture_output=True, text=True, cwd=ROOT).stdout
-        check(out == "(the system log couldn't be read: Could not open the log)\nno host process found in the driver's log\n",
-              f"sixtydiag: a log that can't be read: the driver's log section says so, and the host's finds no host in it ({out!r})")
+        check(out == "(the system log couldn't be read: Could not open the log)\n" * 2,
+              f"sixtydiag: a log that can't be read: the driver's log section and the host's each say so ({out!r})")
+        # A log that reads but names no host process: the host's section says it found none.
+        code = code.replace("refuse() { echo 'Could not open the log' >&2; return 64; }", "refuse() { :; }")
+        out = subprocess.run(["/bin/bash", "-c", code], capture_output=True, text=True, cwd=ROOT).stdout
+        check(out.endswith("no host process found in the driver's log\n") and "couldn't be read" not in out,
+              f"sixtydiag: a log that names no host: the host's section finds none in it ({out!r})")
     # 3c2. Serato still running after the tester's Return: the kit says so and asks again, at the start and after the
     # Serato steps, until it has quit (sim.serato_stays: how many Returns each prompt takes).
     with tempfile.TemporaryDirectory() as tmp:

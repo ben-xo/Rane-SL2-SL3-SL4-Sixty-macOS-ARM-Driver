@@ -126,7 +126,7 @@ tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad1
 tools/validate.sh                                  body     b7f6cededc0af6a400fa42ca82b55e50 all
 tools/hwtest.sh                                    body     87b3e90ea0eb619fbbdfcc641040e80c all
 tools/kit/BOXkit.sh                                body     65be54c130cded5343c04aa8648da79c sl2,sl3,sl4
-tools/kit/BOXdiag.sh                               body     b99baf11147b1dd72438b98c0a21a6f1 all
+tools/kit/BOXdiag.sh                               body     3b7acd86cdd5750cf2bbdfeda7e6e1a1 all
 tools/device.sh                                    body     1560d44a1b5d83af7cf73d31c27b6245 all
 tools/check-package.sh                             body     ba0460bd12c7c91a36e2f2d29df8fb97 all
 tools/kit/kittest.sh                               whole    0850665a875447a3ec2c49e8caf38969 sl2,sl3,sl4
