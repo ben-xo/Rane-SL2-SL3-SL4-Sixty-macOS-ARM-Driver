@@ -155,7 +155,9 @@ backed up and written whole, and runs again. The stand-in box
 passthrough) takes the place of the USB registry, the driver's passthrough and IOUSBHost
 (`test-armflash-standin.h`, in place of its header), so the build links no IOUSBHost and calls no IOKit function
 that finds or opens a device; the script checks that before it runs a case. It runs
-the writing paths, so it refuses while a Rane device is attached, and `make package` doesn't run it. It keeps
+the writing paths, so it refuses while a Rane device is attached. `make hosttests` (and so `make package`) runs it: with
+a Rane device attached it says it wasn't run and why, and `check-package`'s last line names it,
+`check-package: PASS (not run: flashstandintest: ...)` (`not_run_here`, in `rane-attached.sh`). It keeps
 what it prints in `build/flashstandintest-<date>-<time>.txt`.
 
 ## Files

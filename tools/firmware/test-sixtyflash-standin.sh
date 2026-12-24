@@ -53,7 +53,9 @@ mkdir -p "$ROOT/build"
 LOG="$ROOT/build/flashstandintest-$(date +%Y%m%d-%H%M%S).txt"
 echo "test-$FLASHER-standin: its output is kept in ${LOG#"$ROOT"/}"
 exec > >(tee "$LOG") 2>&1
-. "$ROOT/tools/firmware/rane-attached.sh" && no_rane_attached "test-$FLASHER-standin" || exit 1
+# With a Rane device attached (or the USB tree unread) it doesn't run, and says so where make package's last line shows it.
+. "$ROOT/tools/firmware/rane-attached.sh" || exit 1
+if ! why=$(no_rane_attached "test-$FLASHER-standin" 2>&1); then why=${why#"test-$FLASHER-standin: "}; not_run_here flashstandintest "${why%%: not running*}"; exit 0; fi
 T=$(mktemp -d)
 trap 'chmod -R u+w "$T"; rm -rf "$T"' EXIT
 fails=0

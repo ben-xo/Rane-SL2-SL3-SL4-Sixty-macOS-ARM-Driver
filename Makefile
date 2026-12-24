@@ -171,8 +171,12 @@ flash:
 # hosttests: every test that needs no mixer and is safe with one attached (the driver's code on stand-ins and on the host,
 # the simulated mixer, the MIDI driver, the Api frameworks, the control panel, the kit, the flasher's and the dump tool's
 # arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
-# (flashstandintest isn't among them: it refuses while a Rane device is attached.)
-hosttests: captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest paneltest
+# flashstandintest refuses while a Rane device is attached: then it says so, and check-package's last line names it
+# ("PASS (not run: ...)"), from build/hosttests-not-run.txt, which hosttests empties first.
+hosttests: hosttests-begin flashstandintest captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest paneltest
+
+hosttests-begin:
+	@rm -f build/hosttests-not-run.txt
 
 package: hosttests
 	Installer/build-pkg.sh $(VERSION)
@@ -182,8 +186,9 @@ package: hosttests
 # simulated mixer, and sixtysim in /usr/local/bin; marked "DEBUG / SIMULATOR BUILD: not for testers"; into
 # build/sim/, its zip named Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip. Never published. Then
 # check-package.sh --sim: the same checks, with the marking, the simulator in the driver only, and sixtysim.
-# Installs nothing.
-package-sim:
+# Installs nothing. It runs no host tests, so it empties build/hosttests-not-run.txt first (hosttests-begin): its last line
+# names no test left out by an earlier make hosttests.
+package-sim: hosttests-begin
 	Installer/build-pkg.sh --sim $(VERSION)
 	tools/check-package.sh --sim build/sim/$(PKG_FILE) $(VERSION) build/sim/$(ZIP_FILE_SIM)
 
@@ -352,8 +357,8 @@ flashargstest:
 	tools/firmware/test-rane-attached.sh
 
 # flashstandintest: every way out of sixtyflash, its last line and what it would send, on a build whose mixer is a
-# stand-in. It runs the writing paths, so it refuses while a Rane device is attached
-# (tools/firmware/test-sixtyflash-standin.sh).
+# stand-in. It runs the writing paths, so it isn't run while a Rane device is attached, and says so
+# (tools/firmware/test-sixtyflash-standin.sh). In hosttests.
 flashstandintest:
 	tools/firmware/test-sixtyflash-standin.sh
 
@@ -404,4 +409,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
+.PHONY: hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest

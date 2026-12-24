@@ -99,7 +99,7 @@ isn't in it, and that no page says "DEBUG / SIMULATOR BUILD". The debug run-thro
 `STRICT=1` makes the shared-file check fail on a difference, whatever this Mac's setting
 (`docs/MAINTAINING.md`, section 1).
 
-Go on only if the last line `make package` prints is `check-package: PASS`, and its check 16 line says
+Go on only if the last line `make package` prints is `check-package: PASS`, with nothing after it, and its check 16 line says
 `the shared files (strict)`. Never pipe `make package` through
 `grep`, `tee` or `head`: the pipe hides its exit status (`docs/TEST-DESIGN.md`, goal 13).
 
@@ -118,7 +118,7 @@ cp build/Rane-Sixty-Installer-macOS-Universal.zip .
 <!-- per-device { -->
 Test the release as for any change. Without a mixer:
 - the builds and host-side tests `AGENTS.md`'s "Testing" lists: `make plugin`, `make plugin DEBUG=1` (each
-  with `check-kernel-buffers`), and `make hosttests` (`captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest
+  with `check-kernel-buffers`), and `make hosttests` (`flashstandintest captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest
   kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest`), which `make package` has run already;
 - the run-through, with no mixer attached, in one window with one sudo prompt, on the committed package, so that what
   it tests is the file the release ships:

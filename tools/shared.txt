@@ -3,9 +3,9 @@
 # Contributors: change a shared file like any other, and leave this list alone (CONTRIBUTING.md, section 10).
 # Maintainers: docs/MAINTAINING.md, section 3.
 AGENTS.md                                          marked   3e2af2d4806a9b5bd35e4bc94cb5c9f4 all
-CONTRIBUTING.md                                    marked   ec40f5df628464486af44d006c0008cf all
+CONTRIBUTING.md                                    marked   39ca19206aabe75c5849ec2a2783d05c all
 docs/TO-TEST.md                                    marked   75c0624750dfad54b687ee0f31520591 all
-docs/RELEASING.md                                  marked   6f5a174e75ea9d464ee941100f0e1d13 all
+docs/RELEASING.md                                  marked   a4709afa105525591faf158153e33c8d all
 docs/TESTING-STATUS.md                             marked   15de9b09bd33de4d56f1e747dc6a88af all
 docs/COMMUNITY-TESTING.md                          marked   bcfd985d7a5c7cbf9ecdc8f78e1313ae all
 docs/FIRMWARE-HISTORY.md                           marked   bf1653bf0fb4454cbaa8d52f0737cf89 all
@@ -57,13 +57,13 @@ tools/latency/sinetest.c                           whole    49d19e3de24ac2411c0c
 tools/latency/dptest.sh                            whole    b24f41ac1a331cd14db3f79d5e9b7fb5 all
 tools/latency/devprobe.c                           whole    83e588b85a56744407a9abcf0f7c6f33 all
 tools/latency/logq.sh                              whole    0a666045f37d02b3ed4711789b4b6a73 all
-tools/firmware/rane-attached.sh                    whole    f4467a4cc6e6eba33589ef2a625b8c1d all
+tools/firmware/rane-attached.sh                    whole    13fb01763308cb968cdf9519da6ab0f0 all
 tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5fd075689bc44 all
 tools/firmware/armflash.h                          whole    d8cd213432686df34d9119bcf7018649 sl4,sixty
 tools/firmware/armflash.inc.m                      whole    a83291aeb7e3f9797c677e3dc3d3e287 sl4,sixty
 tools/firmware/test-armflash-standin.h             whole    dc9651dfbfccf80b78cfd4e70c0f23e8 sl4,sixty
 tools/firmware/test-armflash-standin.inc.m         whole    59909fad06033beec7085c415639e29b sl4,sixty
-tools/firmware/test-BOXflash-standin.sh            body     685f8a91868ca9d055f0666d3582c055 sl4,sixty
+tools/firmware/test-BOXflash-standin.sh            body     6acd0860cd44c402246c5569d18ed0a3 sl4,sixty
 tools/check-kernel-buffers.sh                      whole    008a2a9f09841260f46d8ca885a4264b all
 # tools/latency/volctl.c: the SL drivers only: it sets the device's volume, which the Sixty-series driver has none of.
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
@@ -129,7 +129,7 @@ tools/hwtest.sh                                    body     1a96f40ca39ff6ac164f
 tools/kit/BOXkit.sh                                body     8d870e28d874375b9303e35ad8417301 sl2,sl3,sl4
 tools/kit/BOXdiag.sh                               body     5c717e262aa146b4a1e88ee6e1334219 all
 tools/device.sh                                    body     aa28f87095a1084e86f9d57819c3f710 all
-tools/check-package.sh                             body     555bd7059a62ca76580b7395e4a316d5 all
+tools/check-package.sh                             body     2b6a5692537e77c2a82555bfbd3cd846 all
 tools/kit/kittest.sh                               whole    1d4f674f1237c225362dfff3a462678f sl2,sl3,sl4
 keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT LOOP_CABLE PRE_CHECKS RESTORE RTLAT_ARGS RTLAT_REF RUN_MIN SERATO TOOLS
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
