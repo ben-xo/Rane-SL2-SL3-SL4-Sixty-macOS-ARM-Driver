@@ -61,7 +61,7 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 | `tools/test-*.{m,c}` | Host-side tests that need no mixer; `make hosttests` runs them all, with the kit's, the control panel's and the flasher's, and `make package` runs it first |
 | `tools/kit/` | The community test kit, `sixtykit` (`make kit`): its steps, its safety gate on what it sends, the real backend and the simulation; `kittest.py` (`make kittest`), `ingest.py` for maintainers, and the results schema (`docs/COMMUNITY-TESTING.md`, `docs/KIT-RESULTS.md`) |
 | `tools/sim/` | The simulated mixer's facts, `simdata.json`, made a C header at build time by `gen-simdata.py` and read through `simdata.h` by the debug driver's simulator, `sixtysim` (`make sixtysim`, which drives it) and the test kit's simulation; and `sixtysim`'s replay of a tester's results, `replay.m`, which reads and scrubs a results zip in user space; and `sixtysim`'s scripts, `scripts/*.sim`, which `make simtest` runs (`docs/SIMULATOR.md`) |
-| `tools/sixtydiag.sh` | The diagnostic, `sixtydiag`: one text file for a tester's issue |
+| `tools/kit/sixtydiag.sh` | The diagnostic, `sixtydiag`: one text file for a tester's issue |
 | `.github/ISSUE_TEMPLATE/` | The issue forms: one per model, and a catch-all |
 | `tools/shared.txt` | The files other Rane drivers use too. Change one like any other file and leave this list alone (`CONTRIBUTING.md`, section 10) |
 | `tools/check-txlists.sh`, `tools/check-package.sh`, `tools/check-sim.sh` | Build checks: the transaction lists' alignment, the built package, and whether a binary holds the simulated mixer |
