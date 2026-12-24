@@ -621,3 +621,16 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
     a mixer that restarts while streaming, the device out at once and back half a second later, its clients counted from
     zero (passes on the code before too: coverage for entry 35's removal half, which its own test couldn't reach). From
     the SL 2's `4786f76` (its entry 124). Not yet shown on a Sixty-series mixer.
+42. **While a restarted mixer's new device waited, the old connection's settle check still talked to the old device.**
+    Symptom: [read; no case seen on a mixer] when a mixer restarts, its new device can arrive before the old one's removal
+    (entry 35). A settle check queued at the old connect (+2 s) or at a wake (+4 s) that fell between the two sent the
+    Sixty's `reports_on` (`settle_box`) to the dead device, each command waiting out its timeout under `g_mutex` on the
+    hot-plug queue, which delayed the removal and with it the new device's open. Cause: the arrival that defers
+    (`on_usb_added`) didn't end the old connection, so its queued work still passed the connection number check (entry 31).
+    Fix (shared, in `plugin/engine/lifecycle.inc.m`): the deferral moves `g_conn_gen` on, which ends the old connection's
+    queued work; the removal starts the next connection as before. Commands from HAL threads (the passthrough) can still
+    reach the old device until its removal, bounded by their timeouts. The driver's own part is unchanged: `settle_box`
+    already checks the connection's number under `g_mutex`. Test: `make faulttest`: the old connection's settle check sends
+    nothing once the new device waits (on the code before, FAIL); the deferral case checks the number moved by one,
+    nothing sent, and the old device still the open one. From the SL 2's `6080dec` (its entry 125). Not yet shown on a
+    Sixty-series mixer.
