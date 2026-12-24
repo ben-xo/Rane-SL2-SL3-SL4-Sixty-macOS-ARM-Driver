@@ -174,12 +174,13 @@ static void print_midi(AudioObjectID dev, const SixtyModel *model) {
     }
 }
 
-static void print_status(AudioObjectID dev, const SixtyModel *m) {
+/* The status; false if the driver's couldn't be read. */
+static bool print_status(AudioObjectID dev, const SixtyModel *m) {
     /* Read the driver's status ('sixs'). */
     RaneStatusPacket s;
     if (!read_status(dev, &s)) {
         printf("Error: Could not read the mixer's status from the CoreAudio HAL.\n");
-        return;
+        return false;
     }
 
     /* Print it; a mixer in its firmware updater has no other status to show. The debug driver's simulator,
@@ -206,7 +207,7 @@ static void print_status(AudioObjectID dev, const SixtyModel *m) {
         printf("  Firmware      : %sNOT RUNNING — the mixer is in its firmware updater%s\n", warn_on(), warn_off());
         printf("                  it passes no audio until its firmware is written again\n");
         printf("==================================================\n");
-        return;
+        return true;
     }
     printf("  Streaming I/O : %s\n", s.streaming ? "ACTIVE" : "IDLE");
     printf("  Sample Rate   : %u Hz (the mixers' only rate)\n", s.sample_rate);
@@ -255,6 +256,7 @@ static void print_status(AudioObjectID dev, const SixtyModel *m) {
         printf("  USB Hubs      : %u%s\n", s.hub_depth, s.hub_depth ? "" : " (connected directly)");
     }
     printf("==================================================\n");
+    return true;
 }
 
 /* The model's channels, inputs then outputs, numbered as CoreAudio numbers them (from 1). */
@@ -576,7 +578,7 @@ int main(int argc, const char *argv[]) {
         model = attached_model(dev, model);
         if (strcmp(cmd, "status") == 0) {
             if (argc > 2) return usage();
-            print_status(dev, model);
+            return print_status(dev, model) ? 0 : 1;
         } else if (strcmp(cmd, "channels") == 0) {
             if (argc > 2) return usage();
             print_channels(model);
