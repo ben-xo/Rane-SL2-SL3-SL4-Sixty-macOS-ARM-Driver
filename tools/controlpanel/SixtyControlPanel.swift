@@ -26,7 +26,7 @@ import SwiftUI
 enum Legacy { static var views = false }
 
 /// One Sixty-series model, from the driver's model table (plugin/SixtyModels.h).
-struct Model: Equatable {
+struct BoxModel: Equatable {
     let pid: Int
     let altPID: Int              // the product ID after HID 0x1A; 0 if the model has none
     let name: String             // "Sixty-Two": its title
@@ -52,7 +52,7 @@ struct Model: Equatable {
     }
 }
 
-enum SixtyDriver {
+enum Driver {
     /// The driver's device for a model has the UID SIXTY_DEVICE_UID_PREFIX and the model's uid (plugin/SixtyModels.h).
     static let deviceUIDPrefix = String(cString: kDeviceUIDPrefix)
     static let pluginBundleID = "io.github.ben-xo.sixtydevice"
@@ -63,10 +63,10 @@ enum SixtyDriver {
     static let bcdUpdater = 0x9900
 
     /// Every model the driver knows, in the order of its table.
-    static let models: [Model] = (0..<rane_model_count()).compactMap { rane_model_at($0).map { Model($0.pointee) } }
+    static let models: [BoxModel] = (0..<rane_model_count()).compactMap { rane_model_at($0).map { BoxModel($0.pointee) } }
 
     /// The model with this product ID (or alternate product ID), if any.
-    static func model(pid: Int) -> Model? {
+    static func model(pid: Int) -> BoxModel? {
         models.first { $0.pid == pid || ($0.altPID != 0 && $0.altPID == pid) }
     }
 
@@ -75,23 +75,23 @@ enum SixtyDriver {
     static let reportOtherGone: UInt8 = 0x46      // [5] the other port's index: its computer disconnected
     static let reportOtherCame: UInt8 = 0x49      // [5] the other port's index: a computer connected there
 
+    /// The prefix of the driver's custom properties: each is the prefix and one letter (kSixtyProp* in plugin/SixtyModels.h).
+    static let propertyPrefix = "six"
     static func fourCC(_ s: String) -> AudioObjectPropertySelector {
         s.utf8.reduce(0) { $0 << 8 | AudioObjectPropertySelector($1) }
     }
-    static let propStatus = fourCC("sixs")
-    static let propQueue = fourCC("sixq")
-    static let propMeters = fourCC("sixm")
-    static let propInSafety = fourCC("sixi")
-    static let propMidiSettings = fourCC("sixc")
+    static let propStatus = fourCC(propertyPrefix + "s")
+    static let propInSafety = fourCC(propertyPrefix + "i")
+    static let propQueue = fourCC(propertyPrefix + "q")
+    static let propMidiSettings = fourCC(propertyPrefix + "c")
 
     static func address(_ selector: AudioObjectPropertySelector,
-                        _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
-                        _ element: AudioObjectPropertyElement = kAudioObjectPropertyElementMain) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element)
+                        _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
     /// The driver's CoreAudio device and its model: the driver lists one, for the attached mixer.
-    static func device() -> (AudioObjectID, Model)? {
+    static func device() -> (AudioObjectID, BoxModel)? {
         for model in models {
             var addr = address(kAudioHardwarePropertyTranslateUIDToDevice)
             var uid = (deviceUIDPrefix + model.uid) as CFString
@@ -122,7 +122,7 @@ enum SixtyDriver {
     /// A Sixty-series mixer in the USB registry (with or without the driver), under its product ID or its
     /// alternate one, and whether it is in its firmware updater. Only the registry is read: nothing is
     /// opened.
-    static func mixerOnUSB() -> (model: Model, updater: Bool)? {
+    static func mixerOnUSB() -> (model: BoxModel, updater: Bool)? {
         for model in models {
             for pid in [model.pid, model.altPID] where pid != 0 {
                 guard let match = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary? else { return nil }
@@ -144,39 +144,47 @@ enum SixtyDriver {
         Bundle(path: driverBundlePath)?.infoDictionary?["CFBundleShortVersionString"] as? String
     }
 
-    /// A CFData property's bytes, or nil if the driver doesn't have it.
-    static func data(_ dev: AudioObjectID, _ selector: AudioObjectPropertySelector) -> Data? {
-        var addr = address(selector)
+    /// The driver's status packet; a shorter packet (an older driver) is zero-filled.
+    static func status(_ dev: AudioObjectID) -> RaneStatusPacket? {
+        var addr = address(propStatus)
         var data: Unmanaged<CFData>?
         var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
         guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
               let cf = data?.takeRetainedValue() else { return nil }
-        return cf as Data
-    }
-
-    /// The driver's status packet; a shorter packet (an older driver) is zero-filled.
-    static func status(_ dev: AudioObjectID) -> RaneStatusPacket? {
-        guard let bytes = data(dev, propStatus) else { return nil }
         var packet = RaneStatusPacket()
+        let bytes = cf as Data
         _ = withUnsafeMutableBytes(of: &packet) { dst in
             bytes.copyBytes(to: dst.bindMemory(to: UInt8.self), count: min(bytes.count, dst.count))
         }
         return packet
     }
 
-    /// The mixer's unsolicited reports queued for this app since its last read, oldest first.
+    /// The mixer's reports queued for this app since its last read, oldest first. Reading registers the app as a reader with
+    /// the driver, which then keeps its reports for it.
     static func reports(_ dev: AudioObjectID) -> [[UInt8]] {
-        guard let bytes = data(dev, propQueue) else { return [] }
+        var addr = address(propQueue)
+        var data: Unmanaged<CFData>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
+        guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
+              let bytes = data?.takeRetainedValue() as Data? else { return [] }
         return stride(from: 0, to: bytes.count - reportLength + 1, by: reportLength).map {
             [UInt8](bytes[bytes.startIndex + $0 ..< bytes.startIndex + $0 + reportLength])
         }
     }
 
+    static let propMeters = fourCC(propertyPrefix + "m")
+
     /// The peak level (0...1) of each input, then each output, since the last read: as many as the
     /// model has (`channels` in all). Reading keeps the driver measuring for another second; nil if the
     /// driver has no meters, or the count isn't the one asked for.
     static func meters(_ dev: AudioObjectID, channels: Int) -> [Float]? {
-        guard let bytes = data(dev, propMeters), bytes.count == channels * MemoryLayout<Float32>.size else { return nil }
+        var addr = address(propMeters)
+        var data: Unmanaged<CFData>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
+        guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
+              let cf = data?.takeRetainedValue() else { return nil }
+        let bytes = cf as Data
+        guard bytes.count == channels * MemoryLayout<Float32>.size else { return nil }
         var peaks = [Float32](repeating: 0, count: channels)
         _ = peaks.withUnsafeMutableBytes { bytes.copyBytes(to: $0) }
         return peaks
@@ -206,7 +214,11 @@ enum SixtyDriver {
     /// The attached model's MIDI settings, or nil if the driver has none or they are another model's
     /// (a mixer of another model took its place since `pid` was read).
     static func midiSettings(_ dev: AudioObjectID, pid: Int) -> MidiSettings? {
-        guard let bytes = data(dev, propMidiSettings), bytes.count == MemoryLayout<SixtyMidiSettingsBlock>.size else { return nil }
+        var addr = address(propMidiSettings)
+        var data: Unmanaged<CFData>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
+        guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
+              let bytes = data?.takeRetainedValue() as Data?, bytes.count == MemoryLayout<SixtyMidiSettingsBlock>.size else { return nil }
         var block = SixtyMidiSettingsBlock()
         _ = withUnsafeMutableBytes(of: &block) { bytes.copyBytes(to: $0) }
         guard Int(block.model_pid) == pid else { return nil }
@@ -266,8 +278,8 @@ struct MidiSettings: Equatable {
     var clockReceive: Bool   // beat clock passes from the computer to the mixer
 }
 
-struct MixerState: Equatable {
-    var model: Model
+struct BoxState: Equatable {
+    var model: BoxModel
     var streaming: Bool
     var sampleRate: Int      // the device's rate: 48 kHz, the mixers' only rate
     var firmware: String
@@ -300,11 +312,11 @@ struct MixerState: Equatable {
 }
 
 enum PanelState: Equatable {
-    case driverMissing(Model?)  // the plug-in isn't loaded: nothing can reach the mixer (named if on USB)
-    case noMixer                // no Sixty-series mixer attached
-    case unlisted(Model)        // attached, but the driver lists no device for it
-    case bootloader(Model)      // attached, but in its firmware updater: no audio
-    case connected(MixerState)
+    case driverMissing(BoxModel?)  // the plug-in isn't loaded: nothing can reach the mixer (named if on USB)
+    case noBox                     // no Sixty-series mixer attached
+    case unlisted(BoxModel)        // attached, but the driver lists no device for it
+    case bootloader(BoxModel)      // attached, but in its firmware updater: no audio
+    case connected(BoxState)
 }
 
 /// A repeating timer on the main run loop in its common modes, so it keeps firing while a control is
@@ -316,12 +328,20 @@ func repeatingTimer(every interval: TimeInterval, _ body: @escaping @MainActor (
     return timer
 }
 
+/// A USB port's name, as printed on the mixer.
 func portName(_ port: Int) -> String {
     port == 1 ? "A" : port == 2 ? "B" : "?"
 }
 
+/// A sample rate as the window shows it: "44.1 kHz", "48 kHz"; "—" if not known.
 func rateName(_ hz: Int) -> String {
-    hz == 48000 ? "48 kHz" : hz == 0 ? "—" : String(format: "%.1f kHz", Double(hz) / 1000)
+    hz == 0 ? "—" : hz % 1000 == 0 ? "\(hz / 1000) kHz" : String(format: "%.1f kHz", Double(hz) / 1000)
+}
+
+/// A window of the app can be seen: not hidden, minimised or covered. What only a person looking needs waits for it.
+@MainActor
+func windowVisible() -> Bool {
+    NSApp.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) }
 }
 
 @MainActor
@@ -329,7 +349,7 @@ final class PanelModel: ObservableObject {
     /// What the window shows. refresh() sets them every half second; only a different value tells the window, which otherwise
     /// renders itself again each time [measured on the SL 2's panel: on a 2010 MacBook Air with macOS 12.7.6, the window's
     /// updates and layout took most of the panel's 39% of a core, 2026-12-17].
-    var state: PanelState = .noMixer { willSet { if newValue != state { objectWillChange.send() } } }
+    var state: PanelState = .noBox { willSet { if newValue != state { objectWillChange.send() } } }
     var driverVersion: String? { willSet { if newValue != driverVersion { objectWillChange.send() } } }
     /// A short-lived message about something the user just tried or the mixer just reported (shown with
     /// the warnings).
@@ -351,8 +371,8 @@ final class PanelModel: ObservableObject {
         timer = repeatingTimer(every: 0.5) { [weak self] in self?.refresh() }
     }
 
-    /// Show a notice for 5 s.
-    func show(_ text: String) {
+    /// Show a notice for 5 s, or until the next one.
+    private func show(_ text: String) {
         notice = text
         noticeGeneration += 1
         let generation = noticeGeneration
@@ -361,14 +381,14 @@ final class PanelModel: ObservableObject {
         }
     }
 
-    /// Read the mixer's reports queued for this app and tell the user of the ones that change what the
-    /// panel shows from outside it: a computer on the other port.
-    private func readReports(_ dev: AudioObjectID, _ model: Model) {
-        for report in SixtyDriver.reports(dev) {
+    /// Read the mixer's reports queued for this app and tell the user of those that change what the panel shows from outside
+    /// it: a computer coming to the other USB port or going (only on a model with two).
+    private func readReports(_ dev: AudioObjectID, _ model: BoxModel) {
+        for report in Driver.reports(dev) {
             switch report[0] {
-            case SixtyDriver.reportOtherCame:
+            case Driver.reportOtherCame:
                 show("A computer connected to the \(model.name)'s other USB port (\(portName(Int(report[5]) + 1))).")
-            case SixtyDriver.reportOtherGone:
+            case Driver.reportOtherGone:
                 show("The computer on the \(model.name)'s other USB port (\(portName(Int(report[5]) + 1))) disconnected.")
             default:
                 break
@@ -377,33 +397,33 @@ final class PanelModel: ObservableObject {
     }
 
     func refresh() {
-        driverVersion = SixtyDriver.driverVersion()
+        driverVersion = Driver.driverVersion()
         // No driver device: no mixer, a mixer the driver doesn't list, or no driver to list one.
-        guard let found = SixtyDriver.device(), let s = SixtyDriver.status(found.0) else {
+        guard let found = Driver.device(), let s = Driver.status(found.0) else {
             device = nil
-            let usb = SixtyDriver.mixerOnUSB()
-            if !SixtyDriver.pluginLoaded() { state = .driverMissing(usb?.model); return }
+            let usb = Driver.mixerOnUSB()
+            if !Driver.pluginLoaded() { state = .driverMissing(usb?.model); return }
             if let usb { state = usb.updater ? .bootloader(usb.model) : .unlisted(usb.model); return }
-            state = .noMixer
+            state = .noBox
             return
         }
         let (dev, listed) = found
         device = dev
         // The model the driver says is attached; the one its device UID names if the status hasn't one.
-        let model = SixtyDriver.model(pid: Int(s.model_pid)) ?? listed
+        let model = Driver.model(pid: Int(s.model_pid)) ?? listed
         // The bundle's version can't tell a debug build (make install DEBUG=1 replaces only the
         // binary in it); the running driver says so in its status.
         if s.debug_build != 0, let version = driverVersion { driverVersion = version + " (debug build)" }
         if s.boot_mode != 0 { state = .bootloader(model); return }
-        if s.connected == 0 { state = .noMixer; return }
-        readReports(dev, model)
+        if s.connected == 0 { state = .noBox; return }
+        if model.usbPorts > 1 { readReports(dev, model) }
         // Connected: collect what the panel shows.
         let rate = Double(s.sample_rate > 0 ? s.sample_rate : 48000)
         let serial = withUnsafeBytes(of: s.serial) { raw in
             String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
         }
         let known = s.version_maj != 0 || s.version_min != 0
-        state = holdingCounts(.connected(MixerState(
+        state = holdingCounts(.connected(BoxState(
             model: model,
             streaming: s.streaming != 0,
             sampleRate: Int(s.sample_rate),
@@ -413,13 +433,13 @@ final class PanelModel: ObservableObject {
             port: Int(s.port_a),
             otherPort: Int(s.port_b),
             fullSpeed: s.usb_link == 1,
-            outputLatencyMs: Double(SixtyDriver.latencyFrames(dev, kAudioObjectPropertyScopeOutput)) * 1000 / rate,
-            inputLatencyMs: Double(SixtyDriver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
-            input: s.in_safety_us == 0 ? nil : MixerState.InputHealth(
+            outputLatencyMs: Double(Driver.latencyFrames(dev, kAudioObjectPropertyScopeOutput)) * 1000 / rate,
+            inputLatencyMs: Double(Driver.latencyFrames(dev, kAudioObjectPropertyScopeInput)) * 1000 / rate,
+            input: s.in_safety_us == 0 ? nil : BoxState.InputHealth(
                 safetyUs: Int(s.in_safety_us), safetyAutoUs: Int(s.in_safety_auto_us), earlyRead: s.early_read,
                 hubs: Int(s.hub_depth), dropouts: s.in_dropouts, lost: Int(s.in_lost),
                 lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at))),
-            midi: SixtyDriver.midiSettings(dev, pid: model.pid),
+            midi: Driver.midiSettings(dev, pid: model.pid),
             simulated: s.simulated != 0,
             replay: s.simulated == UInt32(RANE_SIMULATED_REPLAY))))
     }
@@ -445,9 +465,9 @@ final class PanelModel: ObservableObject {
     }
 
     /// Change one MIDI setting (a SIXTY_MIDI_FIELD_*), then show the settings as the driver has them.
-    func setMidiSetting(_ field: Int, _ value: Int, _ model: Model) {
+    func setMidiSetting(_ field: Int, _ value: Int, _ model: BoxModel) {
         guard let dev = device else { return }
-        if !SixtyDriver.setMidiSetting(dev, pid: model.pid, field: field, value) {
+        if !Driver.setMidiSetting(dev, pid: model.pid, field: field, value) {
             show("The MIDI setting wasn't changed: the driver refused it.")
         }
         refresh()
@@ -455,10 +475,10 @@ final class PanelModel: ObservableObject {
 
     /// Change the input safety offset. CoreAudio sets the device up again with it (the window shows the
     /// mixer as gone for a moment).
-    func setInputSafety(_ us: Int, _ model: Model) {
+    func setInputSafety(_ us: Int, _ model: BoxModel) {
         guard let dev = device else { return }
         // Refused if an app started using the mixer since the window last looked: say so, for a while.
-        if !SixtyDriver.setInputSafety(dev, us) {
+        if !Driver.setInputSafety(dev, us) {
             show("The input safety offset wasn't changed: an app is using the \(model.name).")
             refresh()
             return
@@ -510,13 +530,13 @@ final class MeterModel {
     private func tick() {
         // Read the driver only while the window can be seen: once nothing reads them, the driver stops
         // measuring (after a second), so a hidden or minimised panel costs nothing.
-        guard NSApp.windows.contains(where: { $0.isVisible && $0.occlusionState.contains(.visible) }) else { return }
+        guard windowVisible() else { return }
         guard let found = source() else { return }
         let (dev, nIn, nOut) = found
         let count = nIn + nOut
         // A new model (or the first): start every meter at the floor.
         if levels.count != count { levels = Array(repeating: Self.meterFloorDb, count: count) }
-        let peaks = SixtyDriver.meters(dev, channels: count) ?? Array(repeating: 0, count: count)
+        let peaks = Driver.meters(dev, channels: count) ?? Array(repeating: 0, count: count)
         // A meter jumps up to a new peak and falls back fast, but not so fast that a short peak is gone
         // before it is drawn.
         let next = zip(levels, peaks).map { shown, peak in
@@ -701,8 +721,8 @@ struct PanelSection<Content: View, Header: View, Footer: View>: View {
 extension PanelSection where Header == EmptyView, Footer == EmptyView {
     init(@ViewBuilder content: () -> Content) { self.init(content: content, header: { EmptyView() }, footer: { EmptyView() }) }
 }
-extension PanelSection where Footer == EmptyView {
-    init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header) { self.init(content: content, header: header, footer: { EmptyView() }) }
+extension PanelSection where Header == Text, Footer == EmptyView {
+    init(_ title: String, @ViewBuilder content: () -> Content) { self.init(content: content, header: { Text(title) }, footer: { EmptyView() }) }
 }
 
 /// A row with a switch at the trailing edge, as a grouped form draws a toggle; macOS 12 would draw a checkbox.
@@ -779,7 +799,7 @@ struct PanelView: View {
                 Message(symbol: "exclamationmark.triangle", title: "Sixty-series driver not loaded",
                         text: (usb.map { "A \($0.name) is connected, but the driver isn't loaded. " } ?? "") +
                               "Install the Rane Sixty-series driver package, then open this app again.")
-            case .noMixer:
+            case .noBox:
                 Message(symbol: "cable.connector", title: "No Sixty-series mixer connected",
                         text: "Connect a Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight by USB.")
             case .unlisted(let mixer):
@@ -819,7 +839,7 @@ struct PanelView: View {
     static let columnWidth: CGFloat = 440
 
     @ViewBuilder
-    private func connected(_ mixer: MixerState) -> some View {
+    private func connected(_ mixer: BoxState) -> some View {
         VStack(spacing: 0) {
             if mixer.simulated { SimulatedBanner(replay: mixer.replay) }
             HStack(alignment: .top, spacing: 0) {
@@ -831,8 +851,8 @@ struct PanelView: View {
 
     /// The left column: the mixer, its USB ports, its audio settings and its MIDI settings.
     @ViewBuilder
-    private func mixerSections(_ mixer: MixerState) -> some View {
-        PanelSection {
+    private func mixerSections(_ mixer: BoxState) -> some View {
+        PanelSection("Rane \(mixer.model.name)") {
             LabeledRow("Status", value: mixer.streaming ? "Connected, streaming audio" : "Connected")
             // The firmware in red if it's older than the newest Rane released, with the newest version beside it.
             LabeledRow("Firmware") {
@@ -851,8 +871,6 @@ struct PanelView: View {
                 LabeledRow("USB", value: input.hubs == 0 ? "Connected directly" :
                                          input.hubs == 1 ? "Through 1 hub" : "Through \(input.hubs) hubs")
             }
-        } header: {
-            Text("Rane \(mixer.model.name)")
         }
         // The USB ports: which one this Mac is on and whether a computer is on the other, on a model with more than one.
         if mixer.model.usbPorts > 1 {
@@ -894,7 +912,7 @@ struct PanelView: View {
     /// one field each. The model table offers only the settings that change the model's MIDI: no channels
     /// on the Sixty-Two, whose MIDI keeps the channels the mixer sends on (plugin/SixtyModels.h).
     @ViewBuilder
-    private func midiSection(_ mixer: MixerState) -> some View {
+    private func midiSection(_ mixer: BoxState) -> some View {
         let m = mixer.model
         if (m.offersChannels || m.offersBeatClock), let midi = mixer.midi {
             PanelSection {
@@ -932,7 +950,7 @@ struct PanelView: View {
         channel == 0 ? "Off" : "\(channel)"
     }
     /// What the model's settings do to its MIDI (docs/SIXTY-MIDI.md, "Per model").
-    static func midiNote(_ m: Model) -> String {
+    static func midiNote(_ m: BoxModel) -> String {
         var note = ""
         if m.offersChannels {
             note += "The mixer's MIDI messages reach the computer on the channel from the mixer; Off stops them. Off as the channel to the mixer stops the computer's MIDI reaching it. "
@@ -945,13 +963,13 @@ struct PanelView: View {
 
     /// What the driver chooses with nothing set, as its status says: more on a USB controller whose input can't be read early.
     /// An older driver doesn't say, and chose 1.5 ms everywhere.
-    static func safetyDefault(_ input: MixerState.InputHealth) -> Int { input.safetyAutoUs > 0 ? input.safetyAutoUs : 1500 }
+    static func safetyDefault(_ input: BoxState.InputHealth) -> Int { input.safetyAutoUs > 0 ? input.safetyAutoUs : 1500 }
     /// The input safety offsets to choose from, with the current setting and the driver's own choice among them.
-    static func safetyChoices(_ input: MixerState.InputHealth) -> [Int] {
+    static func safetyChoices(_ input: BoxState.InputHealth) -> [Int] {
         Set([500, 1000, 1500, 2000, 3000, 4000, 8000, input.safetyUs, safetyDefault(input)]).sorted()
     }
     /// Below the default, input can drop out under load.
-    static func safetyNote(_ us: Int, _ input: MixerState.InputHealth) -> String {
+    static func safetyNote(_ us: Int, _ input: BoxState.InputHealth) -> String {
         us == safetyDefault(input) ? " (default)" : us < safetyDefault(input) ? " (not recommended)" : ""
     }
     static func ms(_ us: Int) -> String {
@@ -960,7 +978,7 @@ struct PanelView: View {
 
     /// What the panel warns about: a full-speed USB connection, input the driver couldn't
     /// read early, and input that was lost, or else came late.
-    static func warnings(_ mixer: MixerState) -> [String] {
+    static func warnings(_ mixer: BoxState) -> [String] {
         var w: [String] = []
         let name = mixer.model.name
         // At full speed the mixer can't carry audio.
@@ -994,7 +1012,7 @@ struct PanelView: View {
     private var outputsFooter: AttributedString {
         var text = AttributedString("The level of each channel the computer sends the mixer. ")
         var app = AttributedString("Audio MIDI Setup")
-        if let url = SixtyDriver.audioMIDISetup { app.link = url }
+        if let url = Driver.audioMIDISetup { app.link = url }
         text.append(app)
         text.append(AttributedString(" shows its audio device and its MIDI device."))
         return text
@@ -1005,14 +1023,14 @@ struct PanelView: View {
     private func inputsIdleNote(_ name: String) -> AttributedString {
         var text = AttributedString("Choose the \(name) as your input device in ")
         var pane = AttributedString("Sound Settings")
-        if let url = SixtyDriver.soundSettings { pane.link = url }
+        if let url = Driver.soundSettings { pane.link = url }
         text.append(pane)
         return text
     }
 
     /// The right column: any warnings, then the levels of the model's inputs and outputs.
     @ViewBuilder
-    private func levelSections(_ mixer: MixerState) -> some View {
+    private func levelSections(_ mixer: BoxState) -> some View {
         let warnings = (model.notice.map { [$0] } ?? []) + Self.warnings(mixer)
         if !warnings.isEmpty {
             PanelSection {

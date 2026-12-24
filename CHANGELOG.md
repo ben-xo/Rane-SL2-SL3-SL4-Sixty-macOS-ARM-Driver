@@ -110,6 +110,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - The driver's tools read the model table and the driver's facts from `plugin/SixtyModels.h`, their own copies gone: the Api frameworks (product ID, embedded firmware, device UID, vendor ID, properties), the passthrough, `sixtypanel` (which names a model by its row's title), `sixtydbg`, the MIDI driver, the test kit and `sixtysim`; `sixtyflash` checks its rows' names against the table's titles too. What each does is the same as before.
 - The Sixty Control Panel takes each model's name from its row's title, and the driver's vendor ID and device UIDs from `plugin/SixtyModels.h`, not copies of its own; its window is the same as before.
 - The Sixty Control Panel's notices with no mixer to show (no driver, no mixer, a mixer the driver doesn't list, one in its firmware updater) are drawn by the SL drivers' shared panel's Message view, which can also carry buttons and a narrower text; on screen only the title moves, by under a pixel.
+- The Sixty Control Panel's source uses the SL drivers' shared panel's names (Driver, BoxModel, BoxState, PanelState.noBox) and helpers (property codes from one prefix, each CFData property read where it is used, rateName, windowVisible, a section's title init); it reads the mixer's reports only on a model with two USB ports, as the shared panel does. The window is the same.
 
 ## [0.2.0] — 2026-12-17
 

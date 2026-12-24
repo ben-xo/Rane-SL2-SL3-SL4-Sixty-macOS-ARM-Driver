@@ -27,8 +27,8 @@ import SwiftUI
 /// The stand-in driver, its device and the mixer on USB.
 enum Standin {
     static var loaded = true                 // the driver's plug-in loaded in coreaudiod
-    static var listed: Model? = SixtyDriver.model(pid: 0x0017)   // the model whose device the driver lists; nil: none
-    static var onUSB: (model: Model, bcd: Int)?   // the mixer in the USB registry; nil: as listed, running its firmware
+    static var listed: BoxModel? = Driver.model(pid: 0x0017)   // the model whose device the driver lists; nil: none
+    static var onUSB: (model: BoxModel, bcd: Int)?   // the mixer in the USB registry; nil: as listed, running its firmware
     static var bootMode = false              // the listed mixer is in its firmware updater, as the driver's status says
     static var streaming = true
     static var firmware: (UInt32, UInt32) = (1, 11)
@@ -44,7 +44,7 @@ enum Standin {
         return Unmanaged.passRetained(withUnsafeBytes(of: &v) { Data($0) } as CFData)
     }
     /// The driver's status for the listed mixer, on USB 2 high speed, directly, at 48 kHz.
-    static func status(_ m: Model) -> RaneStatusPacket {
+    static func status(_ m: BoxModel) -> RaneStatusPacket {
         var p = RaneStatusPacket()
         p.model_pid = UInt32(m.pid)
         guard !bootMode else { p.boot_mode = 1; return p }
@@ -61,18 +61,18 @@ enum Standin {
         switch s {
         case kAudioHardwarePropertyTranslateUIDToDevice:
             let asked = q.map { $0.assumingMemoryBound(to: CFString.self).pointee as String }
-            return give(loaded && listed.map { SixtyDriver.deviceUIDPrefix + $0.uid } == asked ? deviceID : AudioObjectID(0), size, out)
+            return give(loaded && listed.map { Driver.deviceUIDPrefix + $0.uid } == asked ? deviceID : AudioObjectID(0), size, out)
         case kAudioHardwarePropertyTranslateBundleIDToPlugIn: return give(AudioObjectID(loaded ? 5 : 0), size, out)
         // The device's latency, 24 frames, and its safety offset, 72: 2.0 ms each way. Its stream's, which has the same
         // selector, none.
         case kAudioDevicePropertyLatency: return give(UInt32(o == streamID ? 0 : 24), size, out)
         case kAudioDevicePropertySafetyOffset: return give(UInt32(72), size, out)
         case kAudioDevicePropertyStreams: return give(streamID, size, out)
-        case SixtyDriver.propStatus:
+        case Driver.propStatus:
             guard o == deviceID, let m = listed else { return kAudioHardwareBadObjectError }
             return give(data(status(m)), size, out)
         // The listed model's MIDI settings, Rane's defaults, for a model that has some.
-        case SixtyDriver.propMidiSettings:
+        case Driver.propMidiSettings:
             guard o == deviceID, let m = listed, m.offersChannels || m.offersBeatClock else { return kAudioHardwareUnknownPropertyError }
             return give(data(SixtyMidiSettingsBlock(model_pid: UInt32(m.pid), channel_sets: 0, clock_sets: 0, s: SixtyMidiSettings(in_channel: 1, out_channel: 1, clock_send: 0, clock_receive: 1))), size, out)
         // No reports queued, and no meters.
@@ -91,7 +91,7 @@ func AudioObjectSetPropertyData(_ o: AudioObjectID, _ a: UnsafePointer<AudioObje
 /// The USB registry: the stand-in mixer, by the vendor ID and its product ID or alternate one, never this Mac's own devices.
 func IOServiceGetMatchingService(_ mainPort: mach_port_t, _ matching: NSDictionary?) -> io_service_t {
     guard let usb = Standin.onUSB ?? Standin.listed.map({ ($0, 0x0100) }), let match = matching as? [String: Any],
-          match["idVendor"] as? Int == SixtyDriver.vendorID, let pid = match["idProduct"] as? Int else { return 0 }
+          match["idVendor"] as? Int == Driver.vendorID, let pid = match["idProduct"] as? Int else { return 0 }
     return pid == usb.model.pid || (usb.model.altPID != 0 && pid == usb.model.altPID) ? Standin.service : 0
 }
 func IORegistryEntryCreateCFProperty(_ entry: io_registry_entry_t, _ key: CFString?, _ allocator: CFAllocator?,
@@ -114,7 +114,7 @@ enum ControlPanelTest {
         // The input safety offset menu on a USB 2 controller, where the driver chooses 6 ms: the same before a stream has judged
         // the early read (0) as after (3), and after a setting of 2 ms.
         func menu(_ setting: Int, _ early: UInt32, auto: Int = 6000) -> String {
-            let i = MixerState.InputHealth(safetyUs: setting, safetyAutoUs: auto, earlyRead: early, hubs: 0, dropouts: 0, lost: 0, lostAt: nil)
+            let i = BoxState.InputHealth(safetyUs: setting, safetyAutoUs: auto, earlyRead: early, hubs: 0, dropouts: 0, lost: 0, lostAt: nil)
             return PanelView.safetyChoices(i).map { PanelView.ms($0) + PanelView.safetyNote($0, i) }.joined(separator: ", ")
         }
         let ehci = "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (not recommended), 2 ms (not recommended), 3 ms (not recommended), 4 ms (not recommended), 6 ms (default), 8 ms"
@@ -123,13 +123,13 @@ enum ControlPanelTest {
         check("  after a setting of 2 ms", menu(2000, 0), ehci)
         check("on any other controller", menu(1500, 1, auto: 1500),
               "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (default), 2 ms, 3 ms, 4 ms, 8 ms")
-        let older = MixerState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, dropouts: 0, lost: 0, lostAt: nil)
+        let older = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 0, earlyRead: 1, hubs: 1, dropouts: 0, lost: 0, lostAt: nil)
         check("from a driver too old to say: 1.5 ms is the default", PanelView.safetyNote(1500, older), " (default)")
         // What it warns of, for the Sixty-Four the stand-in driver lists, with the input health given in place of its status's.
         let m = PanelModel()
         func warned(safety: Int, auto: Int, early: UInt32, dropouts: UInt64 = 0, lost: Int = 0, at: Date? = nil) -> String {
             guard case .connected(var mixer) = m.state else { return "no mixer" }
-            mixer.input = MixerState.InputHealth(safetyUs: safety, safetyAutoUs: auto, earlyRead: early, hubs: 0, dropouts: dropouts,
+            mixer.input = BoxState.InputHealth(safetyUs: safety, safetyAutoUs: auto, earlyRead: early, hubs: 0, dropouts: dropouts,
                                                  lost: lost, lostAt: at)
             return PanelView.warnings(mixer).joined(separator: " | ")
         }
@@ -243,12 +243,12 @@ enum ControlPanelTest {
         // The Sound Settings link: System Settings' Sound pane from macOS 13, System Preferences' on macOS 12.
         let pane: String
         if #available(macOS 13, *) { pane = "x-apple.systempreferences:com.apple.Sound-Settings.extension" } else { pane = "x-apple.systempreferences:com.apple.preference.sound" }
-        check("the Sound Settings link on this macOS", SixtyDriver.soundSettings?.absoluteString ?? "none", pane)
+        check("the Sound Settings link on this macOS", Driver.soundSettings?.absoluteString ?? "none", pane)
         // The macOS 12 views (Legacy), which a newer Mac doesn't otherwise run: System Preferences' Sound pane, and the window
         // drawn with its own layout (the sections a plain stack, each row an HStack), as tall as the macOS 13 one or taller.
         let drawn13 = render()
         Legacy.views = true
-        check("macOS 12: the Sound pane's link", SixtyDriver.soundSettings?.absoluteString ?? "none", "x-apple.systempreferences:com.apple.preference.sound")
+        check("macOS 12: the Sound pane's link", Driver.soundSettings?.absoluteString ?? "none", "x-apple.systempreferences:com.apple.preference.sound")
         let drawn12 = render()
         check("macOS 12: the window drawn with its own layout",
               drawn12.map { $0.pixelsWide > 200 && $0.pixelsHigh > 200 && $0.pixelsHigh != drawn13?.pixelsHigh ? "drawn" : "\($0.pixelsWide) x \($0.pixelsHigh)" } ?? "not drawn", "drawn")
@@ -260,13 +260,13 @@ enum ControlPanelTest {
         Legacy.views = false
         // With no device from the driver: why not, from whether its plug-in is loaded and what is on USB; with one, the model
         // its device's UID names, in its firmware updater if its status says so.
-        let two = SixtyDriver.model(pid: 0x0009)!
-        let states: [(String, Bool, Model?, (Model, Int)?, Bool, String)] = [
+        let two = Driver.model(pid: 0x0009)!
+        let states: [(String, Bool, BoxModel?, (BoxModel, Int)?, Bool, String)] = [
             ("the driver not loaded, no mixer on USB", false, nil, nil, false, "driverMissing(none)"),
             ("the driver not loaded, a Sixty-Two on USB", false, nil, (two, 0x0100), false, "driverMissing(Sixty-Two)"),
             ("the driver loaded, a Sixty-Two on USB it doesn't list", true, nil, (two, 0x0100), false, "unlisted(Sixty-Two)"),
             ("  in its firmware updater", true, nil, (two, 0x9900), false, "bootloader(Sixty-Two)"),
-            ("the driver loaded, no mixer", true, nil, nil, false, "noMixer"),
+            ("the driver loaded, no mixer", true, nil, nil, false, "noBox"),
             ("a Sixty-Two listed, its status in the updater", true, two, nil, true, "bootloader(Sixty-Two)"),
         ]
         for (what, loaded, listed, usb, boot, want) in states {
@@ -276,18 +276,18 @@ enum ControlPanelTest {
         // Each model listed: shown as connected, with its MIDI settings where it has some (the Sixty-One's and Sixty-Eight's
         // channels, the Sixty-Two's and Sixty-Four's beat clock).
         (Standin.loaded, Standin.onUSB, Standin.bootMode) = (true, nil, false)
-        for model in SixtyDriver.models {
+        for model in Driver.models {
             Standin.listed = model
             check("a \(model.name) listed", named(PanelModel().state), "connected(\(model.name), MIDI settings)")
         }
-        Standin.listed = SixtyDriver.model(pid: 0x0017)
+        Standin.listed = Driver.model(pid: 0x0017)
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
     /// The state, as the checks name it: its case and its model.
     static func named(_ state: PanelState) -> String {
         switch state {
         case .driverMissing(let m): return "driverMissing(\(m?.name ?? "none"))"
-        case .noMixer: return "noMixer"
+        case .noBox: return "noBox"
         case .unlisted(let m): return "unlisted(\(m.name))"
         case .bootloader(let m): return "bootloader(\(m.name))"
         case .connected(let mixer): return "connected(\(mixer.model.name), \(mixer.midi == nil ? "no MIDI settings" : "MIDI settings"))"
