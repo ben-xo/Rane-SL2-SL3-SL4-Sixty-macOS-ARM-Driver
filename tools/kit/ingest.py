@@ -11,7 +11,7 @@ silicon or Intel, the USB port and hub depth, the driver build), never the teste
 the checks of what is built.
 
 It only reads: the zip, the document and the schema (tools/kit/results.schema.json, checked first). It
-changes no file: the maintainer makes each change, citing the issue (docs/COMMUNITY-TESTING.md, section 5).
+changes no file: the maintainer makes each change, citing the issue (docs/COMMUNITY-TESTING.md, section 7).
 A simulated run is refused unless --allow-simulated, which make kittest uses: the kit's own simulation
 (sixtykit --simulate), and a run against a debug driver's simulated mixer (sixtysim, docs/SIMULATOR.md), whose
 results say "simulated": true and name the simulator in their config. A run against a replay of another run's

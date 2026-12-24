@@ -1,81 +1,24 @@
-# Community testing
+# Testing the Sixty-series driver: how you can help <!-- per-device: the driver -->
+
+<!-- per-device { -->
+If you have a Sixty-One, Sixty-Two, Sixty-Two Z, Sixty-Four or Sixty-Eight, the test kit in the download checks the
+driver on yours and asks you a few short questions. You send back one zip file. Every answer settles a question in
+`docs/OPEN-QUESTIONS.md`, the test kit's specification; `docs/TO-TEST.md` lists what is still to be tested, by model.
 
 **Status: built, and run on a Sixty-Four** with 0.1.1's driver and test kit (#8; `PLAN.md`, "Measured so far", has
-what it answered). What is left to test, by model, is in `docs/TO-TEST.md`. Ben approved this design on 2026-12-03
-(section 7 gives his answers). Owners test this driver on their mixers. This is how their testing is made safe, quick,
-and useful to us: the diagnostic (section 1), the issue forms (section 2),
-the test script (section 3) and the test kit that runs it (section 8).
+what it answered). Ben approved this design on 2026-12-03 (section 7 gives his answers). This page is also how the
+testing is made safe, quick and useful to us: the test script and what a tester is never asked (section 1), the issue
+forms (section 5), the diagnostic (section 6) and the test kit that runs the script (section 8).
+<!-- } -->
 
-What the testing has to answer, one question per ID, is in `docs/OPEN-QUESTIONS.md`, the test kit's specification.
+**Never test before a gig.** Keep the mixer's master, booth and headphone levels low. The kit plays quiet
+tones.
 
-## 1. The diagnostic: one command, one file
+## 1. What we want to find out, and why
 
-A tester double-clicks `Diagnostic-Capture.command` (the diagnostic,
-for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report; English only,
-`docs/LOCALISATION.md`) in the download, which runs the download's copy, so it
-works before the driver is installed. It is `tools/kit/sixtydiag.sh`, beside the test kit, which runs it too; the
-package doesn't install either (Ben, 2026-12-24). It needs no `sudo`, sends nothing to the mixer except the read-only queries `sixtydump` already makes, and
-writes one plain-text file to the Desktop: `rane-sixty-diagnostic-<date>-<time>.txt`. It then says to drag it
-into the GitHub issue, and `Diagnostic-Capture.command` opens a Finder window with the file selected, as the test
-kit does with its zip. It is the SL drivers' diagnostic, one body for the four (`tools/shared.txt`), with the
-Sixty-series' sections in its device block: the firmware first, and before the logs `sixtypanel channels`,
-`sixtydump`, the driver's devices and SYS-08's.
-
-**What it collects:**
-- first, the firmware: the mixer's model, whether it runs its firmware or its updater (bcdDevice), and the
-  version and build stamp it answers to `0x01` (through `sixtydump`, so only with the driver installed), with
-  Rane's last for the model (`docs/OPEN-QUESTIONS.md`, FW, "Firmware in the field");
-- macOS version and build, Apple silicon or Intel, and the Mac's model identifier (e.g. `Mac14,2`);
-- this driver's installed version, and which of Rane's own Sixty components are still installed;
-- for the Sixty-series USB devices only (vendor `0x1cc5`, a Sixty product ID): product ID, bcdDevice
-  (firmware or updater), strings, link speed, and the interfaces the USB registry lists (the endpoints'
-  own descriptors aren't in the registry, and reading them would mean opening the device);
-- the USB path to the mixer, from the registry: direct or through hubs, each hub by its vendor and product ID
-  (never its name) and speed, the location IDs, and the Mac's USB controller by its driver's class;
-- `sixtypanel`'s version, `sixtypanel status` and `sixtypanel channels`, and `sixtydump`'s firmware version;
-- this driver's CoreAudio device (name, rate, channels, latency and safety offsets) and CoreMIDI device
-  (name, endpoints, online state);
-- the process that hosts the driver (its own on macOS 27, "Core Audio Driver (SixtyDevice.driver)", or
-  coreaudiod: SYS-09), with other drivers' hosts only counted;
-- the driver's own log for the last 24 hours, or since `--since TIME` (subsystem `com.rane.sixty` only, its last
-  3000 lines), and what its host process logged beyond it in that time: errors and faults, lines about USB and IOKit, and the sandbox's refusals
-  of anything it asked (when coreaudiod hosts it, only lines that name the driver);
-- whether Serato DJ Pro is installed, and its version number;
-- for SYS-08: Rane's own MIDI plug-ins and MIDIServer's architectures, whether CoreMIDI lists a Rane
-  device (with the test kit beside it), and MIDIServer's log lines that name a Rane plug-in, over the same time.
-- last, how long the report took to collect (`== Run time`, to the hundredth of a second), for the times the
-  texts give (`docs/PHRASES.md`, section 2).
-
-**What it never collects:**
-- user names, the computer's name, or anything else from the home folder: home paths are replaced with `~`;
-- serial numbers, the Mac's or any USB device's;
-- other audio or MIDI devices' names, or other drivers': only a count; a hub only by its vendor and product ID;
-- network details;
-- Serato's library, crates, history or logs, or any other app's files.
-
-## 2. Issue templates
-
-One GitHub issue form per model (`Sixty-One`, `Sixty-Two` / `Sixty-Two Z`, `Sixty-Four`, `Sixty-Eight`), in
-`.github/ISSUE_TEMPLATE`. Each has the model's own test steps (section 3) as pass / fail / didn't try, and asks
-for:
-- the USB connection: direct or through a hub (a dock, or an adapter with more than one port, counts as one, as it
-  has a hub inside), or not sure, and port A or B on the two-port models. The answer is only a hint: the kit's file
-  and the diagnostic record the actual USB path from the registry;
-- what went wrong, in the tester's words, naming a channel by its place from the left and its label;
-- how the test kit ended, by its last lines (done, done without the driver, stopped early, the diagnostic saved
-  instead, or it didn't end);
-- one file, required: the one the kit's last lines named, its results zip (which holds the diagnostic) or, if it
-  couldn't test the mixer, the diagnostic it saved (section 8); with a box ticked to say they have read it, and
-  another, required, to say the results are from a real mixer, not the simulator (`docs/SIMULATOR.md`);
-- whether the tester wants to be credited by GitHub handle.
-
-A separate "something else" form takes everything that doesn't fit. Blank issues are off. The forms are
-English only: maintainers read them (`docs/LOCALISATION.md`, section 4).
-
-## 3. The test script, per model
-
-One page per model, in this order, so that each step needs only what the ones before it did. Every step
-says what it proves. The test kit (section 8) runs these steps, with the questions of
+<!-- per-device { -->
+**The test script, per model.** One page per model, in this order, so that each step needs only what the ones before
+it did. Every step says what it proves. The test kit (section 8) runs these steps, with the questions of
 `docs/OPEN-QUESTIONS.md` each answers placed in them, in its own order: every automatic part first, then the
 steps that need the tester, grouped by where the tester is.
 
@@ -114,48 +57,9 @@ steps that need the tester, grouped by where the tester is.
 8. **Uninstall.** The diagnostic then reports that nothing of the driver is installed. This proves a
    clean uninstall.
 
-## 4. Installing and uninstalling a pre-release safely
+**What can and can't be asked of a tester.**
 
-- Test builds are GitHub **pre-releases** (`docs/RELEASING.md`). Their notes say, first, that it is a test
-  build, and link to the test page.
-- **Never test before a gig.** Nor install a test build on a Mac you can't afford to have misbehave. Installing restarts
-  macOS's audio and MIDI services, which interrupts every app using sound.
-- **macOS blocks the first command a tester opens**, because the download isn't notarized. Unzipping a
-  downloaded zip passes its quarantine to every file in it, and Gatekeeper rejects each command ("no usable
-  signature") and the pkg [measured: a quarantined copy of the zip, `ditto -x -k`, `spctl -a`, macOS 27.0.1].
-  On macOS 15 and later the right-click → Open override is gone [read: Apple's Mac User Guide for macOS 15,
-  "Open a Mac app from an unknown developer"]. What the tester sees [measured: a quarantined copy of the
-  download's `Diagnostic-Capture.command`, macOS 27, British English, 2026-12-04]: a dialog, "“…command” Not
-  Opened", with "Done" and "Move to Bin" ("Move to Trash" in US English); then, in System Settings → Privacy &
-  Security, "Open Anyway"; then a second dialog, "Open “…command”?", with "Move to Bin", "Open Anyway" and
-  "Done"; "Open Anyway" runs it in Terminal. No password was asked that time, so the steps say "if asked". Only
-  the first command needs it: `Install.command` clears the quarantine from the whole folder (`xattr -cr`),
-  leaving none [measured: the same copy], and a Spanish twin runs its English command through `/bin/bash`,
-  which Gatekeeper doesn't check [inferred]. The Spanish names ("Ajustes del Sistema", "Privacidad y
-  seguridad", "Abrir igualmente") are [inferred] until a person has seen them, so `LEEME.txt` names no dialog
-  button but "Abrir igualmente". `README.txt` ("IF MACOS BLOCKS IT"), `LEEME.txt` ("SI MACOS LO BLOQUEA") and the release notes give the
-  steps.
-- The installer removes Rane's own Sixty driver. On Apple silicon that driver never worked. On an Intel Mac
-  that still runs it, the tester should keep Rane's installer, to put it back.
-- `Uninstall.command` (`Español/Desinstalar.command`) removes everything the package installed, which was checked on a Mac
-  on 2026-12-03. The diagnostic confirms it afterwards.
-
-## 5. How results flow back
-
-- A maintainer reads each report and turns it into facts, recorded where the code or docs need them:
-  - `docs/SIXTY-*.md`;
-  - the channel names in `plugin/SixtyModels.h`;
-  - PLAN.md's section 9.
-- Each fact is tagged [measured], with the test configuration: the model, firmware, macOS, Apple silicon
-  or Intel, the USB port and hub depth, and the driver build. Never the tester's name, handle, or
-  anything about their setup beyond that. This is the rule the SL drivers already follow.
-- Each change cites the issue number. Testers are credited by GitHub handle only if they ask to be.
-- `tools/kit/ingest.py` reads a results zip and lists each answer with its "Used in" places and a draft of
-  its tag (section 8); the maintainer makes each change by hand.
-
-## 6. What can and can't be asked of a tester
-
-**Safe to ask for:**
+Safe to ask for:
 - installing and uninstalling;
 - plugging and unplugging the mixer, and sleeping the Mac;
 - the control panel, `sixtypanel` (status, channels, MIDI settings), `sixtydump`, the diagnostic and the
@@ -165,7 +69,7 @@ steps that need the tester, grouped by where the tester is.
 - the loopback test;
 - Serato DJ Pro 2.5.5.
 
-**Never asked, in any test page, issue reply or script:**
+Never asked, in any test page, issue reply or script:
 - `sixtyflash` in any form, not even its read-only `--check`, or any firmware update: a tester is never asked to run
   a flasher (`AGENTS.md`, "Safety first"), and one writes to a mixer only as a step in an approved run plan, which
   only a maintainer makes;
@@ -179,12 +83,187 @@ steps that need the tester, grouped by where the tester is.
 
 A firmware update, and recovery from an interrupted one, will be tried only by a maintainer, on a mixer
 we're prepared to risk.
+<!-- } -->
 
-## 7. Decisions
+## 2. Before you start
 
-Ben's answers to this design's questions (2026-12-03):
+You need:
+- the mixer (a Sixty-One, Sixty-Two, Sixty-Two Z, Sixty-Four or Sixty-Eight), connected to the Mac by USB; <!-- per-device: the box -->
+- the driver installed from the same download (`Install.command`, or `Español/Instalar.command`); <!-- per-device: the version the kit needs -->
+- headphones or speakers on the mixer, turned down;
+- Serato DJ Pro 2.5.5, only if you use it. The kit opens it for that step, and never closes it.
+- for the Serato step, a turntable or CD player with Serato timecode. <!-- per-device: timecode -->
 
-1. **Issue forms:** one per model, plus a catch-all (section 2).
+<!-- per-device { -->
+**Installing and uninstalling a test build safely.**
+- Test builds are GitHub **pre-releases** (`docs/RELEASING.md`). Their notes say, first, that it is a test
+  build, and link to the test page.
+- **Never test before a gig.** Nor install a test build on a Mac you can't afford to have misbehave. Installing restarts
+  macOS's audio and MIDI services, which interrupts every app using sound.
+- The installer removes Rane's own Sixty driver. On Apple silicon that driver never worked. On an Intel Mac
+  that still runs it, the tester should keep Rane's installer, to put it back.
+- `Uninstall.command` (`Español/Desinstalar.command`) removes everything the package installed, which was checked on a Mac
+  on 2026-12-03. The diagnostic confirms it afterwards.
+
+<!-- } -->
+## 3. Running the test kit
+
+1. Open the download's `Rane-Sixty-Installer` folder and double-click **`Test-Kit.command`** (in Spanish, <!-- per-device: the folder -->
+   **`Español/Pruebas.command`**). If macOS blocks it, `README.txt`'s "IF MACOS BLOCKS IT" (in Spanish,
+   `LEEME.txt`'s "SI MACOS LO BLOQUEA") gives the steps.
+2. A Terminal window opens. The kit speaks English, or Spanish when run from `Español/Pruebas.command`.
+3. First it checks things by itself. You don't need to do anything yet.
+4. Then it asks you short questions, one at a time. Each starts with `>>>`, and the line under it says how
+   long it waits. Type your answer and press Return. **Type x and press Return to skip a question or a step.** A question you <!-- per-device: how to skip -->
+   skip, or don't answer in time, is marked SKIP: that's fine.
+   A step that waits for something you do at the mixer (an unplug, a control moved) ends by itself once it sees it. <!-- per-device: how to skip -->
+5. At the end it writes **one zip on your Desktop**, named `rane-sixty-results-<model>-<date>.zip`, and opens a Finder <!-- per-device: the zip's name -->
+   window with the zip selected.
+
+If you close the window or press Control-C, the kit stops. Run `Test-Kit.command` again and it carries on from the step it stopped in, and writes the zip at the end. <!-- per-device: stopping -->
+
+## 4. What each step asks, and what to expect
+
+<!-- per-device { -->
+| Part | What you'll see or do | What's normal |
+|---|---|---|
+| Automatic checks | "Automatic checks: nothing to do yet (about 2 min)": no cables, MIDI, a stream starting, the diagnostic taken before installing. You can walk away | Each step ends with one line: `PASS`, `FAIL`, `SKIP` or `DONE`. A `FAIL` line says what went wrong |
+| At the Mac: Serato DJ Pro 2.5.5 (only if it's installed) | Quit Serato if it's open; the kit then opens 2.5.5 (open it yourself if macOS doesn't within a minute). Type whether it offers a driver, which deck numbering you use, whether timecode works on each deck, whether the controls work, and the BPM; then quit Serato | Serato finds the mixer without offering Rane's driver |
+| At the mixer | Set up the loopback: the leftmost channel's selector on the position that plays USB 1-2 from the Mac, its fader up, to the record bus (no cable). The kit measures through it by itself, then asks you to set the channel back. Then read off the mixer any label the kit asks about, move each control, say which channel shows each tone, and play a source into each channel | A control step ends by itself once the control has moved and then been still for 3 s |
+| The physical steps | Unplug and replug the mixer, idle and while a stream runs (on the Sixty-Four once more, for its handshake), sleep and wake the Mac, and move the cable between USB jacks A and B; then the optional steps for testers with more gear | The mixer comes back each time |
+| To finish | An optional reinstall; the kit then reads the whole run's log and MIDI and takes the diagnostic by itself; then an optional uninstall | — |
+
+Every control and jack is named by the text printed on your mixer, and a channel by its place from the left and its
+labels.
+<!-- } -->
+
+## 5. Sending the results
+
+1. Open a new issue on GitHub: <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose> <!-- per-device: the issues link -->
+   and choose your model's test report: **Sixty-One**, **Sixty-Two / Sixty-Two Z**, **Sixty-Four** or **Sixty-Eight test report**. (You need a free GitHub account.) <!-- per-device: the form -->
+2. Fill in the short form: your setup, and anything you noticed.
+3. Drag the zip from your Desktop into the form's box for it, and submit.
+
+Double-click **`Diagnostic-Capture.command`** (English only) for when something's wrong: no questions, one text
+file on your Desktop to attach to a Bug report. It writes `rane-sixty-diagnostic-<date>-<time>.txt` and opens a Finder <!-- per-device: the diagnostic's file -->
+window with it selected. Open a **Bug report** issue, say what happened, and attach that file. <!-- per-device: the diagnostic's file -->
+
+<!-- per-device { -->
+**The issue forms.** One GitHub issue form per model (`Sixty-One`, `Sixty-Two` / `Sixty-Two Z`, `Sixty-Four`,
+`Sixty-Eight`), in `.github/ISSUE_TEMPLATE`. Each has the model's own test steps (section 1) as pass / fail / didn't
+try, and asks for:
+- the USB connection: direct or through a hub (a dock, or an adapter with more than one port, counts as one, as it
+  has a hub inside), or not sure, and port A or B on the two-port models. The answer is only a hint: the kit's file
+  and the diagnostic record the actual USB path from the registry;
+- what went wrong, in the tester's words, naming a channel by its place from the left and its label;
+- how the test kit ended, by its last lines (done, done without the driver, stopped early, the diagnostic saved
+  instead, or it didn't end);
+- one file, required: the one the kit's last lines named, its results zip (which holds the diagnostic) or, if it
+  couldn't test the mixer, the diagnostic it saved (section 8); with a box ticked to say they have read it, and
+  another, required, to say the results are from a real mixer, not the simulator (`docs/SIMULATOR.md`);
+- whether the tester wants to be credited by GitHub handle.
+
+A separate form, "Bug report", takes everything that doesn't fit. Blank issues are off. The forms are
+English only: maintainers read them (`docs/LOCALISATION.md`, section 4).
+
+<!-- } -->
+## 6. What the zip holds, and what it never holds
+
+The zip holds:
+- `results.json`: one record per question ID, the checks and the test configuration; <!-- per-device: the setup -->
+  `summary.txt`, the same for you to read; the raw captures (the mixer's reports and MIDI with their times, everything <!-- per-device: the setup -->
+  the kit sent, short WAV clips, the registry and device dumps); and the driver's log (`driver-log.txt`), scrubbed; <!-- per-device: the setup -->
+- the times, in `results.json` and `summary.txt`: how long each step took, and the whole run and the steps for you; <!-- per-device: the times -->
+- the diagnostic (`diagnostic.txt`): the mixer's firmware, which of the driver's and Rane's files are installed, the mixer's USB details, `sixtypanel`'s <!-- per-device: the panel -->
+  status, the USB hubs between it and the Mac (by their IDs), the process that runs the driver, Serato DJ Pro's
+  version, the driver's log and that process's errors during the run, and how long the diagnostic took.
+
+It never holds your name, your Mac's name, its serial number, anything from your home folder (a path there
+becomes `~`), the mixer's serial number (only "RH.01.00", which every Sixty-series mixer has, or "other"), other devices' <!-- per-device: the serial -->
+names, or network details. Read the files before you attach them: they are plain text, but for the WAV clips (`captures/*.wav`: a quarter of a second of every input channel), which are sound. <!-- per-device: what the files are -->
+
+<!-- per-device { -->
+The layout, versioned, is `docs/KIT-RESULTS.md`.
+
+**The diagnostic: one command, one file.** A tester double-clicks `Diagnostic-Capture.command` (the diagnostic,
+for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report; English only,
+`docs/LOCALISATION.md`) in the download, which runs the download's copy, so it
+works before the driver is installed. It is `tools/kit/sixtydiag.sh`, beside the test kit, which runs it too; the
+package doesn't install either (Ben, 2026-12-24). It needs no `sudo`, sends nothing to the mixer except the read-only queries `sixtydump` already makes, and
+writes one plain-text file to the Desktop: `rane-sixty-diagnostic-<date>-<time>.txt`. It then says to drag it
+into the GitHub issue, and `Diagnostic-Capture.command` opens a Finder window with the file selected, as the test
+kit does with its zip. It is the SL drivers' diagnostic, one body for the four (`tools/shared.txt`), with the
+Sixty-series' sections in its device block: the firmware first, and before the logs `sixtypanel channels`,
+`sixtydump`, the driver's devices and SYS-08's.
+
+What it collects:
+- first, the firmware: the mixer's model, whether it runs its firmware or its updater (bcdDevice), and the
+  version and build stamp it answers to `0x01` (through `sixtydump`, so only with the driver installed), with
+  Rane's last for the model (`docs/OPEN-QUESTIONS.md`, FW, "Firmware in the field");
+- macOS version and build, Apple silicon or Intel, and the Mac's model identifier (e.g. `Mac14,2`);
+- this driver's installed version, and which of Rane's own Sixty components are still installed;
+- for the Sixty-series USB devices only (vendor `0x1cc5`, a Sixty product ID): product ID, bcdDevice
+  (firmware or updater), strings, link speed, and the interfaces the USB registry lists (the endpoints'
+  own descriptors aren't in the registry, and reading them would mean opening the device);
+- the USB path to the mixer, from the registry: direct or through hubs, each hub by its vendor and product ID
+  (never its name) and speed, the location IDs, and the Mac's USB controller by its driver's class;
+- `sixtypanel`'s version, `sixtypanel status` and `sixtypanel channels`, and `sixtydump`'s firmware version;
+- this driver's CoreAudio device (name, rate, channels, latency and safety offsets) and CoreMIDI device
+  (name, endpoints, online state);
+- the process that hosts the driver (its own on macOS 27, "Core Audio Driver (SixtyDevice.driver)", or
+  coreaudiod: SYS-09), with other drivers' hosts only counted;
+- the driver's own log for the last 24 hours, or since `--since TIME` (subsystem `com.rane.sixty` only, its last
+  3000 lines), and what its host process logged beyond it in that time: errors and faults, lines about USB and IOKit, and the sandbox's refusals
+  of anything it asked (when coreaudiod hosts it, only lines that name the driver);
+- whether Serato DJ Pro is installed, and its version number;
+- for SYS-08: Rane's own MIDI plug-ins and MIDIServer's architectures, whether CoreMIDI lists a Rane
+  device (with the test kit beside it), and MIDIServer's log lines that name a Rane plug-in, over the same time.
+- last, how long the report took to collect (`== Run time`, to the hundredth of a second), for the times the
+  texts give (`docs/PHRASES.md`, section 2).
+
+What it never collects:
+- user names, the computer's name, or anything else from the home folder: home paths are replaced with `~`;
+- serial numbers, the Mac's or any USB device's;
+- other audio or MIDI devices' names, or other drivers': only a count; a hub only by its vendor and product ID;
+- network details;
+- Serato's library, crates, history or logs, or any other app's files.
+
+<!-- } -->
+## 7. For maintainers: reading results
+
+<!-- per-device { -->
+**How results flow back.**
+- A maintainer reads each report and turns it into facts, recorded where the code or docs need them:
+  - `docs/SIXTY-*.md`;
+  - the channel names in `plugin/SixtyModels.h`;
+  - PLAN.md's section 9.
+- Each fact is tagged [measured], with the test configuration: the model, firmware, macOS, Apple silicon
+  or Intel, the USB port and hub depth, and the driver build. Never the tester's name, handle, or
+  anything about their setup beyond that. This is the rule the SL drivers already follow.
+- Each change cites the issue number. Testers are credited by GitHub handle only if they ask to be.
+- `tools/kit/ingest.py` reads a results zip and lists each answer with its "Used in" places and a draft of
+  its tag (section 8); the maintainer makes each change by hand.
+- The firmware each report's mixer runs goes in `docs/TESTING-STATUS.md`, "Firmware seen in test reports".
+
+**macOS blocks the first command a tester opens**, because the download isn't notarized. Unzipping a
+downloaded zip passes its quarantine to every file in it, and Gatekeeper rejects each command ("no usable
+signature") and the pkg [measured: a quarantined copy of the zip, `ditto -x -k`, `spctl -a`, macOS 27.0.1].
+On macOS 15 and later the right-click → Open override is gone [read: Apple's Mac User Guide for macOS 15,
+"Open a Mac app from an unknown developer"]. What the tester sees [measured: a quarantined copy of the
+download's `Diagnostic-Capture.command`, macOS 27, British English, 2026-12-04]: a dialog, "“…command” Not
+Opened", with "Done" and "Move to Bin" ("Move to Trash" in US English); then, in System Settings → Privacy &
+Security, "Open Anyway"; then a second dialog, "Open “…command”?", with "Move to Bin", "Open Anyway" and
+"Done"; "Open Anyway" runs it in Terminal. No password was asked that time, so the steps say "if asked". Only
+the first command needs it: `Install.command` clears the quarantine from the whole folder (`xattr -cr`),
+leaving none [measured: the same copy], and a Spanish twin runs its English command through `/bin/bash`,
+which Gatekeeper doesn't check [inferred]. The Spanish names ("Ajustes del Sistema", "Privacidad y
+seguridad", "Abrir igualmente") are [inferred] until a person has seen them, so `LEEME.txt` names no dialog
+button but "Abrir igualmente". `README.txt` ("IF MACOS BLOCKS IT"), `LEEME.txt` ("SI MACOS LO BLOQUEA") and the release notes give the
+steps.
+
+**Decisions.** Ben's answers to this design's questions (2026-12-03):
+
+1. **Issue forms:** one per model, plus a catch-all (section 5).
 2. **Packaged tests:** the download carries a double-click test kit, `Test-Kit.command` (`Español/Pruebas.command`), which runs
    the download's `sixtykit` (`tools/kit/`), the loopback test among its steps (section 8): no tester builds anything.
 3. **Language:** everything the diagnostic and the test kit tell and ask the user is in English or Spanish,
@@ -207,7 +286,7 @@ What it has measured is in `PLAN.md`, "Measured so far", and what is left to tes
   the early capture read, stale audio at stream start, a 30 s glitch test, every click found at each buffer
   size, the replugs and the sleep, and the uninstall. Each check is a pass, fail or skip in the results.
 - **It gathers what is still open**: every `auto:` and `guided:` question in `docs/OPEN-QUESTIONS.md` has a
-  step that answers it, placed where it belongs in section 3's order (the "Kit step" column there names
+  step that answers it, placed where it belongs in section 1's order (the "Kit step" column there names
   it). Every `unsafe:` and `none:` question is recorded "not asked", with the reason, and stays open.
 
 **How it runs** (review lens 36; `docs/TEST-DESIGN.md`: physical test steps respect the tester's time).
@@ -330,7 +409,7 @@ reads `summary.txt` before attaching the zip to the model's issue form.
   is in its firmware updater or under its alternate USB identity; the zip is still written, and the failed check
   "a Sixty-series mixer, running its firmware, alone on USB" says why;
 - no `sudo`, and no debug build;
-- section 1's privacy rules: home paths become `~`; no user or host name, serial number, unique ID or other
+- section 6's privacy rules: home paths become `~`; no user or host name, serial number, unique ID or other
   device's name.
 
 **What it can't answer** with those rules, and so leaves open in the record's notes: the parts of a
@@ -404,4 +483,5 @@ and the endpoints' own descriptors (USB-01).
   tester's zip only into a cache in the maintainer's own Library, refuses one holding an identifier, and scrubs
   the rest (`docs/SIMULATOR.md`, "Replay").
 - `python3 -I tools/kit/ingest.py <zip> --issue N` shows a tester's results by question, where each goes
-  ("Used in"), and a draft of its [measured] tag (section 5). It changes nothing.
+  ("Used in"), and a draft of its [measured] tag (section 7). It changes nothing.
+<!-- } -->

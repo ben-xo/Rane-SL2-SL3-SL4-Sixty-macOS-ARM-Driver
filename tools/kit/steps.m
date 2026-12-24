@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * steps.m — the test kit's steps, grouped here as docs/COMMUNITY-TESTING.md's test script (section 3) groups them
+ * steps.m — the test kit's steps, grouped here as docs/COMMUNITY-TESTING.md's test script (section 1) groups them
  * (no cables, MIDI, audio out, audio in, the loopback, sleep and replug, Serato DJ Pro 2.5.5, uninstall), each
  * recording the questions of docs/OPEN-QUESTIONS.md it answers, by ID, and the checks of what is built. A run
  * takes them in the order of the Sixty-series' table (tools/kit/boxes/sixty.json): by phase, every automatic step first.
@@ -21,7 +21,7 @@
 #define FLD @"failed"
 
 /* Why a part the kit could ask is left out: its sends, or a debug build. */
-#define NOT_SENT(what) [NSString stringWithFormat:@"%@ not sent: the kit sends only the read-only queries and Serato's connect MIDI (COMMUNITY-TESTING.md, section 6)", what]
+#define NOT_SENT(what) [NSString stringWithFormat:@"%@ not sent: the kit sends only the read-only queries and Serato's connect MIDI (COMMUNITY-TESTING.md, section 1)", what]
 #define DEBUG_ONLY @"needs a debug build, which the kit never asks for"
 
 /* ============================================================================
@@ -813,7 +813,7 @@ static void step_init_each(KitRun *k) {
 
 /* A sysex cut across two Hidi messages, to the mixer (MIDI-07): not asked. Serato never sends one, and
    what the firmware does with half a sysex is unknown, so the kit sends only whole messages Serato sends
-   (docs/COMMUNITY-TESTING.md, section 6). How the mixer itself sends a long sysex is answered from the
+   (docs/COMMUNITY-TESTING.md, section 1). How the mixer itself sends a long sysex is answered from the
    run's reports (end.analysis). */
 static void step_split_sysex(KitRun *k) {
     [k part:@"MIDI-07" name:@"split" status:NAK value:nil evidence:nil

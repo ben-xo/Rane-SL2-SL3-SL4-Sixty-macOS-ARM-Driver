@@ -214,7 +214,7 @@ driver only numbers, timed 64-byte reports and samples, in parts, through `'sixS
 `tools/sim/simreplay.h`). The driver checks each part again: only reports the mixer sends, in time order, within
 the limits. Nothing in coreaudiod reads a file or parses JSON.
 
-**Personal data.** The kit never writes any (`docs/COMMUNITY-TESTING.md`, section 1), and the replay doesn't trust
+**Personal data.** The kit never writes any (`docs/COMMUNITY-TESTING.md`, section 6), and the replay doesn't trust
 that:
 - the zip is unpacked only into the replay's cache, `~/Library/Caches/io.github.ben-xo.sixtysim/replay` (mode
   0700), which `sixtysim replay off` removes, as do `sixtysim on` and `sixtysim off`. Once read, the unpacked zip is
