@@ -144,6 +144,15 @@ run by `make`. It refuses to run while a Rane USB device (an SL box or a Sixty-s
 also when it can't read the USB device tree: `rane-attached.sh` holds that check, and `make flashargstest`
 tests it against a stand-in `ioreg`.
 
+`test-sixtyflash-standin.sh` (`make flashstandintest`) runs every way out of `sixtyflash` on a build whose mixer is
+a stand-in, with made-up images and a made-up flash: each refusal, `--check`'s answers, `--backup-only`,
+`--leave-updater` and `--update`, what each sends to the mixer, in order, and each way an update can fail, with its
+own message. The stand-in (`test-sixtyflash-standin.m`) takes the place of the USB registry, the driver's
+passthrough and IOUSBHost (`test-sixtyflash-standin.h`, in place of its header), so the build links no IOUSBHost
+and calls no IOKit function that finds or opens a device; the script checks that before it runs a case. It runs
+the writing paths, so it refuses while a Rane device is attached, and `make package` doesn't run it. It keeps
+what it prints in `build/flashstandintest-<date>-<time>.txt`.
+
 ## Files
 
 - `extract-sixty-firmware.py` — de-obfuscate the firmware images out of your own copy of Rane's Api
@@ -161,6 +170,9 @@ tests it against a stand-in `ioreg`.
 - `test-sixtyflash-args.sh` — sixtyflash's argument rules, on a build that stops after parsing them.
 - `test-sixtyflash-check.sh` — `--check`'s answer with a mixer connected, for an image `--update` would write and one
   it would refuse, on a build whose mixer is a stand-in (`test-sixtyflash-check.m`) and with a made-up image.
+- `test-sixtyflash-standin.sh`, `test-sixtyflash-standin.m`, `test-sixtyflash-standin.h` — every way out of
+  sixtyflash, on a build whose mixer is a stand-in (`make flashstandintest`); it refuses while a Rane device is
+  attached, and keeps what it prints in `build/flashstandintest-<date>-<time>.txt`.
 
 Outside this folder: `tools/sixtydump.m` reads what can be read safely (through the driver for a running
 mixer; the updater flag, the updater's version and the summary table, `0x15`, directly, for a mixer in its

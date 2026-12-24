@@ -153,6 +153,7 @@ flash:
 # hosttests: every test that needs no mixer and is safe with one attached (the driver's code on stand-ins and on the host,
 # the simulated mixer, the MIDI driver, the Api frameworks, the control panel, the kit, the flasher's and the dump tool's
 # arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
+# (flashstandintest isn't among them: it refuses while a Rane device is attached.)
 hosttests: captest reporttest faulttest sixctest apisettest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest
 
 package: hosttests
@@ -313,6 +314,12 @@ flashargstest:
 	tools/firmware/test-sixtyflash-check.sh
 	tools/firmware/test-rane-attached.sh
 
+# flashstandintest: every way out of sixtyflash, its last line and what it would send, on a build whose mixer is a
+# stand-in. It runs the writing paths, so it refuses while a Rane device is attached
+# (tools/firmware/test-sixtyflash-standin.sh).
+flashstandintest:
+	tools/firmware/test-sixtyflash-standin.sh
+
 # dumpargstest: sixtydump's argument rules, --help and --version, on a build that stops after parsing them: reads no
 # image and looks for no device (tools/test-sixtydump-args.sh)
 dumpargstest:
@@ -322,4 +329,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest
+.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
