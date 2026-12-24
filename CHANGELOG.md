@@ -37,6 +37,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - When a USB device is removed, the driver tells whether it was the mixer it has open by the device's registry entry ID, as the SL 3 driver does, rather than by asking for the open device under the driver's lock: a removal is no longer held up while the HAL is using the mixer (bug catalogue entry 29).
 
 ### Fixed
+- A command a client sends the mixer (`sixtyflash`'s version check as an update ends, say) in the moment before the driver has handled the mixer's arrival no longer opens the mixer early: that mixer had never been listed, nor any mixer after it until coreaudiod restarted (bug catalogue entry 40).
 - A mixer of the model in use that is neither running its firmware nor in its firmware updater (another bcdDevice, or none readable) is now logged and left alone; it had been listed as a mixer that then failed to open ten times. An SL box or any other Rane device beside the mixer is left alone and not logged (bug catalogue entry 38).
 - When macOS has refused the microphone to the app running the test kit (Terminal), the kit says so and how to allow it, and skips the steps that measure a recording, saying why, rather than recording silence as answers or failing the loopback set-up and asking to check it again.
 - With one mixer in its firmware updater and another of the same model running its firmware attached, the status keeps saying boot mode after the second arrives, until the first is unplugged; it had said no (bug catalogue entry 37).

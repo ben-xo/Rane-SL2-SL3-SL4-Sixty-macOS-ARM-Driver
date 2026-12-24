@@ -586,3 +586,25 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
     NaN and -Inf silence, and counted), and -1 to 1 out and back, the early reader's conversion the same; `make
     captest`, its output unchanged. The driver's `__text` is byte-identical before and after, release and debug, both
     slices.
+40. **A mixer opened by a HAL thread before its arrival ran was never connected, nor any mixer after it.** Symptom: [read; no
+    case seen on a mixer] with a mixer's arrival not yet run on the hot-plug queue (held up behind a connect's HID waits, a
+    settle check or a removal's close), a client's passthrough command (`'sixh'`: Serato's Api, `sixtydump`, `sixtyflash`'s
+    version poll) opened the mixer from a HAL thread. Its arrival then waited for that device's removal as for an old one's:
+    the device was never listed, and after the unplug every later arrival waited the same way, until coreaudiod restarted.
+    The likeliest case here [inferred] is the end of a firmware update: the device is listed while the mixer is in its
+    firmware updater (boot mode, entry 33), and `sixtyflash` asks the driver for the version (`wait_for_driver`) as soon as
+    the mixer is back on USB running its firmware, which can be before the hot-plug queue has run the updater's removal and
+    the firmware's arrival. (On the SL boxes a rate or a configuration change opens the box too; a mixer has one rate, so
+    neither does here, and StartIO already refuses without `g_box_present`, entry 32.) Cause: the open's search
+    (`find_box_service`) looked for a mixer whenever none was open, whether or not the hot-plug queue had begun a
+    connection; and `on_usb_added` deferred on any open device, without comparing its registry entry ID with the arriving
+    one's (entry 35's check). Fix (shared, in `plugin/engine/usb-close.inc.m` and `plugin/engine/lifecycle.inc.m`):
+    `find_box_service` returns nothing until the hot-plug queue has begun a connection (`g_box_present`), so only it starts
+    one; `on_usb_added` defers only for another device than the open one, and leaves the open one alone when it is already
+    connected (the old one's removal came first and opened it), where it had logged it as a new device. The simulator opens
+    no USB device and a mixer in its firmware updater is never opened, as before; the driver's own part
+    (`usb_ensure_hid_do`, which sets `g_dev_regid` as it opens the device, and the lifecycle hooks) is unchanged. Test: `make
+    faulttest`: a mixer asked for before its arrival has run is neither searched for nor opened; the arrival of the device
+    that is open connects it if it wasn't, and does nothing if it was (on the code before, both FAIL). The "new device while
+    the old one is open" case now tests the comparison (its two IDs differ). From the SL 2's `9503329` (its entry 123). Not
+    yet shown on a Sixty-series mixer.
