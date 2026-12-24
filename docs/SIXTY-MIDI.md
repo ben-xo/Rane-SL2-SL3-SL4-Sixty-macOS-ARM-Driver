@@ -222,7 +222,7 @@ can replace this file without touching the driver.
 **Push, not poll.** Serato's faders, jog wheels and crossfader ride on the mixer's `0x40` reports. A poll, as
 the Api frameworks make every 15 ms, would add up to 15 ms and its jitter to every move. So the mixer's MIDI
 comes by push:
-- the engine calls `PropertiesChanged` for `'sixq'` as reports arrive (`unsol_notify` in `plugin/SixtyDevice.m`),
+- the engine calls `PropertiesChanged` for `'sixq'` as reports arrive (`prop_notify` in `plugin/engine/usb-close.inc.m`),
   from a queue of its own, never the USB queue or the IO thread, with one notification per burst;
 - the transport listens (`AudioObjectAddPropertyListenerBlock`) and reads the queue in the listener;
 - the driver passes the messages to `MIDIReceivedEventList` straight away, stamped with the time of the read.

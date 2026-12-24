@@ -146,11 +146,13 @@ static void box_cases(void) {
 
     // The MIDI push tells the HAL of new reports only while it has been told the device is listed: not before the device is
     // added, not while it is out of the list to be set up again (relist_device), and once it is back.
+    // A report's calls are made from prop_notify's own queue: each count waits up to a second for the first, then 50 ms
+    // more for a second that must not come.
     g_host = &sixq_host;
-    g_unsol_notify_q = dispatch_queue_create("test.notify", DISPATCH_QUEUE_SERIAL);
     static const uint8_t report[HID_REPORT_LEN] = { 0x40 };
-    #define PUSHED() ({ atomic_store(&sixq_changes, 0); unsol_push(report); dispatch_sync(g_unsol_notify_q, ^{}); \
-                        atomic_load(&sixq_changes); })
+    #define PUSHED() ({ atomic_store(&sixq_changes, 0); unsol_push(report); \
+                        for (int w_ = 0; w_ < 100 && !atomic_load(&sixq_changes); w_++) usleep(10 * 1000); \
+                        usleep(50 * 1000); atomic_load(&sixq_changes); })
     hal_sync();           // the HAL told it has gone
     int before_add = PUSHED();
     plug_in();
@@ -166,7 +168,6 @@ static void box_cases(void) {
     check(before_add == 0 && once_listed == 1 && relisting == 0 && once_back == 1,
           "a report tells the HAL only while the device is listed: not before it is added, nor while it is set up again", "");
     unplug();
-    g_unsol_notify_q = NULL;
     atomic_store(&g_late_input, false);
     in_safety_apply();
     g_host = NULL;

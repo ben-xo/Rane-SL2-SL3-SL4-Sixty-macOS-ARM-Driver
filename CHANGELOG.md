@@ -74,6 +74,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - Every compiler warning stops the build (`-Wall -Werror` in the Makefile's every C and Objective-C build, the driver, its debug build, the Api frameworks, the MIDI driver, the tools, the kit, `sixtysim`, the latency tools, `sixtyapitest` and every host test; and in the flasher's and dump tool's argument tests), and the Swift builds, the control panel's, its test's and the installer background's icon (`-warnings-as-errors`), so a warning can't pass unread behind a PASS line.
 - The debug build logs each settle check after a connect or a wake ("<why>: settle check, connection <n>") and each HID command the mixer leaves without a reply within 150 ms ("HID command 0x<cmd>: no reply within 150 ms"), so a check at the mixer can count them; the release build logs neither.
 - `sixtydbg fault` closes the mixer as after an exception in a USB call, the next use opening it again, and `sixtydbg relist` sets the driver's device up again, as a new input safety offset does (debug build only: commands `0xFA` and `0xFB`).
+- The driver tells the HAL when its status (`'sixs'`) changes whether the mixer is open or in its firmware updater, as it tells it of new reports (`'sixq'`), so a client can listen instead of polling: `prop_notify`, which the four drivers share, takes over the MIDI push's notifications with the same queue of its own, one call per burst and the same latency (`make midipushtest`); `make faulttest` checks it.
 
 ## [0.2.0] — 2026-12-17
 

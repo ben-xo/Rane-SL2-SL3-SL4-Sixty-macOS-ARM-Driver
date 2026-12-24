@@ -75,7 +75,6 @@ int main(int argc, const char *argv[]) {
         g_host = &g_stub;
         mach_timebase_info(&g_tb);
         clk_reset();
-        g_unsol_notify_q = dispatch_queue_create("com.rane.sixty.notify", DISPATCH_QUEUE_SERIAL);
         g_hotplug_q = dispatch_queue_create("com.rane.sixty.hotplug", DISPATCH_QUEUE_SERIAL);
         midi_settings_load();
         sixtysim_set_transport(&kInProcess);

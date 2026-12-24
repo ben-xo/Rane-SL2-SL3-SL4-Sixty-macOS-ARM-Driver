@@ -581,6 +581,7 @@ static void sim_turn_on(const SixtyModel *m, bool z, int port, SimRpLoad *rp) {
     hw_read_version();
     refresh_hw_status();
     atomic_store(&g_hw_connected, true);
+    prop_notify(PROP_NOTIFY_STATUS);
     pthread_mutex_unlock(&g_mutex);
     /* The mixer turns its reports off again as it finishes starting up [inferred]; the driver's settle check
        turns them on again, as settle_check does for a mixer. A replay's reports start then. */
@@ -611,6 +612,7 @@ static void sim_turn_off(bool rescan) {
     g_io_clients = 0;
     atomic_store(&g_sim_on, false);
     atomic_store(&g_hw_connected, false);
+    prop_notify(PROP_NOTIFY_STATUS);
     pthread_mutex_unlock(&g_mutex);
     bool replay = sim_rp(SIM_RP_ON);
     if (replay) sim_rp_install(NULL);

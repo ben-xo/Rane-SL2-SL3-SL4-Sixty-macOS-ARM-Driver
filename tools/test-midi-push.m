@@ -6,7 +6,7 @@
  * It builds the HAL plug-in's source (plugin/SixtyDevice.m) and the MIDI driver's (midi/), and joins them
  * in one process:
  *   - the engine: a Hidi report is queued with unsol_push, as hid_read queues one from the USB queue; the
- *     engine's notification queue then calls the host's PropertiesChanged for 'sixq' (unsol_notify);
+ *     engine's notification queue then calls the host's PropertiesChanged for 'sixq' (prop_notify);
  *   - the host: a stub whose PropertiesChanged calls the listeners the transport added, on the queues it
  *     gave, as the HAL does for a client;
  *   - the transport (midi/transport_hal.c) as built, with its CoreAudio calls going straight to the
@@ -232,11 +232,9 @@ static void present_now(int pid, bool present, uint32_t simulated) {
 
 int main(void) {
     mach_timebase_info(&g_timebase);
-    /* The engine, with its default MIDI settings (no storage), the stub host, its notification queue and
-       a Sixty-One attached. */
+    /* The engine, with its default MIDI settings (no storage), the stub host and a Sixty-One attached. */
     midi_settings_load();
     g_host = &g_stub_host;
-    g_unsol_notify_q = dispatch_queue_create("com.rane.sixty.notify", DISPATCH_QUEUE_SERIAL);
     usb_set_model(&kSixtyModels[0]);
     atomic_store(&g_hal_listed, true);   /* the HAL told the device is listed: the push tells it of reports only then */
     /* The driver's input path behind the transport, with Rane's default settings. */

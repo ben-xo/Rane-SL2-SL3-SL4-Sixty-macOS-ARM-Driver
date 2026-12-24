@@ -65,7 +65,8 @@ The engine's sections that are the same in the four Rane drivers are files in `p
   connected), so the HAL sets the device up with what the open learnt, such as the controller's input safety offset;
   `hal_sync` tells the HAL whenever the listing differs from what it was last told (`g_hal_listed`, noted in
   `notify_device_list_changed`). A mixer in its firmware updater is listed from its arrival, and the simulator while it
-  stands in for a mixer. The MIDI push (`unsol_notify`) tells the HAL of new reports only while `g_hal_listed`.
+  stands in for a mixer. The driver tells the HAL of new reports (`'sixq'`) and of the mixer opening or closing or its
+  boot mode changing (`'sixs'`) only while `g_hal_listed` (`prop_notify`).
 
 Facts are marked [read] (from Rane's drivers, Api frameworks or firmware, or Serato DJ Pro 2.5.5, with the binary
 and address), [measured] (with the report and its test configuration), [inferred] or [unknown]. What has been
@@ -84,7 +85,7 @@ measured on a mixer is in `PLAN.md`, "Measured so far". Firmware addresses are i
 | Volume | none in the driver: the mixers have their own volume controls | Ben, 2026-12-03 |
 | Clock domain | `'RAN6'`, so a mixer and an SL box on one Mac aren't taken for one clock | bug catalogue entry 1 |
 | Early-read fill template | one constant signalling NaN, `0xFFA5A5A5`, in every 4-byte slot, compared byte by byte (c.f. the SL 2's `0xFF` low-byte mark) | "Capture samples" below; the comment at "Early read" in the code |
-| Unsolicited reports | `'sixq'` also tells its listeners when reports arrive (`unsol_notify`): one notification per burst, sent from a queue of its own, never the USB queue | the MIDI driver passes the mixer's controls on as they move (`PLAN.md`, section 6); the Api frameworks still poll |
+| Unsolicited reports | `'sixq'` has a listener: the MIDI driver, told when reports arrive by the engine's `prop_notify` (shared with the SL drivers, which also tell of `'sixs'`; nothing listens there yet): one notification per burst, sent from a queue of its own, never the USB queue | the MIDI driver passes the mixer's controls on as they move (`PLAN.md`, section 6); the Api frameworks still poll |
 
 ## Channel names are Serato's, not the panel's
 
