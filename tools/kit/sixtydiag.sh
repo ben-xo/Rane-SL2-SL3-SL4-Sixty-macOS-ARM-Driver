@@ -128,7 +128,7 @@ probe_sys08() {
     ms=$(find /System/Library/Frameworks/CoreMIDI.framework -name MIDIServer -type f 2>/dev/null | head -1)
     printf 'midiserver: %s\n' "${ms:+$(lipo -archs "$ms" 2>/dev/null)}"
     if [ -x "$KIT" ]; then
-        if "$KIT" --probe 2>/dev/null | grep -q '^  manufacturer: Rane$'; then
+        if "$KIT" --probe 2>/dev/null | grep '^  manufacturer: Rane$' >/dev/null; then
             printf 'coremidi_lists_rane_device: yes\n'
         else
             printf 'coremidi_lists_rane_device: no\n'
