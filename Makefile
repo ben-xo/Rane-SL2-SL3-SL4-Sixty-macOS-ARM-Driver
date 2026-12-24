@@ -263,7 +263,7 @@ apicoretest:
 	done
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin, both slices
-LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sixtydbg meters startcheck memload
+LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sixtydbg meters startcheck memload listencheck devlist
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 	tools/check-macos-calls.sh $^
 
@@ -297,6 +297,13 @@ validate: panel dump apitest latency
 #   make validate-together WITH="<SL 2 checkout> <SL 4 checkout>"
 validate-together:
 	tools/validate-together.sh "$(CURDIR)" $(WITH) $(ARGS)
+
+# the box's life on USB that needs someone at the box (tools/lifecycle.sh): a cold plug with Audio MIDI Setup open, a
+# restart idle and while streaming, a replug within 2 s, StartIO during an unplug; this checkout's mixer and each of
+# WITH's, all attached to this Mac at once, on their installed drivers (the debug builds, for every check):
+#   make lifecycle WITH="<SL 2 checkout> <SL 4 checkout>"   ARGS="--only <step>..." for some steps
+lifecycle: latency
+	tools/lifecycle.sh $(WITH) $(ARGS)
 
 # the run-through on a Mac with no mixer, in one window with one sudo prompt (tools/runthrough.sh;
 # docs/TEST-DESIGN.md, goal 1a): it builds both packages, installs the debug run-through package and
@@ -345,4 +352,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
+.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
