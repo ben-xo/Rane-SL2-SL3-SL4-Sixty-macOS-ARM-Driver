@@ -1058,17 +1058,27 @@ struct PanelView: View {
     }
 }
 
-struct Message: View {
+struct Message<Actions: View>: View {
     let symbol: String, title: String, text: String
+    /// The text's width, where a view sets one to balance its lines; otherwise the column's.
+    var textWidth: CGFloat? = nil
+    @ViewBuilder var actions: () -> Actions
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: symbol).font(.system(size: 34)).foregroundStyle(.secondary)
-            // Wrapped, not cut off: the column's width is fixed, so each text takes the height it needs.
-            Text(title).font(.title3).bold().multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            Text(text).multilineTextAlignment(.center).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(.title3).bold()
+            Text(text).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                .frame(maxWidth: textWidth)
+            actions()
         }
         .padding(32)
         .frame(width: PanelView.columnWidth)
+    }
+}
+
+extension Message where Actions == EmptyView {
+    init(symbol: String, title: String, text: String) {
+        self.init(symbol: symbol, title: title, text: text) { EmptyView() }
     }
 }
 
