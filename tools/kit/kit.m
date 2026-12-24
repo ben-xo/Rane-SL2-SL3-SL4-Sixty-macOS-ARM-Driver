@@ -356,6 +356,8 @@ NSString *kit_run_program(NSString *path, NSArray<NSString *> *args, NSString *c
 }
 
 NSTask *kit_start_program(NSString *path, NSArray<NSString *> *args, NSFileHandle *out) {
+    /* No file for its output (one that couldn't be opened): not started, as when it can't be launched. */
+    if (!out) return nil;
     return kit_launch(path, args, nil, out, NULL);
 }
 

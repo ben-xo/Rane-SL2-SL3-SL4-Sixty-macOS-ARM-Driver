@@ -424,7 +424,8 @@ void kit_say_no_answer(double limit);
    arguments as a JSON array, scrubbed), which make kittest reads; then run, in cwd (nil: the kit's). Returns
    what it printed, or nil if it couldn't start or exited non-zero. */
 NSString *kit_run_program(NSString *path, NSArray<NSString *> *args, NSString *cwd);
-/* The same, for a program that runs on in the background, its output to out: started, not waited for. */
+/* The same, for a program that runs on in the background, its output to out: started, not waited for. Returns nil, and
+   starts nothing, if it couldn't start or out is nil (a file that couldn't be opened). */
 NSTask *kit_start_program(NSString *path, NSArray<NSString *> *args, NSFileHandle *out);
 
 /* The user's home folder, user names and host names: what kit.m scrubs, whatever the backend. */
