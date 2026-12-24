@@ -13,9 +13,11 @@
  *   sixtypanel midi clock-send|clock-receive on|off
  *                                         beat clock from the mixer to the computer (send), or back (receive)
  *   sixtypanel safety [ms]                the input safety offset setting
+ *   sixtypanel stream [seconds] [pair]    silence, or a quiet tone on one USB playback pair, and each USB
+ *                                         record pair's peak every second
  *
  * The mixers run at 48 kHz only, have no thru, and have their own faders and master level, so there is
- * no rate, thru or volume command.
+ * no rate, thru or volume command. Its exit statuses are in help(), below.
  */
 #import <Foundation/Foundation.h>
 #import <CoreAudio/CoreAudio.h>
@@ -24,6 +26,12 @@
 #import <IOKit/usb/IOUSBHostFamilyDefinitions.h>
 #import "SixtyPassthrough.h"
 #include <ctype.h>
+#include <float.h>
+#include <math.h>
+#include <signal.h>
+#include <stdatomic.h>
+#include <sys/time.h>
+#include <unistd.h>
 #include "RaneStatus.h"          /* the driver's status packet ('sixs') */
 #include "SixtyMidiSettings.h"   /* its MIDI settings ('sixc') */
 
@@ -101,6 +109,13 @@ static bool read_status(AudioObjectID dev, RaneStatusPacket *s) {
     memcpy(s, CFDataGetBytePtr(d), (size_t)(n < (CFIndex)sizeof *s ? n : (CFIndex)sizeof *s));
     CFRelease(d);
     return true;
+}
+
+/* The model the driver's status names; the one its device is for (dflt) if the status hasn't one. */
+static const SixtyModel *attached_model(AudioObjectID dev, const SixtyModel *dflt) {
+    RaneStatusPacket s;
+    const SixtyModel *m = read_status(dev, &s) ? sixty_model_for_pid((int)s.model_pid) : NULL;
+    return m ? m : dflt;
 }
 
 /* The attached model's MIDI settings ('sixc'); false if the driver has none, or they are another
@@ -249,6 +264,175 @@ static void print_channels(const SixtyModel *m) {
     for (unsigned c = 0; c < m->nch_out; c++) printf("  out %2u: %s\n", c + 1, m->out_names[c]);
 }
 
+/* ---- "stream": a stream through the driver, for a test, as the SL drivers' panels have it (docs/TEST-DESIGN.md).
+   Plays silence, or a quiet tone (440 Hz at -30 dBFS) on one USB playback pair, and prints each USB record pair's
+   peak once a second, by the model's names for them (plugin/SixtyModels.h), so a cut-short run still shows what it
+   saw (goal 8). If the mixer goes away it stops and says so, exit status 3 (goal 11). The mixers run at 48 kHz only,
+   so the rate can't change under it. */
+#define STREAM_TONE_HZ     440.0
+#define STREAM_TONE_DBFS   (-30.0)
+#define STREAM_MAX_PAIRS   (SIXTY_NCH_OUT_MAX / 2)   /* the playback pairs a model may have, for the argument */
+static _Atomic uint32_t g_peak_bits[SIXTY_NCH_IN_MAX];   /* each input channel's peak since the last print, as float bits */
+static int g_tone_ch = -1;                               /* the tone's first channel (0-based), -1 for silence */
+static double g_tone_phase, g_tone_step;
+static float g_tone_amp;
+static _Atomic int g_stream_gone;                        /* the device went away */
+static volatile sig_atomic_t g_stream_stop;
+
+/* The higher of a peak and a sample's size; a NaN, once met, stays. */
+static float peak_of(float pk, float v) { return isnan(pk) || v <= pk ? pk : v; }
+
+/* A NaN's bits are above every number's, so it stays here too. */
+static void stream_note_peak(int ch, float v) {
+    uint32_t nb, cur;
+    memcpy(&nb, &v, sizeof nb);
+    cur = atomic_load_explicit(&g_peak_bits[ch], memory_order_relaxed);
+    while (nb > cur && !atomic_compare_exchange_weak_explicit(&g_peak_bits[ch], &cur, nb,
+                                                              memory_order_relaxed, memory_order_relaxed)) {}
+}
+
+static OSStatus stream_io(AudioObjectID d, const AudioTimeStamp *now, const AudioBufferList *in,
+                          const AudioTimeStamp *in_time, AudioBufferList *out, const AudioTimeStamp *out_time,
+                          void *ctx) {
+    (void)d; (void)now; (void)in_time; (void)out_time; (void)ctx;
+    /* Each input channel's peak in this buffer. */
+    int ch0 = 0;
+    for (UInt32 i = 0; in && i < in->mNumberBuffers; i++) {
+        const AudioBuffer *b = &in->mBuffers[i];
+        UInt32 nc = b->mNumberChannels;
+        if (nc && b->mData) {
+            UInt32 frames = b->mDataByteSize / (nc * (UInt32)sizeof(float));
+            const float *x = b->mData;
+            for (UInt32 c = 0; c < nc && ch0 + (int)c < SIXTY_NCH_IN_MAX; c++) {
+                float pk = 0;
+                for (UInt32 f = 0; f < frames; f++) pk = peak_of(pk, fabsf(x[f * nc + c]));
+                stream_note_peak(ch0 + (int)c, pk);
+            }
+        }
+        ch0 += (int)nc;
+    }
+    /* The outputs: silence, and the tone on its pair; with no output buffers, nothing. */
+    ch0 = 0;
+    double phase = g_tone_phase;
+    for (UInt32 i = 0; out && i < out->mNumberBuffers; i++) {
+        AudioBuffer *b = &out->mBuffers[i];
+        UInt32 nc = b->mNumberChannels;
+        if (!nc || !b->mData) { ch0 += (int)nc; continue; }
+        UInt32 frames = b->mDataByteSize / (nc * (UInt32)sizeof(float));
+        float *y = b->mData;
+        memset(y, 0, b->mDataByteSize);
+        phase = g_tone_phase;
+        for (UInt32 f = 0; f < frames; f++) {
+            float v = g_tone_amp * (float)sin(phase);
+            phase += g_tone_step;
+            if (phase > 2 * M_PI) phase -= 2 * M_PI;
+            for (int c = g_tone_ch; g_tone_ch >= 0 && c < g_tone_ch + 2; c++)
+                if (c >= ch0 && c < ch0 + (int)nc) y[f * nc + (UInt32)(c - ch0)] = v;
+        }
+        ch0 += (int)nc;
+    }
+    g_tone_phase = phase;
+    return noErr;
+}
+
+static OSStatus stream_listen(AudioObjectID d, UInt32 n, const AudioObjectPropertyAddress *a, void *ctx) {
+    (void)d; (void)ctx;
+    for (UInt32 i = 0; i < n; i++)
+        if (a[i].mSelector == kAudioDevicePropertyDeviceIsAlive) atomic_store(&g_stream_gone, 1);
+    return noErr;
+}
+
+static void stream_on_signal(int sig) { (void)sig; g_stream_stop = 1; }
+
+static double stream_rate(AudioObjectID dev) {
+    AudioObjectPropertyAddress a = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal,
+                                     kAudioObjectPropertyElementMain };
+    Float64 hz = 0;
+    UInt32 sz = sizeof hz;
+    return AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &hz) == noErr ? hz : 0;
+}
+
+/* A pair's printed name: its left channel's name in the model table, less its " L" ("Deck 1 In L" -> "Deck 1 In"). */
+static const char *pair_name(const char *const *names, int pair, char *buf, size_t n) {
+    int len = snprintf(buf, n, "%s", names[pair * 2]);
+    if (len > 2 && (size_t)len < n && strcmp(buf + len - 2, " L") == 0) buf[len - 2] = 0;
+    return buf;
+}
+
+static int stream(AudioObjectID dev, const SixtyModel *m, double secs, int pair) {
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    /* The rate, for the tone (48 kHz on every model). */
+    double hz = stream_rate(dev);
+    if (hz <= 0) { printf("Error: could not read the device's sample rate.\n"); return 1; }
+    g_tone_ch = pair >= 0 ? pair * 2 : -1;
+    g_tone_amp = (float)pow(10.0, STREAM_TONE_DBFS / 20.0);
+    g_tone_step = 2 * M_PI * STREAM_TONE_HZ / hz;
+    /* Listen for the device going, then start the stream. */
+    AudioObjectPropertyAddress aa = { kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal,
+                                      kAudioObjectPropertyElementMain };
+    AudioObjectAddPropertyListener(dev, &aa, stream_listen, NULL);
+    AudioDeviceIOProcID proc = NULL;
+    if (AudioDeviceCreateIOProcID(dev, stream_io, NULL, &proc) != noErr || AudioDeviceStart(dev, proc) != noErr) {
+        printf("Error: could not start a stream on the %s.\n", model_title(m));
+        if (proc) AudioDeviceDestroyIOProcID(dev, proc);
+        AudioObjectRemovePropertyListener(dev, &aa, stream_listen, NULL);
+        return 1;
+    }
+    signal(SIGINT, stream_on_signal);
+    signal(SIGTERM, stream_on_signal);
+    char name[32];
+    if (pair >= 0)
+        printf("Streaming for %g s at %.0f Hz: a quiet tone (%.0f Hz, %.0f dBFS) on USB playback %d-%d (%s); each input's peak every second.\n",
+               secs, hz, STREAM_TONE_HZ, STREAM_TONE_DBFS, pair * 2 + 1, pair * 2 + 2, pair_name(m->out_names, pair, name, sizeof name));
+    else
+        printf("Streaming silence for %g s at %.0f Hz; each input's peak every second.\n", secs, hz);
+    /* Each second, every input pair's peak, until the time is up, the mixer goes or Ctrl-C. */
+    int rc = 0;
+    struct timeval t0, t;
+    gettimeofday(&t0, NULL);
+    for (int tick = 1; ; tick++) {
+        double elapsed;
+        do {
+            usleep(20000);
+            gettimeofday(&t, NULL);
+            elapsed = (double)(t.tv_sec - t0.tv_sec) + (t.tv_usec - t0.tv_usec) / 1e6;
+        } while (elapsed < tick && elapsed < secs && !g_stream_stop && !atomic_load(&g_stream_gone));
+        if (atomic_load(&g_stream_gone)) { printf("Stopped at %.1f s: the %s went away.\n", elapsed, model_title(m)); rc = 3; break; }
+        char line[512];
+        int o = snprintf(line, sizeof line, "%4.0f s  inputs (dBFS):", elapsed);
+        for (int p = 0; p < m->nch_in / 2; p++) {
+            float pk = 0;
+            for (int c = p * 2; c < p * 2 + 2; c++) {
+                uint32_t nb = atomic_exchange(&g_peak_bits[c], 0);
+                float v;
+                memcpy(&v, &nb, sizeof v);
+                pk = peak_of(pk, v);
+            }
+            /* Silent allows the lowest mantissa bit: the mixer's DSP can send the smallest denormal for silence
+               (docs/SIXTY-AUDIO-ENGINE.md, "Capture samples", [read]). */
+            pair_name(m->in_names, p, name, sizeof name);
+            if (isnan(pk))                o += snprintf(line + o, sizeof line - (size_t)o, "  %s NaN", name);
+            else if (pk <= FLT_TRUE_MIN)  o += snprintf(line + o, sizeof line - (size_t)o, "  %s silent", name);
+            else                          o += snprintf(line + o, sizeof line - (size_t)o, "  %s %.1f", name, 20 * log10(pk));
+        }
+        printf("%s\n", line);
+        if (g_stream_stop) { printf("Stopped at %.1f s (interrupted).\n", elapsed); rc = 130; break; }
+        if (elapsed >= secs) break;
+    }
+    /* Stop the stream and the listener. */
+    AudioDeviceStop(dev, proc);
+    AudioDeviceDestroyIOProcID(dev, proc);
+    AudioObjectRemovePropertyListener(dev, &aa, stream_listen, NULL);
+    return rc;
+}
+
+/* A number, the whole argument, above 0 and at most max; 0 if it isn't one. */
+static double number(const char *arg, double max) {
+    char *end;
+    double v = strtod(arg, &end);
+    return end != arg && *end == 0 && v > 0 && v <= max ? v : 0;
+}
+
 /* The models whose table entry offers a MIDI setting (SIXTY_OFFERS_*), for the help: "Sixty-Two,
    Sixty-Four". */
 static const char *models_offering(uint8_t setting, char *t, size_t n) {
@@ -277,9 +461,16 @@ static void help(FILE *f) {
         "                                              %s\n"
         "       sixtypanel safety [ms]                 the input safety offset setting (0.5 to 20 ms, set\n"
         "                                              with nothing streaming)\n"
+        "       sixtypanel stream [seconds] [pair]     play silence, or a quiet tone on a USB playback pair (1 is\n"
+        "                                              channels 1-2, 2 is 3-4 and so on: \"sixtypanel channels\"),\n"
+        "                                              and show each input pair's level every second. 10 seconds\n"
+        "                                              if none are given.\n"
         "       sixtypanel --version | --help\n"
         "\n"
-        "The mixers run at 48 kHz only and have no thru; their volume is set on the mixer.\n", SIXTY_VERSION,
+        "The mixers run at 48 kHz only and have no thru; their volume is set on the mixer.\n"
+        "\n"
+        "Exit status: 0 it worked; 1 no mixer, no driver, or the driver or the mixer didn't do it; 2 wrong usage;\n"
+        "3 the mixer went away during \"stream\".\n", SIXTY_VERSION,
         models_offering(SIXTY_OFFERS_MIDI_CHANNELS, channels, sizeof channels),
         models_offering(SIXTY_OFFERS_BEAT_CLOCK, clock, sizeof clock));
 }
@@ -354,8 +545,20 @@ int main(int argc, const char *argv[]) {
         }
         /* An unknown command is refused before anything is looked up. */
         const char *cmd = argc >= 2 ? argv[1] : "status";
-        if (strcmp(cmd, "status") && strcmp(cmd, "channels") && strcmp(cmd, "midi") && strcmp(cmd, "safety"))
+        if (strcmp(cmd, "status") && strcmp(cmd, "channels") && strcmp(cmd, "midi") && strcmp(cmd, "safety") && strcmp(cmd, "stream"))
             return usage();
+        /* "stream [seconds] [pair]": both checked here too, so wrong usage is 2 with or without a mixer; the pair
+           against the model's playback pairs once the model is known. */
+        double secs = 10;
+        int pair = -1;
+        if (strcmp(cmd, "stream") == 0) {
+            if (argc > 4) return usage();
+            if (argc >= 3 && !(secs = number(argv[2], 3600))) return usage();
+            if (argc >= 4) {
+                pair = (int)number(argv[3], STREAM_MAX_PAIRS) - 1;
+                if (pair < 0 || pair + 1 != atof(argv[3])) return usage();
+            }
+        }
         /* Find the driver's device; without it, say whether a mixer is attached at all. */
         const SixtyModel *model = NULL;
         AudioObjectID dev = sixh_find_device(&model);
@@ -370,9 +573,7 @@ int main(int argc, const char *argv[]) {
                 printf("Error: a %s is connected, but the Sixty-series CoreAudio driver has no device for it (is the driver loaded in coreaudiod?).\n", model_title(usb));
             return 1;
         }
-        /* The model the driver's status names; the one its device is for if the status hasn't one. */
-        RaneStatusPacket s;
-        if (read_status(dev, &s) && sixty_model_for_pid((int)s.model_pid)) model = sixty_model_for_pid((int)s.model_pid);
+        model = attached_model(dev, model);
         if (strcmp(cmd, "status") == 0) {
             if (argc > 2) return usage();
             print_status(dev, model);
@@ -381,6 +582,12 @@ int main(int argc, const char *argv[]) {
             print_channels(model);
         } else if (strcmp(cmd, "midi") == 0) {
             return midi_command(dev, model, argc, argv);
+        } else if (strcmp(cmd, "stream") == 0) {
+            if (pair >= model->nch_out / 2) {
+                fprintf(stderr, "sixtypanel: the %s has USB playback pairs 1 to %d, not %d.\n", model_title(model), model->nch_out / 2, pair + 1);
+                return 2;
+            }
+            return stream(dev, model, secs, pair);
         } else {
             /* "safety [ms]": the input safety offset setting. The driver takes it only with nothing
                streaming, and sets the device up again with it (about half a second). */

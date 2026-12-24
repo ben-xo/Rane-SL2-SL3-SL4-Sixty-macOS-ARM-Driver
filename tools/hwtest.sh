@@ -109,7 +109,10 @@ THRU_RE='^  Deck [0-9]+ Mode +: ANALOG THRU'   # a deck on analogue thru in the 
 USB_RE='^  Deck [0-9]+ Mode +: USB AUDIO'      # a deck on USB audio there: never printed
 VOLUME=no                           # the driver has an output volume and mute (volctl): no, the mixers have
                                     # their own
-PANEL_STREAM=no                     # the panel has a stream command (the test kit's stream), yes or no
+PANEL_STREAM=no                     # the panel has a stream command (the test kit's stream), yes or no. no here,
+                                    # though sixtypanel has one: "input peaks" reads the tone on the input pair named
+                                    # as the pair it plays on (LOOP_PAIR), and this loop comes back on another (Deck 1
+                                    # Out to Record In), so it would fail on every mixer
 PAD_BYTE=float                      # the capture sample: 32-bit float, no pad byte
 SWITCHES_REPORTED=0                 # input switches the mixer reports: none
 SWITCH_POSITIONS=""                 # their positions, as the panel reports them
@@ -130,8 +133,8 @@ LOOP_OUT=$(chnum out "${SL_LOOP_OUT:-$LOOP_CH}")
 LOOP_IN=$(chnum in "${SL_LOOP_IN:-$LOOP_IN_CH}")
 # loop_describe: LOOPBACK (the setup, named as printed on the mixer), LOUD_FIX (what to do about a gain above the
 # range; "" = nothing, accept it: the route has no switch to set), LOOP_PAIR (the pair the panel's stream and
-# thru commands take: none, the panel has neither) and LOOP_SWITCH (the number of the input switch in the loop;
-# "" where the loop goes through no switch, as here). The leftmost channel, set to play USB 1-2, goes to the record
+# thru commands take: none, the panel has no thru and its stream isn't run here, PANEL_STREAM) and LOOP_SWITCH (the
+# number of the input switch in the loop; "" where the loop goes through no switch, as here). The leftmost channel, set to play USB 1-2, goes to the record
 # bus (tools/latency/README.md). LOOP_NAME is the looped channel, for results. LOOP_OUTS and LOOP_INS, the looped deck's
 # two channels each way, are "": the loop is taken as one channel, LOOP_OUT to LOOP_IN, the route #8's test kit run
 # measured, so the "loopback channels" test (chancheck) is SKIP.
@@ -160,7 +163,7 @@ T_STALE=""                          # stale audio at stream start
 T_DPTEST=""                         # glitch test idle and under memory load
 T_IO_SIZES=""                       # IO buffer sizes, 7 sizes
 T_VOLUME=""                         # output volume and mute (none here)
-T_PEAKS=""                          # input peaks (none here: the panel has no stream)
+T_PEAKS=""                          # input peaks (none here: not run, PANEL_STREAM)
 T_PACKETS=""                        # capture packet sizes
 T_EARLY=""                          # early capture read under a 20 ms stall
 T_FAULTS=""                         # fault hooks: a USB stall, errored capture packets
