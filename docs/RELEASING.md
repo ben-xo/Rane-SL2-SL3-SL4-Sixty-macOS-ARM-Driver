@@ -186,9 +186,9 @@ The README sends testers to the Releases page, whose newest pre-release carries 
 stay the same from release to release.
 
 Then mark every older release as out of date. Old comments and posts link to a release's own page
-(`/releases/tag/vX`), so each older release's notes start with a banner saying there is a newer test build and that
+(`/releases/tag/vX`), so each older release's notes start with a banner saying there is a newer version and that
 the latest is at the top of the Releases page (Ben, 2026-12-07). The script never touches the new release, skips
-any that already have the banner, keeps the rest of each one's notes exactly, and reads each edit back:
+any that already have a banner, keeps the rest of each one's notes exactly, and reads each edit back:
 
 ```bash
 tools/mark-old-releases.sh vX.Y.Z --dry-run    # which it would mark

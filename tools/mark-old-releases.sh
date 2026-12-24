@@ -1,15 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # mark-old-releases.sh NEW_TAG [--dry-run]: after a release is published, put a banner at the top of every older
-# release's notes saying there is a newer test build and where to find it (docs/RELEASING.md, section 5). Old
+# release's notes saying there is a newer version and where to find it (docs/RELEASING.md, section 5). Old
 # comments and posts link to /releases/tag/vX, so the release pages themselves say where the latest is (Ben,
-# 2026-12-07). The new release (NEW_TAG) is never touched; a release whose notes already start with the banner
-# is skipped, so running it again changes nothing. Each older release's notes are otherwise kept exactly: the
-# banner and a blank line go before them, and the edit is read back and compared.
+# 2026-12-07; for every driver, 2026-12-08). The new release (NEW_TAG) is never touched; a release whose notes already
+# start with a banner (any wording: notes starting "> **There's a newer ") is skipped, so running it again changes
+# nothing. Each older release's notes are otherwise kept exactly: the banner and a blank line go before them, and the
+# edit is read back and compared. The repository is tools/device.sh's REPO.
 # Prints each release's action, then PASS or FAIL.
 set -euo pipefail
-R=ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver
-BANNER="> **There's a newer test build: this one is out of date.** Get the latest from the top of https://github.com/$R/releases"
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+. "$ROOT/tools/device.sh"
+R=$REPO
+BANNER="> **There's a newer version: this one is out of date.** Get the latest from the top of https://github.com/$R/releases"
 NEW=${1:?usage: mark-old-releases.sh NEW_TAG [--dry-run]}
 DRY=${2:-}
 [ -z "$DRY" ] || [ "$DRY" = --dry-run ] || { echo "usage: mark-old-releases.sh NEW_TAG [--dry-run]" >&2; exit 2; }
@@ -26,7 +29,7 @@ for t in $(gh release list -R "$R" --limit 200 --json tagName -q '.[].tagName');
     state=$(python3 -I - "$D/$t.json" "$D/$t.new.md" "$BANNER" <<'EOF'
 import json, sys
 body = json.load(open(sys.argv[1]))["body"] or ""
-if body.startswith(sys.argv[3]):
+if body.startswith("> **There's a newer "):
     print("marked")
 else:
     open(sys.argv[2], "w").write(sys.argv[3] + "\n\n" + body)
