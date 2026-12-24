@@ -224,7 +224,7 @@ gate. It only asks what `docs/OPEN-QUESTIONS.md` lists: a new question gets a ro
 if a tester can answer it safely.
 
 The Sixty's kit is its own, not the SL drivers' scripts: `sixtykit`, in `tools/kit/`, with its diagnostic, <!-- per-device: the kit's files -->
-`tools/sixtydiag.sh`. `make kit` builds it, and `make kittest` runs its simulation for every model. <!-- per-device: the kit's files -->
+`tools/kit/sixtydiag.sh`. `make kit` builds it, and `make kittest` runs its simulation for every model. <!-- per-device: the kit's files -->
 
 A test step that needs a person follows `docs/TEST-DESIGN.md`: automatic parts first, no separate gate, and
 each prompt two lines, the instruction first:

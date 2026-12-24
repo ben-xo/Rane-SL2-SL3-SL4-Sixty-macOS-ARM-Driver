@@ -1,8 +1,8 @@
 #!/bin/bash
 # sixtydiag [--out DIR] [--stdout] [--simulate MODEL] | --help — the Rane Sixty-series diagnostic
 # (docs/COMMUNITY-TESTING.md, section 1): one plain-text file, rane-sixty-diagnostic-<date>-<time>.txt, on the
-# Desktop, for a tester to read and attach to a GitHub issue. Installed as /usr/local/bin/sixtydiag, and run
-# by Diagnostic-Capture.command (from the download, so it also works before installing).
+# Desktop, for a tester to read and attach to a GitHub issue. In the download's tools/kit, beside the test kit,
+# which runs it; and run by Diagnostic-Capture.command. It works before installing too.
 #
 # It needs no sudo, and sends the mixer nothing but the read-only queries sixtydump makes (through sixtydump).
 # It collects, first, the firmware the mixer reports (its model, whether it runs its firmware or its updater,
@@ -11,7 +11,7 @@
 # its files and of Rane's own Sixty components are installed; for the Sixty-series USB devices only (vendor
 # 0x1cc5): product ID, bcdDevice, strings, link speed and their interfaces; the USB path to each (the hubs
 # between it and the Mac, by vendor and product ID and speed, and the location IDs); sixtypanel status and
-# channels; sixtydump; the driver's CoreAudio and CoreMIDI devices (sixtykit --probe); the process that hosts
+# channels; sixtydump; the driver's CoreAudio and CoreMIDI devices (the kit's --probe); the process that hosts
 # the driver, and that process's errors and sandbox refusals; the driver's log for the last 24 hours
 # (subsystem com.rane.sixty only); every copy of Serato DJ Pro, by bundle ID, with its version; and, for
 # SYS-08, Rane's MIDI plug-ins and MIDIServer's architectures.
@@ -37,9 +37,13 @@ msg() {
 }
 # <<< ui-lang
 
+HERE=$(cd "$(dirname "$0")" && pwd)
 VERSION=@VERSION@
 # The package stamps its version in; run from a checkout, it is VERSION's.
-case $VERSION in @*@) VERSION=$(tr -d '[:space:]' < "$(dirname "$0")/../VERSION" 2>/dev/null || echo unknown) ;; esac
+case $VERSION in @*@) VERSION=$(tr -d '[:space:]' < "$HERE/../../VERSION" 2>/dev/null || echo unknown) ;; esac
+# The test kit, sixtykit: beside this script in the download, or at a checkout's top, where make kit builds it.
+KIT=$HERE/sixtykit
+[ -x "$KIT" ] || KIT=$HERE/../../sixtykit
 OUTDIR="$HOME/Desktop"
 TO_STDOUT=0
 SIM=
@@ -215,9 +219,9 @@ probe_firmware() {
 }
 
 # The driver's audio and MIDI devices: names, rate, channels, latency and safety offsets; endpoints and
-# whether online; the Mac's other devices only counted. sixtykit sends the mixer nothing for this.
+# whether online; the Mac's other devices only counted. The kit sends the mixer nothing for this.
 probe_devices() {
-    if [ -x "$TOOLS/sixtykit" ]; then "$TOOLS/sixtykit" --probe 2>&1 | grep -v 'unique_id'; else printf 'sixtykit: not installed\n'; fi
+    if [ -x "$KIT" ]; then "$KIT" --probe 2>&1 | grep -v 'unique_id'; else printf 'sixtykit: not beside the diagnostic\n'; fi
 }
 
 # The system log's lines for a predicate, over a time ("1d", "30m"). If it can't be read, a line that says so and why,
@@ -306,7 +310,7 @@ probe_serato() {
 }
 
 # SYS-08: can MIDIServer load Rane's x86_64-only MIDI plug-ins? Their architectures and MIDIServer's, whether
-# CoreMIDI lists a Rane Sixty device (only with sixtykit installed), and MIDIServer's log lines that name one.
+# CoreMIDI lists a Rane Sixty device (only with the kit beside it), and MIDIServer's log lines that name one.
 probe_sys08() {
     local p n found=0 ms
     for n in SixtyOneMidiDriver SixtyTwoMidiDriver SixtyFourMidiDriver SixtyEightMidiDriver; do
@@ -316,14 +320,14 @@ probe_sys08() {
     [ $found = 1 ] || printf "Rane's MIDI plug-ins: none installed\n"
     ms=$(find /System/Library/Frameworks/CoreMIDI.framework -name MIDIServer -type f 2>/dev/null | head -1)
     printf 'midiserver: %s\n' "${ms:+$(lipo -archs "$ms" 2>/dev/null)}"
-    if [ -x "$TOOLS/sixtykit" ]; then
-        if "$TOOLS/sixtykit" --probe 2>/dev/null | grep -q '^  manufacturer: Rane$'; then
+    if [ -x "$KIT" ]; then
+        if "$KIT" --probe 2>/dev/null | grep -q '^  manufacturer: Rane$'; then
             printf 'coremidi_lists_rane_device: yes\n'
         else
             printf 'coremidi_lists_rane_device: no\n'
         fi
     else
-        printf 'coremidi_lists_rane_device: not known (sixtykit not installed)\n'
+        printf 'coremidi_lists_rane_device: not known (sixtykit not beside the diagnostic)\n'
     fi
     syslog 30m 'process == "MIDIServer"' | grep -E '^\(the system log|Sixty(One|Two|Four|Eight)MidiDriver' | tail -n 50
     return 0

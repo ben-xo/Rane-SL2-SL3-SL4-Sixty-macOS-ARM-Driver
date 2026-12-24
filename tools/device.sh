@@ -67,7 +67,7 @@ STUB_KEXTS="SixtyOne SixtyTwo SixtyFour SIXTY-EIGHT"
 # Rane's kexts in its driver 2.0.0b3.
 RANE_KEXTS="com.rane.driver.sixtyone com.rane.driver.sixtytwo com.rane.driver.sixtyfour com.rane.driver.sixtyeight"
 MIDI_DRIVER=SixtyMidiDriver
-BIN_TOOLS="sixtypanel sixtydump sixtydiag sixtykit"
+BIN_TOOLS="sixtypanel sixtydump"   # the diagnostic and the test kit run from the download (tools/kit/)
 # ============================================================================================================
 
 # The names that follow from the block, the same for every driver.

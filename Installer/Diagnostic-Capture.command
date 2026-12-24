@@ -14,14 +14,12 @@ echo "To help test the driver instead, run Test-Kit.command (guided: about 18 mi
 echo "Run one of the two, not both: the test kit's zip has the diagnostic in it."
 echo "It keeps no names, serial numbers or personal files."
 echo ""
-# The copy in this download, which works before the driver is installed; else the installed one.
+# The diagnostic in this download, beside this command; it works before the driver is installed.
 DIR=$(cd "$(dirname "$0")" && pwd)
-if [ -f "$DIR/tools/sixtydiag.sh" ]; then
-    /bin/bash "$DIR/tools/sixtydiag.sh"
-elif [ -x /usr/local/bin/sixtydiag ]; then
-    /usr/local/bin/sixtydiag
+if [ -f "$DIR/tools/kit/sixtydiag.sh" ]; then
+    /bin/bash "$DIR/tools/kit/sixtydiag.sh"
 else
-    echo "The diagnostic isn't here: keep this command in the download's folder, beside its tools folder, or install the driver first."
+    echo "The diagnostic isn't here: keep this command in the download's folder, beside its tools folder."
 fi
 echo ""
 read -r -p "Press Return to close this window..." || true

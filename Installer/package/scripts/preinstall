@@ -20,6 +20,9 @@ rane_daemon() {
     # installs (docs/SIMULATOR.md): it goes whichever package is installed now, and comes back only with that one.
     rm -rf "/Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin"
     rm -f "/usr/local/bin/sixtysim"
+    # The diagnostic and the test kit, which earlier packages installed in /usr/local/bin and which run from the
+    # download, so that no older copy is left to run.
+    rm -f "/usr/local/bin/sixtydiag" "/usr/local/bin/sixtykit"
     # The settings daemons, SixtyOneSettingsService and the others, which link Rane's Api frameworks (which can
     # keep a kext in use) and would keep running against the replacements.
     launchctl bootout system/com.rane.sixtyone.daemon >/dev/null 2>&1 || launchctl unload "/Library/LaunchDaemons/com.rane.sixtyone.daemon.plist" >/dev/null 2>&1 || true

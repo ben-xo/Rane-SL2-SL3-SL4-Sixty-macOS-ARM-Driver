@@ -585,7 +585,7 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
 FLASH_PRESENCE = {
     "tools/kit/backend_real.m": ('@"/usr/local/bin/sixtypanel", @"/usr/local/bin/sixtydump", @"/usr/local/bin/sixtyflash",',
                                  "static NSArray *kit_payload_paths(void) {", "before"),
-    "tools/sixtydiag.sh": ('"$TOOLS/sixtypanel" "$TOOLS/sixtydump" "$TOOLS/sixtyflash" "$TOOLS/sixtydiag" "$TOOLS/sixtykit"; do',
+    "tools/kit/sixtydiag.sh": ('"$TOOLS/sixtypanel" "$TOOLS/sixtydump" "$TOOLS/sixtyflash" "$TOOLS/sixtydiag" "$TOOLS/sixtykit"; do',
                            "[ -e \"$p\" ] && printf '  present: %s\\n' \"$p\"", "after"),
 }
 # How the payload paths are used: only to test that each exists.
@@ -600,7 +600,7 @@ TEMP_RE = re.compile(r"""^["']?(\$\{?TMPDIR|/tmp/|/private/tmp/|\$\(mktemp|\$tmp
 
 def flasher_sources():
     """The kit's sources and the diagnostic, as {path: text}."""
-    files = sorted((ROOT / "tools" / "kit").glob("*.[mh]")) + [ROOT / "tools" / "sixtydiag.sh"]
+    files = sorted((ROOT / "tools" / "kit").glob("*.[mh]")) + [ROOT / "tools" / "kit" / "sixtydiag.sh"]
     return {str(f.relative_to(ROOT)): f.read_text() for f in files}
 
 
@@ -685,7 +685,7 @@ def check_no_flasher():
     problems = flasher_static(src)
     check(not problems, "lens 40: the kit and sixtydiag name sixtyflash only in their presence lists, start programs only through "
           "kit_run_program, and run sixtydump read-only" + (f" (not: {problems[:3]})" if problems else ""))
-    real, diag = "tools/kit/backend_real.m", "tools/sixtydiag.sh"
+    real, diag = "tools/kit/backend_real.m", "tools/kit/sixtydiag.sh"
     flash_line = FLASH_PRESENCE[diag][0]
     broken = {
         "a run() of sixtyflash --check": (real, src[real] + '\n    run(@"/usr/local/bin/sixtyflash", @[ @"--check" ]);\n'),
@@ -1397,7 +1397,7 @@ def main():
             check(got == ("partial", None, "partial"), f"a log that can't be read: SYS-01's and FMT-03's parts from it are partial, not answered (got {got})")
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
-        diag = (ROOT / "tools" / "sixtydiag.sh").read_text()
+        diag = (ROOT / "tools" / "kit" / "sixtydiag.sh").read_text()
         parts = [diag[diag.index(a):diag.index("\n}\n", diag.index(a)) + 3] for a in ("syslog() {", "probe_host_log() {")]
         lines = [l for l in diag.splitlines() if re.match(r"(probe_log|host_hal_lines|host_events)\(\) \{ syslog", l)]
         code = "\n".join([parts[0].replace("/usr/bin/log show", "refuse")] + lines + [parts[1], "refuse() { echo 'Could not open the log' >&2; return 64; }", "probe_log; probe_host_log"])
@@ -1628,7 +1628,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for model in ["sixty-one", "sixty-two", "sixty-four", "sixty-eight"]:
             out = pathlib.Path(tmp) / model
-            r = subprocess.run(["/bin/bash", str(ROOT / "tools" / "sixtydiag.sh"), "--simulate", model, "--out", str(out)],
+            r = subprocess.run(["/bin/bash", str(ROOT / "tools" / "kit" / "sixtydiag.sh"), "--simulate", model, "--out", str(out)],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
             files = list(out.glob("rane-sixty-diagnostic-*.txt")) if out.exists() else []
             if not check(r.returncode == 0 and len(files) == 1, f"sixtydiag {model}: writes one rane-sixty-diagnostic-<date>-<time>.txt"):
@@ -1657,7 +1657,7 @@ def main():
     # 5b. The diagnostic's USB path, from a canned USB plane in place of ioreg's: a Sixty-Four through a hub, by the hub's IDs
     # and not its name, on a current macOS; and on macOS 12 to 15, as on a 2010 MacBook Air with macOS 12.7.6, the legacy
     # classes: the mixer an AppleUSBDevice in one of the EHCI root hub's ports, the controller from the root hub's name.
-    diag = (ROOT / "tools" / "sixtydiag.sh").read_text()
+    diag = (ROOT / "tools" / "kit" / "sixtydiag.sh").read_text()
     a = diag.index("probe_usb_path() {")
     fn = diag[a:diag.index("\n}\n", a) + 3].replace("ioreg -p IOUSB -l -w0 2>/dev/null", "plane")
     pids = next(l for l in diag.splitlines() if l.startswith("SIXTY_PIDS="))

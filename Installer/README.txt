@@ -156,9 +156,9 @@ STAY UP TO DATE
                                    SixtyTwoApi and SIXTY-EIGHTApi
                                    libraries for Serato DJ Pro 2.5.5,
                                    the Sixty Control Panel app (in
-                                   Applications) and the sixtypanel,
-                                   sixtydump, sixtydiag and sixtykit
-                                   tools (in /usr/local/bin).
+                                   Applications) and the sixtypanel
+                                   and sixtydump tools (in
+                                   /usr/local/bin).
 - Install.command               -> One-click installer (removes
                                    Gatekeeper's quarantine and installs
                                    everything).
@@ -180,8 +180,11 @@ STAY UP TO DATE
                                    (LEEME.txt), and the install,
                                    uninstall, control-panel and
                                    test-kit commands in Spanish.
-- tools/sixtydiag.sh            -> The diagnostic that
-                                   Diagnostic-Capture.command runs.
+- tools/kit/sixtykit            -> The test kit that Test-Kit.command
+                                   runs.
+- tools/kit/sixtydiag.sh        -> The diagnostic that
+                                   Diagnostic-Capture.command and the
+                                   test kit run.
 - tools/device.sh               -> The driver's names, which the
                                    install, uninstall and control-panel
                                    commands read.

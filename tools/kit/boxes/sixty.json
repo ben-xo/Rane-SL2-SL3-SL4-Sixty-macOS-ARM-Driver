@@ -9,7 +9,7 @@
     "subsystem": "com.rane.sixty",
     "plist": "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver/Contents/Info.plist",
     "panel": "/usr/local/bin/sixtypanel",
-    "diag": "/usr/local/bin/sixtydiag"
+    "diag": "sixtydiag.sh"
   },
   "usb": {
     "vendor": 7365,

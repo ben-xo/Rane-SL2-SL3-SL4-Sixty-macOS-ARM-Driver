@@ -34,9 +34,10 @@ PRODUCT_ES_UP=$(tr '[:lower:]' '[:upper:]' <<< "$PRODUCT_ES")
 # The device: what only the Sixty-series removes besides what the package installs. leftovers: run with sudo's
 # approval already given.
 leftovers() {
-    # sixtysim, which only the debug run-through package installs (docs/SIMULATOR.md), and sixtyflash, which stays
-    # in the repository (make flash) and is installed only from the source.
-    sudo rm -f "/usr/local/bin/sixtysim" "/usr/local/bin/sixtyflash"
+    # sixtysim, which only the debug run-through package installs (docs/SIMULATOR.md); sixtyflash, which stays in the
+    # repository (make flash) and is installed only from the source; and the diagnostic and the test kit, which
+    # earlier packages installed and which run from the download.
+    sudo rm -f "/usr/local/bin/sixtysim" "/usr/local/bin/sixtyflash" "/usr/local/bin/sixtydiag" "/usr/local/bin/sixtykit"
 }
 # ============================================================================================================
 

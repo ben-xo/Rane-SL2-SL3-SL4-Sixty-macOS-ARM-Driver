@@ -56,19 +56,14 @@ make_parts() {
         make VERSION="$VERSION" DEBUG= plugin api midi panel dump flash kit
     fi
 }
-# Signed like the driver: the linker signs only their arm64 slices, which leaves the x86_64 ones unsigned. The
-# diagnostic is a script, with this version stamped in; sixtysim only for --sim.
+# Signed like the driver: the linker signs only their arm64 slices, which leaves the x86_64 ones unsigned. sixtysim
+# only for --sim.
 stage_tools() {
     local t tools=$BIN_TOOLS
     [ $SIM = 0 ] || tools="$tools sixtysim"
     for t in $tools; do
-        if [ "$t" = sixtydiag ]; then
-            sed "s/@VERSION@/$VERSION/" tools/sixtydiag.sh > "$1/$t"
-            chmod 755 "$1/$t"
-        else
-            cp -X "$t" "$1/$t"
-            codesign --force --sign - "$1/$t"
-        fi
+        cp -X "$t" "$1/$t"
+        codesign --force --sign - "$1/$t"
     done
 }
 # The MIDI driver plug-in, as make midi built and signed it (its version stamped from VERSION).
@@ -96,13 +91,17 @@ resources_more() {
             perl -pi -e 's/<body>/<body>\n  $ENV{BANNER}/' "$1/$lp.lproj/Welcome.html"
     done
 }
-# The diagnostic (tools/sixtydiag.sh), with this version stamped in, which Diagnostic-Capture.command runs from the
-# download, so it works before the driver is installed; for --sim, the simulator's scripts too, as committed, for
-# sixtysim script (docs/SIMULATOR.md, "Scripts"). No firmware tool (check-package, check 6).
+# The test kit and the diagnostic, which run from the download, in tools/kit/: the kit (Test-Kit.command runs it),
+# signed as the tools are, and the diagnostic (tools/kit/sixtydiag.sh, which Diagnostic-Capture.command and the kit
+# run) with this version stamped in; both work before the driver is installed. For --sim, the simulator's scripts
+# too, as committed, for sixtysim script (docs/SIMULATOR.md, "Scripts"). No firmware tool (check-package, check 6).
 zip_more() {
     [ $SIM = 1 ] && git ls-files -z tools/sim/scripts | (cd "$ROOT" && xargs -0 tar cf -) | (cd "$1" && tar xf -)
-    sed "s/@VERSION@/$VERSION/" tools/sixtydiag.sh > "$1/tools/sixtydiag.sh"
-    chmod 755 "$1/tools/sixtydiag.sh"
+    mkdir -p "$1/tools/kit"
+    cp -X sixtykit "$1/tools/kit/sixtykit"
+    codesign --force --sign - "$1/tools/kit/sixtykit"
+    sed "s/@VERSION@/$VERSION/" tools/kit/sixtydiag.sh > "$1/tools/kit/sixtydiag.sh"
+    chmod 755 "$1/tools/kit/sixtydiag.sh"
 }
 # ============================================================================================================
 

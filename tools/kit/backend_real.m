@@ -284,7 +284,9 @@ static double host_seconds(uint64_t t, uint64_t t0) {
               @"process_arch": arm && !translated ? @"arm64" : @"x86_64", @"mac_model": sysctl_str("hw.model"), @"rosetta": @(ros != nil && arm) };
 }
 
-/* What the package installs, to see that an uninstall leaves none of it (Installer/package/payload.txt). */
+/* What the package installs (Installer/package/payload.txt), and what an uninstall also removes (the flasher, installed
+   from the source; the diagnostic and the kit, which earlier packages installed and which run from the download), to
+   see that an uninstall leaves none of it. */
 static NSArray *kit_payload_paths(void) {
     return @[ @"/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver", @"/Library/Audio/MIDI Drivers/SixtyMidiDriver.plugin",
               @"/Library/Frameworks/SixtyOneApi.framework", @"/Library/Frameworks/SixtyTwoApi.framework",
@@ -295,6 +297,20 @@ static NSArray *kit_payload_paths(void) {
               @"/usr/local/bin/sixtydiag", @"/usr/local/bin/sixtykit" ];
 }
 
+/* The box's diagnostic (its table's driver.diag): that path if it is absolute, else that file beside this program (the
+   download's tools/kit/) or, from a checkout, where make kit builds the kit at the top, in tools/kit/. nil: none there. */
+static NSString *kit_diag_path(const KitBox *b) {
+    NSString *d = @(b->diag);
+    if (d.isAbsolutePath) return d;
+    char self_path[4096];
+    uint32_t sz = sizeof self_path;
+    if (_NSGetExecutablePath(self_path, &sz) != 0) return nil;
+    NSString *dir = [@(self_path) stringByResolvingSymlinksInPath].stringByDeletingLastPathComponent;
+    for (NSString *p in @[ [dir stringByAppendingPathComponent:d], [[dir stringByAppendingPathComponent:@"tools/kit"] stringByAppendingPathComponent:d] ])
+        if ([[NSFileManager defaultManager] fileExistsAtPath:p]) return p;
+    return nil;
+}
+
 - (NSDictionary *)installed {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSMutableDictionary *paths = [NSMutableDictionary dictionary];
@@ -303,7 +319,7 @@ static NSArray *kit_payload_paths(void) {
     if (![self sixty]) {
         NSArray *w = [[[self panelRun:@[ @"--version" ]] ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
                       componentsSeparatedByString:@" "];
-        for (NSString *p in @[ @(_box->driverPlist), @(_box->panel), @(_box->diag) ]) paths[p] = @([fm fileExistsAtPath:p]);
+        for (NSString *p in @[ @(_box->driverPlist), @(_box->panel), kit_diag_path(_box) ?: @(_box->diag) ]) paths[p] = @([fm fileExistsAtPath:p]);
         return @{ @"driver_version": drv[@"CFBundleVersion"] ?: @"not installed", @"panel_version": w.count > 1 ? w[1] : @"",
                   @"kit_paths": paths, @"serato_version": kit_serato_versions([self seratoCopies]) };
     }
@@ -946,7 +962,11 @@ static NSDictionary *serato_copy(NSString *app) {
     return out;
 }
 
-- (NSString *)diagnosticNow { return run(@(_box->diag), @[ @"--stdout" ]); }
+/* The diagnostic is a script: run through macOS's own bash, so it needs no execute bit. */
+- (NSString *)diagnosticNow {
+    NSString *d = kit_diag_path(_box);
+    return d ? run(@"/bin/bash", @[ d, @"--stdout" ]) : nil;
+}
 
 /* ---- A box's own panel (another box than the Sixty-series) ---- */
 

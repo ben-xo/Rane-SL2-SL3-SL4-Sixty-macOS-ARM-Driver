@@ -10,10 +10,11 @@ What the testing has to answer, one question per ID, is in `docs/OPEN-QUESTIONS.
 
 ## 1. The diagnostic: one command, one file
 
-A tester runs one command, `sixtydiag`, or double-clicks `Diagnostic-Capture.command` (the diagnostic,
+A tester double-clicks `Diagnostic-Capture.command` (the diagnostic,
 for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report; English only,
-`docs/LOCALISATION.md`) from the download, which runs the download's own copy, so it
-works before the driver is installed. It is `tools/sixtydiag.sh`. It needs no `sudo`, sends nothing to the mixer except the read-only queries `sixtydump` already makes, and
+`docs/LOCALISATION.md`) in the download, which runs the download's copy, so it
+works before the driver is installed. It is `tools/kit/sixtydiag.sh`, beside the test kit, which runs it too; the
+package doesn't install either (Ben, 2026-12-24). It needs no `sudo`, sends nothing to the mixer except the read-only queries `sixtydump` already makes, and
 writes one plain-text file to the Desktop: `rane-sixty-diagnostic-<date>-<time>.txt`. It then says to drag it
 into the GitHub issue, and opens a Finder window with the file selected, as the test kit does with its zip.
 
@@ -38,7 +39,7 @@ into the GitHub issue, and opens a Finder window with the file selected, as the 
   of anything it asked (when coreaudiod hosts it, only lines that name the driver);
 - whether Serato DJ Pro is installed, and its version number;
 - for SYS-08: Rane's own MIDI plug-ins and MIDIServer's architectures, whether CoreMIDI lists a Rane
-  device (with `sixtykit` installed), and MIDIServer's log lines that name a Rane plug-in.
+  device (with the test kit beside it), and MIDIServer's log lines that name a Rane plug-in.
 - last, how long the report took to collect (`== Run time`, to the hundredth of a second), for the times the
   texts give (`docs/PHRASES.md`, section 2).
 
@@ -184,7 +185,7 @@ Ben's answers to this design's questions (2026-12-03):
 
 1. **Issue forms:** one per model, plus a catch-all (section 2).
 2. **Packaged tests:** the download carries a double-click test kit, `Test-Kit.command` (`Español/Pruebas.command`), which runs
-   the installed `sixtykit`, the loopback test among its steps (section 8): no tester builds anything.
+   the download's `sixtykit` (`tools/kit/`), the loopback test among its steps (section 8): no tester builds anything.
 3. **Language:** everything the diagnostic and the test kit tell and ask the user is in English or Spanish,
    by the command the tester opens: the English one at the top of the download or its twin in `Español/`
    (`docs/LOCALISATION.md`); the files they write stay English, and so do the issue

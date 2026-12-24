@@ -182,9 +182,8 @@ En la carpeta de arriba:
                                     SixtyTwoApi y SIXTY-EIGHTApi para
                                     Serato DJ Pro 2.5.5, la app Sixty
                                     Control Panel (en Aplicaciones) y
-                                    las utilidades sixtypanel,
-                                    sixtydump, sixtydiag y sixtykit (en
-                                    /usr/local/bin).
+                                    las utilidades sixtypanel y
+                                    sixtydump (en /usr/local/bin).
 - Install.command, Uninstall.command, Control-Panel.command,
   Test-Kit.command               -> Los mismos comandos, en inglés.
 - Diagnostic-Capture.command     -> Escribe un archivo de texto en tu
@@ -194,8 +193,11 @@ En la carpeta de arriba:
                                     funciona antes de instalar. Solo en
                                     inglés.
 - README.txt                     -> Estas instrucciones, en inglés.
-- tools/sixtydiag.sh             -> El diagnóstico que ejecuta
-                                    Diagnostic-Capture.command.
+- tools/kit/sixtykit             -> El kit de pruebas que ejecuta
+                                    Test-Kit.command (Pruebas.command).
+- tools/kit/sixtydiag.sh         -> El diagnóstico que ejecutan
+                                    Diagnostic-Capture.command y el kit
+                                    de pruebas.
 - tools/device.sh                -> Los nombres del driver, que leen
                                     los comandos de instalar,
                                     desinstalar y panel de control.

@@ -541,7 +541,7 @@ struct KitBox {
     const char *subsystem;       /* the driver's log subsystem */
     const char *driverPlist;     /* the installed driver's Info.plist */
     const char *panel;           /* the installed command-line panel */
-    const char *diag;            /* the installed diagnostic, run with --stdout */
+    const char *diag;            /* the diagnostic, run with --stdout: a path, or a file beside the kit (kit_diag_path) */
     const char *serialAll;       /* the USB serial every box gives; any other is recorded only as "other" */
     uint16_t vendor;             /* its USB vendor ID */
     uint16_t updaterBcd;         /* bcdDevice in its firmware updater; 0 if it has none */

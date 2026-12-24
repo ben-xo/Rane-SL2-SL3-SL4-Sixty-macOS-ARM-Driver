@@ -23,7 +23,7 @@ body:
     id: diagnostic
     attributes:
       label: The diagnostic, if a mixer or the driver is involved
-      description: Double-click Diagnostic-Capture.command in the download (no questions; or run sixtydiag), then drag the file it writes to your Desktop into this box.
+      description: Double-click Diagnostic-Capture.command in the download (no questions), then drag the file it writes to your Desktop into this box.
   - type: checkboxes
     id: read
     attributes:

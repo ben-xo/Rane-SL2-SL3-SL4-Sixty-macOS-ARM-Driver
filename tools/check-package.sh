@@ -124,16 +124,15 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # file is the same in all four.
 # Paths in the payload are from its root. Check 2 reads each one's version, and check 3 each bundle's signature.
 MIDI="Library/Audio/MIDI Drivers/$MIDI_DRIVER.plugin"
-VERSION_BINS=("${DRIVER_PATH#/}/Contents/MacOS/$DRIVER" "$MIDI/Contents/MacOS/$MIDI_DRIVER" "usr/local/bin/$PANEL_NAME"
-              usr/local/bin/sixtykit)
+VERSION_BINS=("${DRIVER_PATH#/}/Contents/MacOS/$DRIVER" "$MIDI/Contents/MacOS/$MIDI_DRIVER" "usr/local/bin/$PANEL_NAME")
 for f in $API_FRAMEWORKS; do VERSION_BINS+=("Library/Frameworks/$f.framework/Versions/A/$f"); done
 VERSION_BUNDLES=("${DRIVER_PATH#/}" "$MIDI" "${APP_PATH#/}")
 KIT_SH=
-ZIP_SCRIPTS=(tools/sixtydiag.sh)
-# tools/device.sh: the install, uninstall and control panel commands read it. The diagnostic doesn't: it is also
-# installed, on its own, in /usr/local/bin, so it holds its facts itself, and check_facts compares them with
-# tools/device.sh's.
-ZIP_FILES=("${ZIP_SCRIPTS[@]}" tools/device.sh)
+# The diagnostic, and the test kit beside it (a program: check_sixty checks it), which run from the download.
+ZIP_SCRIPTS=(tools/kit/sixtydiag.sh)
+# tools/device.sh: the install, uninstall and control panel commands read it. The diagnostic holds its facts itself,
+# and check_facts compares them with tools/device.sh's.
+ZIP_FILES=("${ZIP_SCRIPTS[@]}" tools/kit/sixtykit tools/device.sh)
 ZIP_TREES=()
 ES_COMMANDS=(Instalar:Install Desinstalar:Uninstall Panel-de-Control:Control-Panel Pruebas:Test-Kit)
 # What writes a mixer's flash or changes how it enumerates, as a pattern no line of ZIP_SCRIPTS may have: the commands
@@ -180,27 +179,37 @@ check_sim() {
 }
 
 # The Sixty-series' own parts of check 6: none of the test kit, the control panel, sixtypanel and sixtydump says how far
-# it has been tested (Ben, 2026-12-15 and 2026-12-23: what is still to test is in docs/TO-TEST.md); the installed diagnostic has the version and is the zip's; and no firmware tool is in the package or
-# the zip (sixtyflash, the extractor, the image installer, anything from tools/firmware: Ben, 2026-12-04, they stay in
-# the repository for later).
+# it has been tested (Ben, 2026-12-15 and 2026-12-23: what is still to test is in docs/TO-TEST.md); the zip's test kit
+# (tools/kit/sixtykit, which runs from the download, Ben, 2026-12-24) is version VERSION, arm64 and x86_64 for macOS
+# 12.0, both slices signed, as check 3 holds the payload's programs; the zip's diagnostic has the version; and no
+# firmware tool is in the package or the zip (sixtyflash, the extractor, the image installer, anything from
+# tools/firmware: Ben, 2026-12-04, they stay in the repository for later).
 check_sixty() {
-    local mark=$FAILS f t DIAG="$P/usr/local/bin/sixtydiag"
-    for f in "$P/usr/local/bin/sixtykit" "$P$APP_PATH/Contents/MacOS/SixtyControlPanel" "$P/usr/local/bin/sixtypanel" "$P/usr/local/bin/sixtydump"; do
-        [ -f "$f" ] || { fail "no ${f##*/} in the package"; continue; }
+    local mark=$FAILS f t a v KIT="$TOP/tools/kit/sixtykit"
+    for f in "$KIT" "$P$APP_PATH/Contents/MacOS/SixtyControlPanel" "$P/usr/local/bin/sixtypanel" "$P/usr/local/bin/sixtydump"; do
+        [ -f "$f" ] || { fail "no ${f##*/} in the package or the zip"; continue; }
         if strings "$f" | grep -iE 'tested on .+ so far|tested on o[n]e|never been (tried|run|tested)|not yet (timed|tested)|probado con|sin crono' >/dev/null; then fail "${f##*/} says how far it has been tested, which docs/TO-TEST.md holds"; fi
     done
-    grep -q "^VERSION=$VERSION\$" "$DIAG" 2>/dev/null || fail "sixtydiag isn't version $VERSION"
-    cmp -s "$DIAG" "$TOP/tools/sixtydiag.sh" || fail "the package's sixtydiag isn't the zip's"
+    if [ -f "$KIT" ]; then
+        for a in arm64 x86_64; do
+            v=$(strings -arch "$a" "$KIT" 2>/dev/null || true)
+            grep -qxF -- "$VERSION" <<< "$v" || fail "the zip's tools/kit/sixtykit ($a) isn't version $VERSION"
+            codesign -dv --arch "$a" "$KIT" >/dev/null 2>&1 || fail "the zip's tools/kit/sixtykit: its $a slice isn't signed"
+        done
+        [ "$(vtool -show-build "$KIT" 2>/dev/null | awk '/minos/{print $2}' | sort -u | tr '\n' ' ')" = "12.0 " ] || fail "the zip's tools/kit/sixtykit isn't built for macOS 12.0"
+        codesign --verify --strict "$KIT" 2>/dev/null || fail "the zip's tools/kit/sixtykit has no valid signature"
+    fi
+    grep -q "^VERSION=$VERSION\$" "$TOP/tools/kit/sixtydiag.sh" 2>/dev/null || fail "the zip's sixtydiag.sh isn't version $VERSION"
     t=$( (cd "$ROOT" && git ls-files tools/firmware; echo sixtyflash) | sed 's#.*/##' | grep -vxE 'README\.md|\.gitignore' | sort -u)
     while IFS= read -r -d '' f; do
         if printf '%s\n' "$t" | grep -qxF "${f##*/}"; then fail "a firmware tool in the package or zip: ${f#"$WORK"/}"; fi
     done < <(find "$P" "$WORK/zip" -print0 2>/dev/null)
-    if [ "$FAILS" = "$mark" ]; then pass "none of the kit, the control panel, sixtypanel and sixtydump says how far it has been tested; sixtydiag is version $VERSION, the same in the zip; no firmware tool"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "none of the kit, the control panel, sixtypanel and sixtydump says how far it has been tested; the zip's kit and diagnostic are version $VERSION, the kit both slices, macOS 12.0, signed; no firmware tool"; fi
 }
 # tools/device.sh's facts against the two places that hold their own: the driver's model table (plugin/SixtyModels.h: each
-# model's product ID, then the one it takes after 0x1a) and the diagnostic, which is installed without device.sh.
+# model's product ID, then the one it takes after 0x1a) and the diagnostic, which holds its own.
 check_facts() {
-    local mark=$FAILS D="$ROOT/tools/sixtydiag.sh" h a ids="" all="" t
+    local mark=$FAILS D="$ROOT/tools/kit/sixtydiag.sh" h a ids="" all="" t
     while read -r h a; do
         ids="$ids 7365 $((h))"; all="$all 7365 $((h))"
         [ $((a)) = 0 ] || all="$all 7365 $((a))"

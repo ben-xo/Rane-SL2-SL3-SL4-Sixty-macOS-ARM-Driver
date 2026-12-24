@@ -248,6 +248,10 @@ else
     result FAIL "release package built" "make package: see $RUN/make-package.txt"
 fi
 [ -f "$SIM_PKG" ] && [ -f "$REL_PKG" ] || { echo "stopping: a package is missing"; exit 1; }
+# The run-through package's download, unzipped as a tester's: the test kit and the diagnostic run from it (tools/kit/).
+mkdir -p "$RUN/download"
+unzip -q "$ROOT/build/sim/$ZIP_FILE_SIM" -d "$RUN/download" || { echo "stopping: the run-through package's zip didn't unzip"; exit 1; }
+KITBIN="$RUN/download/$ZIP_TOP/tools/kit/sixtykit"
 
 # One sudo prompt, kept alive for the run, and dropped at the end.
 sudo -v || { echo "not run: sudo is needed to install"; exit 2; }
@@ -329,14 +333,14 @@ if [ "${SEEN:-0}" = 1 ]; then
         echo
         echo "Next: the test kit, against the simulated Sixty-Eight. Press Return at its first prompt; the rest runs on its own."
         t0=$(now)
-        SIXTYKIT_ASK_WAIT=$WAIT_S /usr/local/bin/sixtykit --out "$RUN" --fresh
+        SIXTYKIT_ASK_WAIT=$WAIT_S "$KITBIN" --out "$RUN" --fresh
         z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)
         if [ -n "$z" ] && unzip -p "$z" '*/results.json' 2>/dev/null | grep -qE '"simulated" *: *true'; then
             result PASS "the test kit, end to end, against the simulated mixer" "$(basename "$z"): stamped SIMULATED"
         else
             result FAIL "the test kit, end to end, against the simulated mixer" "no SIMULATED results zip in $RUN"
         fi
-        # The diagnostic the kit puts in its zip: the installed sixtydiag, run through macOS's own bash.
+        # The diagnostic the kit puts in its zip: the download's, beside the kit, run through macOS's own bash.
         if [ -n "$z" ] && unzip -p "$z" '*diagnostic.txt' 2>/dev/null | grep -q '^== Firmware'; then
             result PASS "the test kit's zip holds the diagnostic" "$(basename "$z"): its diagnostic, the firmware section first"
         else
@@ -373,7 +377,7 @@ if install_pkg "$REL_PKG"; then
     [ "$v" = "$VERSION" ] && [ $n -gt 0 ] && [ $bad = 0 ] && result PASS "release package: receipt and files" "version $v; all $n installed files are the package's" \
         || result FAIL "release package: receipt and files" "receipt version ${v:-none} (want $VERSION); $bad of $n files differ or are missing"
     # The driver's and the MIDI plug-in's log lines (a CoreMIDI client starts MIDIServer, which loads the plug-in).
-    asks_audio 30 "the test kit's probe starts MIDIServer" /usr/local/bin/sixtykit --probe; sleep 3
+    asks_audio 30 "the test kit's probe starts MIDIServer" "$KITBIN" --probe; sleep 3
     log_since "$since" "SixtyDevice $VERSION \(release\) AudioServerPlugIn Initialized" >/dev/null &&
     log_since "$since" "SixtyMidiDriver $VERSION started" >/dev/null &&
         result PASS "release package: the driver and the MIDI plug-in load" "\"SixtyDevice $VERSION (release) AudioServerPlugIn Initialized\" and \"SixtyMidiDriver $VERSION started\" logged" ||

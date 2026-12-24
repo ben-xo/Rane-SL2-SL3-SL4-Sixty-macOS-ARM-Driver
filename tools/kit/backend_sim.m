@@ -435,7 +435,7 @@
 
 - (NSDictionary *)installed {
     NSMutableDictionary *paths = [NSMutableDictionary dictionary];
-    for (NSString *p in @[ @"/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver", @"/usr/local/bin/sixtykit" ]) paths[p] = @(!_uninstalled);
+    for (NSString *p in @[ @"/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver", @"/usr/local/bin/sixtypanel" ]) paths[p] = @(!_uninstalled);
     return @{ @"driver_version": @(SIXTY_VERSION), @"kit_paths": paths, @"serato_version": kit_serato_versions(_seratoCopies), @"rane_midi_plugins": @{}, @"midiserver_archs": @"arm64e" };
 }
 

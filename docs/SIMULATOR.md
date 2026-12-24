@@ -347,7 +347,8 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    goes and comes back as the model, and the panel shows its view: its channels (8 or 10 out), its firmware,
    no USB ports section on the Sixty-One (one port), the MIDI channels on the Sixty-One and Sixty-Eight, the beat clock on the
    Sixty-Two and Sixty-Four. `sixtysim controls` lists each model's controls.
-5. **The kit, end to end.** With `sixtysim on 68` (or any model), run `sixtykit` (or `Test-Kit.command`).
+5. **The kit, end to end.** With `sixtysim on 68` (or any model), run the run-through zip's `Test-Kit.command` (or
+   `tools/kit/sixtykit` in it, or `./sixtykit` in a checkout).
    It says what to expect against the simulated mixer and what to do, and names its folder SIMULATED; it prints no
    list of steps (`sixtykit --plan 68` does, for reading beforehand). Press Return at `start.quit`: that is the
    one prompt. In `make runthrough` it waits up to 900 s, its own questions' limit, then the run goes on as if x

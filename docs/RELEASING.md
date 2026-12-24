@@ -58,15 +58,15 @@ PASS`. It checks, without installing anything:
 - the payload against `Installer/package/payload.txt` (change that list in the same commit as anything that
   changes what the package installs);
 - the receipt ID and the version of the package, the driver, the MIDI plug-in, the Api frameworks, `sixtypanel`,
-  the test kit (these five in both slices), the control panel app and the pages, and that the installer's
+  the zip's test kit (these five in both slices), the control panel app and the pages, and that the installer's
   background is there;
 - that every binary has both architectures, is built for macOS 12.0 and is
   signed, and that the driver is a release build;
 - that each stub kext's version passes Serato's check;
 - every script's syntax;
-- that `sixtypanel`, `sixtydump`, `sixtydiag` and `sixtykit` are in `/usr/local/bin`, that the zip holds the
-  commands and the diagnostic, and that there is no firmware tool (`sixtyflash`, anything from
-  `tools/firmware`) and no firmware image in either.
+- that `sixtypanel` and `sixtydump` are in `/usr/local/bin`, that the zip holds the commands, the test kit and
+  the diagnostic (`tools/kit/`, which run from the download), and that there is no firmware tool (`sixtyflash`,
+  anything from `tools/firmware`) and no firmware image in either.
 - that the installer's `en.lproj` and `es.lproj` hold the same files, each with the installer's title.
 - that the English commands' ui-lang snippet speaks Spanish only when an `Español/` command runs it, that
   every copy is the same and prints each message in both languages, and that `Diagnostic-Capture.command` is
@@ -75,8 +75,8 @@ PASS`. It checks, without installing anything:
   naming the other and every command in its language.
 - that the zip is the download layout exactly (one folder, `Rane-Sixty-Installer`; `docs/LOCALISATION.md`),
   and that each `Español/` command only sets the language and runs its English twin.
-- that `tools/device.sh`'s USB IDs are `plugin/SixtyModels.h`'s, and that `sixtydiag`, which is installed on its
-  own and so holds its facts itself, has the same ones as `tools/device.sh`.
+- that `tools/device.sh`'s USB IDs are `plugin/SixtyModels.h`'s, and that the diagnostic, which holds its facts
+  itself, has the same ones as `tools/device.sh`.
 - that nothing in the package holds the simulated mixer (`docs/SIMULATOR.md`), that `sixtysim` isn't in it, and
   that no page says "DEBUG / SIMULATOR BUILD". The debug run-through package (`make package-sim`, in
   `build/sim/`) is never released or committed.

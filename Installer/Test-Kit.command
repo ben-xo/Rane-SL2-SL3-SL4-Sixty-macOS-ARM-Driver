@@ -31,11 +31,16 @@ msg "and asks a few questions. Its results zip includes the diagnostic: attach t
 msg "To report a problem only, run Diagnostic-Capture.command instead, for when something's wrong: no questions, one text file on your Desktop to attach to a Bug report." \
     "Para solo informar de un problema, ejecuta en su lugar Diagnostic-Capture.command, en la carpeta de arriba (en inglés), para cuando algo falla: sin preguntas, un archivo de texto en el Escritorio para adjuntar a un \"Bug report\"."
 echo ""
-if [ -x /usr/local/bin/sixtykit ]; then
-    /usr/local/bin/sixtykit
+# The kit in this download, beside this command, with the diagnostic it runs. macOS's quarantine on a downloaded
+# program would stop it from running: Install.command clears it from the whole folder, and this clears it from the
+# kit's folder, for a kit run before installing.
+DIR=$(cd "$(dirname "$0")" && pwd)
+if [ -x "$DIR/tools/kit/sixtykit" ]; then
+    xattr -dr com.apple.quarantine "$DIR/tools/kit" 2>/dev/null || true
+    "$DIR/tools/kit/sixtykit"
 else
-    msg "The test kit isn't installed yet: run Install.command first." \
-        "El kit de pruebas aún no está instalado: ejecuta primero Instalar.command."
+    msg "The test kit isn't here: keep this command in the download's folder, beside its tools folder." \
+        "El kit de pruebas no está aquí: deja este comando en la carpeta de la descarga, junto a su carpeta tools."
 fi
 echo ""
 read -p "$(msg "Press Return to close this window..." "Pulsa Retorno para cerrar esta ventana...")" || true

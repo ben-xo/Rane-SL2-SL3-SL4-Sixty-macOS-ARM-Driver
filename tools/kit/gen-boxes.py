@@ -7,6 +7,7 @@ Each box's table is its models, its questions, its steps as rows, its facts and 
   box, slug, repo     its key ("sixty", "sl2"), its name in file names (rane-<slug>-results-...), its GitHub repository
   timed_model         the model its steps' times come from (none: no run has timed one)
   driver              bundle, subsystem, plist, panel, diag: the installed driver's, its log's, its panel's, its diagnostic's
+                      (diag: a path, or a file name the kit looks for beside itself, as in the download's tools/kit/)
   usb                 vendor, alternate_ids, updater_bcd, firmware ("bcdDevice" or "name"), serial_all
   models              key, title, pid, api, prefix, ask (the question that tells it from a model with its product ID)
   panel               the controls its prompts name, each id, label (as printed), en, es, source; null: the
