@@ -24,7 +24,9 @@ which is Rane's `2.0.0b3`, not this one.
 Work on the batch branch, with any newer `main` merged in first (`git fetch origin && git merge origin/main`), so
 the merge holds exactly the tree you test.
 
-`VERSION` is the one source of the version, and the only file a release changes besides the CHANGELOG.
+`VERSION` is the one source of the version: every build reads it there, and nothing else sets it. Besides `VERSION`,
+a release changes the CHANGELOG (here), the committed installers (step 3) and `make validate`'s restore line in
+`tools/validate.sh` (step 5).
 The Makefile passes it to the driver, the Api frameworks and the MIDI plug-in (`-DSIXTY_VERSION`, the
 frameworks' `-current_version`), and `make midi` stamps it into the MIDI plug-in's Info.plist.
 `Installer/build-pkg.sh`, `tools/install-sixty.sh` (`make install`) and `tools/controlpanel/build-app.sh`
