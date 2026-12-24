@@ -46,7 +46,7 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 | `plugin/engine/` | The engine's sections that are the same in the four Rane drivers, each included by the driver at its place (`tools/shared.txt`) |
 | `plugin/SixtyModels.h` | The model table: product IDs, channel counts and names, packet sizes, device and MIDI names, USB ports, Rane's last firmware, the MIDI settings each model has. Every per-model fact lives here |
 | `plugin/SixtySim.m` | The simulated mixer, in a debug build only: a stand-in for a mixer with no USB device, for running the driver and its clients on a Mac with no mixer (`docs/SIMULATOR.md`) |
-| `plugin/RaneStatus.h`, `plugin/SixtyStatus.h` | The driver's status packet (`'sixs'`, `RaneStatusPacket`: one layout in the four Rane drivers), and the Sixty's own: the status's `simulated` values and the MIDI settings (`'sixc'`); shared by the driver and every client |
+| `plugin/SixtyStatus.h` | The driver's status packet (`'sixs'`) and MIDI settings (`'sixc'`), shared by the driver and every client |
 | `midi/` | The CoreMIDI driver plug-in (`SixtyMidiDriver.plugin`): the mixer's MIDI, through the HAL plug-in |
 | `tools/SixtyApi.m` | The Api frameworks Serato DJ Pro 2.5.5 loads (`SixtyOneApi`, `SixtyTwoApi`, `SIXTY-EIGHTApi`), from one source; `tools/api-exports/` holds Rane's export lists, which `make api` checks |
 | `tools/SixtyPassthrough.{h,m}` | Shared client for the driver's HID passthrough (`sixh`) |
