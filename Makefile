@@ -343,6 +343,13 @@ lifecycletest:
 hwtesttest:
 	tools/test-hwtest.sh $(CASES)
 
+# togethertest: tools/validate-together.sh's whole run, for this checkout's mixer and each of WITH's boxes, on stand-ins
+# for the boxes, their drivers, the Mac and the person at them, case by case (a whole run, nobody there, a failing box, a
+# stuck install, ^C...), about 20 minutes, up to five cases side by side (tools/test-together.sh); not in hosttests:
+#   make togethertest WITH="<SL 2 checkout> <SL 4 checkout>"   CASES="<case>..." for only those
+togethertest:
+	tools/test-together.sh $(WITH) -- $(CASES)
+
 # the run-through on a Mac with no mixer, in one window with one sudo prompt (tools/runthrough.sh;
 # docs/TEST-DESIGN.md, goal 1a): it builds both packages, installs the debug run-through package and
 # walks through the simulated mixer (sixtysim's scripts, the control panel, the test kit), uninstalls it, then
@@ -432,4 +439,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: uidtest hwtesttest lifecycletest hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
+.PHONY: uidtest hwtesttest togethertest lifecycletest hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
