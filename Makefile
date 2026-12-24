@@ -66,7 +66,7 @@ captest:
 
 # reporttest: what the driver does with the reports the mixer sends, on a stand-in for its HID interface: one of a type it
 # doesn't know is logged once a connection, and a late reply isn't taken for one; and the rate sends nothing and opens
-# nothing (tools/tests/reporttest.m)
+# nothing (tools/tests/reporttest.m, on the four drivers' tools/test-reports.inc.m)
 reporttest:
 	$(CC) $(ARCH) $(CFLAGS) -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/reporttest.m -o tools/tests/reporttest
 	tools/tests/reporttest
