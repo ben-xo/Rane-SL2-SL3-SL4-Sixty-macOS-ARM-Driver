@@ -141,6 +141,7 @@ build() {   # <source> <output>
     local libs reach
     libs=$(otool -L "$2" | grep -E 'IOUSBHost|CoreAudio')
     reach=$(nm -u "$2" | grep -E '^_IO|^_kIO|^_Audio|IOUSBHost|^_usleep$|^_isatty$' | grep -vxE '_IOServiceMatching|_kIOMainPortDefault')
+    # shellcheck disable=SC2086,SC2116  # echo joins the two lists on one line, as meant
     if [ -n "$libs$reach" ]; then echo "FAIL  ${2##*/} could reach a device: $(echo $libs $reach)"; exit 1; fi
     echo "PASS  ${2##*/}: links no IOUSBHost or CoreAudio, and calls no IOKit function that finds or opens a device"
 }
@@ -177,7 +178,7 @@ run_() {
         [ -z "$sent" ] || ok=0 ;;
     esac
     local name=$FLASHER
-    [ $bin = standin ] || name="$FLASHER(known build)"
+    [ "$bin" = standin ] || name="$FLASHER(known build)"
     local what="${vars[*]+${vars[*]//$T\//} }$name ${*//$T\//}"
     got=${got//$T\//}
     if [ $ok = 1 ]; then
@@ -196,7 +197,7 @@ state_() {
     if [ "$got" = "$3" ]; then echo "PASS  $1: the $UNIT's state afterwards: $got"
     else echo "FAIL  $1: the $UNIT's state afterwards: ${got:-none (no state file)}, not $3"; fails=$((fails + 1)); fi
 }
-F="--firmware $T/fw"
+F=(--firmware "$T/fw")
 ALL="" DIFF=""
 for ((i = 0; i < NSEC; i++)); do
     a=$(printf '0x14:%05x' $((0x4000 + i * 0x1000)))
@@ -216,7 +217,7 @@ FAILED="FAILED. The $UNIT stays in its updater \(it has no audio until updated\)
 
 # No action: the usage, and nothing looked for or sent, whatever else is given.
 run_ 2 "$USAGE" "" LOOKS=no --
-run_ 2 "$USAGE" "" LOOKS=no -- $F --wait 1
+run_ 2 "$USAGE" "" LOOKS=no -- "${F[@]}" --wait 1
 run_ 2 "$USAGE" "" LOOKS=no BOX=updater FLASH="$T/flash-marked" -- --firmware "$T/fw/image.bin" --model "$MODEL_ARG"
 # --check IMAGE: that file alone; no box looked for.
 if [ "$CHECK_IMAGE" = yes ]; then
@@ -229,22 +230,22 @@ else
 fi
 # No box, with an image and without: the box is looked for first, for every action.
 for a in --check --update --backup-only --leave-updater; do
-    run_ 1 "no $ANY found" "" BOX=none -- $a $F
-    run_ 1 "no $ANY found" "" BOX=none -- $a --firmware "$T/missing"
+    run_ 1 "no $ANY found" "" BOX=none -- "$a" "${F[@]}"
+    run_ 1 "no $ANY found" "" BOX=none -- "$a" --firmware "$T/missing"
 done
-run_ 1 "no $ANY found" "" BOX=none SAYS="^waiting up to 1 s for $AN_ANY" -- --check $F --wait 1
+run_ 1 "no $ANY found" "" BOX=none SAYS="^waiting up to 1 s for $AN_ANY" -- --check "${F[@]}" --wait 1
 # A box that can't be used.
-run_ 1 "2 $USB_DEVICES USB devices are connected .*; connect only one" "" BOX=two -- --update $F --yes
-run_ 1 "the $MODEL is using its alternate USB identity \(product ID $ALT_PID, set by command 0x1a\): power-cycle it first" "" BOX=alt -- --update $F --yes
-run_ 1 "the $MODEL reports bcdDevice 0x0200, .*; not touching it" "" BOX=odd -- --update $F --yes
-run_ 1 "the $MODEL is connected, but $HAL_NAME, .* has no device for it \(is it installed\?\)" "" HAL=no -- --check $F
-[ -z "$OTHER_MODEL" ] || run_ 1 "the $MODEL is connected, but the driver's device is for another model \(product ID $(printf '0x%04x' "$OTHER_PID")\)" "" HAL=other -- --check $F
-run_ 1 "or another program is using it\)" "" VERSION= -- --check $F
-[ -z "$OTHER_ARG" ] || run_ 1 "the $UNIT connected is a $MODEL, not the $OTHER_MODEL --model names; nothing changed" "" -- --update $F --model "$OTHER_ARG" --yes
-run_ 1 "the $MODEL doesn't answer its version and updater flag \(0x01, 0x13\)" "" BIN=known FAIL=query -- --update $F --yes
-run_ 1 "but it answers 0x13 as if it were in its updater \(0x01\): not touching it" "" BIN=known BOOT=1 -- --update $F --yes
-run_ 1 "the $MODEL is in use for audio; .*" "" BIN=known STREAMING=yes -- --update $F --yes
-run_ 1 "a computer is connected to the $UNIT's other USB port; disconnect it first .*" "" BIN=known OTHER=yes -- --update $F --yes
+run_ 1 "2 $USB_DEVICES USB devices are connected .*; connect only one" "" BOX=two -- --update "${F[@]}" --yes
+run_ 1 "the $MODEL is using its alternate USB identity \(product ID $ALT_PID, set by command 0x1a\): power-cycle it first" "" BOX=alt -- --update "${F[@]}" --yes
+run_ 1 "the $MODEL reports bcdDevice 0x0200, .*; not touching it" "" BOX=odd -- --update "${F[@]}" --yes
+run_ 1 "the $MODEL is connected, but $HAL_NAME, .* has no device for it \(is it installed\?\)" "" HAL=no -- --check "${F[@]}"
+[ -z "$OTHER_MODEL" ] || run_ 1 "the $MODEL is connected, but the driver's device is for another model \(product ID $(printf '0x%04x' "$OTHER_PID")\)" "" HAL=other -- --check "${F[@]}"
+run_ 1 "or another program is using it\)" "" VERSION= -- --check "${F[@]}"
+[ -z "$OTHER_ARG" ] || run_ 1 "the $UNIT connected is a $MODEL, not the $OTHER_MODEL --model names; nothing changed" "" -- --update "${F[@]}" --model "$OTHER_ARG" --yes
+run_ 1 "the $MODEL doesn't answer its version and updater flag \(0x01, 0x13\)" "" BIN=known FAIL=query -- --update "${F[@]}" --yes
+run_ 1 "but it answers 0x13 as if it were in its updater \(0x01\): not touching it" "" BIN=known BOOT=1 -- --update "${F[@]}" --yes
+run_ 1 "the $MODEL is in use for audio; .*" "" BIN=known STREAMING=yes -- --update "${F[@]}" --yes
+run_ 1 "a computer is connected to the $UNIT's other USB port; disconnect it first .*" "" BIN=known OTHER=yes -- --update "${F[@]}" --yes
 # The image, once there is a box: missing, damaged, another model's, not Rane's known build; nothing is sent.
 run_ 1 "no firmware at .*/missing" "" -- --update --firmware "$T/missing" --force --yes
 run_ 1 "no $MODEL firmware image in .*/none \(see tools/firmware/README.md\)" "" -- --update --firmware "$T/none" --force --yes
@@ -259,23 +260,24 @@ run_ 1 ".*badcrc.bin: body CRC-32 [0-9a-f]{8} does not match the header's [0-9a-
 run_ 1 ".*badsec.bin: section 3 \(flash 0x07000\) CRC [0-9a-f]{8}, table says [0-9a-f]{8}" "" -- --update --firmware "$T/badsec.bin" --force --yes
 run_ 1 ".*nocopy.bin: no Rane copyright header" "" -- --update --firmware "$T/nocopy.bin" --force --yes
 run_ 1 ".*short.bin: too short for a firmware image \(0x40 bytes\)" "" -- --update --firmware "$T/short.bin" --force --yes
-run_ 1 "$NOT_FORCED" "" -- --update $F --yes
-run_ 1 "$NOT_FORCED" "" BOX=updater FLASH="$T/flash-older-marked" -- --update $F --yes
+run_ 1 "$NOT_FORCED" "" -- --update "${F[@]}" --yes
+run_ 1 "$NOT_FORCED" "" BOX=updater FLASH="$T/flash-older-marked" -- --update "${F[@]}" --yes
 run_ 1 "$NOT_FORCED" "" BIN=known -- --update --firmware "$T/old" --yes
-run_ 0 "$NEWER" "" BIN=known VERSION="$NEW_VER" -- --update $F --yes
-run_ 0 "$SAME" "" BIN=known VERSION="$IMG_VER" -- --update $F --yes
+run_ 0 "$NEWER" "" BIN=known VERSION="$NEW_VER" -- --update "${F[@]}" --yes
+run_ 0 "$SAME" "" BIN=known VERSION="$IMG_VER" -- --update "${F[@]}" --yes
 # --check's answers.
-run_ 3 "check: would update $BOX_VER -> $IMG_VER" "" BIN=known -- --check $F
-run_ 1 "$NOT_KNOWN" "" -- --check $F
-run_ 1 "$NOT_KNOWN" "" BOX=updater FLASH="$T/flash-older-marked" -- --check $F
-run_ 0 "$SAME" "" BIN=known VERSION="$IMG_VER" -- --check $F
-run_ 0 "$NEWER" "" BIN=known VERSION="$NEW_VER" -- --check $F
-run_ 3 "check: would write the firmware $IMG_VER \(every section\) and restart the $UNIT" "" BIN=known BOX=updater FLASH="$T/flash-broken" -- --check $F
-run_ 3 "\(its table carries only 0x17's mark: --leave-updater$LEAVE_ASIDE could restart it without writing the firmware\)" "" BIN=known BOX=updater FLASH="$T/flash-marked" -- --check $F
-run_ 3 "check: would write the firmware $IMG_VER \(every section\) and restart the $UNIT" "" BIN=known BOX=updater FAIL=read SAYS="^could not read the $UNIT's summary table; every section will be written" -- --check $F
+run_ 3 "check: would update $BOX_VER -> $IMG_VER" "" BIN=known -- --check "${F[@]}"
+run_ 1 "$NOT_KNOWN" "" -- --check "${F[@]}"
+run_ 1 "$NOT_KNOWN" "" BOX=updater FLASH="$T/flash-older-marked" -- --check "${F[@]}"
+run_ 0 "$SAME" "" BIN=known VERSION="$IMG_VER" -- --check "${F[@]}"
+run_ 0 "$NEWER" "" BIN=known VERSION="$NEW_VER" -- --check "${F[@]}"
+run_ 3 "check: would write the firmware $IMG_VER \(every section\) and restart the $UNIT" "" BIN=known BOX=updater FLASH="$T/flash-broken" -- --check "${F[@]}"
+run_ 3 "\(its table carries only 0x17's mark: --leave-updater$LEAVE_ASIDE could restart it without writing the firmware\)" "" BIN=known BOX=updater FLASH="$T/flash-marked" -- --check "${F[@]}"
+run_ 3 "check: would write the firmware $IMG_VER \(every section\) and restart the $UNIT" "" BIN=known BOX=updater FAIL=read SAYS="^could not read the $UNIT's summary table; every section will be written" -- --check "${F[@]}"
 # --backup-only: a running box refused; the updater's table read and saved; nothing written.
 run_ 1 "table first, before it writes anything." "" -- --backup-only
 run_ 0 "nothing changed on the $UNIT" "" BOX=updater FLASH="$T/flash-marked" SAYS="^saved the $UNIT's summary table as it was to $MODEL_ARG-table-backup-" -- --backup-only --firmware "$T/missing"
+# shellcheck disable=SC2012  # ls gives the first; the names are the flasher's own, with no odd characters
 backup=$(ls "$T/run/$MODEL_ARG"-table-backup-*.bin 2>/dev/null | head -1)
 if [ -n "$backup" ] && cmp -s "$backup" <(dd if="$T/flash-marked" bs=256 skip=64 count=1 2>/dev/null); then
     echo "PASS  --backup-only's file holds the $UNIT's table page (flash 0x4000-0x40FF)"
@@ -299,48 +301,48 @@ run_ 1 "the table read back differs from what was written; not restarting the $U
 run_ 1 "$AGAIN" "0x14:04000 0x16" BOX=updater FLASH="$T/flash-marked" FAIL=boot -- --leave-updater --yes
 # --update from a running box: without a yes; with a typed answer; done, as known build and forced; and each way it
 # can fail.
-run_ 1 "nothing changed" "" BIN=known -- --update $F
-run_ 1 "type yes to go ahead: nothing changed" "" BIN=known ANSWER=no -- --update $F
-run_ 0 "$DONE" "0x17 $DIFF 0x16" BIN=known ANSWER=yes -- --update $F
-run_ 0 "$DONE" "0x17 $DIFF 0x16" BIN=known SAYS="^  section 1 \(flash 0x05000\): the $UNIT already has it \(same CRC\); skipped" -- --update $F --yes
-run_ 0 "$DONE" "0x17 $DIFF 0x16" -- --update $F --force --yes
-run_ 0 "$DONE" "0x17 $ALL 0x16" BIN=known FAIL=read SAYS="^could not read the $UNIT's summary table; every section will be written" -- --update $F --yes
-run_ 1 "the $UNIT did not enter its updater and is still running $BOX_VER; nothing was written" "0x17" BIN=known FAIL=enter SAYS="^the $UNIT refused 0x17" -- --update $F --yes
-run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=gone -- --update $F --yes
-run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=alt SAYS="^the $UNIT did not come back in its updater within 45 s" -- --update $F --yes
-run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=stale SAYS="^the $UNIT did not come back in its updater within 45 s" -- --update $F --yes
-[ -z "$OTHER_MODEL" ] || run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=other SAYS="^the $UNIT did not come back in its updater within 45 s" -- --update $F --yes
-run_ 1 "the $UNIT stays in its updater; run $FLASHER --update again \(it continues from there\)" "0x17" BIN=known FAIL=open -- --update $F --yes
-run_ 1 "$FAILED" "0x17 0x14:04000 0x14:06000" BIN=known FAIL=write SAYS="writing the page at flash 0x06000: refused \(0xFE\)" -- --update $F --yes
-run_ 1 "$FAILED" "0x17 0x14:04000" BIN=known FAIL=port SAYS="writing the page at flash 0x04000: the update belongs to the $UNIT's other USB port \(0xFD\)" -- --update $F --yes
-run_ 1 "$FAILED" "0x17 $DIFF" BIN=known FAIL=verify SAYS="^the summary table read back from the $UNIT differs from the image's" -- --update $F --yes
-run_ 0 "$DONE" "0x17 $DIFF 0x16" BIN=known FAIL=echo SAYS="^\(note: the $UNIT's acknowledgement doesn't echo the block's address as expected" -- --update $F --yes
-run_ 0 "$DONE" "0x17 $DIFF 0x16" BIN=known FAIL=finish SAYS="^finish \(0x16\): refused \(0xFE\); waiting to see whether the $UNIT restarts anyway" -- --update $F --yes
-run_ 1 "$AGAIN" "0x17 $DIFF 0x16" BIN=known FAIL=boot -- --update $F --yes
-run_ 1 "the $UNIT did not come back within 45 s; unplug it, plug it in again and run $FLASHER --check" "0x17 $DIFF 0x16" BIN=known FAIL=restart -- --update $F --yes
-run_ 0 "$DONE" "0x17 $DIFF 0x16" BIN=known FAIL=driver SAYS="^the driver doesn't answer for it, so its version can't be read here; check with $DUMP_TOOL" -- --update $F --yes
-run_ 1 "the $UNIT runs firmware $IMG_VER, but says it is in its updater \(0x13\)" "0x17 $DIFF 0x16" BIN=known FAIL=flag -- --update $F --yes
-run_ 1 "expected $IMG_VER from the image" "0x17 $DIFF 0x16" BIN=known AFTER="$BOX_VER" -- --update $F --yes
+run_ 1 "nothing changed" "" BIN=known -- --update "${F[@]}"
+run_ 1 "type yes to go ahead: nothing changed" "" BIN=known ANSWER=no -- --update "${F[@]}"
+run_ 0 "$DONE" "0x17 $DIFF 0x16" BIN=known ANSWER=yes -- --update "${F[@]}"
+run_ 0 "$DONE" "0x17 $DIFF 0x16" BIN=known SAYS="^  section 1 \(flash 0x05000\): the $UNIT already has it \(same CRC\); skipped" -- --update "${F[@]}" --yes
+run_ 0 "$DONE" "0x17 $DIFF 0x16" -- --update "${F[@]}" --force --yes
+run_ 0 "$DONE" "0x17 $ALL 0x16" BIN=known FAIL=read SAYS="^could not read the $UNIT's summary table; every section will be written" -- --update "${F[@]}" --yes
+run_ 1 "the $UNIT did not enter its updater and is still running $BOX_VER; nothing was written" "0x17" BIN=known FAIL=enter SAYS="^the $UNIT refused 0x17" -- --update "${F[@]}" --yes
+run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=gone -- --update "${F[@]}" --yes
+run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=alt SAYS="^the $UNIT did not come back in its updater within 45 s" -- --update "${F[@]}" --yes
+run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=stale SAYS="^the $UNIT did not come back in its updater within 45 s" -- --update "${F[@]}" --yes
+[ -z "$OTHER_MODEL" ] || run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=other SAYS="^the $UNIT did not come back in its updater within 45 s" -- --update "${F[@]}" --yes
+run_ 1 "the $UNIT stays in its updater; run $FLASHER --update again \(it continues from there\)" "0x17" BIN=known FAIL=open -- --update "${F[@]}" --yes
+run_ 1 "$FAILED" "0x17 0x14:04000 0x14:06000" BIN=known FAIL=write SAYS="writing the page at flash 0x06000: refused \(0xFE\)" -- --update "${F[@]}" --yes
+run_ 1 "$FAILED" "0x17 0x14:04000" BIN=known FAIL=port SAYS="writing the page at flash 0x04000: the update belongs to the $UNIT's other USB port \(0xFD\)" -- --update "${F[@]}" --yes
+run_ 1 "$FAILED" "0x17 $DIFF" BIN=known FAIL=verify SAYS="^the summary table read back from the $UNIT differs from the image's" -- --update "${F[@]}" --yes
+run_ 0 "$DONE" "0x17 $DIFF 0x16" BIN=known FAIL=echo SAYS="^\(note: the $UNIT's acknowledgement doesn't echo the block's address as expected" -- --update "${F[@]}" --yes
+run_ 0 "$DONE" "0x17 $DIFF 0x16" BIN=known FAIL=finish SAYS="^finish \(0x16\): refused \(0xFE\); waiting to see whether the $UNIT restarts anyway" -- --update "${F[@]}" --yes
+run_ 1 "$AGAIN" "0x17 $DIFF 0x16" BIN=known FAIL=boot -- --update "${F[@]}" --yes
+run_ 1 "the $UNIT did not come back within 45 s; unplug it, plug it in again and run $FLASHER --check" "0x17 $DIFF 0x16" BIN=known FAIL=restart -- --update "${F[@]}" --yes
+run_ 0 "$DONE" "0x17 $DIFF 0x16" BIN=known FAIL=driver SAYS="^the driver doesn't answer for it, so its version can't be read here; check with $DUMP_TOOL" -- --update "${F[@]}" --yes
+run_ 1 "the $UNIT runs firmware $IMG_VER, but says it is in its updater \(0x13\)" "0x17 $DIFF 0x16" BIN=known FAIL=flag -- --update "${F[@]}" --yes
+run_ 1 "expected $IMG_VER from the image" "0x17 $DIFF 0x16" BIN=known AFTER="$BOX_VER" -- --update "${F[@]}" --yes
 # The same version written again (--force): only the table page differs from the box's, after 0x17's mark.
-run_ 0 "$DONE" "0x17 0x14:04000 0x16" BIN=known VERSION="$IMG_VER" FLASH="$T/flash-same" -- --update $F --force --yes
+run_ 0 "$DONE" "0x17 0x14:04000 0x16" BIN=known VERSION="$IMG_VER" FLASH="$T/flash-same" -- --update "${F[@]}" --force --yes
 # --update of a box already in its updater: every section, no 0x17.
-run_ 1 "nothing changed" "" BIN=known BOX=updater FLASH="$T/flash-older-marked" -- --update $F
-run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/flash-older-marked" -- --update $F --yes
-run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/flash-broken" -- --update $F --yes
-run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/flash-marked" ANSWER=yes -- --update $F
+run_ 1 "nothing changed" "" BIN=known BOX=updater FLASH="$T/flash-older-marked" -- --update "${F[@]}"
+run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/flash-older-marked" -- --update "${F[@]}" --yes
+run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/flash-broken" -- --update "${F[@]}" --yes
+run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/flash-marked" ANSWER=yes -- --update "${F[@]}"
 # The recovery path, run by run: an update that stops after 0x17 (the box gone) or part way through its pages (a page
 # refused) leaves the box in its updater; there --check, --backup-only and --update read it, save its table and write
 # every section, and it runs again.
-run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known VERSION="$IMG_VER" FLASH="$T/flash-same" FAIL=gone FLASH_OUT="$T/left-gone" -- --update $F --force --yes
+run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known VERSION="$IMG_VER" FLASH="$T/flash-same" FAIL=gone FLASH_OUT="$T/left-gone" -- --update "${F[@]}" --force --yes
 state_ "the update stopped after 0x17" "$T/left-gone" gone
-run_ 3 "\(its table carries only 0x17's mark: --leave-updater$LEAVE_ASIDE could restart it without writing the firmware\)" "" BIN=known BOX=updater FLASH="$T/left-gone" -- --check $F
+run_ 3 "\(its table carries only 0x17's mark: --leave-updater$LEAVE_ASIDE could restart it without writing the firmware\)" "" BIN=known BOX=updater FLASH="$T/left-gone" -- --check "${F[@]}"
 run_ 0 "nothing changed on the $UNIT" "" BOX=updater FLASH="$T/left-gone" SAYS="^saved the $UNIT's summary table as it was to $MODEL_ARG-table-backup-" -- --backup-only
-run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/left-gone" FLASH_OUT="$T/back-gone" -- --update $F --yes
+run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/left-gone" FLASH_OUT="$T/back-gone" -- --update "${F[@]}" --yes
 state_ "recovered from the stop after 0x17" "$T/back-gone" running
-run_ 1 "$FAILED" "0x17 0x14:04000 0x14:06000" BIN=known FAIL=write FLASH_OUT="$T/left-write" -- --update $F --yes
+run_ 1 "$FAILED" "0x17 0x14:04000 0x14:06000" BIN=known FAIL=write FLASH_OUT="$T/left-write" -- --update "${F[@]}" --yes
 state_ "the update stopped part way" "$T/left-write" updater
-run_ 3 "check: would write the firmware $IMG_VER \(every section\) and restart the $UNIT" "" BIN=known BOX=updater FLASH="$T/left-write" -- --check $F
-run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/left-write" FLASH_OUT="$T/back-write" -- --update $F --yes
+run_ 3 "check: would write the firmware $IMG_VER \(every section\) and restart the $UNIT" "" BIN=known BOX=updater FLASH="$T/left-write" -- --check "${F[@]}"
+run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/left-write" FLASH_OUT="$T/back-write" -- --update "${F[@]}" --yes
 state_ "recovered from the stop part way" "$T/back-write" running
 
-[ $fails = 0 ] && echo "test-$FLASHER-standin: PASS" || { echo "test-$FLASHER-standin: FAIL ($fails)"; exit 1; }
+if [ $fails = 0 ]; then echo "test-$FLASHER-standin: PASS"; else echo "test-$FLASHER-standin: FAIL ($fails)"; exit 1; fi
