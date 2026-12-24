@@ -146,10 +146,13 @@ tests it against a stand-in `ioreg`.
 
 `test-sixtyflash-standin.sh` (`make flashstandintest`) runs every way out of `sixtyflash` on a build whose mixer is
 a stand-in, with made-up images and a made-up flash: each refusal, `--check`'s answers, `--backup-only`,
-`--leave-updater` and `--update`, what each sends to the mixer, in order, and each way an update can fail, with its
-own message. The stand-in (`test-sixtyflash-standin.m`) takes the place of the USB registry, the driver's
-passthrough and IOUSBHost (`test-sixtyflash-standin.h`, in place of its header), so the build links no IOUSBHost
-and calls no IOKit function that finds or opens a device; the script checks that before it runs a case. It runs
+`--leave-updater` and `--update`, what each sends to the mixer, in order, each way an update can fail, with its
+own message, and the recovery path run by run: a mixer left in its updater by an update that stopped (gone after
+`0x17`, or a page refused) is checked, backed up and written whole, and runs again. The stand-in box
+(`test-armflash-standin.inc.m`, with `test-sixtyflash-standin.m` for the Sixty-Two it stands in for and its
+passthrough) takes the place of the USB registry, the driver's passthrough and IOUSBHost
+(`test-armflash-standin.h`, in place of its header), so the build links no IOUSBHost and calls no IOKit function
+that finds or opens a device; the script checks that before it runs a case. It runs
 the writing paths, so it refuses while a Rane device is attached, and `make package` doesn't run it. It keeps
 what it prints in `build/flashstandintest-<date>-<time>.txt`.
 
@@ -161,16 +164,20 @@ what it prints in `build/flashstandintest-<date>-<time>.txt`.
   finds the XOR key by its SHA-256 and each image by its decrypted header (no fixed offsets), checks it as
   Rane's `IsValidFirmwareImage` does for its model, and checks its SHA-256 against Rane's 2.0.0b3 build.
   Python 3 standard library only.
-- `sixtyflash.m` — the flasher. Each model's values are in one table at the top.
+- `sixtyflash.m` — the flasher: the words its messages use, one row per model and its passthrough, over the
+  ARM family's flow, `armflash.inc.m`, with its types and protocol values in `armflash.h`. The SL 4 driver's
+  `sl4flash` is built on the same two files; `make flash` builds `sixtyflash.m`, which includes them.
 - `sixty-firmware-install.sh` — install images next to the HAL driver for `sixtyflash`.
 - `check-firmware-tools.sh` — the checks above, without a mixer.
 - `rane-attached.sh` — the check that no Rane USB device is attached, failing closed (it also stops when the USB
   device tree can't be read), for any script that exercises more of the flasher than its read-only `--check`:
   such a script sources it first, and refuses while a box is attached. `test-rane-attached.sh` tests it.
 - `test-sixtyflash-args.sh` — sixtyflash's argument rules, on a build that stops after parsing them.
-- `test-sixtyflash-standin.sh`, `test-sixtyflash-standin.m`, `test-sixtyflash-standin.h` — every way out of
-  sixtyflash, on a build whose mixer is a stand-in (`make flashstandintest`); it refuses while a Rane device is
-  attached, and keeps what it prints in `build/flashstandintest-<date>-<time>.txt`.
+- `test-sixtyflash-standin.sh`, `test-sixtyflash-standin.m`, `test-armflash-standin.inc.m`,
+  `test-armflash-standin.h` — every way out of sixtyflash, on a build whose mixer is a stand-in
+  (`make flashstandintest`); it refuses while a Rane device is attached, and keeps what it prints in
+  `build/flashstandintest-<date>-<time>.txt`. The script's body and the two `test-armflash-standin` files are the
+  SL 4 driver's too.
 
 Outside this folder: `tools/sixtydump.m` reads what can be read safely (through the driver for a running
 mixer; the updater flag, the updater's version and the summary table, `0x15`, directly, for a mixer in its

@@ -16,7 +16,7 @@
  * (sixtypanel, Serato through an Api framework), one can end up sending the other's command.
  *
  * A mixer in its firmware updater (bcdDevice 0x9900) is not opened by the driver: the firmware tools
- * open it directly (tools/firmware/sixtyflash.m).
+ * open it directly (tools/firmware/sixtyflash.m, through the shared flow in tools/firmware/armflash.inc.m).
  */
 #import <CoreAudio/CoreAudio.h>
 #include <stdbool.h>

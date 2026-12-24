@@ -525,7 +525,7 @@ The layout mirrors the SL 4's, with the device name changed and model-specific f
 | `tools/SixtyPassthrough.{h,m}` | The passthrough client | `tools/SL4Passthrough.{h,m}` |
 | `midi/SixtyMidiDriver.c`, `midi/transport_hal.c`, `midi/hidi.c`, `midi/ump.c`, `midi/Info.plist` | The CoreMIDI driver plug-in: the devices, the way to the HAL plug-in, Hidi and packet conversion | (new) |
 | `tools/sixtypanel.m`, `tools/sixtydump.m`, `tools/sixtyapitest.c` | CLI status, read-only dump, Api test | `sl4panel`, `sl4dump`, `sl4apitest` |
-| `tools/firmware/` | `sixtyflash.m`, the extractor, `README.md` | same |
+| `tools/firmware/` | `sixtyflash.m` over the ARM family's flasher flow (`armflash.inc.m`, `armflash.h`, which the SL 4's `sl4flash` shares), the extractor, `README.md` | same |
 | `tools/controlpanel/` | The Sixty Control Panel app | same |
 | `tools/latency/`, `tools/hwtest.sh`, `tools/check-txlists.sh`, `tools/install-sixty.sh`, `tools/restart-audio.sh` | Test and install tools | same |
 | `Installer/` | Package builder, scripts, Rane's metadata plists, pages | same |
