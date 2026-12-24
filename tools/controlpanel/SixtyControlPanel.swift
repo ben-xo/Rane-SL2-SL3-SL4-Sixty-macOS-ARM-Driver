@@ -826,11 +826,13 @@ struct PanelView: View {
     private func mixerSections(_ mixer: MixerState) -> some View {
         PanelSection {
             LabeledRow("Status", value: mixer.streaming ? "Connected, streaming audio" : "Connected")
-            // The firmware in red if it's older than the newest Rane released, which is shown beside it.
+            // The firmware in red if it's older than the newest Rane released, with the newest version beside it.
             LabeledRow("Firmware") {
                 if mixer.firmwareOutdated {
-                    (Text(mixer.firmware).foregroundColor(.red) +
-                     Text(String(format: " (latest: %d.%02d)", mixer.model.latestFirmware[0], mixer.model.latestFirmware[1])))
+                    HStack {
+                        Text(mixer.firmware).foregroundColor(.red)
+                        Text(String(format: "(latest: %d.%02d)", mixer.model.latestFirmware[0], mixer.model.latestFirmware[1]))
+                    }
                 } else {
                     Text(mixer.firmware)
                 }
