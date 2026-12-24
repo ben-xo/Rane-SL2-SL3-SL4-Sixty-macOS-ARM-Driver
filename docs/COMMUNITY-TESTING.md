@@ -280,6 +280,16 @@ What it has measured is in `PLAN.md`, "Measured so far", and what is left to tes
   from the left and its labels, never by a Serato deck number; the kit asks which deck numbering the
   tester's Serato uses (four decks: 1-2 on the leftmost pair of channels, or on the centre pair) and
   records it.
+- **The microphone.** macOS asks whether Terminal, the app running the kit, may use the microphone at the first
+  capture, and from then on gives an app it refused silence, whatever the mixer sends. A silent capture never
+  passes a check or answers a question: each step that measures a recording (its table row's `capture`) is skipped,
+  saying macOS refused the microphone, once the kit sees it refused (AVFoundation's authorization status for audio,
+  which only reads it and raises no prompt); a step during which it is refused has what it recorded set aside, and
+  isn't followed by a request to check the set-up. The first time, the kit says how to allow it (turn on Terminal in
+  System Settings > Privacy & Security > Microphone, quit Terminal, run the kit again: the run carries on with the
+  skipped steps), and the results' config and a failed check, "macOS lets the kit record", say so. Where silence
+  itself would pass, the glitch test and the stale-audio check also fail when the tone they measure didn't come
+  back at all.
 - Every step can be skipped ("x": I can't do this), and the skip is recorded. A step that fails or is
   skipped never stops the run. It took 18 minutes on #8's Sixty-Four, the optional steps skipped. A run stopped at any point carries on from
   there when the kit is run again, at the step it stopped in.
@@ -339,8 +349,35 @@ and the endpoints' own descriptors (USB-01).
   capitals is left unquoted, a label no drawing shows comes asked, and none of this project's own names for a
   control ("gain", "clip", "input selector", "FX on", "monitors") appears. It also runs the Sixty-Four with its beat
   clock going and no state dump, where each check that waits for an answer must fail.
-- `sixtykit --list-ids` gives each question and the steps that answer it; `--self-test` checks the safety
+- `sixtykit --list-ids [BOX]` gives each question and the steps that answer it; `--self-test` checks the safety
   gate.
+- **The kit's tables.** The kit's engine is the one for every Rane box (Ben, 2026-12-23), the SL 2's, SL 3's and
+  SL 4's as well as the Sixty-series': each box is a table, `tools/kit/boxes/<box>.json`, which
+  `tools/kit/gen-boxes.py` makes a C header at build time (its docstring gives the layout). A table has the box's
+  models, its questions as its own `docs/OPEN-QUESTIONS.md` gives them, its steps as rows in the order a run takes
+  them (each with its key, phase, time, wait, the questions it answers, whether it measures the capture, and its
+  own facts, `args`, for a step that serves several boxes), its USB and driver facts, its panel's labels as printed,
+  and every text that names the box; the engine names no box. `KIT_DEFAULT_BOX` (the `Makefile`) is the box a real
+  run tests: `sixty` here.
+  - The Sixty-series' rows run `tools/kit/steps.m`'s steps, unchanged.
+  - The SL boxes' rows are their own kits' steps, with their keys and the times those give (the 10 s silent stream,
+    Serato's track of about a minute, the diagnostic); every other step is untimed. They run
+    `tools/kit/steps_box.inc.m`'s steps, which reach the box only through its panel's read-only commands
+    (`status`, `stream`, `watch`, `--version`: KitRun's `panel:` stops the kit on any other), the USB registry, the
+    driver's log and the Mac. An SL box has no record bus, so its tone is listened for at the DJ mixer it is cabled
+    to (`guided.tone`); with the loopback cable in (`--leave-out FILE`, a line `listening`, as an SL driver's
+    validation writes it), the same row measures the tone through the cable instead.
+  - An SL box's results are `rane-<box>-results-<box>-<date>.zip`, in the layout `docs/KIT-RESULTS.md` gives, with the
+    SL box's own question IDs.
+  - `make kittest` runs every SL table simulated (`sixtykit --simulate sl2`, from the table's `sim`), in English,
+    in Spanish, with the loopback cable in and with the microphone refused, against its own questions, the schema,
+    the shared prompt format and its panel's labels. The SL boxes' real runs haven't been tried: the SL drivers'
+    own kits stay theirs until they take this one.
+  - What the kit checks of what is built stays its own copy of `make hwtest`'s checks (stale audio, the glitch test,
+    the IO sizes, the restarts, the early read, the replugs, the sleep): hwtest has no entry point that runs one
+    check and prints its result, and it isn't in the package. For the kit to call it, hwtest would need a
+    `--check <name>` that runs one test from the installed tools and prints one PASS, FAIL or SKIP line, shipped in
+    the package.
 - `make kittest` also holds the kit and `sixtydiag` to review lens 40, no flasher runs: in their sources,
   `sixtyflash` is named only on the installed-payload presence lists' lines, programs start only through the kit's
   one recording function, and `sixtydump` takes only read-only arguments; in each simulated run's

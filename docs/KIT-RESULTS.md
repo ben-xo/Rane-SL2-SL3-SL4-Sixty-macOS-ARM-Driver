@@ -89,23 +89,36 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
   - `serato_deck_numbering`: how the tester's Serato DJ Pro numbers four decks, `a`
     (1-2 the leftmost pair of channels, 3-4 the rightmost), `b` (1-2 the centre pair, 3-4 the outer pair),
     `don't know`, or `two channels`;
-  - `tester_language`, `test_level_dbfs`.
+  - `tester_language`, `test_level_dbfs`;
+  - `microphone`: `refused` when macOS refused the microphone to the app running the kit, so every capture was
+    silence and the steps that measure one were skipped (`docs/COMMUNITY-TESTING.md`, section 8, "The microphone");
+    absent otherwise;
+  - an SL box's run (the kit's tables, `docs/COMMUNITY-TESTING.md`, section 8, "The kit's tables"): `model` and
+    `model_key` are `SL 2` and `sl2`, `SL 3` and `sl3`, or `SL 4` and `sl4`; `driver_host_name` is
+    `Core Audio Driver (SL2Device.driver)` and so on; `loopback_cable`, `true` when a maintainer's validation had
+    the loopback cable in (`--leave-out`, "listening"), so a step that listens measured through it instead; it has no
+    `firmware_build_stamp`, `firmware_rane_last` or `serato_deck_numbering`.
 - **`validation`**: the checks of what is built, as hwtest makes them: `pass`, `fail` or `skip`, and a detail. Two
-  say why a run tested less than it could: `a Sixty-series mixer, running its firmware, alone on USB` (passed by the
+  say why a run tested less than it could: `a Sixty-series mixer, running its firmware, alone on USB` (an SL box's
+  run names its box: `an SL 2, running its firmware, alone on USB`) (passed by the
   start, failed by a safety stop, the steps after which are `not-run`) and `the driver has a device for the mixer`
   (failed when the driver had no device for the mixer within a minute, after which only the steps that need no
   driver run).
 - **`records`**: one per question in `docs/OPEN-QUESTIONS.md`, keyed by its ID, every ID present:
-  - `id`; `kind`, as the document classes it (`a` auto, `g` guided, `u` unsafe, `n` none);
+  - `id` (in an SL box's results, as its own `docs/OPEN-QUESTIONS.md` gives it, such as the SL 2's `FX2-01`);
+    `kind`, as the document classes it (`a` auto, `g` guided, `s` special, a setup a tester may not have, in the SL
+    boxes' documents, `u` unsafe, `n` none);
   - `status`:
     - `answered`: every part of the question the kit asks was answered;
     - `partial`: some parts were, and the notes say what is missing (a part the kit never asks, such as one
       needing a debug build or a send outside the kit's limits, is `not-asked` and makes the record partial);
     - `skipped`: the tester couldn't do it, or the step didn't run: nobody was at the mixer (the notes say
       `not run: nobody at the mixer:` and which prompt saw nothing within its wait), or the driver had no device
-      for the mixer (`not run: the driver had no device for the mixer`);
-    - `not-asked`: an unsafe or none question, or one that doesn't apply to the model; its notes start
-      `not asked:` and give the reason;
+      for the mixer (`not run: the driver had no device for the mixer`), or macOS refused the microphone to the app
+      running the kit, so the step's capture was silence (`not run: macOS has refused the microphone ...`);
+    - `not-asked`: an unsafe or none question, or one that doesn't apply to the model, or (an SL box's) a special
+      one no step asks, or a guided one whose row says why no step asks it; its notes start `not asked:` and give
+      the reason;
     - `failed`: the step ran and the measurement failed (no answer, IO didn't start);
   - `value`: an object of the parts' values, by part name, or `null`;
   - `parts`: each part's status;
