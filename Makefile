@@ -155,7 +155,7 @@ flash:
 # the simulated mixer, the MIDI driver, the Api frameworks, the control panel, the kit, the flasher's and the dump tool's
 # arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
 # (flashstandintest isn't among them: it refuses while a Rane device is attached.)
-hosttests: captest reporttest faulttest sixctest apisettest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest
+hosttests: captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest
 
 package: hosttests
 	Installer/build-pkg.sh $(VERSION)
@@ -245,6 +245,20 @@ apisettest:
 	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework IOKit -Iplugin tools/test-api-settings.m -o build/test-api-settings
 	build/test-api-settings
 
+# apicoretest: SixtyApi on the shared Api core (tools/RaneApiCore.inc.m), against a stand-in driver and mixer: the shared
+# cases (tools/test-api-core.inc.m: handles, the port status at connect and asked, reports to each handle, Rane's return
+# codes, closing, the wait for a mixer the driver hasn't opened, and, as SixtyApi asks the mixer 0x13 at connect: answered,
+# on to 0x45; refused, {0, 0} and no 0x45; a boot device, port 1) and SixtyApi's own (tools/test-api-core.m), built for
+# each model. CoreAudio's calls are answered by the test's stand-in: CoreAudio isn't linked, so no call can reach the HAL
+APICORE_MODELS = 61 62 68
+apicoretest:
+	@mkdir -p build
+	@for m in $(APICORE_MODELS); do \
+	  echo "$(CC) $(CFLAGS) -DSIXTY_API_MODEL=$$m -framework Foundation -framework IOKit -Iplugin -Itools tools/test-api-core.m -o build/test-api-core-$$m"; \
+	  $(CC) $(CFLAGS) -DSIXTY_API_MODEL=$$m -framework Foundation -framework IOKit -Iplugin -Itools tools/test-api-core.m -o build/test-api-core-$$m || exit 1; \
+	  echo "== SixtyApi, model $$m"; build/test-api-core-$$m || exit 1; \
+	done
+
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin, both slices
 LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sixtydbg meters startcheck memload
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
@@ -328,4 +342,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
+.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest

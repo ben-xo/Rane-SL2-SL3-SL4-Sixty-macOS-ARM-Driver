@@ -98,7 +98,7 @@ cp build/Rane-Sixty-Installer-macOS-Universal.zip .
 
 Test the release as for any change. Without a mixer:
 - the builds and host-side tests `AGENTS.md`'s "Testing" lists: `make plugin`, `make plugin DEBUG=1` (each
-  with `check-kernel-buffers`), and `make hosttests` (`captest reporttest faulttest sixctest apisettest miditest midipushtest
+  with `check-kernel-buffers`), and `make hosttests` (`captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest
   kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest`), which `make package` has run already;
 - the run-through, with no mixer attached, in one window with one sudo prompt, on the committed package, so that what
   it tests is the file the release ships:
