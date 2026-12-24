@@ -21,12 +21,13 @@ copy changes to another one or suggest it.
   or Spanish, the same way in all four drivers.
 - `docs/COMMUNITY-TESTING.md` is how owners test: the diagnostic, the issue forms, the test script and the
   test kit; `docs/OPEN-QUESTIONS.md` is every open fact, by ID, and the kit's specification; `docs/KIT-RESULTS.md`
-  the kit's results file; `docs/FIELD-FIRMWARE.md` the firmware each test report's mixer runs; `docs/TO-TEST.md`
-  what is still to be tested on a mixer, by model, and the only place for it.
+  the kit's results file; `docs/TO-TEST.md` what is still to be tested on a mixer, by model, and the only place for
+  it.
 - `docs/SIMULATOR.md` is the simulated mixer: a debug build's stand-in for a mixer, for running the driver and
   its clients with no mixer, its facts file, what it can't show, and a run-through walkthrough.
 - `docs/TESTING-STATUS.md` is the text of the pinned "Sixty testing: status" issue testers subscribe to, and
-  its per-release comment; `docs/RELEASING.md`, section 7, says when each is posted.
+  its per-release comment, and the firmware each test report's mixer runs ("Firmware seen in test reports");
+  `docs/RELEASING.md`, section 7, says when each is posted.
 - `docs/TEST-DESIGN.md` is the design goals for every test that needs a mixer or a person at one (hwtest, the
   latency tools, the test kit), the same word for word in the SL drivers. Check a test change against every goal.
 
