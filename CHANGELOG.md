@@ -42,6 +42,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - The diagnostic is the SL drivers' diagnostic with the Sixty-series' own sections: its report gains `--since TIME` (the logs from then, not the last 24 hours), the macOS build and sixtypanel's version, and keeps more of the driver's log (its last 3000 lines); it still says to drag the file into your GitHub issue, and Diagnostic-Capture.command opens the Finder window on it.
 - The Sixty Control Panel shows firmware older than the newest Rane released and the newest version as two pieces of text, with a wider gap between them, as the SL drivers' panels do.
 - The Sixty Control Panel's link to Audio MIDI Setup is in the Outputs section's note, as in the SL drivers' panels, in place of an Open button in the Audio section, and it finds the app wherever macOS keeps it.
+- The Sixty Control Panel's level meters use the SL drivers' panels' scale, from -64 dB to 0 dB on their volume slider's curve, not even steps of dB from -60 dB: quiet signals take less of a meter (-40 dB 14%, -20 dB 47%), yellow starts two-thirds along (-12 dB) and red at 91% (-3 dB).
 
 ### Fixed
 - `sixtypanel status` exits 1 when it can't read the driver's status, as its help says and the SL drivers' panels do; it had exited 0 after its error line.

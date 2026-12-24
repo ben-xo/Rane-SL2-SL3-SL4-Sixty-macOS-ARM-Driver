@@ -178,7 +178,7 @@ enum ControlPanelTest {
         // The meters: 20 times a second, falling 180 dB a second.
         check("meter updates a second, and their fall", "\(MeterModel.ticksPerSecond) \(Float(MeterModel.ticksPerSecond) * MeterModel.fallDbPerTick)", "20.0 180.0")
         // The picture of a meter, read along its middle: green up to -12 dB, yellow up to -3 dB, red above, and the track beyond
-        // the level. On 200 pixels, -12 dB is at 160 and -3 dB at 190; -1 dB reaches 197 and -20 dB 133.
+        // the level. On 200 pixels, -12 dB is at 132 and -3 dB at 182; -1 dB reaches 194 and -20 dB 95.
         func meterPicture(_ db: Float, at xs: [Int]) -> String {
             let v = MeterBar(frame: NSRect(x: 0, y: 0, width: 200, height: 6))
             v.layout(); v.show(db)
@@ -195,12 +195,13 @@ enum ControlPanelTest {
                 return "track"
             }.joined(separator: " ")
         }
-        check("a meter at -1 dB, at 30, 150, 175, 193 and 199 pixels", meterPicture(-1, at: [30, 150, 175, 193, 199]),
+        check("a meter at -1 dB, at 30, 120, 150, 188 and 199 pixels", meterPicture(-1, at: [30, 120, 150, 188, 199]),
               "green green yellow red track")
-        check("  and at -20 dB, at 30, 120, 140 and 175", meterPicture(-20, at: [30, 120, 140, 175]), "green green track track")
-        check("meter widths at -60, -40, -30, -12, -3 and 0 dB",
-              ([-60, -40, -30, -12, -3, 0] as [Float]).map { String(format: "%.2f", MeterBar.fraction($0)) }.joined(separator: " "),
-              "0.00 0.33 0.50 0.80 0.95 1.00")
+        check("  and at -20 dB, at 30, 80, 110 and 150", meterPicture(-20, at: [30, 80, 110, 150]), "green green track track")
+        check("  and silent (the floor), at 0, 1 and 100", meterPicture(MeterModel.meterFloorDb, at: [0, 1, 100]), "track track track")
+        check("meter widths at -64, -40, -32, -18.75, -12, -3 and 0 dB (the SL drivers' volume slider's curve)",
+              ([-64, -40, -32, -18.75, -12, -3, 0] as [Float]).map { String(format: "%.2f", MeterBar.fraction($0)) }.joined(separator: " "),
+              "0.00 0.14 0.25 0.50 0.66 0.91 1.00")
         // What a meter tick costs: a Sixty-Four's 22 meters in a window on screen, transparent and out of sight, as the app
         // hosts them; 100 new levels, each drawn; the CPU time they took, printed. Through SwiftUI, the SL 2's 8 took 77 to 99 ms of
         // CPU on an Apple silicon Mac, about 10 ms a meter, and 14 to 18 drawn this way, about 2. These 22 took 32 to 49 here, with
@@ -228,12 +229,12 @@ enum ControlPanelTest {
         print(String(format: "      100 meter ticks drawn: %.0f ms of CPU (the least of %@)", spent, rounds.map { String(format: "%.0f", $0) }.joined(separator: ", ")))
         let bar = MeterBar(frame: NSRect(x: 0, y: 0, width: 200, height: 6))
         meters.attach(bar, channel: 3)
-        meters.levels[3] = -30
-        check("a meter at -30 dB covers half its width", String(format: "%.2f", bar.fraction), "0.50")
-        // A level that stays within a pixel (-30.1 dB is 99.67 of 200 pixels, which rounds to 100, as -30 does) changes no layer;
-        // one that moves more, does.
+        meters.levels[3] = -18.75
+        check("a meter at -18.75 dB covers half its width", String(format: "%.2f", bar.fraction), "0.50")
+        // A level that stays within a pixel (-18.8 dB is 99.76 of 200 pixels and -18.7 dB 100.2, which round to 100, as -18.75
+        // does) changes no layer; one that moves more, does.
         let before = bar.commits
-        for d: Float in [-30.1, -30.05, -30.1, -30.0] { meters.levels[3] = d }
+        for d: Float in [-18.8, -18.7, -18.8, -18.75] { meters.levels[3] = d }
         check("a meter that moves under a pixel: its layers changed", "\(bar.commits - before)", "0")
         meters.levels[3] = -20
         check("  and one that moves more: changed", "\(bar.commits - before)", "1")
