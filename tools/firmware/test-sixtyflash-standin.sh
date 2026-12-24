@@ -130,7 +130,7 @@ known=$(sed -n "/\"$MODEL\", *\"$MODEL_ARG\"/{n;s/.*\"\([0-9a-f]\{64\}\)\".*/\1/
 sed "s/$known/$sha/" "$SRC" > "$T/known.m"
 cp "$ROOT/tools/firmware/test-armflash-standin.h" "$T/F/IOUSBHost.framework/Headers/IOUSBHost.h"
 build() {   # <source> <output>
-    clang -fobjc-arc -O0 -Wall -Werror -DSL4_VERSION=\"stand-in\" -DSIXTY_VERSION=\"stand-in\" -I"$ROOT/tools" \
+    clang -fobjc-arc -O0 -Wall -Wextra -Wno-unused-parameter -Werror -DSL4_VERSION=\"stand-in\" -DSIXTY_VERSION=\"stand-in\" -I"$ROOT/tools" \
         -I"$ROOT/tools/firmware" -I"$ROOT/plugin" -F"$T/F" \
         -DIOServiceGetMatchingServices=fake_match -DIOIteratorNext=fake_next -DIOObjectRelease=fake_release \
         -DIOObjectRetain=fake_retain -DIORegistryEntryGetRegistryEntryID=fake_id -DIORegistryEntryCreateCFProperty=fake_prop \
