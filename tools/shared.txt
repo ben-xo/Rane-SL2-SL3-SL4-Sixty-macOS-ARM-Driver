@@ -26,7 +26,7 @@ CLAUDE.md                                          whole    59d2f4edd68a67bf3801
 .github/pull_request_template.md                   whole    76d70fc4b530795549229df66e7ee3ed all
 LICENSE                                            whole    1ebbd3e34237af26da5dc08a4e440464 all
 docs/LOCALISATION.md                               whole    8c0d723e05381041ad0b09c088f1c230 all
-docs/MAINTAINING.md                                whole    0477c125d74135c156b6307d8d516ad2 all
+docs/MAINTAINING.md                                whole    b513cb02b5749a3b03a4d2455cfd6f00 all
 docs/PHRASES.md                                    whole    85da33144694a873ce21640ebb0a5a76 all
 docs/TEST-DESIGN.md                                whole    fb18c623a6185afc5c0569638e8040bb all
 
@@ -96,6 +96,7 @@ plugin/engine/frame-clock.inc.m                    whole    1e9a555b20b24cce7350
 plugin/engine/usb-close.inc.m                      whole    69dea68809b61e55feba9c0dd70b2c75 all
 plugin/engine/models.inc.m                         whole    9939edb1f74c6e968b47e9c46362868e all
 plugin/RaneStatus.h                                whole    7361f101e6828d802d1ee03114264523 all
+plugin/Device-Info.plist                           marked   0f39ef9cad7b28be572ba06ab23b1dee all
 plugin/engine/lifecycle.inc.m                      whole    82591d25a0b8319f4f8af233d11e84a4 all
 plugin/engine/hw-status.inc.m                      whole    b558c5034e28bd55b8bcf093738396b1 all
 plugin/engine/hid-rules.inc.m                      whole    96334fa6d76ba46670708d40492ee1e6 all
@@ -115,6 +116,7 @@ plugin/engine/playback-start.inc.m                 whole    135e8d696e14ade6ba07
 plugin/engine/clock-track.inc.m                    whole    46ac404586742ce2ee59fcfb35e17bd8 all
 plugin/engine/samples.h                            whole    c2c15e9f76762a6083c30287c89fbee0 all
 tools/controlpanel/build-app.sh                    body     bb3cd8eea4c7a16f17ed168873f25ed0 all
+tools/controlpanel/Info.plist                      marked   5d6d5ea24598c483aad19025e0407f97 all
 
 # The shared bodies, and the names each one's device block sets.
 tools/validate.sh                                  body     044c59351e208953483748f407382b08 all

@@ -5,16 +5,16 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleExecutable</key>
-	<string>SixtyDevice</string>
+	<string>SixtyDevice</string> <!-- per-device: the driver's binary -->
 	<key>CFBundleIdentifier</key>
-	<string>io.github.ben-xo.sixtydevice</string>
+	<string>io.github.ben-xo.sixtydevice</string> <!-- per-device: the bundle ID -->
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Rane Sixty-series Audio Driver</string>
+	<string>Rane Sixty-series Audio Driver</string> <!-- per-device: the bundle's name -->
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
-	<!-- The version comes from VERSION: Installer/build-pkg.sh and tools/install-sixty.sh stamp these two at build time. -->
+	<!-- The version comes from VERSION: Installer/build-pkg.sh and tools/install-<box>.sh stamp these two at build time. -->
 	<key>CFBundleShortVersionString</key>
 	<string>0.0.0</string>
 	<key>CFBundleVersion</key>
@@ -23,17 +23,17 @@
 	<string>NO</string>
 	<key>CFPlugInFactories</key>
 	<dict>
-		<key>D6973368-B8A2-426C-B131-D5BD5CDDF686</key>
-		<string>SixtyDevice_Create</string>
+		<key>D6973368-B8A2-426C-B131-D5BD5CDDF686</key> <!-- per-device: the driver's factory UUID -->
+		<string>SixtyDevice_Create</string> <!-- per-device: its factory function -->
 	</dict>
 	<key>CFPlugInTypes</key>
 	<dict>
 		<key>443ABAB8-E7B3-491A-B985-BEB9187030DB</key>
 		<array>
-			<string>D6973368-B8A2-426C-B131-D5BD5CDDF686</string>
+			<string>D6973368-B8A2-426C-B131-D5BD5CDDF686</string> <!-- per-device: the factory UUID -->
 		</array>
 	</dict>
-	<!-- The IOKit user clients this driver opens: the two IOUSBHost uses for the mixer's interfaces and for the device.
+	<!-- The IOKit user clients this driver opens: the two IOUSBHost uses for its USB interfaces and for its USB device.
 	     Apple's AudioServerPlugIn.h says the process that hosts a driver is sandboxed, and that a driver must list here
 	     any custom user client it opens. macOS 26.3 and 27.2.1 don't enforce it; whether macOS 12 to 15 does isn't known. -->
 	<key>AudioServerPlugIn_IOKitUserClients</key>
