@@ -13,7 +13,10 @@ endif
 # -Werror=unguarded-availability: a call that Apple's headers mark as newer than macOS 12 stops the build. What they don't
 # mark, check-macos-calls looks for in the built programs
 OLDEST = -mmacosx-version-min=12.0 -Werror=unguarded-availability
-CFLAGS = -fobjc-arc -O2 -Wall $(OLDEST) -DSIXTY_VERSION=\"$(VERSION)\"
+# -Wall -Werror: every warning stops the build, so one can't pass unread behind a PASS line (and the build is the same
+# everywhere it is made). WARN is for what is built without CFLAGS.
+WARN = -Wall -Werror
+CFLAGS = -fobjc-arc -O2 $(WARN) $(OLDEST) -DSIXTY_VERSION=\"$(VERSION)\"
 # make plugin DEBUG=1 builds the driver with its streaming diagnostics, its debug commands and the simulated
 # mixer (plugin/SixtySim.m, docs/SIMULATOR.md), which a release build has none of
 PLUGIN_DEFS = $(if $(DEBUG),-DSIXTY_DEBUG=1 $(SIMDATA_INC))
@@ -56,7 +59,7 @@ check-txlists:
 # that Mac, and runs there (tools/macos-calls.m). The debug driver isn't checked: its simulated mixer is for maintainers
 macos-calls:
 	@mkdir -p build
-	$(CC) $(ARCH) -fobjc-arc -O2 -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
+	$(CC) $(ARCH) -fobjc-arc -O2 $(WARN) -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
 
 # captest: host-side checks of the capture path, no mixer needed (tools/test-capture.m); both slices are
 # built, and the one for this Mac runs
@@ -86,7 +89,7 @@ faulttest: $(SIMDATA_H)
 
 # miditest: host-side checks of the MIDI driver's byte handling, no mixer needed (tools/test-midi.c);
 # both slices are built, and the one for this Mac runs
-MIDI_CFLAGS = -O2 -Wall -Wextra $(OLDEST) -Iplugin -Imidi
+MIDI_CFLAGS = -O2 $(WARN) -Wextra $(OLDEST) -Iplugin -Imidi
 miditest:
 	@mkdir -p build
 	$(CC) $(ARCH) $(MIDI_CFLAGS) tools/test-midi.c -o build/test-midi
@@ -210,7 +213,7 @@ kittest: kit
 # sixtyapitest: checks an Api framework as Serato DJ Pro 2.5.5 uses it, with or without its mixer:
 #   ./sixtyapitest 61|62|68 [path], and arch -x86_64 ./sixtyapitest ... for the slice Serato loads
 apitest:
-	$(CC) $(ARCH) -O2 $(OLDEST) tools/sixtyapitest.c -o sixtyapitest
+	$(CC) $(ARCH) -O2 $(WARN) $(OLDEST) tools/sixtyapitest.c -o sixtyapitest
 	tools/check-macos-calls.sh sixtyapitest
 
 # sixctest: host-side checks of the driver's MIDI settings property, 'sixc' (tools/test-sixc.m)
@@ -266,7 +269,7 @@ latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h plugin/SixtyModels.h
 	@mkdir -p tools/latency/bin
-	$(CC) $(ARCH) -O2 -Wall $(OLDEST) -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
+	$(CC) $(ARCH) -O2 $(WARN) $(OLDEST) -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
 
 # the hardware tests in one run (tools/hwtest.sh, the SL drivers' shared script: only its device block is the
 # Sixty's), on the installed driver with a mixer attached (install a debug build first, make install DEBUG=1, to
