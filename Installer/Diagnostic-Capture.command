@@ -20,6 +20,7 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 if [ -f "$DIR/tools/kit/sixtydiag.sh" ]; then
     if /bin/bash "$DIR/tools/kit/sixtydiag.sh"; then
         echo "A Finder window opens with the file selected."
+        # shellcheck disable=SC2012  # ls -t gives the newest; the names are the diagnostic's own, with no odd characters
         open -R "$(ls -t "$HOME/Desktop"/rane-sixty-diagnostic-*.txt | head -1)" 2>/dev/null
     fi
 else

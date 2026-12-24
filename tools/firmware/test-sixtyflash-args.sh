@@ -67,4 +67,4 @@ case_ 0 "action backup-only; force 0; yes 0"               --backup-only
 case_ 0 "action leave-updater; force 0; yes 1"             --leave-updater --yes
 case_ 0 "model sixty-eight; firmware /x; wait 5"           --update --model sixty-eight --firmware /x --wait 5
 
-[ $fails = 0 ] && echo "test-sixtyflash-args: PASS" || { echo "test-sixtyflash-args: FAIL ($fails)"; exit 1; }
+if [ $fails = 0 ]; then echo "test-sixtyflash-args: PASS"; else echo "test-sixtyflash-args: FAIL ($fails)"; exit 1; fi

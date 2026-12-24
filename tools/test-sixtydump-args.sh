@@ -46,4 +46,4 @@ case_ 0 "image -; save-table -"                     # no arguments: read the mix
 case_ 0 "image a.bin; save-table -"                 --image a.bin
 case_ 0 "image a.bin; save-table t.bin"             --save-table t.bin --image a.bin
 
-[ $fails = 0 ] && echo "test-sixtydump-args: PASS" || { echo "test-sixtydump-args: FAIL ($fails)"; exit 1; }
+if [ $fails = 0 ]; then echo "test-sixtydump-args: PASS"; else echo "test-sixtydump-args: FAIL ($fails)"; exit 1; fi

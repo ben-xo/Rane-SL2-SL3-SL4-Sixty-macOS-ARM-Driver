@@ -52,6 +52,7 @@ expect() {
         pass "$what (exit $rc): $(grep -F -- "$text" <<< "$out" | head -n 1 | sed "s#$WORK/##g")"
     else
         fail "$what: expected exit $want and \"$text\", got exit $rc:"
+        # shellcheck disable=SC2001  # two edits, the second on every line
         sed "s#$WORK/##g; s/^/    /" <<< "$out"
     fi
 }
@@ -76,9 +77,11 @@ for mv in "Sixty-One 1.20" "Sixty-Two 2.53" "Sixty-Four 1.11" "Sixty-Eight 1.40"
         fail "extractor: no valid ${mv% *} image, firmware ${mv#* }"
     fi
 done
+# shellcheck disable=SC2001  # two edits, the second on every line
 [ "$FAILS" = "$mark" ] || sed "s#$WORK/##g; s/^/    /" <<< "$out"
 
 # 2. sixtyflash --check on each image, for its model.
+# shellcheck disable=SC2012  # the names are the extractor's own, with no odd characters
 img() { ls "$WORK/images/$1"_firmware_*.bin 2>/dev/null | head -n 1; }
 for m in sixty-one sixty-two sixty-four sixty-eight; do
     f=$(img "$m")
@@ -132,11 +135,11 @@ rc=0; out=$("$FLASH" --help 2>&1) || rc=$?
 if [ "$rc" = 0 ] && grep -qF "IT WRITES THE MIXER'S FLASH" <<< "$out"; then pass "--help (exit 0): IT WRITES THE MIXER'S FLASH"; else fail "--help: exit $rc, or no \"IT WRITES THE MIXER'S FLASH\""; fi
 if [ -n "$SRC" ]; then
     rc=0; "$FLASH" "$SRC" >/dev/null 2>&1 || rc=$?
-    [ "$rc" = 2 ] && pass "an IMAGE with no action is a usage error (exit 2)" || fail "an IMAGE with no action: exit $rc, not 2"
+    if [ "$rc" = 2 ]; then pass "an IMAGE with no action is a usage error (exit 2)"; else fail "an IMAGE with no action: exit $rc, not 2"; fi
     rc=0; "$FLASH" --update "$SRC" >/dev/null 2>&1 || rc=$?
-    [ "$rc" = 2 ] && pass "an IMAGE with --update is a usage error (exit 2)" || fail "an IMAGE with --update: exit $rc, not 2"
+    if [ "$rc" = 2 ]; then pass "an IMAGE with --update is a usage error (exit 2)"; else fail "an IMAGE with --update: exit $rc, not 2"; fi
 fi
 rc=0; "$FLASH" --no-such-option >/dev/null 2>&1 || rc=$?
-[ "$rc" = 2 ] && pass "an unknown option is a usage error (exit 2)" || fail "an unknown option: exit $rc, not 2"
+if [ "$rc" = 2 ]; then pass "an unknown option is a usage error (exit 2)"; else fail "an unknown option: exit $rc, not 2"; fi
 
 if [ "$FAILS" = 0 ]; then echo "check-firmware-tools: PASS"; else echo "check-firmware-tools: FAIL ($FAILS)"; exit 1; fi
