@@ -13,7 +13,8 @@ list=${2:?usage: check-api-exports.sh <framework binary> <export list>}
 command -v nm >/dev/null 2>&1 || { echo "check-api-exports: nm not found (install the Xcode command line tools)"; exit 2; }
 
 # Rane's frameworks also export these C++ functions, which nothing of Rane's or Serato's links
-# [read: nm -gU of the 2.0.0b3 frameworks; nm -u of their clients]. They are allowed, not required.
+# [read: nm -gU of the Sixties' 2.0.0b3 frameworks and SL2Api 2.0.1f2; nm -u of the Sixties' clients]. They are
+# allowed, not required.
 also_rane="__Z8RaneOpenv __Z15RaneOpenPrivatei"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-api-exports.XXXXXX") || exit 2
