@@ -7,10 +7,11 @@
    data (tools/sim/simdata.json) that no drawing shows ("?") names a PANEL question of the document, which a
    step asks; and each model's run asks the tester to read each of its own (panel.<id>).
 2. sixtykit --self-test: its safety gate. And review lens 40, no flasher runs: in the kit's sources (tools/kit/*.m,
-   *.h) and sixtydiag, sixtyflash is named only on the installed-payload presence lists' lines, in those lists;
-   programs start only in kit_run_program, which records each; sixtydump runs only with read-only arguments
-   (--save-table only to a temp dir). The check is first run on broken copies of the sources, and on crafted
-   records, and must fail on each.
+   *.h), sixtyflash is named only on the installed-payload presence list's line, in that list; the diagnostic names
+   no flasher at all (neither sixtyflash nor $FLASHER), and globs the installed tools ("$TOOLS/$SLUG"*) only in its
+   presence loop, whose next line only tests that each exists; programs start only in kit_run_program, which
+   records each; sixtydump runs only with read-only arguments (--save-table only to a temp dir). The check is
+   first run on broken copies of the sources, and on crafted records, and must fail on each.
 3. sixtykit --simulate, for each model, non-interactively, with scripted answers (one guided step skipped):
    - it finishes and writes rane-sixty-results-<model>-<date>.zip;
    - results.json matches tools/kit/results.schema.json, and its file list is the zip's;
@@ -98,12 +99,16 @@
    with nobody typing at start.quit and the terminal left open, the prompt's limit runs out, the kit says so
    after the prompt in its usual format, and the run finishes; without the driver's simulator the same prompt
    still waits for the person.
-5. sixtydiag --simulate, for each model: the report has every section, the firmware first (the mode, and the
-   version 0x01 gave), the home path, user and host names planted in its simulated log are scrubbed, and the
-   driver's host is found from log lines in the system log's own format, its process named as macOS 27.2.1 names
-   it ("com.apple.audio.Core-Audio-Driver-Service.helper[pid:tid]", #8), and its events listed. And its USB path,
-   from canned registry planes: through a hub on a current macOS, and on macOS 12 to 15, whose plane has the legacy
-   classes (the mixer an AppleUSBDevice, the controller named by its root hub).
+5. The diagnostic (tools/kit/sixtydiag.sh), run whole for each model in a copy of the download's folder, with
+   stand-ins for the USB registry, the system log, the processes, Serato DJ Pro's copies, sixtypanel, sixtydump
+   and the kit beside it: it writes one file and says to drag it into the issue; the report has every section,
+   the firmware first (the mode, and the version 0x01 gave); the mixer's serial, not the one every mixer has, is
+   "other"; the home path, user and host names planted in the driver's log are scrubbed; and the driver's host is
+   found from log lines in the system log's own format, its process named as macOS 27.2.1 names it
+   ("com.apple.audio.Core-Audio-Driver-Service.helper[pid:tid]", #8), and its events listed. Its Serato helpers
+   are tools/validate.sh's, word for word (both are shared bodies). And its USB path, from canned registry planes:
+   through a hub on a current macOS, and on macOS 12 to 15, whose plane has the legacy classes (the mixer an
+   AppleUSBDevice, the controller named by its root hub).
 In each model's run, the config records the firmware: its version and build stamp, its mode (running firmware,
 from bcdDevice) and Rane's last for the model (plugin/SixtyModels.h).
 Nothing here opens a device: the simulations stand in for the mixer, the driver, CoreAudio and CoreMIDI.
@@ -585,9 +590,13 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
 FLASH_PRESENCE = {
     "tools/kit/backend_real.m": ('@"/usr/local/bin/sixtypanel", @"/usr/local/bin/sixtydump", @"/usr/local/bin/sixtyflash",',
                                  "static NSArray *kit_payload_paths(void) {", "before"),
-    "tools/kit/sixtydiag.sh": ('"$TOOLS/sixtypanel" "$TOOLS/sixtydump" "$TOOLS/sixtyflash" "$TOOLS/sixtydiag" "$TOOLS/sixtykit"; do',
-                           "[ -e \"$p\" ] && printf '  present: %s\\n' \"$p\"", "after"),
 }
+# The diagnostic names no flasher: it lists the installed tools by a glob of them all ("$TOOLS/$SLUG"*), which takes in
+# a sixtyflash installed from the source. A glob run would run sixtyflash unseen, so the glob may stand only in the
+# presence loop, followed by its existence test; and the flasher's name from tools/device.sh, $FLASHER, not at all.
+DIAG = "tools/kit/sixtydiag.sh"
+DIAG_GLOB_RE = re.compile(r'\$\{?TOOLS\}?/\$\{?SLUG\}?"?\*')
+DIAG_PRESENCE = ('for p in "${OURS[@]}" "$TOOLS/$SLUG"*; do', "[ -e \"$p\" ] && printf '  present: %s\\n' \"$p\"")
 # How the payload paths are used: only to test that each exists.
 PAYLOAD_USE = "for (NSString *p in kit_payload_paths()) paths[p] = @([fm fileExistsAtPath:p]);"
 # The kit starts programs in one place only, kit_run_program, which records each.
@@ -600,7 +609,7 @@ TEMP_RE = re.compile(r"""^["']?(\$\{?TMPDIR|/tmp/|/private/tmp/|\$\(mktemp|\$tmp
 
 def flasher_sources():
     """The kit's sources and the diagnostic, as {path: text}."""
-    files = sorted((ROOT / "tools" / "kit").glob("*.[mh]")) + [ROOT / "tools" / "kit" / "sixtydiag.sh"]
+    files = sorted((ROOT / "tools" / "kit").glob("*.[mh]")) + [ROOT / DIAG]
     return {str(f.relative_to(ROOT)): f.read_text() for f in files}
 
 
@@ -631,6 +640,14 @@ def flasher_static(sources):
         sh = path.endswith(".sh")
         for n, line in enumerate(lines):
             where, code = f"{path}:{n + 1}", line.strip()
+            # The diagnostic: its glob of the installed tools only in its presence loop, tested and not run; no $FLASHER.
+            if path == DIAG and DIAG_GLOB_RE.search(line):
+                if code != DIAG_PRESENCE[0]:
+                    bad.append(f"{where}: globs the installed tools outside the presence loop")
+                elif n + 1 >= len(lines) or lines[n + 1].strip() != DIAG_PRESENCE[1]:
+                    bad.append(f"{where}: the presence loop isn't followed by its existence test")
+            if path == DIAG and re.search(r"\$\{?FLASHER\b", line):
+                bad.append(f"{where}: names the flasher, $FLASHER")
             # sixtyflash: only on its presence-list line, in its presence list.
             if re.search(r"sixtyflash", line, re.I):
                 allowed = FLASH_PRESENCE.get(path)
@@ -683,16 +700,18 @@ def check_no_flasher():
     """Lens 40, statically, each check first seen to fail on a broken copy of the sources."""
     src = flasher_sources()
     problems = flasher_static(src)
-    check(not problems, "lens 40: the kit and sixtydiag name sixtyflash only in their presence lists, start programs only through "
-          "kit_run_program, and run sixtydump read-only" + (f" (not: {problems[:3]})" if problems else ""))
-    real, diag = "tools/kit/backend_real.m", "tools/kit/sixtydiag.sh"
-    flash_line = FLASH_PRESENCE[diag][0]
+    check(not problems, "lens 40: the kit names sixtyflash only in its presence list, the diagnostic names no flasher and globs "
+          "the installed tools only to test they exist, programs start only through kit_run_program, and sixtydump runs read-only"
+          + (f" (not: {problems[:3]})" if problems else ""))
+    real, diag = "tools/kit/backend_real.m", DIAG
     broken = {
         "a run() of sixtyflash --check": (real, src[real] + '\n    run(@"/usr/local/bin/sixtyflash", @[ @"--check" ]);\n'),
         "an NSTask outside kit_run_program": ("tools/kit/steps.m", src["tools/kit/steps.m"] + "\n    NSTask *t = [NSTask new];\n"),
         "a posix_spawn": ("tools/kit/steps.m", src["tools/kit/steps.m"] + "\n    posix_spawn(&pid, path, NULL, NULL, argv, environ);\n"),
         "sixtydiag running sixtyflash --check": (diag, src[diag] + '\n    "$TOOLS/sixtyflash" --check 2>&1\n'),
-        "the presence list run, not tested": (diag, src[diag].replace(FLASH_PRESENCE[diag][1], '"$p" --version')),
+        "the presence list run, not tested": (diag, src[diag].replace(DIAG_PRESENCE[1], '"$p" --version')),
+        "the installed tools' glob run": (diag, src[diag] + '\n    for t in "$TOOLS/$SLUG"*; do "$t" --check; done\n'),
+        "sixtydiag running $FLASHER --check": (diag, src[diag] + '\n    "$TOOLS/$FLASHER" --check 2>&1\n'),
         "the payload paths run": (real, src[real].replace(PAYLOAD_USE, "for (NSString *p in kit_payload_paths()) run(p, @[]);")),
         "sixtydump --save-table to the home folder": (diag, src[diag].replace('"$TOOLS/sixtydump" 2>&1', '"$TOOLS/sixtydump" --save-table ~/table.bin 2>&1')),
         "sixtydump with an option that isn't read-only": (diag, src[diag].replace('"$TOOLS/sixtydump" 2>&1', '"$TOOLS/sixtydump" --write 2>&1')),
@@ -700,7 +719,7 @@ def check_no_flasher():
     }
     missed = [what for what, (path, text) in broken.items() if text == src[path] or not flasher_static({**src, path: text})]
     fine = {**src, diag: src[diag].replace('"$TOOLS/sixtydump" 2>&1', '"$TOOLS/sixtydump" --save-table "$TMPDIR/t.bin" 2>&1')}
-    check(not missed and not flasher_static(fine) and flash_line in src[diag],
+    check(not missed and not flasher_static(fine) and DIAG_PRESENCE[0] in src[diag],
           f"lens 40: the static check fails on each of {len(broken)} broken copies, and passes sixtydump --save-table to a temp dir"
           + (f" (missed: {missed})" if missed else ""))
     crafted = ["t=1.0 /usr/local/bin/sixtyflash []", 't=1.0 /usr/bin/arch ["-x86_64","/usr/local/bin/sixtyflash","--check"]',
@@ -1397,12 +1416,14 @@ def main():
             check(got == ("partial", None, "partial"), f"a log that can't be read: SYS-01's and FMT-03's parts from it are partial, not answered (got {got})")
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
-        diag = (ROOT / "tools" / "kit" / "sixtydiag.sh").read_text()
+        diag = (ROOT / DIAG).read_text()
         parts = [diag[diag.index(a):diag.index("\n}\n", diag.index(a)) + 3] for a in ("syslog() {", "probe_host_log() {")]
-        lines = [l for l in diag.splitlines() if re.match(r"(probe_log|host_hal_lines|host_events)\(\) \{ syslog", l)]
-        code = "\n".join([parts[0].replace("/usr/bin/log show", "refuse")] + lines + [parts[1], "refuse() { echo 'Could not open the log' >&2; return 64; }", "probe_log; probe_host_log"])
-        out = subprocess.run(["/bin/bash", "-c", code], capture_output=True, text=True).stdout
-        check(out == "(the system log couldn't be read: Could not open the log)\n" * 2, f"sixtydiag: both log sections say the log couldn't be read ({out!r})")
+        lines = [l for l in diag.splitlines() if re.match(r"(driver_lines|probe_log)\(\) \{ ", l)]
+        code = "\n".join([". tools/device.sh; SINCE=", parts[0].replace("/usr/bin/log show", "refuse")] + lines
+                          + [parts[1], "refuse() { echo 'Could not open the log' >&2; return 64; }", 'DRIVER_LINES=$(driver_lines); probe_log; probe_host_log'])
+        out = subprocess.run(["/bin/bash", "-c", code], capture_output=True, text=True, cwd=ROOT).stdout
+        check(out == "(the system log couldn't be read: Could not open the log)\nno host process found in the driver's log\n",
+              f"sixtydiag: a log that can't be read: the driver's log section says so, and the host's finds no host in it ({out!r})")
     # 3c2. Serato still running after the tester's Return: the kit says so and asks again, at the start and after the
     # Serato steps, until it has quit (sim.serato_stays: how many Returns each prompt takes).
     with tempfile.TemporaryDirectory() as tmp:
@@ -1623,27 +1644,89 @@ def main():
                 check(not finished and at is not None and not late and "no answer within" not in out,
                       f"{tag} without the driver's simulator, start.quit still waits for the person")
 
-    # 5. The diagnostic, simulated: its sections, and nothing private.
+    # 5. The diagnostic, run whole with stand-ins: its sections, and nothing private.
     home, users, serials = private
+    diag = (ROOT / DIAG).read_text()
+    helpers = lambda t: t[t.index("# Serato DJ Pro's copies on this Mac"):t.index("\n}\n", t.index("serato_from() {")) + 3]
+    check(helpers(diag) == helpers((ROOT / "tools" / "validate.sh").read_text()), "sixtydiag: its Serato helpers are tools/validate.sh's")
+    # Each model's product ID, product string and firmware, as plugin/SixtyModels.h has them [inferred: canned answers].
+    canned = {"sixty-one": (17, "Rane SIXTY-ONE", "Sixty-One", "1.20"), "sixty-two": (9, "Rane SIXTY-TWO", "Sixty-Two", "2.53"),
+              "sixty-four": (23, "Rane Sixty-Four", "Sixty-Four", "1.11"), "sixty-eight": (4, "Rane SIXTY-EIGHT", "Sixty-Eight", "1.40")}
+    # Stand-ins put in a copy of the diagnostic before its report, after its own definitions: the registry (but the Mac's
+    # serial, which the scrub must still read), the USB plane, the processes, the system log by its predicate, Serato's
+    # copies, and the installed tools' folder; the kit is a stand-in beside it, as in the download.
+    standins = r"""
+ioreg() { case "$*" in *IOPlatformExpertDevice*) command ioreg "$@" ;; *"-c IOUSBHostDevice "*) printf '%s' "$S_DEVICE" ;; *"-c IOUSBHostInterface "*) printf '%s' "$S_IFACE" ;; esac; }
+usb_tree() { printf '%s' "$S_PLANE"; }
+processes() { printf '  123 03:04:05 /usr/sbin/coreaudiod\n 1890 01:02:03 Core Audio Driver (SixtyDevice.driver)\n 1891 01:02:03 Core Audio Driver (Other.driver)\n'; }
+serato_copies() { printf '2.5.5\t/Applications/Serato DJ Pro.app\n'; }
+syslog() {
+    case $1 in
+        'subsystem == "com.rane.sixty"')
+            printf '2026-12-03 10:00:00.000 Df com.apple.audio.Core-Audio-Driver-Service.helper[1890:1fac7] (SixtyDevice) [com.rane.sixty:HAL] [SIXTY] %s USB connected\n' "$S_PROD"
+            printf '2026-12-03 10:00:01.000 Df MIDIServer[124:457] [com.rane.sixty:MIDI] read from %s/Library on %s for %s\n' "$HOME" "$(hostname -s)" "$(id -un)" ;;
+        'process == "MIDIServer"') printf '2026-12-03 10:00:02.000 Df MIDIServer[124:458] SixtyFourMidiDriver: not loaded (SIMULATED)\n' ;;
+        *)
+            # The host's own line and a refusal that names it; the same two from a program given its pid later, which
+            # mustn't be kept; and a line that shows a search of every process's messages for refusals, which takes minutes.
+            printf '%s\n' 'Timestamp               Ty Process[PID:TID]' \
+                '2026-12-03 10:00:00.500 E  com.apple.audio.Core-Audio-Driver-Service.helper[1890:1fac8] (IOKit) IOServiceOpen returned 0x0 (SIMULATED)' \
+                '2026-12-03 09:00:00.500 E  otherapp[1890:2b] usb OTHER-LINE' \
+                '2026-12-03 10:00:00.600 E  kernel[0:3c] (Sandbox) Sandbox: com.apple.audio.(1890) deny(1) REFUSED' \
+                '2026-12-03 09:00:00.600 E  kernel[0:3c] (Sandbox) Sandbox: otherapp(1890) deny(1) OTHER-REFUSED'
+            case $1 in *'((processID == 0 OR process == "sandboxd") AND eventMessage CONTAINS "Sandbox" AND (eventMessage CONTAINS "(1890)"))'*) ;;
+                *) echo 'com.apple.audio.Core-Audio-Driver-Service.helper[1890:1] EVERY-PROCESS-SEARCHED' ;; esac ;;
+    esac
+}
+TOOLS=$S_TOOLS
+"""
+    tools = {"sixtypanel": """case $1 in --version) echo 'sixtypanel 0.0.0' ;; status) printf '  Model         : %s\\n  Firmware Ver  : %s\\n  Serial Number : XYZ123\\n  USB Port      : A\\n' "$S_PROD" "$S_FW" ;;
+                 channels) echo '  Out 1-2: USB 1-2' ;; esac""",
+             "sixtydump": """[ $# = 0 ] || exit 2
+printf '%-17s 1cc5:%04x, bcdDevice 0x0100 (running firmware)\\nfirmware version  %s (build stamp 5f1e2210); Rane'"'"'s 2.0.0b3 driver carries %s\\n' "$S_NAME" "$S_PID" "$S_FW" "$S_FW"; exit 0""",
+             "sixtykit": """[ "$1" = --probe ] || exit 2
+printf 'driver_device: yes (product ID 0x%04x)\\naudio_device:\\n  rate: 48000\\nmidi_device:\\n  manufacturer: Rane\\n  other_devices: 2\\n' "$S_PID"; exit 0"""}
+    heads = ["== Firmware (read-only: bcdDevice, and 0x01 through the driver)", "== The Mac", "== Installed", "== The mixer on USB (registry)",
+             "== The USB path to the mixer (registry)", "== sixtypanel", "== The driver's host process", "== Serato DJ Pro", "== sixtypanel channels",
+             "== sixtydump", "== The driver's audio and MIDI devices", "== Rane's MIDI plug-ins (SYS-08)",
+             "== The driver's log, last 24 hours", "== The driver's host: its errors, its USB lines and sandbox refusals, last 24 hours", "== Run time", "== end"]
     with tempfile.TemporaryDirectory() as tmp:
-        for model in ["sixty-one", "sixty-two", "sixty-four", "sixty-eight"]:
+        top = pathlib.Path(tmp) / "download"
+        (top / "tools" / "kit").mkdir(parents=True)
+        (top / "bin").mkdir()
+        (top / "tools" / "device.sh").write_text((ROOT / "tools" / "device.sh").read_text())
+        at = diag.index("\nreport() {")
+        (top / "tools" / "kit" / "sixtydiag.sh").write_text(diag[:at] + standins + diag[at:])
+        for name, body in tools.items():
+            f = (top / "tools" / "kit" / name) if name == "sixtykit" else (top / "bin" / name)
+            f.write_text("#!/bin/bash\n" + body + "\n")
+            f.chmod(0o755)
+        for model, (pid, prod, name, fw) in canned.items():
             out = pathlib.Path(tmp) / model
-            r = subprocess.run(["/bin/bash", str(ROOT / "tools" / "kit" / "sixtydiag.sh"), "--simulate", model, "--out", str(out)],
-                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+            env = {**os.environ, "S_PID": str(pid), "S_PROD": prod, "S_NAME": name, "S_FW": fw, "S_TOOLS": str(top / "bin"),
+                   "S_DEVICE": f'+-o {prod}@01120000  <class IOUSBHostDevice, id 4>\n    "idProduct" = {pid}\n    "idVendor" = 7365\n    "bcdDevice" = 256\n'
+                               f'    "kUSBProductString" = "{prod}"\n    "kUSBSerialNumberString" = "XYZ123"\n    "Device Speed" = 2\n',
+                   "S_IFACE": f'+-o {prod}@3  <class IOUSBHostInterface, id 5>\n    "idProduct" = {pid}\n    "idVendor" = 7365\n    "bInterfaceNumber" = 3\n'
+                              '    "bInterfaceClass" = 3\n    "bNumEndpoints" = 2\n',
+                   "S_PLANE": f'+-o Root  <class IORegistryEntry, id 1>\n  +-o XHCI@00  <class AppleT8122USBXHCI, id 2>\n    +-o {prod}@01  <class IOUSBHostDevice, id 4>\n'
+                              f'        "idVendor" = 7365\n        "idProduct" = {pid}\n        "Device Speed" = 2\n        "locationID" = 17956864\n'}
+            r = subprocess.run(["/bin/bash", str(top / "tools" / "kit" / "sixtydiag.sh"), "--out", str(out)],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120, env=env)
             files = list(out.glob("rane-sixty-diagnostic-*.txt")) if out.exists() else []
-            if not check(r.returncode == 0 and len(files) == 1, f"sixtydiag {model}: writes one rane-sixty-diagnostic-<date>-<time>.txt"):
+            if not check(r.returncode == 0 and len(files) == 1 and "\nDrag it into your GitHub issue.\n" in r.stdout,
+                         f"sixtydiag {model}: writes one rane-sixty-diagnostic-<date>-<time>.txt, and says to drag it into the issue"):
                 print(r.stdout[-1000:], r.stderr[-1000:])
                 continue
             text = files[0].read_text()
-            heads = ["== Firmware (read-only: bcdDevice, and 0x01 through the driver)", "== The Mac", "== Installed", "== Sixty-series USB devices (registry)",
-                     "== The USB path to the mixer (registry)", "== sixtypanel", "== sixtydump",
-                     "== The driver's audio and MIDI devices", "== The driver's host process", "== Serato DJ Pro", "== Rane's MIDI plug-ins (SYS-08)",
-                     "== The driver's log, last 24 hours", "== The driver's host: its errors, its USB lines and sandbox refusals, last 24 hours", "== end"]
-            check(all(h in text for h in heads) and "SIMULATED" in text, f"sixtydiag {model}: every section, marked simulated")
-            fw = {"sixty-one": "1.20", "sixty-two": "2.53", "sixty-four": "1.11", "sixty-eight": "1.40"}[model]
+            missing = [h for h in heads if h not in text]
+            check(not missing, f"sixtydiag {model}: every section" + (f" (missing: {missing})" if missing else ""))
             first = text.split("\n== ")[1] if "\n== " in text else ""
             check(first.startswith("Firmware") and "(running firmware)" in first and f"firmware version  {fw} (build stamp" in first,
                   f"sixtydiag {model}: the firmware first, with the mode and the version 0x01 gave ({fw})")
+            usb = text.split("== The mixer on USB (registry)", 1)[-1].split("\n== ", 1)[0]
+            check(f'"idProduct" = {pid}' in usb and '"kUSBSerialNumberString" = "other"' in usb and "XYZ123" not in text
+                  and '"bInterfaceNumber" = 3' in usb and "driver_device: yes" in text,
+                  f"sixtydiag {model}: the mixer and its interface from the registry, its serial as other, and the kit's probe beside it")
             host = text.split("== The driver's host: its errors", 1)[-1].split("\n== ", 1)[0]
             check(re.search(r"^host pids: 1890 *$", host, re.M) is not None and "(SIMULATED)" in host,
                   f"sixtydiag {model}: the driver's host is found from its log lines (host pids: 1890), and its events listed")
@@ -1657,10 +1740,8 @@ def main():
     # 5b. The diagnostic's USB path, from a canned USB plane in place of ioreg's: a Sixty-Four through a hub, by the hub's IDs
     # and not its name, on a current macOS; and on macOS 12 to 15, as on a 2010 MacBook Air with macOS 12.7.6, the legacy
     # classes: the mixer an AppleUSBDevice in one of the EHCI root hub's ports, the controller from the root hub's name.
-    diag = (ROOT / "tools" / "kit" / "sixtydiag.sh").read_text()
     a = diag.index("probe_usb_path() {")
-    fn = diag[a:diag.index("\n}\n", a) + 3].replace("ioreg -p IOUSB -l -w0 2>/dev/null", "plane")
-    pids = next(l for l in diag.splitlines() if l.startswith("SIXTY_PIDS="))
+    fn = diag[a:diag.index("\n}\n", a) + 3]
     planes = {
         "now": "+-o Root  <class IORegistryEntry, id 1>\n  +-o XHCI@00  <class AppleT8142USBXHCI, id 2>\n"
                "    +-o A Named Hub@01  <class IOUSBHostDevice, id 3>\n    |   \"idVendor\" = 1507\n    |   \"idProduct\" = 1552\n"
@@ -1674,8 +1755,8 @@ def main():
     }
     got = {}
     for k, tree in planes.items():
-        code = "\n".join([pids, "plane() { printf '%s' \"$TREE\"; }", fn, "probe_usb_path"])
-        got[k] = subprocess.run(["/bin/bash", "-c", code], capture_output=True, text=True, env={**os.environ, "TREE": tree}).stdout
+        code = "\n".join([". tools/device.sh", "usb_tree() { printf '%s' \"$TREE\"; }", fn, "probe_usb_path"])
+        got[k] = subprocess.run(["/bin/bash", "-c", code], capture_output=True, text=True, cwd=ROOT, env={**os.environ, "TREE": tree}).stdout
     want_now = ("mixer: 1cc5:0017, high speed (480 Mb/s), location ID 0x00120000\npath: through 1 hub, the mixer's side first\n"
                 "  hub 1: 05e3:0610, high speed (480 Mb/s), location ID 0x00100000\ncontroller: AppleT8142USBXHCI\n")
     if not check(got["now"] == want_now, "sixtydiag: the USB path: the hub by its IDs, not its name, and the controller"):

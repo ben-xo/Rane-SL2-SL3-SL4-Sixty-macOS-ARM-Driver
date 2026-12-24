@@ -16,34 +16,35 @@ for when something's wrong: no questions, one text file on your Desktop to attac
 works before the driver is installed. It is `tools/kit/sixtydiag.sh`, beside the test kit, which runs it too; the
 package doesn't install either (Ben, 2026-12-24). It needs no `sudo`, sends nothing to the mixer except the read-only queries `sixtydump` already makes, and
 writes one plain-text file to the Desktop: `rane-sixty-diagnostic-<date>-<time>.txt`. It then says to drag it
-into the GitHub issue, and opens a Finder window with the file selected, as the test kit does with its zip.
+into the GitHub issue, and `Diagnostic-Capture.command` opens a Finder window with the file selected, as the test
+kit does with its zip. It is the SL drivers' diagnostic, one body for the four (`tools/shared.txt`), with the
+Sixty-series' sections in its device block: the firmware first, and before the logs `sixtypanel channels`,
+`sixtydump`, the driver's devices and SYS-08's.
 
 **What it collects:**
 - first, the firmware: the mixer's model, whether it runs its firmware or its updater (bcdDevice), and the
   version and build stamp it answers to `0x01` (through `sixtydump`, so only with the driver installed), with
   Rane's last for the model (`docs/OPEN-QUESTIONS.md`, FW, "Firmware in the field");
-- macOS version, Apple silicon or Intel, and the Mac's model identifier (e.g. `Mac14,2`);
+- macOS version and build, Apple silicon or Intel, and the Mac's model identifier (e.g. `Mac14,2`);
 - this driver's installed version, and which of Rane's own Sixty components are still installed;
 - for the Sixty-series USB devices only (vendor `0x1cc5`, a Sixty product ID): product ID, bcdDevice
   (firmware or updater), strings, link speed, and the interfaces the USB registry lists (the endpoints'
   own descriptors aren't in the registry, and reading them would mean opening the device);
 - the USB path to the mixer, from the registry: direct or through hubs, each hub by its vendor and product ID
   (never its name) and speed, the location IDs, and the Mac's USB controller by its driver's class;
-- `sixtypanel status` and `sixtypanel channels`, and `sixtydump`'s firmware version;
+- `sixtypanel`'s version, `sixtypanel status` and `sixtypanel channels`, and `sixtydump`'s firmware version;
 - this driver's CoreAudio device (name, rate, channels, latency and safety offsets) and CoreMIDI device
   (name, endpoints, online state);
 - the process that hosts the driver (its own on macOS 27, "Core Audio Driver (SixtyDevice.driver)", or
   coreaudiod: SYS-09), with other drivers' hosts only counted;
-- the driver's own log for the last 24 hours (subsystem `com.rane.sixty` only), and what its host process
-  logged beyond it in that time: errors and faults, lines about USB and IOKit, and the sandbox's refusals
+- the driver's own log for the last 24 hours, or since `--since TIME` (subsystem `com.rane.sixty` only, its last
+  3000 lines), and what its host process logged beyond it in that time: errors and faults, lines about USB and IOKit, and the sandbox's refusals
   of anything it asked (when coreaudiod hosts it, only lines that name the driver);
 - whether Serato DJ Pro is installed, and its version number;
 - for SYS-08: Rane's own MIDI plug-ins and MIDIServer's architectures, whether CoreMIDI lists a Rane
-  device (with the test kit beside it), and MIDIServer's log lines that name a Rane plug-in.
+  device (with the test kit beside it), and MIDIServer's log lines that name a Rane plug-in, over the same time.
 - last, how long the report took to collect (`== Run time`, to the hundredth of a second), for the times the
   texts give (`docs/PHRASES.md`, section 2).
-
-`sixtydiag --simulate MODEL` stands in canned answers for every probe; `make kittest` checks that report.
 
 **What it never collects:**
 - user names, the computer's name, or anything else from the home folder: home paths are replaced with `~`;
@@ -387,9 +388,12 @@ and the endpoints' own descriptors (USB-01).
     check and prints its result, and it isn't in the package. For the kit to call it, hwtest would need a
     `--check <name>` that runs one test from the installed tools and prints one PASS, FAIL or SKIP line, shipped in
     the package.
-- `make kittest` also holds the kit and `sixtydiag` to review lens 40, no flasher runs: in their sources,
-  `sixtyflash` is named only on the installed-payload presence lists' lines, programs start only through the kit's
-  one recording function, and `sixtydump` takes only read-only arguments; in each simulated run's
+- `make kittest` runs the diagnostic whole for each model, with stand-ins for the USB registry, the system log, the
+  processes and the tools, and checks its sections and its scrubbing (`tools/kit/kittest.py`, its section 5).
+- `make kittest` also holds the kit and the diagnostic to review lens 40, no flasher runs: in the kit's sources,
+  `sixtyflash` is named only on the installed-payload presence list's line; the diagnostic names no flasher, and
+  globs the installed tools only in its presence loop, which tests that each exists; programs start only through
+  the kit's one recording function, and `sixtydump` takes only read-only arguments; in each simulated run's
   `captures/programs.txt`, no program is or names a flasher. Each check is first seen to fail on broken copies.
 - Against a debug driver's simulated mixer (`sixtysim`, `docs/SIMULATOR.md`) the kit runs as with a mixer, and
   stamps everything it writes SIMULATED (`docs/KIT-RESULTS.md`); `ingest.py` refuses such a zip, and `make kittest`

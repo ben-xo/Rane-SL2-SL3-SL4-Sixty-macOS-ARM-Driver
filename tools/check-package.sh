@@ -130,8 +130,7 @@ VERSION_BUNDLES=("${DRIVER_PATH#/}" "$MIDI" "${APP_PATH#/}")
 KIT_SH=
 # The diagnostic, and the test kit beside it (a program: check_sixty checks it), which run from the download.
 ZIP_SCRIPTS=(tools/kit/sixtydiag.sh)
-# tools/device.sh: the install, uninstall and control panel commands read it. The diagnostic holds its facts itself,
-# and check_facts compares them with tools/device.sh's.
+# tools/device.sh: the install, uninstall and control panel commands and the diagnostic read it.
 ZIP_FILES=("${ZIP_SCRIPTS[@]}" tools/kit/sixtykit tools/device.sh)
 ZIP_TREES=()
 ES_COMMANDS=(Instalar:Install Desinstalar:Uninstall Panel-de-Control:Control-Panel Pruebas:Test-Kit)
@@ -206,22 +205,17 @@ check_sixty() {
     done < <(find "$P" "$WORK/zip" -print0 2>/dev/null)
     if [ "$FAILS" = "$mark" ]; then pass "none of the kit, the control panel, sixtypanel and sixtydump says how far it has been tested; the zip's kit and diagnostic are version $VERSION, the kit both slices, macOS 12.0, signed; no firmware tool"; fi
 }
-# tools/device.sh's facts against the two places that hold their own: the driver's model table (plugin/SixtyModels.h: each
-# model's product ID, then the one it takes after 0x1a) and the diagnostic, which holds its own.
+# tools/device.sh's USB IDs against the driver's model table (plugin/SixtyModels.h: each model's product ID, then the one
+# it takes after 0x1a), which holds its own.
 check_facts() {
-    local mark=$FAILS D="$ROOT/tools/kit/sixtydiag.sh" h a ids="" all="" t
+    local mark=$FAILS h a ids="" all=""
     while read -r h a; do
         ids="$ids 7365 $((h))"; all="$all 7365 $((h))"
         [ $((a)) = 0 ] || all="$all 7365 $((a))"
     done < <(sed -nE 's/^ *\{ \.pid = (0x[0-9A-Fa-f]+), \.alt_pid = (0x[0-9A-Fa-f]+|0),.*/\1 \2/p' "$ROOT/plugin/SixtyModels.h")
     [ "${ids# }" = "$USB_ID" ] || fail "tools/device.sh's USB_ID is '$USB_ID', and plugin/SixtyModels.h's models are '${ids# }'"
     [ "${all# }" = "$USB_ID_ALL" ] || fail "tools/device.sh's USB_ID_ALL is '$USB_ID_ALL', and plugin/SixtyModels.h's models are '${all# }'"
-    t=$(sed -nE 's/^SIXTY_PIDS=" (.*) "$/\1/p' "$D")
-    [ "$t" = "${USB_ID_ALL//7365 /}" ] || fail "sixtydiag's product IDs are '$t', not tools/device.sh's '${USB_ID_ALL//7365 /}'"
-    for t in "subsystem == \"$SUBSYS\"" "$DRIVER_PLIST" "Core Audio Driver ($DRIVER_BUNDLE)" "\"$SERIAL_ALL\\\"" "\$TOOLS/$PANEL_NAME"; do
-        grep -qF -- "$t" "$D" || fail "sixtydiag doesn't have tools/device.sh's $t"
-    done
-    if [ "$FAILS" = "$mark" ]; then pass "tools/device.sh's USB IDs are plugin/SixtyModels.h's, and sixtydiag's facts are tools/device.sh's"; fi
+    if [ "$FAILS" = "$mark" ]; then pass "tools/device.sh's USB IDs are plugin/SixtyModels.h's"; fi
 }
 dev_checks() { DRV_BIN=$P$DRIVER_PATH/Contents/MacOS/$DRIVER; check_sim; check_sixty; check_facts; }
 # ============================================================================================================

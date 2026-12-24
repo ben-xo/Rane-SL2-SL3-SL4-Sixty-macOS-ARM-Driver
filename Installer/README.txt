@@ -187,7 +187,7 @@ STAY UP TO DATE
                                    test kit run.
 - tools/device.sh               -> The driver's names, which the
                                    install, uninstall and control-panel
-                                   commands read.
+                                   commands and the diagnostic read.
 
 
 3. HOW TO INSTALL IT ON ANY MAC

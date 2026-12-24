@@ -14,10 +14,14 @@ echo "To help test the driver instead, run Test-Kit.command (guided: about 18 mi
 echo "Run one of the two, not both: the test kit's zip has the diagnostic in it."
 echo "It keeps no names, serial numbers or personal files."
 echo ""
-# The diagnostic in this download, beside this command; it works before the driver is installed.
+# The diagnostic in this download, beside this command; it works before the driver is installed. Then a Finder
+# window on the Desktop with the file selected, as the test kit does with its zip, said before it opens.
 DIR=$(cd "$(dirname "$0")" && pwd)
 if [ -f "$DIR/tools/kit/sixtydiag.sh" ]; then
-    /bin/bash "$DIR/tools/kit/sixtydiag.sh"
+    if /bin/bash "$DIR/tools/kit/sixtydiag.sh"; then
+        echo "A Finder window opens with the file selected."
+        open -R "$(ls -t "$HOME/Desktop"/rane-sixty-diagnostic-*.txt | head -1)" 2>/dev/null
+    fi
 else
     echo "The diagnostic isn't here: keep this command in the download's folder, beside its tools folder."
 fi

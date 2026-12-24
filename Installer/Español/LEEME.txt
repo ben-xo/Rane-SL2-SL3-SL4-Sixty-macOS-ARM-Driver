@@ -200,7 +200,8 @@ En la carpeta de arriba:
                                     de pruebas.
 - tools/device.sh                -> Los nombres del driver, que leen
                                     los comandos de instalar,
-                                    desinstalar y panel de control.
+                                    desinstalar y panel de control, y el
+                                    diagnóstico.
 
 
 3. CÓMO INSTALARLO EN CUALQUIER MAC
