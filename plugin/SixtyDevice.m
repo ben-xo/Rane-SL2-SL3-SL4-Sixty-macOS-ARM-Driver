@@ -784,9 +784,6 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
 #define CMD_PORT_STATUS SIXTY_CMD_PORT_STATUS
 #define CMD_REPORTS     SIXTY_CMD_REPORTS
 #define STATE_BY_DUMP   0   /* the driver asks a mixer for no state dump: box_read_state below */
-/* other_computer_here, the shared query for a computer on the other port: nothing here asks it (the SL drivers' deck
-   code does, and the mixers have no decks), so it is marked unused, and the tests ask it. */
-static bool other_computer_here(void) __attribute__((unused));
 #include "engine/hw-status.inc.m"
 
 /* The mixer's own part of it. box_read_state: nothing is asked for: the mixer's reports (Hidi 0x40, port 0x46/0x49
