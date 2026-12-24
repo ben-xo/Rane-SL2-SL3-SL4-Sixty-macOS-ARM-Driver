@@ -4,6 +4,19 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 
 ## [Unreleased]
 
+On any Mac, the driver keeps the mixer's input and output going through busy moments of up to about 250 ms, and apps no longer go silent when the mixer restarts while streaming; the Sixty Control Panel says when the Mac missed input from the mixer, and a double-click install ends with it open.
+
+### Known gaps: read this first
+
+**Not there, on purpose:**
+- no volume control on the Mac: use the mixer's faders and master level;
+- 48 kHz only;
+- no firmware updates: keep the firmware your mixer has (the test kit records its version).
+
+**DVS needs Serato DJ Pro 2.5.5:** Serato DJ Pro 2.5.5 is the last official version to support the Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight.
+
+**If Rane's original driver is installed, the installer removes it: this driver replaces it.** Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
+
 ### Added
 - `sixtyflash` and `sixtydump` answer `--version`, and `sixtydump --help` gives each option and the exit statuses, both without looking for a mixer; `sixtydump` names what is wrong with its arguments (an unknown option, or `--image` or `--save-table` without a file).
 - The Sixty Control Panel says when the Mac missed input from the mixer, how often since it was connected and when last, with what to try. It says it instead of the input dropouts each loss also causes, as a longer input safety offset doesn't help. `sixtypanel status` shows it ("Input Lost"), the status carries it (`in_lost`, `in_lost_at`), and the test kit records it with the input dropouts of its 30 s glitch test (LAT-02).
