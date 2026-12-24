@@ -2298,8 +2298,8 @@ static void usb_stop_streaming(bool box_attached) {
 #define MODEL_EXTRA const SixtyModel *sixty;   /* the model's row in plugin/SixtyModels.h */
 #define SIXTY_LOADER_LOG "is in its firmware updater (bcdDevice 0x9900): no audio until its firmware is written " \
                          "again (tools/firmware/sixtyflash)."
-#define SIXTY_ROW(i) { kSixtyModels[i].pid, kSixtyModels[i].product, BCD_UPDATER, BCD_AUDIO, false, 0, SIXTY_LOADER_LOG, \
-                       &kSixtyModels[i] }
+#define SIXTY_ROW(i) { .pid = kSixtyModels[i].pid, .product = kSixtyModels[i].product, .loader_bcd = BCD_UPDATER, \
+                       .audio_bcd = BCD_AUDIO, .loader_log = SIXTY_LOADER_LOG, .sixty = &kSixtyModels[i] }
 #define MODEL_ROWS SIXTY_ROW(0), SIXTY_ROW(1), SIXTY_ROW(2), SIXTY_ROW(3)
 #include "engine/models.inc.m"
 _Static_assert(NMODELS == SIXTY_NMODELS, "the box table has a row for each model in plugin/SixtyModels.h");
