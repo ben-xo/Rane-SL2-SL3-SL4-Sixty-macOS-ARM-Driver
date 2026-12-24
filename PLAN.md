@@ -382,8 +382,13 @@ driver counts the sets per model, and each process calls a callback per set it c
 the value at the poll. Serato DJ Pro 2.5.5 uses none of these calls [read: its dlsym sites for the three
 frameworks], so only this project's own clients see them.
 
-**One source, three products.** `tools/SixtyApi.m` holds the SL4Api's `RH_*` core and the per-model wrappers. It
-is built once per framework with the model and prefix as compile-time definitions.
+**One source, three products.** `tools/SixtyApi.m` holds the exports with Rane's names, types and return codes,
+the report dispatch, the MIDI settings and the per-model wrappers. It is built once per framework with the model and
+prefix as compile-time definitions. Beneath the exports it includes the Api core the four Rane drivers share,
+`tools/RaneApiCore.inc.m`: the handles, each with its callbacks, the driver's device and status, one HID command at a
+time, the polling and the connect sequence (0x13, then 0x45). Its two hooks give the Sixty's own parts: a status counts
+as connected only for the framework's model (`STATUS_CONNECTED`), and each poll reads the MIDI settings
+(`POLL_EXTRA`).
 
 **The Sixty-Four's framework isn't built.** Rane's `SixtyFourApi` (`RH4_*`) is used only by Rane's own MIDI
 plug-in, control panel and settings service [read: `otool -L`]. The package removes all of those, and Serato
@@ -516,7 +521,7 @@ The layout mirrors the SL 4's, with the device name changed and model-specific f
 | `plugin/SixtyModels.h` | The per-model table: PIDs, channel counts, packet sizes, names | (constants in `SL4Device.m`) |
 | `plugin/SixtyStatus.h` | The status packet, shared with every client | `plugin/SL4Status.h` |
 | `plugin/Device-Info.plist` | The driver bundle's `Info.plist` | same |
-| `tools/SixtyApi.m` | The three Api frameworks, from one source | `tools/SL4Api.m` |
+| `tools/SixtyApi.m`, `tools/RaneApiCore.inc.m` | The three Api frameworks, from one source, on the Api core the four drivers share | `tools/SL4Api.m`, `tools/RaneApiCore.inc.m` |
 | `tools/SixtyPassthrough.{h,m}` | The passthrough client | `tools/SL4Passthrough.{h,m}` |
 | `midi/SixtyMidiDriver.c`, `midi/transport_hal.c`, `midi/hidi.c`, `midi/ump.c`, `midi/Info.plist` | The CoreMIDI driver plug-in: the devices, the way to the HAL plug-in, Hidi and packet conversion | (new) |
 | `tools/sixtypanel.m`, `tools/sixtydump.m`, `tools/sixtyapitest.c` | CLI status, read-only dump, Api test | `sl4panel`, `sl4dump`, `sl4apitest` |

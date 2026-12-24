@@ -19,6 +19,9 @@
  *   'sixq'  read this process's queued unsolicited reports (the box's 0x40 0x43 0x46 0x49)
  *   'sixc'  read and set this model's MIDI channel and beat-clock settings (SixtyMidiSettingsBlock, SixtyMidiSettingsWrite: SixtyStatus.h)
  * Without the plug-in there is no path to the box: every call that needs it returns "not connected".
+ * Beneath the exports, the handles, the driver's device and status, the commands, the polling and the
+ * connect sequence are the Api core the four Rane drivers share (tools/RaneApiCore.inc.m); this file
+ * keeps the exports, Rane's types, the report dispatch and the MIDI settings.
  *
  * Serato DJ Pro 2.5.5 looks up five functions in the Sixty-One's and the Sixty-Two's framework:
  * open, close, driver_timer, get_usb_port_status and get_driver_version, with its prefix (it never
@@ -188,175 +191,43 @@ typedef void (*port_cb_t)(RH_usb_port_status_t *);
 typedef void (*midi_cb_t)(RH_midi_ch_data_t *);
 typedef void (*clock_cb_t)(MP26_midi_beat_clock_data_t *);
 
-/* One open handle and its callbacks */
-typedef struct {
-    uintptr_t   id;
-    hidi_cb_t   hidi;
-    bridge_cb_t bridge;
-    port_cb_t   port;
-    midi_cb_t   midi;
-    clock_cb_t  clock;                  /* the Sixty-Two's only */
-} Client;
+/* The shared core (tools/RaneApiCore.inc.m): handles, the driver's device and status, commands, polling, the connect
+   sequence. Rane's Sixty frameworks ask the box whether it is a boot device (0x13) when it connects, and report {0, 0}
+   when that fails or is refused [read: HandleDeviceConnected, SixtyTwoApi 2.0.0b3 at 0x6f44, the reply's opcode
+   checked at 0x6f83; SixtyOneApi at 0x6854, SIXTY-EIGHTApi at 0x674c, the same code]: CMD_BOOT_DEVICE. The device UID
+   is this model's: the driver's com.rane.sixty.hal.device.<uid>, with the model's uid in plugin/SixtyModels.h. */
+#if SIXTY_API_MODEL == 61
+#define DEVICE_UID       "com.rane.sixty.hal.device.sixty-one"
+#elif SIXTY_API_MODEL == 62
+#define DEVICE_UID       "com.rane.sixty.hal.device.sixty-two"
+#else
+#define DEVICE_UID       "com.rane.sixty.hal.device.sixty-eight"
+#endif
+#define API_SUBSYSTEM    API_LOG
+#define API_POLL_QUEUE   API_LOG ".poll"
+#define PLUGIN_BUNDLE    "io.github.ben-xo.sixtydevice"
+#define PROP_HID_COMMAND kSixtyPropHIDCommand
+#define PROP_STATUS      kSixtyPropStatus
+#define PROP_UNSOL_QUEUE kSixtyPropUnsolQueue
+#define STATUS_T         SixtyStatusPacket
+#define CMD_PORT_STATUS  SIXTY_CMD_PORT_STATUS
+#define CMD_BOOT_DEVICE  SIXTY_CMD_BOOT_DEVICE
+#define CLIENT_CALLBACKS hidi_cb_t hidi; bridge_cb_t bridge; port_cb_t port; midi_cb_t midi; clock_cb_t clock;
+#define STATUS_CONNECTED(st) status_connected(&(st))
+#define POLL_EXTRA(dev, connecting) poll_midi_settings((dev), (connecting))
+static bool status_connected(const SixtyStatusPacket *st);
+static void poll_midi_settings(AudioObjectID dev, bool connecting);
+static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]);
+#include "RaneApiCore.inc.m"
 
-static pthread_mutex_t g_cmd_lock = PTHREAD_MUTEX_INITIALIZER;     /* one command at a time per process */
-static uint32_t g_seq = 1;                                          /* request tags (under g_cmd_lock) */
-
-static pthread_mutex_t g_state_lock = PTHREAD_MUTEX_INITIALIZER;   /* the fields below */
-static Client   *g_clients;              /* open handles */
-static int       g_nclients, g_cap_clients;
-static uintptr_t g_next_handle = 1;      /* Rane's counter starts at 1 and never reuses a value */
-static int       g_buffer_ms = 5;        /* the control panel's latency setting; see RH_set_buffer_millisecs */
-
-static dispatch_queue_t  g_poll_q;
-static dispatch_source_t g_poll_timer;
-static bool g_was_connected;             /* box connected at the last poll (g_poll_q) */
-static int  g_this_port;                 /* this computer's port number, from 0x45 at connect (g_poll_q) */
 static SixtyMidiSettingsBlock g_midi_seen;   /* the MIDI settings and set counts at the last poll (g_poll_q) */
 static bool g_have_midi_seen;            /* ... if they could be read */
-
-/* Every exported call is logged at debug level with its result, plus what was sent to and received
-   from the box, so a client's use of the API can be followed without a debugger:
-     log stream --level debug --predicate 'subsystem BEGINSWITH "com.rane.sixty" AND subsystem ENDSWITH "api"'
-   (com.rane.sixtyoneapi, com.rane.sixtytwoapi or com.rane.sixtyeightapi). Debug-level messages cost
-   almost nothing unless a log stream asks for them. The prefixed functions forward to RH_*, so they
-   log under the RH_* name. */
-static os_log_t api_log(void) {
-    static os_log_t log;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ log = os_log_create(API_LOG, "api"); });
-    return log;
-}
-#define TRACE(fmt, ...) os_log_debug(api_log(), "%{public}s" fmt, __func__, ##__VA_ARGS__)
-#define RET(e) ({ int ret_ = (e); TRACE(" -> %d", ret_); ret_; })
-
-/* ============================================================================
- * Handles
- * ============================================================================ */
-
-/* The client for handle h, or NULL (call with g_state_lock held). */
-static Client *client_locked(void *h) {
-    for (int i = 0; i < g_nclients; i++)
-        if (g_clients[i].id == (uintptr_t)h) return &g_clients[i];
-    return NULL;
-}
-
-static bool handle_ok(void *h) {
-    pthread_mutex_lock(&g_state_lock);
-    bool ok = h != NULL && client_locked(h) != NULL;
-    pthread_mutex_unlock(&g_state_lock);
-    return ok;
-}
-
-/* A copy of every open client, for calling their callbacks without holding the lock (a callback
-   may call back into the API). The caller frees it. */
-static Client *clients_snapshot(int *n) {
-    pthread_mutex_lock(&g_state_lock);
-    *n = g_nclients;
-    Client *copy = NULL;
-    if (g_nclients > 0 && (copy = malloc(sizeof(Client) * (size_t)g_nclients)))
-        memcpy(copy, g_clients, sizeof(Client) * (size_t)g_nclients);
-    else
-        *n = 0;
-    pthread_mutex_unlock(&g_state_lock);
-    return copy;
-}
-
-/* ============================================================================
- * The driver: its device, status and properties
- * ============================================================================ */
-
-/* The mixer's CoreAudio device, cached; the cache is dropped whenever the system's device list
-   changes (the device only exists while a mixer is attached). */
-static _Atomic AudioObjectID g_dev = kAudioObjectUnknown;
-static OSStatus devices_changed(AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a, void *c) {
-    atomic_store(&g_dev, kAudioObjectUnknown);
-    return 0;
-}
-
-static AudioObjectID find_hal_device(void) {
-    /* Once per process: listen for changes to the device list, which drop the cache. */
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        AudioObjectPropertyAddress da = { kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-        AudioObjectAddPropertyListener(kAudioObjectSystemObject, &da, devices_changed, NULL);
-    });
-    /* Use the cached device while there is one. */
-    AudioObjectID dev = atomic_load(&g_dev);
-    if (dev != kAudioObjectUnknown) return dev;
-    /* Otherwise look it up by the device UID the HAL plug-in gives this framework's model, and cache
-       it. The UID is per model (plugin/SixtyDevice.m, device_uid_copy), so with a mixer of another
-       model attached there is no device here: this framework talks only to its own mixer. */
-    static CFStringRef uid;
-    static dispatch_once_t uid_once;
-    dispatch_once(&uid_once, ^{
-        uid = CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), sixty_model_for_pid(PID)->uid);
-    });
-    AudioObjectPropertyAddress a = {
-        kAudioHardwarePropertyTranslateUIDToDevice,
-        kAudioObjectPropertyScopeGlobal,
-        kAudioObjectPropertyElementMain
-    };
-    UInt32 sz = sizeof(dev);
-    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof(uid), &uid, &sz, &dev) != noErr) return kAudioObjectUnknown;
-    atomic_store(&g_dev, dev);
-    return dev;
-}
-
-static bool hal_get_status(SixtyStatusPacket *outSt) {
-    /* Without the driver's device there is no status. */
-    AudioObjectID dev = find_hal_device();
-    if (dev == kAudioObjectUnknown) return false;
-    /* Read the status property, which the driver returns as a CFData. */
-    AudioObjectPropertyAddress a = { kSixtyPropStatus, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    CFDataRef d = NULL;
-    UInt32 sz = sizeof(d);
-    bool ok = false;
-    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &d) == noErr && d) {
-        /* Copy what the driver sent (zero-filling the rest if it is shorter); it counts as a status
-           if it holds every field before boot_mode. */
-        memset(outSt, 0, sizeof *outSt);
-        CFIndex n = CFDataGetLength(d);
-        memcpy(outSt, CFDataGetBytePtr(d), (size_t)(n < (CFIndex)sizeof *outSt ? n : (CFIndex)sizeof *outSt));
-        ok = n >= (CFIndex)offsetof(SixtyStatusPacket, boot_mode);
-        CFRelease(d);
-    }
-    return ok;
-}
 
 /* The status says this framework's mixer is connected (the driver has opened it). The model is
    checked as well as the UID, for a cached device that another model's mixer took over before the
    device-list change reached this process. */
 static bool status_connected(const SixtyStatusPacket *st) {
     return st->connected && st->model_pid == PID;
-}
-
-/* A mixer of this framework's model running its firmware (not in boot mode, which the driver never
-   opens) is in the USB registry. */
-static bool in_usb_registry(void) {
-    CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);   /* the entry the driver opens (usb_matching) */
-    if (!m) return false;
-    int v = VID, p = PID, bcd = BCD_RUNNING;
-    CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &v);
-    CFNumberRef pn = CFNumberCreate(NULL, kCFNumberIntType, &p);
-    CFNumberRef bn = CFNumberCreate(NULL, kCFNumberIntType, &bcd);
-    CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);
-    CFDictionarySetValue(m, CFSTR(kUSBProductID), pn);
-    CFDictionarySetValue(m, CFSTR(kUSBDeviceReleaseNumber), bn);
-    CFRelease(vn); CFRelease(pn); CFRelease(bn);
-    /* Any match means a box is attached. */
-    io_service_t s = IOServiceGetMatchingService(kIOMainPortDefault, m);
-    if (s) { IOObjectRelease(s); return true; }
-    return false;
-}
-
-/* The HAL plug-in, which drives every model, is loaded in coreaudiod. */
-static bool driver_loaded(void) {
-    AudioObjectPropertyAddress a = { kAudioHardwarePropertyTranslateBundleIDToPlugIn, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    CFStringRef bundle = CFSTR("io.github.ben-xo.sixtydevice");
-    AudioObjectID plugin = kAudioObjectUnknown;
-    UInt32 sz = sizeof plugin;
-    return AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof bundle, &bundle, &sz, &plugin) == noErr &&
-           plugin != kAudioObjectUnknown;
 }
 
 /* The MIDI settings ('sixc') the driver keeps for this model's mixer: read them; false if they can't
@@ -391,81 +262,6 @@ static bool hal_set_midi_settings(AudioObjectID dev, uint32_t fields, const Sixt
     return st == noErr;
 }
 
-/* The driver's device, ready for commands (it has opened the box): what Rane's library calls
-   connected. Just after the box is plugged in, it is in the USB registry before the driver has
-   opened it and listed its device: usually tens of milliseconds, about a second if macOS refuses
-   the first open. A client that watches USB itself can call in that window (Serato DJ Pro 2.5.5
-   sends its hardware check about 25 ms after an SL 2 appears, and does not retry), so while the box
-   is in the registry and the driver is loaded, wait for the device, up to READY_WAIT_MS. */
-#define READY_WAIT_MS 2000
-#define READY_POLL_MS 20
-static AudioObjectID ready_hal_device(void) {
-    for (int waited = 0; ; waited += READY_POLL_MS) {
-        /* Ready: the device is listed and the driver reports the box open. */
-        AudioObjectID dev = find_hal_device();
-        SixtyStatusPacket st;
-        bool have_st = dev != kAudioObjectUnknown && hal_get_status(&st);
-        if (have_st && status_connected(&st)) return dev;
-        /* Not ready, and not about to be (no box, a box in boot mode, which the driver never opens,
-           or no driver to open it), or waited long enough. */
-        if (waited >= READY_WAIT_MS || (have_st && st.boot_mode) || !in_usb_registry() || !driver_loaded())
-            return kAudioObjectUnknown;
-        if (waited == 0) TRACE(": the box is attached but the driver has not opened it yet: waiting");
-        usleep(READY_POLL_MS * 1000);
-    }
-}
-
-static bool is_connected(void) { return ready_hal_device() != kAudioObjectUnknown; }
-
-/* Send one HID command through the driver and get the box's reply, whatever its opcode. RH_OK
-   (reply_out holds the reply), RH_ERR_NOT_CONNECTED or RH_ERR_NO_REPLY. */
-static int hid_request(uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t *reply_out) {
-    /* No driver device (after waiting for one that is on its way) means no box; otherwise take the
-       lock so each command gets its own reply. */
-    AudioObjectID dev = ready_hal_device();
-    if (dev == kAudioObjectUnknown) return RH_ERR_NOT_CONNECTED;
-    pthread_mutex_lock(&g_cmd_lock);
-
-    /* Build the request: the driver sends it when it is written, and the next read returns the
-       reply with our tag. */
-    uint8_t req[HID_REPORT_LEN] = {0};
-    req[0] = cmd;
-    uint32_t seq = g_seq++;
-    memcpy(req + 1, &seq, 4);
-    if (args && nargs > 0) memcpy(req + 5, args, nargs > HID_MAX_ARGS ? HID_MAX_ARGS : nargs);
-    AudioObjectPropertyAddress a = { kSixtyPropHIDCommand, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    CFDataRef in = CFDataCreate(kCFAllocatorDefault, req, HID_REPORT_LEN);
-    OSStatus st = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof(CFDataRef), &in);
-    CFRelease(in);
-
-    /* Read the reply back (the driver keeps it even when the write failed, so always take it). */
-    int result = RH_ERR_NO_REPLY;
-    CFDataRef out = NULL;
-    UInt32 sz = sizeof(CFDataRef);
-    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &out) == noErr && out) {
-        /* Copy at most one report, and accept it only if the write succeeded and it carries our tag. */
-        uint8_t reply[HID_REPORT_LEN] = {0};
-        CFIndex n = CFDataGetLength(out);
-        memcpy(reply, CFDataGetBytePtr(out), (size_t)(n < HID_REPORT_LEN ? n : HID_REPORT_LEN));
-        CFRelease(out);
-        if (st == noErr && memcmp(reply + 1, req + 1, 4) == 0) {
-            if (reply_out) memcpy(reply_out, reply, HID_REPORT_LEN);
-            result = RH_OK;
-        }
-    }
-    pthread_mutex_unlock(&g_cmd_lock);
-    if (result == RH_OK && reply_out && reply_out[0] != cmd)
-        TRACE(": command 0x%02x answered 0x%02x", cmd, reply_out[0]);
-    return result;
-}
-
-/* As Rane's SendHidRequest: a reply with another opcode (0xFF, 0xFE, 0xFD) is RH_ERR_WRONG_REPLY. */
-static int hid_command(uint8_t cmd, const uint8_t *args, size_t nargs, uint8_t reply[HID_REPORT_LEN]) {
-    int e = hid_request(cmd, args, nargs, reply);
-    if (e) return e;
-    return reply[0] == cmd ? RH_OK : RH_ERR_WRONG_REPLY;
-}
-
 /* Send Hidi messages (0x41). Rane's hands them to its kernel extension, which writes them to the box
    without waiting for the answer, so the result only says whether they were sent: RH_OK for any
    reply (0x41 accepted, 0xFE refused), RH_ERR_NO_REPLY if none came. Which messages each mixer acts on
@@ -484,45 +280,6 @@ static int send_hidi(const uint8_t *msg, uint8_t len) {
 /* ============================================================================
  * Reports and events, polled from the driver and passed to the client's callbacks
  * ============================================================================ */
-
-/* The port-status callback of every handle that has one. */
-static void notify_port_status(int this_port, int other_port) {
-    TRACE(": port-status callback {%d, %d}", this_port, other_port);
-    int n;
-    Client *cs = clients_snapshot(&n);
-    for (int i = 0; i < n; i++) {
-        if (!cs[i].port) continue;
-        RH_usb_port_status_t ps = { this_port, other_port };
-        cs[i].port(&ps);
-    }
-    free(cs);
-}
-
-/* The box has become reachable (Rane's HandleDeviceConnected): learn this computer's port and tell
-   the clients, as Rane's does with 0x13 then 0x45. A box in boot mode (0x13 [5] != 0) is reported as
-   port 1 without asking; a failed command reports {0, 0}. */
-static void device_connected(void) {
-    uint8_t r[HID_REPORT_LEN];
-    /* Boot device or not. */
-    if (hid_command(SIXTY_CMD_BOOT_DEVICE, NULL, 0, r) != RH_OK) {
-        g_this_port = 0;
-        notify_port_status(0, 0);
-        return;
-    }
-    if (r[5] != 0) {
-        g_this_port = 1;
-        notify_port_status(1, r[6] ? 2 : 0);
-        return;
-    }
-    /* This computer's port (index 0/1 -> 1/2), and the other port's if a computer is there. */
-    if (hid_command(SIXTY_CMD_PORT_STATUS, NULL, 0, r) != RH_OK) {
-        g_this_port = 0;
-        notify_port_status(0, 0);
-        return;
-    }
-    g_this_port = r[5] ? 2 : 1;
-    notify_port_status(g_this_port, r[6] ? (g_this_port == 1 ? 2 : 1) : 0);
-}
 
 /* One report from 'sixq' to the callbacks, as Rane's HandleUnsolicitedData. */
 static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]) {
@@ -618,121 +375,16 @@ static void poll_midi_settings(AudioObjectID dev, bool connecting) {
     if (hal_get_midi_block(dev, &now)) midi_settings_seen(&now, connecting);
 }
 
-/* This process's queued reports, as a CFData of 64-byte reports (NULL if none). */
-static CFDataRef read_queue(AudioObjectID dev) {
-    AudioObjectPropertyAddress a = { kSixtyPropUnsolQueue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    CFDataRef d = NULL;
-    UInt32 sz = sizeof(d);
-    if (AudioObjectGetPropertyData(dev, &a, 0, NULL, &sz, &d) != noErr) return NULL;
-    return d;
-}
-
-/* Every 15 ms on g_poll_q: notice the box coming and going (the port-status callback: 0x13 and 0x45
-   when it appears, {0, 0} when it goes, as Rane's), then pass on this process's queued reports and
-   any change to the MIDI settings. Rane's kernel extension announces a settings change to every
-   client [read: notifications 0xE0, 0xE1]; here each process sees it at its next poll. */
-static void poll_driver(void) {
-    /* Connected or not. */
-    AudioObjectID dev = find_hal_device();
-    SixtyStatusPacket st;
-    bool connected = dev != kAudioObjectUnknown && hal_get_status(&st) && status_connected(&st);
-    /* The box went: tell the clients. */
-    if (!connected) {
-        if (g_was_connected) notify_port_status(0, 0);
-        g_was_connected = false;
-        return;
-    }
-    /* The box came (or this is the first poll since the first open): drop reports queued before,
-       which Rane's clients never see, note the MIDI settings as they are, then learn the port and
-       tell the clients. */
-    if (!g_was_connected) {
-        g_was_connected = true;
-        CFDataRef old = read_queue(dev);
-        if (old) CFRelease(old);
-        poll_midi_settings(dev, true);
-        device_connected();
-        return;
-    }
-
-    /* A change to the MIDI settings since the last poll. */
-    poll_midi_settings(dev, false);
-
-    /* The reports since the last poll: a run of 64-byte reports, each passed on. */
-    CFDataRef d = read_queue(dev);
-    if (!d) return;
-    CFIndex len = CFDataGetLength(d);
-    const uint8_t *bytes = CFDataGetBytePtr(d);
-    for (CFIndex off = 0; off + HID_REPORT_LEN <= len; off += HID_REPORT_LEN) dispatch_report(bytes + off);
-    CFRelease(d);
-}
-
-/* Start polling (from the first open handle); closing the last handle stops it again. Called with
-   g_state_lock held. */
-static void poll_start_locked(void) {
-    /* Already polling: nothing to do. */
-    if (g_poll_timer) return;
-    /* Create the serial queue once; a new run of polls starts as Rane's new monitor thread does,
-       with the box not yet seen. */
-    if (!g_poll_q) g_poll_q = dispatch_queue_create(API_LOG ".poll", DISPATCH_QUEUE_SERIAL);
-    dispatch_async(g_poll_q, ^{ g_was_connected = false; });
-    /* Poll every 15 ms (5 ms leeway). The first poll comes 20 ms after the open, so a client that
-       sets its callbacks right after RH_open gets the port status at open, as with Rane's (whose
-       monitor thread takes about as long to open the box). */
-    g_poll_timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, g_poll_q);
-    dispatch_source_set_timer(g_poll_timer, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC),
-                              15 * NSEC_PER_MSEC, 5 * NSEC_PER_MSEC);
-    dispatch_source_set_event_handler(g_poll_timer, ^{ poll_driver(); });
-    dispatch_resume(g_poll_timer);
-}
-
-static void poll_stop_locked(void) {
-    if (!g_poll_timer) return;
-    dispatch_source_cancel(g_poll_timer);
-    g_poll_timer = nil;
-}
-
 /* ============================================================================
  * Exported RH_* functions, as Rane's
  * ============================================================================ */
 
 #define EXPORT __attribute__((visibility("default")))
 
-/* A new handle; the first one starts the polling. bufferMs is RH_open_private's initial buffer
-   size (0 = keep the current one). */
-static void *open_handle(int bufferMs) {
-    pthread_mutex_lock(&g_state_lock);
-    /* Make room for the new client. */
-    if (g_nclients == g_cap_clients) {
-        int cap = g_cap_clients ? g_cap_clients * 2 : 8;
-        Client *grown = realloc(g_clients, sizeof(Client) * (size_t)cap);
-        if (!grown) { pthread_mutex_unlock(&g_state_lock); return NULL; }
-        g_clients = grown;
-        g_cap_clients = cap;
-    }
-    /* Give it the next handle, with no callbacks. */
-    uintptr_t id = g_next_handle++;
-    g_clients[g_nclients++] = (Client){ .id = id };
-    if (bufferMs >= 1 && bufferMs <= 50) g_buffer_ms = bufferMs;
-    TRACE(": handle %lu, open handles %d", (unsigned long)id, g_nclients);
-    /* Start polling the driver if this is the only handle. */
-    poll_start_locked();
-    pthread_mutex_unlock(&g_state_lock);
-    return (void *)id;
-}
-
 EXPORT void *RH_open(void) { return open_handle(0); }
 
-EXPORT void RH_close(void *h) {
-    pthread_mutex_lock(&g_state_lock);
-    /* Forget the handle (an unknown one is ignored, as Rane's), and stop polling with the last. */
-    Client *c = client_locked(h);
-    if (c) {
-        *c = g_clients[--g_nclients];
-        if (g_nclients == 0) poll_stop_locked();
-    }
-    TRACE(": handle %lu %{public}s, open handles %d", (unsigned long)(uintptr_t)h, c ? "closed" : "unknown", g_nclients);
-    pthread_mutex_unlock(&g_state_lock);
-}
+/* Rane's returns nothing [read: SixtyTwoApi _RH_close at 0x1aa1, a tail call to CloseHandle]. */
+EXPORT void RH_close(void *h) { close_handle(h); }
 
 EXPORT int RH_get_vendor_id(void *h, int *v) {
     if (!handle_ok(h) || !v) return RET(RH_ERR_BAD_ARG);
@@ -810,14 +462,11 @@ EXPORT int RH_get_buffer_millisecs(void *h, int *ms) {
 
 /* {this port, other port}, from 0x45: this = 1 or 2 (the box's port index 0 or 1), other = the
    other number if a computer is connected there, else 0. Serato DJ Pro 2.5.5 takes this != 0 as
-   "box present". */
+   "box present" [read: SixtyTwoApi _RH_get_usb_port_status at 0x21a5 asks 0x45 with this mapping]. */
 EXPORT int RH_get_usb_port_status(void *h, RH_usb_port_status_t *st) {
     if (!st || !handle_ok(h)) return RET(RH_ERR_BAD_ARG);
-    uint8_t r[HID_REPORT_LEN];
-    int e = hid_command(SIXTY_CMD_PORT_STATUS, NULL, 0, r);
+    int e = port_status_ask(&st->this_port, &st->other_port);
     if (e) return RET(e);
-    st->this_port = r[5] ? 2 : 1;
-    st->other_port = r[6] ? (r[5] ? 1 : 2) : 0;
     TRACE(": {%d, %d}", st->this_port, st->other_port);
     return RET(RH_OK);
 }
@@ -935,13 +584,6 @@ EXPORT int RH_send_sys_ex(void *h, const void *d, uint8_t len) {
     return RET(send_hidi(msg, (uint8_t)(len + 3)));
 }
 
-/* Store a callback for handle h: 8 for a handle not open, else 0. */
-#define SET_CALLBACK(h, field, cb) ({                                   \
-        pthread_mutex_lock(&g_state_lock);                              \
-        Client *c_ = (h) ? client_locked(h) : NULL;                     \
-        if (c_) c_->field = (cb);                                       \
-        pthread_mutex_unlock(&g_state_lock);                            \
-        c_ ? RH_OK : RH_ERR_BAD_ARG; })
 
 EXPORT int RH_set_hidimsg_callback(void *h, hidi_cb_t cb) { return RET(SET_CALLBACK(h, hidi, cb)); }
 
