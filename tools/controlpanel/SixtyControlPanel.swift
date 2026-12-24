@@ -189,7 +189,7 @@ enum SixtyDriver {
         return URL(string: "x-apple.systempreferences:com.apple.preference.sound")
     }
     /// Audio MIDI Setup, which shows the mixer's audio device (its channels and format) and its MIDI device.
-    static let audioMIDISetup = URL(fileURLWithPath: "/System/Applications/Utilities/Audio MIDI Setup.app")
+    static let audioMIDISetup = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.audio.AudioMIDISetup")
 
     /// Set the input safety offset (microseconds). The driver takes it only with nothing streaming,
     /// then has CoreAudio set the device up again with it, which takes about half a second.
@@ -873,13 +873,10 @@ struct PanelView: View {
                 }
                 .disabled(mixer.streaming)
             }
-            LabeledRow("Audio MIDI Setup") {
-                Button("Open") { NSWorkspace.shared.open(SixtyDriver.audioMIDISetup) }
-            }
         } header: {
             Text("Audio")
         } footer: {
-            Text("The mixer runs at 48 kHz only. Its volume is set on the mixer, with its faders and master level: the driver adds none. Audio MIDI Setup shows its audio device and its MIDI device. Latency as the driver reports it, not counting each app's own buffer (in Serato DJ: USB Buffer Size). Raise the input safety offset if you hear gaps in the input.")
+            Text("The mixer runs at 48 kHz only. Its volume is set on the mixer, with its faders and master level: the driver adds none. Latency as the driver reports it, not counting each app's own buffer (in Serato DJ: USB Buffer Size). Raise the input safety offset if you hear gaps in the input.")
                 .foregroundStyle(.secondary)
         }
         midiSection(mixer)
@@ -985,6 +982,16 @@ struct PanelView: View {
         return w
     }
 
+    /// The Outputs footer, with "Audio MIDI Setup" a link that opens it (plain text if it can't be found).
+    private var outputsFooter: AttributedString {
+        var text = AttributedString("The level of each channel the computer sends the mixer. ")
+        var app = AttributedString("Audio MIDI Setup")
+        if let url = SixtyDriver.audioMIDISetup { app.link = url }
+        text.append(app)
+        text.append(AttributedString(" shows its audio device and its MIDI device."))
+        return text
+    }
+
     /// Over the input meters while no app is using the mixer: nothing streams then, so there is nothing to
     /// measure. Says how to make them move, with "Sound Settings" a link to it.
     private func inputsIdleNote(_ name: String) -> AttributedString {
@@ -1039,8 +1046,14 @@ struct PanelView: View {
         } header: {
             Text("Outputs")
         } footer: {
-            Text("The level of each channel the computer sends the mixer.")
+            Text(outputsFooter)
                 .foregroundStyle(.secondary)
+                // The link is the app's bundle: launch it (the default handler does nothing with an .app).
+                .environment(\.openURL, OpenURLAction { url in
+                    guard url.pathExtension == "app" else { return .systemAction }
+                    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                    return .handled
+                })
         }
     }
 }

@@ -41,6 +41,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - The diagnostic and the test kit run from the download (its tools/kit folder, which Diagnostic-Capture.command and Test-Kit.command run them from), as the SL drivers' do: the package installs only the sixtypanel and sixtydump tools, and an install or an uninstall removes a sixtydiag or sixtykit an earlier package left in /usr/local/bin. Keep the download, to run them.
 - The diagnostic is the SL drivers' diagnostic with the Sixty-series' own sections: its report gains `--since TIME` (the logs from then, not the last 24 hours), the macOS build and sixtypanel's version, and keeps more of the driver's log (its last 3000 lines); it still says to drag the file into your GitHub issue, and Diagnostic-Capture.command opens the Finder window on it.
 - The Sixty Control Panel shows firmware older than the newest Rane released and the newest version as two pieces of text, with a wider gap between them, as the SL drivers' panels do.
+- The Sixty Control Panel's link to Audio MIDI Setup is in the Outputs section's note, as in the SL drivers' panels, in place of an Open button in the Audio section, and it finds the app wherever macOS keeps it.
 
 ### Fixed
 - `sixtypanel status` exits 1 when it can't read the driver's status, as its help says and the SL drivers' panels do; it had exited 0 after its error line.
