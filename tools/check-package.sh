@@ -102,13 +102,17 @@
 #      data (a path and a text on the line), and a stand-in's lines marked F must be found, and none marked N.
 #  18. No evidence tag ([read], [inferred], [measured], [reported], [estimate], [untested], [unknown], [evidence])
 #      in the text owners read: README.md; under Installer/, every .txt, .html and .command file; the issue forms
-#      (.github/ISSUE_TEMPLATE/); and the Control Panel's string literals (tools/controlpanel/*ControlPanel.swift,
+#      (.github/ISSUE_TEMPLATE/); and the Control Panel's string literals (tools/controlpanel/*Panel.swift,
 #      but comment lines). The tags belong in the developer docs; a text for owners states the advice plainly. A
 #      stand-in's lines marked F must be found, and none marked N.
 #  19. The shared engine files (plugin/engine/*.inc.m and *.h) name no box, in code or comments: no SL2_, SL3_, SL4_ or
 #      SIXTY_ macro (one only its driver defines vanishes, or fails to build, in the others), no 'sl2h'-style
 #      selector, no "SL 2" or "the Sixty". What a box sets reaches them through a neutral name its driver defines
 #      (ENGINE_DEBUG). A stand-in's lines marked F must be found, and none marked N.
+#  20. No file in the repository (tracked, or new and not ignored; but this one, which holds the names) names the
+#      maintainers' private working folder (SL-ALIGNMENT) or their working sessions (sl-unified, sl-orchestrator): a
+#      reader can't follow either. Commit messages and pull request descriptions may. A stand-in's lines marked F must
+#      be found, and none marked N.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -1096,7 +1100,7 @@ TAGS
     files=$(user_text) || { fail "check 18 can't list the user text with git"; return; }
     [ -n "$files" ] || { fail "check 18 found no user text to check"; return; }
     hits=$( (cd "$ROOT" && { printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 grep -HInEi "$EVIDENCE_TAG_RE" -- 2>/dev/null || true
-             panel_strings tools/controlpanel/*ControlPanel.swift | LC_ALL=en_US.UTF-8 grep -Ei "$EVIDENCE_TAG_RE" || true; }) | cut -d: -f1,2)
+             panel_strings tools/controlpanel/*Panel.swift | LC_ALL=en_US.UTF-8 grep -Ei "$EVIDENCE_TAG_RE" || true; }) | cut -d: -f1,2)
     [ -z "$hits" ] || fail "an evidence tag in the text owners read, at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places (state it plainly; tags go in the developer docs): $(printf '%s\n' "$hits" | tr '\n' ' ')"
     if [ "$FAILS" = "$mark" ]; then pass "no evidence tag in the $(printf '%s\n' "$files" | wc -l | tr -d ' ') files owners read or the Control Panel's strings; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
 }
@@ -1132,6 +1136,34 @@ NAMES
     if [ "$FAILS" = "$mark" ]; then pass "the $(printf '%s\n' "$files" | wc -l | tr -d ' ') shared engine files name no box; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
 }
 check_engine_neutral
+
+# 20. No file names the private working folder or sessions.
+PRIVATE_NAME_RE='SL-ALIGNMENT|sl-(unified|orchestrator)([^a-z]|$)'
+check_private_names() {
+    local tmp got want hits mark=$FAILS
+    # The stand-in: each F line must be found, and no N line.
+    tmp=$(mktemp -d)
+    cat > "$tmp/stand-in.md" <<'NAMES'
+F Design: `SL-ALIGNMENT/api-events-design.md`.
+F (the Api frameworks' events, SL-ALIGNMENT's design)
+F as sl-unified found
+F the sl-orchestrator's ruling
+N the SL 3's alignment with the SL 2
+N sl-united, sl-orchestration
+N tools/sl2panel.m
+NAMES
+    got=$(grep -nE "$PRIVATE_NAME_RE" "$tmp/stand-in.md" | cut -d: -f1 | tr '\n' ' ')
+    want=$(grep -n '^F ' "$tmp/stand-in.md" | cut -d: -f1 | tr '\n' ' ')
+    [ "$got" = "$want" ] || fail "check 20's search finds lines '$got' of its stand-in, not '$want'"
+    rm -rf "$tmp"
+    # Every file, committed or not yet, so a new one is checked before its commit; binary files left out (grep finding none
+    # is no error).
+    hits=$( (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard -- . ':(exclude)tools/check-package.sh' |
+             xargs -0 grep -HInE "$PRIVATE_NAME_RE" -- 2>/dev/null || true) | cut -d: -f1,2)
+    [ -z "$hits" ] || fail "a file names the private working folder or a working session, at $(printf '%s\n' "$hits" | wc -l | tr -d ' ') places (state what it showed instead): $(printf '%s\n' "$hits" | tr '\n' ' ')"
+    if [ "$FAILS" = "$mark" ]; then pass "no file names the private working folder or sessions; a stand-in's $(printf '%s' "$want" | wc -w | tr -d ' ') are found"; fi
+}
+check_private_names
 
 # The device's own checks.
 dev_checks
