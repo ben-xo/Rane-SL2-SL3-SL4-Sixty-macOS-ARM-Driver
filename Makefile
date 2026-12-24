@@ -145,11 +145,14 @@ panel:
 
 # paneltest: on the panel's own code with CoreAudio's calls replaced, so no mixer is needed: `sixtypanel stream` shows a
 # NaN at an input wherever it is in a buffer, for every model's input pairs (tools/test-panel-peaks.m, on the stream test
-# the four Rane drivers share)
+# the four Rane drivers share), and each other command's output, exit status and what it writes to the driver, for every
+# model (tools/test-panel-commands.m, on the running of cases the four share)
 paneltest:
 	@mkdir -p build
 	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-peaks.m tools/SixtyPassthrough.m -o build/test-panel-peaks
 	build/test-panel-peaks
+	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-commands.m -o build/test-panel-commands
+	build/test-panel-commands
 
 dump:
 	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/sixtydump.m tools/SixtyPassthrough.m -o sixtydump
