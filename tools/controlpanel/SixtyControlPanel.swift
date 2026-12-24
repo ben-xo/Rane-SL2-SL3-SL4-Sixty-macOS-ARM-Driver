@@ -784,7 +784,7 @@ struct PanelView: View {
                         text: "Connect a Sixty-One, Sixty-Two, Sixty-Four or Sixty-Eight by USB.")
             case .unlisted(let mixer):
                 Message(symbol: "exclamationmark.triangle", title: "The \(mixer.name) isn't ready",
-                        text: "The \(mixer.name) is connected, but the driver has no device for it. Unplug it and plug it in again, or switch it off and on.")
+                        text: "The \(mixer.name) is connected, but the driver has no device for it. Unplug it and plug it in again.")
             case .bootloader(let mixer):
                 Message(symbol: "exclamationmark.triangle", title: "The \(mixer.name) is in its firmware updater",
                         text: "The mixer started in its firmware updater and passes no audio until its firmware is written again.")
