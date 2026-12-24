@@ -4,7 +4,7 @@
 #define API_SOURCE "SixtyApi.m"
 #define STATUS_FILL(st, on) ((st) = (SixtyStatusPacket){ .connected = (uint32_t)(on), .model_pid = PID })
 #define TEST_REPORT SIXTY_REPORT_HIDI, 0, 0, 0, 0, 3, 0xB0, 0x01, 0x40   /* a control message, as the mixer reports it */
-static void box_cases(void *h);
+static void box_cases(void);
 #include "test-api-core.inc.m"
 
-static void box_cases(void *h) { (void)h; }
+static void box_cases(void) {}
