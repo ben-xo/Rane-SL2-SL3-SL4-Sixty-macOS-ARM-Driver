@@ -257,14 +257,11 @@ OPTION B (With the graphical installer, RaneSixty-macOS-Universal.pkg):
 - With two USB ports (Sixty-Two, Sixty-Four, Sixty-Eight), each Mac
   sees the mixer through the port it is connected to. One mixer per
   Mac.
-- On an older Mac whose USB is USB 2 only (no USB 3 ports, such as a
-  2010 MacBook Air), the driver gives the input more time by itself (an
-  input safety offset of 6 ms). There, memory-heavy work in the
-  background (a video export, a large file copy, many browser tabs
-  playing video) can cause brief input dropouts, which Serato in REL
-  hears as a dropout and a small slip that stays. Close such work while
-  you play. A longer offset doesn't help; other apps keeping the
-  processor busy are fine.
+- On an older Mac with USB 2 only (no USB 3 ports, such as a 2010
+  MacBook Air), heavy background work can cause brief input dropouts,
+  which Serato in REL hears as a dropout and a small slip. Close other
+  apps while you play. The driver already gives the input more time
+  there; a longer delay doesn't help.
 
 
 6. TESTING AND REPORTING

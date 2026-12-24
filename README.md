@@ -68,10 +68,9 @@ and so on) see each mixer as an ordinary CoreAudio and CoreMIDI device.
 All at 48 kHz, 32-bit float. Which of the mixer's channels each USB pair reaches is set on the mixer
 ([`PLAN.md`](PLAN.md), "Which channel each USB pair reaches").
 
-On an older Mac with USB 2 only (no USB 3 ports, such as a 2010 MacBook Air), memory-heavy work in the background
-(a video export, a large copy, many browser tabs playing video) can cause brief input dropouts, which Serato in REL
-hears as a dropout and a small slip: close it while you play. The driver already gives the input more time there
-(6 ms); a longer offset doesn't help.
+On an older Mac with USB 2 only (no USB 3 ports, such as a 2010 MacBook Air), heavy background work can cause brief
+input dropouts, which Serato in REL hears as a dropout and a small slip. Close other apps while you play. The driver
+already gives the input more time there; a longer delay doesn't help.
 
 > ℹ️ **To help test it:** if you own a Sixty-series mixer, follow the newest test build's quick start and attach
 > the file its test kit (`Test-Kit.command`) leaves to a new
@@ -172,10 +171,9 @@ Traktor, Ableton Live, etc.) ven cada mezclador como un dispositivo CoreAudio y 
 Todos a 48 kHz, en coma flotante de 32 bits. A qué canal del mezclador llega cada par USB se elige en el mezclador
 ([`PLAN.md`](PLAN.md), "Which channel each USB pair reaches", en inglés).
 
-En un Mac antiguo con USB 2 solamente (sin puertos USB 3, como un MacBook Air de 2010), el trabajo de fondo que
-mueve mucha memoria (exportar un vídeo, copiar un archivo grande, muchas pestañas del navegador con vídeo) puede
-causar cortes breves en la entrada, que Serato en REL oye como un corte y un pequeño desfase: ciérralo mientras
-pinchas. El driver ya da más tiempo a la entrada ahí (6 ms); un margen más largo no ayuda.
+En un Mac antiguo con USB 2 solamente (sin puertos USB 3, como un MacBook Air de 2010), el trabajo pesado de fondo
+puede causar cortes breves en la entrada, que Serato en REL oye como un corte y un pequeño desfase. Cierra las demás
+apps mientras pinchas. El driver ya da más tiempo a la entrada ahí; un retraso más largo no ayuda.
 
 > ℹ️ **Para ayudar a probarlo:** si tienes un mezclador de la serie Sixty, sigue los pasos de la versión de prueba
 > más reciente y adjunta el archivo que deja el kit de pruebas (`Español/Pruebas.command`) a un

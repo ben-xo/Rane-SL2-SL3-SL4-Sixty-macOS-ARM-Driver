@@ -324,9 +324,10 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    over and over gave no input glitch. A load saturating memory bandwidth (both cores, 3.3 to 3.5 GB/s) gave about 2 brief
    glitches a minute, now and then with a stall of 57 to 131 ms. 8, 10 and 12 ms did no better: the glitches come from rare
    long stalls in completion delivery, which no offset a DJ would accept covers, so 6 ms stays. Serato in REL hears such a
-   glitch as a dropout and a small lasting slip (a DVS test on the same Air). The user docs therefore say: memory-heavy work
-   on an older Mac causes brief input dropouts; close it while playing. Not measured: a mixer, or Serato itself under these
-   loads; from the SL 2's `7227cbd`.
+   glitch as a dropout and a small lasting slip (a DVS test on the same Air). The user docs therefore say only what was
+   measured: heavy background work on an older Mac can cause brief input dropouts; close other apps while playing. Not
+   measured: a mixer, Serato itself under these loads, and any other kind of load (disk, other USB traffic, graphics), so the
+   user docs give no examples of one; from the SL 2's `7227cbd` and `ea8c155`.
    `sixtypanel`, the control panel and the test kit's CAP-02 say it isn't possible on that Mac, not that it failed. Test:
    `make faulttest`: the choice on each kind of controller, somebody's own setting, and no judgement. From the SL 2's
    `06ec4b4`, with its `bd2c57b` (the control panel) and the test from `65e2d9a`. Not run on a mixer.

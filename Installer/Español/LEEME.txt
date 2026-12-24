@@ -277,14 +277,11 @@ OPCIÓN B (Con el asistente gráfico RaneSixty-macOS-Universal.pkg):
 - Con dos puertos USB (Sixty-Two, Sixty-Four, Sixty-Eight), cada Mac ve
   el mezclador por el puerto al que está conectado. Un solo mezclador
   por Mac.
-- En un Mac antiguo cuyo USB es solo USB 2 (sin puertos USB 3, como un
-  MacBook Air de 2010), el driver da por sí solo más tiempo a la entrada
-  (un margen de seguridad de entrada de 6 ms). Ahí, el trabajo de fondo
-  que mueve mucha memoria (exportar un vídeo, copiar un archivo grande,
-  muchas pestañas del navegador con vídeo) puede causar cortes breves en
-  la entrada, que Serato en REL oye como un corte y un pequeño desfase
-  que se queda. Cierra ese trabajo mientras pinchas. Un margen más largo
-  no ayuda; otras apps que ocupan el procesador no molestan.
+- En un Mac antiguo con USB 2 solamente (sin puertos USB 3, como un
+  MacBook Air de 2010), el trabajo pesado de fondo puede causar cortes
+  breves en la entrada, que Serato en REL oye como un corte y un pequeño
+  desfase. Cierra las demás apps mientras pinchas. El driver ya da más
+  tiempo a la entrada ahí; un retraso más largo no ayuda.
 
 
 6. PROBAR E INFORMAR
