@@ -12,6 +12,7 @@
  */
 #import "kit.h"
 #include "hidi.h"
+#include <assert.h>
 #include <math.h>
 
 #define ANS @"answered"
@@ -490,9 +491,18 @@ static NSDictionary *lsb_pattern(KitRun *k, KitCapture *c, size_t a, size_t b) {
 }
 
 /* The loopback's channels: out "Deck 1 Out L" and "R" (USB playback 1-2), in "Record In L" and "R" (the main mix's
-   record pair), through the leftmost channel on its selector's position for playback 1-2 (tools/latency/README.md). */
-static int loop_out(KitRun *k) { return find_channel(k.sm->out_names, k.sm->nch_out, "Deck 1 Out L"); }
-static int loop_in(KitRun *k) { return find_channel(k.sm->in_names, k.sm->nch_in, "Record In L"); }
+   record pair), through the leftmost channel on its selector's position for playback 1-2 (tools/latency/README.md).
+   Every model's names have both (plugin/SixtyModels.h): the asserts say so to the static analyzer. */
+static int loop_out(KitRun *k) {
+    int c = find_channel(k.sm->out_names, k.sm->nch_out, "Deck 1 Out L");
+    assert(c >= 0);
+    return c;
+}
+static int loop_in(KitRun *k) {
+    int c = find_channel(k.sm->in_names, k.sm->nch_in, "Record In L");
+    assert(c >= 0);
+    return c;
+}
 
 /* Parts that need the loopback, when it doesn't work. */
 static void no_loopback(KitRun *k, NSArray *ids) {

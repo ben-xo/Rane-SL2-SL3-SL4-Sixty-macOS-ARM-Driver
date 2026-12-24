@@ -79,13 +79,15 @@ For anything that touches the box you also need a Sixty-series mixer (a Sixty-On
 make plugin DEBUG=1   # the debug driver (diagnostics and debug commands); also checks its kernel buffers
 make plugin api midi panel dump flash controlpanel   # the release build: the driver, the Api frameworks, the MIDI driver, sixtypanel, sixtydump, sixtyflash, the control panel app
 make hosttests        # every test that needs no mixer, safe with one attached: the driver's code on stand-ins and the simulated mixer's scripts, the MIDI driver, the Api frameworks, the control panel, the kit simulated for every model, sixtyflash's and sixtydump's arguments
+make analyze          # the Clang static analyzer over the driver, the MIDI driver, the Api frameworks, the tools, the kit and the host tests; any finding fails it
 make package-sim      # the debug run-through package, with the simulated mixer (docs/SIMULATOR.md): never for testers
 make package          # make hosttests, then the installer package and zip, into build/, then tools/check-package.sh
 ```
 <!-- } -->
 
 `make package` must end with `check-package: PASS`.
-It checks the package, the download zip, the end-user scripts, hwtest's prompts and the CHANGELOG. Read that
+It checks the package, the download zip, the end-user scripts, hwtest's prompts and the CHANGELOG, and runs the
+static analyzer (`make analyze`). Read that
 line yourself: never pipe `make package` through `grep`, `tee` or `head` (`docs/TEST-DESIGN.md`, goal 13).
 
 What `make package` builds stays in `build/`. Don't commit it, and don't copy it over the committed

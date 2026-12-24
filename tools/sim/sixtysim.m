@@ -550,6 +550,7 @@ static int run_script(const char *path) {
         const char *argv[64];
         int argc = 0;
         for (NSString *w in words) { if (argc == 64) break; argv[argc++] = w.UTF8String; }
+        if (!argc) continue;   /* never: the line has text, so a word; said for the static analyzer */
         const char *verb = argv[0];
         int rc = 0;
         NSString *fail = nil;

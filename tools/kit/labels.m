@@ -327,7 +327,8 @@ static NSString *fill_box(const KitModelName *m, NSString *t, BOOL es) {
 }
 
 NSString *kit_fill(const KitModelName *m, int port, int ch, NSString *tmpl, BOOL es) {
-    if (m && m->box->panelLabels) return fill_box(m, tmpl, es);
+    /* m is never NULL: every caller has the run's model, or one from the table. */
+    if (m->box->panelLabels) return fill_box(m, tmpl, es);
     return fill(m, port, ch, tmpl, es, 0);
 }
 

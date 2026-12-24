@@ -27,8 +27,8 @@ static void check(bool ok, const char *what) {
     if (!ok) g_failures++;
 }
 
-/* How many services a matching dictionary finds (it is consumed). */
-static int count_matching(CFMutableDictionaryRef m) {
+/* How many services a matching dictionary finds (it is consumed: CF_CONSUMED says so to the static analyzer). */
+static int count_matching(CF_CONSUMED CFMutableDictionaryRef m) {
     io_iterator_t it = 0;
     if (!m || IOServiceGetMatchingServices(kIOMainPortDefault, m, &it) != KERN_SUCCESS) return -1;
     int n = 0;
@@ -38,8 +38,9 @@ static int count_matching(CFMutableDictionaryRef m) {
     return n;
 }
 
-/* A USB device dictionary with the vendor ID, and the product ID unless it is negative. */
-static CFMutableDictionaryRef usb_ids(int vid, int pid) {
+/* A USB device dictionary with the vendor ID, and the product ID unless it is negative: the caller's to release
+   (CF_RETURNS_RETAINED, for the static analyzer: the name has no Create or Copy). */
+static CF_RETURNS_RETAINED CFMutableDictionaryRef usb_ids(int vid, int pid) {
     CFMutableDictionaryRef m = IOServiceMatching(kIOUSBHostDeviceClassName);
     CFNumberRef vn = CFNumberCreate(NULL, kCFNumberIntType, &vid);
     CFDictionarySetValue(m, CFSTR(kUSBVendorID), vn);

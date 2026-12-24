@@ -362,8 +362,46 @@ flashstandintest:
 dumpargstest:
 	tools/test-sixtydump-args.sh
 
+# analyze: the Clang static analyzer over everything built from C and Objective-C, each with its own build's flags, in
+# each slice: the driver (release and debug), the MIDI driver, the Api frameworks (each model), sixtypanel,
+# SixtyPassthrough, sixtydump, sixtyflash, macos-calls, sixtyapitest, the latency tools, the kit, sixtysim and the host
+# tests. A finding stops it (-analyzer-werror); a proven false alarm is told so in the code, with its reason. A
+# stand-in's leak must be found first, so a run that checks nothing can't pass. faulttest is left out: the four
+# drivers' tools/test-faults.inc.m stands in for IORegistryEntryCreateCFProperty under another name, which the
+# analyzer takes to return an object the caller doesn't own, so every release of one in the driver reads as an
+# over-release. check-package runs it (check 21).
+ANALYZE = $(CC) --analyze --analyzer-output text -Xanalyzer -analyzer-werror
+analyze1 = for a in arm64 x86_64; do $(ANALYZE) -arch $$a $(1) -o /dev/null || exit 1; done
+ANALYZE_KIT = $(CFLAGS) -Itools -Iplugin -Imidi -Itools/latency $(SIMDATA_INC)
+ANALYZE_TEST = $(CFLAGS) -Iplugin -Itools -Imidi
+ANALYZE_TESTS = test-capture test-reports test-midi-push test-sixc test-usb-match test-api-settings test-panel-peaks \
+                test-panel-commands
+analyze: $(SIMDATA_H) $(SCHEMA_H) $(KITBOXES_H)
+	@mkdir -p build && printf '#include <stdlib.h>\nint main(void) { char *p = malloc(8); return p != 0; }\n' > build/analyze-standin.c
+	@if $(ANALYZE) build/analyze-standin.c -o /dev/null 2>/dev/null; then echo "analyze: FAIL: a stand-in's leak isn't found"; exit 1; fi
+	@$(call analyze1,$(CFLAGS) -fobjc-arc-exceptions -Iplugin plugin/SixtyDevice.m)
+	@$(call analyze1,$(CFLAGS) -fobjc-arc-exceptions -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin plugin/SixtyDevice.m)
+	@for f in $(MIDI_SRC); do $(call analyze1,$(MIDI_CFLAGS) -fvisibility=hidden -DSIXTY_VERSION=\"$(VERSION)\" $$f); done
+	@for m in 61 62 68; do $(call analyze1,$(CFLAGS) -fvisibility=hidden -Iplugin -DSIXTY_API_MODEL=$$m tools/SixtyApi.m); done
+	@$(call analyze1,$(CFLAGS) -Itools -Iplugin tools/sixtypanel.m)
+	@$(call analyze1,$(CFLAGS) -Itools -Iplugin tools/SixtyPassthrough.m)
+	@$(call analyze1,$(CFLAGS) -Itools -Iplugin tools/sixtydump.m)
+	@$(call analyze1,$(CFLAGS) -Itools -Iplugin tools/firmware/sixtyflash.m)
+	@$(call analyze1,-fobjc-arc -O2 $(WARN) -mmacosx-version-min=12.0 tools/macos-calls.m)
+	@$(call analyze1,-O2 $(WARN) $(OLDEST) tools/sixtyapitest.c)
+	@for t in $(LATENCY_TOOLS); do $(call analyze1,-O2 $(WARN) $(OLDEST) -Iplugin tools/latency/$$t.c); done
+	@for f in $(filter-out tools/SixtyPassthrough.m midi/%,$(KIT_SRC)); do $(call analyze1,$(ANALYZE_KIT) $$f); done
+	@for f in tools/sim/sixtysim.m tools/sim/replay.m; do $(call analyze1,$(CFLAGS) -Iplugin $(SIMDATA_INC) $$f); done
+	@for t in $(ANALYZE_TESTS); do $(call analyze1,$(ANALYZE_TEST) tools/$$t.m); done
+	@$(call analyze1,$(ANALYZE_TEST) -DSIXTY_DEBUG=1 $(SIMDATA_INC) tools/test-sixs.m)
+	@for f in tools/test-sim.m tools/sim/sixtysim.m; do $(call analyze1,$(ANALYZE_TEST) -DSIXTY_DEBUG=1 -DSIXTYSIM_EMBED $(SIMDATA_INC) -Itools/sim $$f); done
+	@for m in $(APICORE_MODELS); do $(call analyze1,$(ANALYZE_TEST) -DSIXTY_API_MODEL=$$m tools/test-api-core.m); done
+	@$(call analyze1,$(MIDI_CFLAGS) tools/test-midi.c)
+	@$(call analyze1,-O2 $(WARN) -Iplugin tools/test-mix.c)
+	@echo "analyze: PASS"
+
 clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
+.PHONY: analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
