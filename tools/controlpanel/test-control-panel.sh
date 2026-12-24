@@ -1,6 +1,6 @@
 #!/bin/bash
-# test-control-panel.sh: builds the control panel's own source with test-control-panel.swift and runs it: no mixer and no
-# driver, as nothing it checks reads CoreAudio (make controlpaneltest).
+# test-control-panel.sh: builds the control panel's own source with test-control-panel.swift, which stands in for CoreAudio
+# and the USB registry, and runs it: no mixer, no driver (make controlpaneltest).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT

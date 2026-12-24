@@ -196,8 +196,8 @@ package-sim: hosttests-begin
 controlpanel:
 	tools/controlpanel/build-app.sh
 
-# controlpaneltest: what the control panel decides by itself, on the app's own source with no mixer and no driver
-# (tools/controlpanel/test-control-panel.sh)
+# controlpaneltest: the control panel on the app's own source, with a stand-in driver and mixer in place of CoreAudio and
+# the USB registry (tools/controlpanel/test-control-panel.sh)
 controlpaneltest:
 	tools/controlpanel/test-control-panel.sh
 
