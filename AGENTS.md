@@ -386,6 +386,10 @@ and 6. Which tests each kind of change needs:
   tests, `make hosttests` (`captest reporttest faulttest sixctest apisettest miditest midipushtest kittest sixstest simtest mixtest
   flashargstest dumpargstest usbmatchtest controlpaneltest`; `kittest` builds `make kit`), which `make package` runs first, and
   `make package` (which runs `tools/check-package.sh`). Build every slice: arm64 and x86_64, with no warnings.
+- Flasher changes: `make flashargstest` (sixtyflash's argument rules, on a build that stops after parsing
+  them: it reads no image and touches no device, so it's safe with a mixer attached), and `make flashstandintest`
+  (every way out of sixtyflash on a stand-in mixer; it runs the writing paths, so it refuses while a Rane device is
+  attached).
 - **With no mixer, run the driver and its clients against the simulated mixer** (`docs/SIMULATOR.md`):
   `make package-sim` builds the debug run-through package, with `sixtysim`, marked "DEBUG / SIMULATOR BUILD: not
   for testers"; installing it needs the same care as any install. Never publish it or give it to a tester, and
