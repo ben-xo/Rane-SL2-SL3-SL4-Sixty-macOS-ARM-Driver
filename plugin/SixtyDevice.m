@@ -549,8 +549,9 @@ static IONotificationPortRef g_notify_port = NULL;
 static io_iterator_t g_added_iter = 0;
 static io_iterator_t g_removed_iter = 0;
 
-/* Telling the HAL that the report queue or the status changed (engine/usb-close.inc.m), from here and the engine files. */
-enum { PROP_NOTIFY_QUEUE = 1, PROP_NOTIFY_STATUS = 2 };
+/* Telling the HAL that the report queue, the status or the MIDI settings changed (engine/usb-close.inc.m), from here and the
+   engine files. */
+enum { PROP_NOTIFY_QUEUE = 1, PROP_NOTIFY_STATUS = 2, PROP_NOTIFY_SETTINGS = 4 };
 static void prop_notify(uint32_t what);
 
 /* Reports for clients ('sixq'): the box's unsolicited reports, kept in a ring with a running count. Every client process reading 'sixq' has its own read position,
@@ -2267,9 +2268,11 @@ static void usb_stop_streaming(bool box_attached) {
 }
 
 /* Closing the box and telling the HAL (usb_release_hid .. notify_device_list_changed, prop_notify), shared with the other
-   drivers, under the names it uses for the properties it tells the HAL about. */
+   drivers, under the names it uses for the properties it tells the HAL about: the settings property is the MIDI
+   settings, which clients set and follow apart from the status. */
 #define PROP_UNSOL_QUEUE kSixtyPropUnsolQueue
 #define PROP_STATUS      kSixtyPropStatus
+#define PROP_SETTINGS    kSixtyPropMidiSettings
 #include "engine/usb-close.inc.m"
 
 /* The box table (engine/models.inc.m): one row per model, each the SixtyModels.h row's product ID and name, the
@@ -3150,7 +3153,8 @@ static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
     /* 'sixc': a change to the attached model's MIDI settings, a CFData holding a SixtyMidiSettingsWrite.
        Only the fields it names change. Refused: a value of another size (as Rane's kexts refuse one that
        isn't their 8 bytes), a write for another model, or one that names no field. Kept and stored, and
-       the change announced to the HAL's listeners; clients that poll see it at their next read. */
+       the change announced to the HAL's listeners (prop_notify: writes made before the HAL is told share one
+       call, and every write is counted in the block, so a listener reading it sees each set). */
     if (oid == kObjDevice && addr->mSelector == kSixtyPropMidiSettings) {
         if (inSize != sizeof(CFDataRef) || !inData) return kAudioHardwareBadPropertySizeError;
         CFDataRef cd = *(CFDataRef*)inData;
@@ -3167,10 +3171,7 @@ static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
         LOG("MIDI settings: channel in %d, out %d; beat clock send %d, receive %d",
             ms.in_channel, ms.out_channel, ms.clock_send, ms.clock_receive);
         /* Tell the HAL, which tells clients listening to the property. */
-        if (g_host) {
-            AudioObjectPropertyAddress a = { kSixtyPropMidiSettings, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-            g_host->PropertiesChanged(g_host, kObjDevice, 1, &a);
-        }
+        prop_notify(PROP_NOTIFY_SETTINGS);
         return 0;
     }
     /* 'sixh': a client's HID command for the box (a CFData report); its reply is kept for the

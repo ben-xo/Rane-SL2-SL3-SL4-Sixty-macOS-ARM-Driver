@@ -65,8 +65,10 @@ The engine's sections that are the same in the four Rane drivers are files in `p
   connected), so the HAL sets the device up with what the open learnt, such as the controller's input safety offset;
   `hal_sync` tells the HAL whenever the listing differs from what it was last told (`g_hal_listed`, noted in
   `notify_device_list_changed`). A mixer in its firmware updater is listed from its arrival, and the simulator while it
-  stands in for a mixer. The driver tells the HAL of new reports (`'sixq'`) and of the mixer opening or closing or its
-  boot mode changing (`'sixs'`) only while `g_hal_listed` (`prop_notify`).
+  stands in for a mixer. The driver tells the HAL of new reports (`'sixq'`), of the mixer opening or closing or its
+  boot mode changing (`'sixs'`), and of a client's change to the MIDI settings (`'sixc'`, the driver's settings
+  property: `PROP_SETTINGS`, `PROP_NOTIFY_SETTINGS`) only while `g_hal_listed` (`prop_notify`); changes made before
+  the HAL is told share one call, so a `'sixc'` listener reads the block's set counts to see each write.
 
 The status (`'sixs'`) is the four drivers' one packet too, `RaneStatusPacket` (`plugin/RaneStatus.h`): the fields
 every driver has where the SL 2's are, then, from byte 136, the shared layout's mark (`status_layout`,

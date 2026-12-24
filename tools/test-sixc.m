@@ -10,9 +10,11 @@
  *     threads, both keep their changes;
  *   - a write for another model, one naming no field or an unknown one, and one of the wrong size are
  *     refused and change nothing;
- *   - every accepted write is stored under its model's key and announced (PropertiesChanged), and
- *     counted as a set of its kind (channels or beat clock), even when it sets the value already there;
- *     a refused write isn't counted;
+ *   - every accepted write is stored under its model's key and counted as a set of its kind (channels
+ *     or beat clock), even when it sets the value already there; a refused write isn't counted;
+ *   - writes are announced (PropertiesChanged) as the driver's other changes are (prop_notify): two made
+ *     before the HAL is told share one call, none is announced while the device is out of the HAL's list,
+ *     and a refused write announces nothing;
  *   - settings stored earlier are loaded back, per model.
  * Prints PASS or FAIL and exits 0 or 1.
  */
@@ -22,13 +24,20 @@
 static int g_fails;
 #define CHECK(cond, ...) do { if (!(cond)) { if (g_fails++ < 20) { printf("FAIL: " __VA_ARGS__); printf("\n"); } } } while (0)
 
-/* The stand-in host: storage in a dictionary, and a count of PropertiesChanged for 'sixc'. */
+/* The stand-in host: storage in a dictionary, and a count of PropertiesChanged for 'sixc'. A call telling of the status
+   can be held (g_hold) until the test lets it go, keeping prop_notify's queue busy meanwhile; g_held says it has begun. */
 static CFMutableDictionaryRef g_store;
 static _Atomic int g_changed;
+static dispatch_semaphore_t g_hold, g_held;
 static OSStatus h_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) {
-    for (UInt32 i = 0; i < n; i++) if (a[i].mSelector == kSixtyPropMidiSettings) g_changed++;
+    for (UInt32 i = 0; i < n; i++) {
+        if (a[i].mSelector == kSixtyPropMidiSettings) g_changed++;
+        if (a[i].mSelector == kSixtyPropStatus && g_hold) { dispatch_semaphore_signal(g_held); dispatch_semaphore_wait(g_hold, DISPATCH_TIME_FOREVER); }
+    }
     return 0;
 }
+/* prop_notify tells the HAL from a queue of its own: long enough for what was asked of it to be told. */
+static void told(void) { usleep(100 * 1000); }
 /* The stand-in's storage is a CFMutableDictionary, which isn't safe to change from two threads, and the
    test's writer threads store at once: a lock keeps it whole. */
 static pthread_mutex_t g_store_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -91,6 +100,7 @@ static void *writer(void *arg) {
 int main(void) {
     g_store = CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     g_host = &g_stub;
+    atomic_store(&g_hal_listed, true);   /* the device is in the HAL's list, as when a client writes 'sixc' */
     midi_settings_load();
     const SixtyMidiSettings def = SIXTY_MIDI_SETTINGS_DEFAULT;
     SixtyMidiSettingsBlock b;
@@ -104,7 +114,6 @@ int main(void) {
     /* Per field: the channels, then the beat clock, each leaving the other alone. */
     const SixtyModel *m62 = sixty_model_for_pid(0x0009), *m68 = sixty_model_for_pid(0x0004);
     usb_set_model(m62);
-    int before = g_changed;
     CHECK(write_fields(m62->pid, SIXTY_MIDI_FIELD_IN_CHANNEL | SIXTY_MIDI_FIELD_OUT_CHANNEL,
                        (SixtyMidiSettings){ .in_channel = 5, .out_channel = 6, .clock_send = 9, .clock_receive = 9 }) == 0, "channel write refused");
     CHECK(read_block(&b) && b.s.in_channel == 5 && b.s.out_channel == 6 && b.s.clock_send == def.clock_send &&
@@ -112,7 +121,31 @@ int main(void) {
     CHECK(write_fields(m62->pid, SIXTY_MIDI_FIELD_CLOCK_SEND, (SixtyMidiSettings){ .in_channel = 9, .clock_send = 1 }) == 0, "clock write refused");
     CHECK(read_block(&b) && b.s.in_channel == 5 && b.s.out_channel == 6 && b.s.clock_send == 1 && b.s.clock_receive == def.clock_receive,
           "a beat-clock write changed another field");
-    CHECK(g_changed == before + 2, "PropertiesChanged: %d, not 2", g_changed - before);
+
+    /* Announced: two writes made while prop_notify's queue is busy (a call telling of the status held) share one call. */
+    told();
+    g_hold = dispatch_semaphore_create(0); g_held = dispatch_semaphore_create(0);
+    prop_notify(PROP_NOTIFY_STATUS);
+    dispatch_semaphore_wait(g_held, DISPATCH_TIME_FOREVER);
+    int before = g_changed;
+    write_fields(m62->pid, SIXTY_MIDI_FIELD_IN_CHANNEL, (SixtyMidiSettings){ .in_channel = 5 });
+    write_fields(m62->pid, SIXTY_MIDI_FIELD_CLOCK_SEND, (SixtyMidiSettings){ .clock_send = 1 });
+    dispatch_semaphore_t let_go = g_hold;
+    g_hold = NULL;
+    dispatch_semaphore_signal(let_go);
+    told();
+    CHECK(g_changed == before + 1, "two writes while the HAL is being told: PropertiesChanged %d, not 1", g_changed - before);
+    /* One on its own: one call. While the device is out of the HAL's list: none. */
+    before = g_changed;
+    write_fields(m62->pid, SIXTY_MIDI_FIELD_IN_CHANNEL, (SixtyMidiSettings){ .in_channel = 5 });
+    told();
+    CHECK(g_changed == before + 1, "one write: PropertiesChanged %d, not 1", g_changed - before);
+    atomic_store(&g_hal_listed, false);
+    before = g_changed;
+    write_fields(m62->pid, SIXTY_MIDI_FIELD_IN_CHANNEL, (SixtyMidiSettings){ .in_channel = 5 });
+    told();
+    atomic_store(&g_hal_listed, true);
+    CHECK(g_changed == before, "a write while the device is out of the HAL's list: PropertiesChanged %d, not 0", g_changed - before);
 
     /* Per model: the Sixty-Eight still has the defaults, and the Sixty-Two its own. */
     usb_set_model(m68);
@@ -128,6 +161,7 @@ int main(void) {
     CHECK(write_fields(m62->pid, 0x10, (SixtyMidiSettings){ .in_channel = 3 }) != 0, "a write naming an unknown field was accepted");
     SixtyMidiSettings old = def;
     CHECK(write_raw(&old, sizeof old) != 0, "a write of the wrong size was accepted");
+    told();
     CHECK(read_block(&b) && same(b.s, was.s) && g_changed == before, "a refused write changed something");
 
     /* Every write counts as a set of its kind, the same value included; refused ones don't count. */
