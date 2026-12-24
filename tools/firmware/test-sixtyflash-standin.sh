@@ -309,6 +309,7 @@ run_ 1 "the $UNIT did not enter its updater and is still running $BOX_VER; nothi
 run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=gone -- --update $F --yes
 run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=alt SAYS="^the $UNIT did not come back in its updater within 45 s" -- --update $F --yes
 run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=stale SAYS="^the $UNIT did not come back in its updater within 45 s" -- --update $F --yes
+[ -z "$OTHER_MODEL" ] || run_ 1 "$FLASHER --update again \(if 0x17 took effect it comes up in its updater, and $FLASHER continues from there\)" "0x17" BIN=known FAIL=other SAYS="^the $UNIT did not come back in its updater within 45 s" -- --update $F --yes
 run_ 1 "the $UNIT stays in its updater; run $FLASHER --update again \(it continues from there\)" "0x17" BIN=known FAIL=open -- --update $F --yes
 run_ 1 "$FAILED" "0x17 0x14:04000 0x14:06000" BIN=known FAIL=write SAYS="writing the page at flash 0x06000: refused \(0xFE\)" -- --update $F --yes
 run_ 1 "$FAILED" "0x17 0x14:04000" BIN=known FAIL=port SAYS="writing the page at flash 0x04000: the update belongs to the $UNIT's other USB port \(0xFD\)" -- --update $F --yes

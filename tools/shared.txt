@@ -58,8 +58,8 @@ tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5
 tools/firmware/armflash.h                          whole    d8cd213432686df34d9119bcf7018649 sl4,sixty
 tools/firmware/armflash.inc.m                      whole    7b68f65340c3c23f3508555ccc7593b2 sl4,sixty
 tools/firmware/test-armflash-standin.h             whole    dc9651dfbfccf80b78cfd4e70c0f23e8 sl4,sixty
-tools/firmware/test-armflash-standin.inc.m         whole    e5e8f84b861bd12f3f2ebd3377c0d65c sl4,sixty
-tools/firmware/test-BOXflash-standin.sh            body     c9b285afbce59a0fea9b54dc265ff689 sl4,sixty
+tools/firmware/test-armflash-standin.inc.m         whole    59909fad06033beec7085c415639e29b sl4,sixty
+tools/firmware/test-BOXflash-standin.sh            body     4ba5ce95407d21f44d0854d404559a0f sl4,sixty
 tools/check-kernel-buffers.sh                      whole    008a2a9f09841260f46d8ca885a4264b all
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
 tools/latency/rtlat.c                              whole    0faa646690fc2ad76d172450522a8e08 sl2,sl3,sl4

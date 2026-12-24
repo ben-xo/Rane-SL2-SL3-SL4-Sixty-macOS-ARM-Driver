@@ -26,8 +26,8 @@
  *              program checks at the reset after 0x16, as armflash.inc.m's header gives them
  *   FLASH_OUT  if set, where the flash is written when the flasher exits, with the box's state (running, updater or
  *              gone) in FLASH_OUT.state: a second run can start from where the first left the box
- *   FAIL       at most one thing that goes wrong (each named where it is done below): enter, gone, alt, stale, query,
- *              open, read, write, port, echo, verify, finish, boot, restart, driver, flag
+ *   FAIL       at most one thing that goes wrong (each named where it is done below): enter, gone, alt, other, stale,
+ *              query, open, read, write, port, echo, verify, finish, boot, restart, driver, flag
  *   TTY        yes: stdin is a terminal
  * Each command that changes the box (0x17, each 0x14 page by its address, 0x16, and any command the stand-in doesn't
  * know) is logged to the file WROTE, every command sent to SENT, and each look for the box (the USB registry's, the
@@ -83,6 +83,7 @@ static int g_gen;                 /* counts its enumerations: each gives it a ne
 static bool g_restarted;          /* 0x16 has restarted it */
 static bool g_written;            /* a 0x14 has reached it */
 static bool g_as_alt;             /* it answers to PID_ALT (BOX=alt, or FAIL=alt after 0x17) */
+static bool g_as_other;           /* it answers to PID_OTHER (FAIL=other after 0x17) */
 static bool g_erased[FLASH_SIZE / SECTOR];   /* sectors erased since the last reset */
 static uint8_t g_flash[FLASH_SIZE];
 
@@ -193,7 +194,7 @@ kern_return_t fake_match(mach_port_t port, CFDictionaryRef m, io_iterator_t *it)
     note("LOOK", "usb");
     int pid = [((__bridge NSDictionary *)m)[@kUSBProductID] intValue];
     CFRelease(m);
-    g_left = g_state != GONE && pid == (g_as_alt ? PID_ALT : PID_MAIN) ? (is("BOX", "two") ? 2 : 1) : 0;
+    g_left = g_state != GONE && pid == (g_as_other ? PID_OTHER : g_as_alt ? PID_ALT : PID_MAIN) ? (is("BOX", "two") ? 2 : 1) : 0;
     *it = ITER_MATCH;
     return KERN_SUCCESS;
 }
@@ -265,13 +266,15 @@ static bool standin_command(uint8_t req[STANDIN_REPORT], uint8_t reply[STANDIN_R
         reply[5] = 2;
         return true;
     case CMD_ENTER:               /* FAIL=enter: refused, and the box keeps running; FAIL=gone: it doesn't come back;
-                                     FAIL=alt: it comes back in its updater under its alternate product ID; FAIL=stale:
-                                     under the registry entry it had (the old one, which the flasher must pass over) */
+                                     FAIL=alt: it comes back in its updater under its alternate product ID; FAIL=other:
+                                     as model PID_OTHER (where there is one); FAIL=stale: under the registry entry it
+                                     had (the old one, which the flasher must pass over) */
         note("WROTE", s);
         if (is("FAIL", "enter")) { reply[0] = 0xFE; return false; }
         g_flash[TABLE + 0x0A]++;
         g_state = is("FAIL", "gone") ? GONE : UPDATER;
         if (is("FAIL", "alt")) g_as_alt = true;
+        if (is("FAIL", "other") && PID_OTHER) g_as_other = true;
         if (!is("FAIL", "stale")) g_gen++;
         return true;
     default:
