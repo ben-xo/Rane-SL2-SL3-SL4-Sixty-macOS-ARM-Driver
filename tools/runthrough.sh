@@ -81,7 +81,9 @@ snapshot() {   # writes $RUN/snapshot-<name>.txt
         echo "== receipts"; pkgutil --pkgs | grep -i -E 'sixty|rane' | sort
         echo "== HAL drivers"; ls /Library/Audio/Plug-Ins/HAL 2>/dev/null
         echo "== MIDI drivers"; ls "/Library/Audio/MIDI Drivers" 2>/dev/null
-        echo "== /usr/local/bin sixty*"; ls /usr/local/bin 2>/dev/null | grep -i sixty
+        echo "== /usr/local/bin sixty*"
+        # shellcheck disable=SC2010  # names only, for the before and after comparison: case ignored, which a glob can't
+        ls /usr/local/bin 2>/dev/null | grep -i sixty
         echo "== the firmware folder"; ls -d /Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware 2>/dev/null
         echo "== MIDI configurations (hash)"; find "$HOME/Library/Audio/MIDI Configurations" -type f -print0 2>/dev/null | xargs -0 shasum 2>/dev/null | shasum | cut -c1-16
     } > "$out"
@@ -107,6 +109,7 @@ nothing_left() {
 install_pkg() {   # <pkg>: installed, and the driver loaded again (its "Initialized" line logged since), up to 60 s
     local since t=0
     since=$(now)
+    # shellcheck disable=SC2024  # the run's own file, written by this shell as the user, not as root
     sudo installer -pkg "$1" -target / >> "$RUN/installer.txt" 2>&1 || return 1
     until log_since "$since" 'AudioServerPlugIn Initialized' >/dev/null; do
         sleep 1; t=$((t + 1)); [ $t -ge 60 ] && return 1
@@ -117,6 +120,7 @@ install_pkg() {   # <pkg>: installed, and the driver loaded again (its "Initiali
 # gets past its screen clear with none too: check-package.sh, check 13). Its exit status is kept.
 uninstall() {
     local rc
+    # shellcheck disable=SC2024  # the run's own file, written by this shell as the user, not as root
     echo | TERM=${TERM:-xterm-256color} sudo /bin/bash "$UNINSTALL" >> "$RUN/uninstall.txt" 2>&1
     rc=$?
     sleep 3
@@ -144,10 +148,12 @@ finish() {
     echo "What to do now:"
     [ "${STUCK:-0}" = 1 ] && echo "  - First, unstick CoreAudio: sudo tools/restart-audio.sh, then wait until the Mac responds normally."
     nothing_left >/dev/null || echo "  - Remove what is still installed: echo | sudo /bin/bash Installer/Uninstall.command"
+    # shellcheck disable=SC2012  # the newest by time; the kit's zip names have no newline
     z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)
     [ -n "$z" ] && echo "  - The kit's results, SIMULATED (for checking the kit; never for an issue): $z"
     echo "  - Paste everything from \"== run-through summary\" down to whoever asked for this run."
-    [ $fail = 0 ] && { echo "PASS"; exit 0; } || { echo "FAIL"; exit 1; }
+    if [ $fail = 0 ]; then echo "PASS"; exit 0; fi
+    echo "FAIL"; exit 1
 }
 # The driver's log, streamed to disk with a periodic sync for the whole run (goal 12).
 capture_start() {
@@ -257,6 +263,7 @@ KITBIN="$RUN/download/$ZIP_TOP/tools/kit/sixtykit"
 sudo -v || { echo "not run: sudo is needed to install"; exit 2; }
 ( while kill -0 $$ 2>/dev/null; do sudo -n true 2>/dev/null; sleep 30; done ) >/dev/null 2>&1 &
 SUDO_PID=$!; disown
+# shellcheck disable=SC2329  # the EXIT trap's
 cleanup() {
     [ -n "${CAPTURE_PID:-}" ] && kill "$CAPTURE_PID" 2>/dev/null
     [ -n "${SYNC_PID:-}" ] && kill "$SYNC_PID" 2>/dev/null
@@ -332,8 +339,8 @@ if [ "${SEEN:-0}" = 1 ]; then
         asks_audio 20 "sixtysim on 68, for the kit" "$SIM" on 68; sleep 3
         echo
         echo "Next: the test kit, against the simulated Sixty-Eight. Press Return at its first prompt; the rest runs on its own."
-        t0=$(now)
         SIXTYKIT_ASK_WAIT=$WAIT_S "$KITBIN" --out "$RUN" --fresh
+        # shellcheck disable=SC2012  # the newest by time; the kit's zip names have no newline
         z=$(ls -t "$RUN"/*SIMULATED*.zip 2>/dev/null | head -1)
         if [ -n "$z" ] && unzip -p "$z" '*/results.json' 2>/dev/null | grep -qE '"simulated" *: *true'; then
             result PASS "the test kit, end to end, against the simulated mixer" "$(basename "$z"): stamped SIMULATED"
@@ -357,8 +364,8 @@ fi
 # ---------------------------------------------------------------------------------- 3. uninstall it
 echo; echo "== 3. the run-through package uninstalled"
 uninstall; rc=$?
-out=$(nothing_left) && [ $rc = 0 ] && result PASS "run-through package uninstalled" "$out" ||
-    result FAIL "run-through package uninstalled" "$out$([ $rc = 0 ] || echo "; the uninstaller stopped with exit status $rc: $RUN/uninstall.txt")"
+if out=$(nothing_left) && [ $rc = 0 ]; then result PASS "run-through package uninstalled" "$out"
+else result FAIL "run-through package uninstalled" "$out$([ $rc = 0 ] || echo "; the uninstaller stopped with exit status $rc: $RUN/uninstall.txt")"; fi
 settled "the run-through package's uninstall"
 
 # ------------------------------------------------------------------------ 4. the release package's install
@@ -374,20 +381,25 @@ if install_pkg "$REL_PKG"; then
     while IFS= read -r f; do
         n=$((n + 1)); cmp -s "$f" "/${f#*/Payload/}" || bad=$((bad + 1))
     done < <(find "$x" -path '*/Payload/*' -type f)
-    [ "$v" = "$VERSION" ] && [ $n -gt 0 ] && [ $bad = 0 ] && result PASS "release package: receipt and files" "version $v; all $n installed files are the package's" \
-        || result FAIL "release package: receipt and files" "receipt version ${v:-none} (want $VERSION); $bad of $n files differ or are missing"
+    if [ "$v" = "$VERSION" ] && [ $n -gt 0 ] && [ $bad = 0 ]; then
+        result PASS "release package: receipt and files" "version $v; all $n installed files are the package's"
+    else
+        result FAIL "release package: receipt and files" "receipt version ${v:-none} (want $VERSION); $bad of $n files differ or are missing"
+    fi
     # The driver's and the MIDI plug-in's log lines (a CoreMIDI client starts MIDIServer, which loads the plug-in).
     asks_audio 30 "the test kit's probe starts MIDIServer" "$KITBIN" --probe; sleep 3
-    log_since "$since" "SixtyDevice $VERSION \(release\) AudioServerPlugIn Initialized" >/dev/null &&
-    log_since "$since" "SixtyMidiDriver $VERSION started" >/dev/null &&
-        result PASS "release package: the driver and the MIDI plug-in load" "\"SixtyDevice $VERSION (release) AudioServerPlugIn Initialized\" and \"SixtyMidiDriver $VERSION started\" logged" ||
+    if log_since "$since" "SixtyDevice $VERSION \(release\) AudioServerPlugIn Initialized" >/dev/null &&
+       log_since "$since" "SixtyMidiDriver $VERSION started" >/dev/null; then
+        result PASS "release package: the driver and the MIDI plug-in load" "\"SixtyDevice $VERSION (release) AudioServerPlugIn Initialized\" and \"SixtyMidiDriver $VERSION started\" logged"
+    else
         result FAIL "release package: the driver and the MIDI plug-in load" "driver line: $(log_since "$since" 'AudioServerPlugIn Initialized' | tail -1 | cut -c1-80); MIDI line: $(log_since "$since" 'SixtyMidiDriver .* started' | tail -1 | cut -c1-60)"
+    fi
 else
     result FAIL "release package installed" "the install failed, or the driver didn't load within 60 s: $RUN/installer.txt"
 fi
 uninstall; rc=$?
-out=$(nothing_left) && [ $rc = 0 ] && result PASS "release package uninstalled" "$out" ||
-    result FAIL "release package uninstalled" "$out$([ $rc = 0 ] || echo "; the uninstaller stopped with exit status $rc: $RUN/uninstall.txt")"
+if out=$(nothing_left) && [ $rc = 0 ]; then result PASS "release package uninstalled" "$out"
+else result FAIL "release package uninstalled" "$out$([ $rc = 0 ] || echo "; the uninstaller stopped with exit status $rc: $RUN/uninstall.txt")"; fi
 settled "the release package's uninstall"
 
 # ------------------------------------------------------------------------------------ 5. the Mac as it was
