@@ -991,7 +991,6 @@ int main(int argc, char **argv) {
         /* Out of time: say which of no box, no driver, the driver's device for another model, or no answer it was. */
         const flash_model_t *seen = n ? b[0].model : NULL;
         release_boxes(b, n);
-        n = 0;
         if (i >= waitsecs * 4) {
             if (!seen) printf("no %s found\n", kFamily.any);
             else if (other) printf("the %s is connected, but the driver's device is for another model (product ID 0x%04x)\n", seen->name, other);

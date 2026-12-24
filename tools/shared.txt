@@ -59,7 +59,7 @@ tools/latency/logq.sh                              whole    0a666045f37d02b3ed47
 tools/firmware/rane-attached.sh                    whole    641c47c3077eacfb548991795939ef92 all
 tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5fd075689bc44 all
 tools/firmware/armflash.h                          whole    d8cd213432686df34d9119bcf7018649 sl4,sixty
-tools/firmware/armflash.inc.m                      whole    7b68f65340c3c23f3508555ccc7593b2 sl4,sixty
+tools/firmware/armflash.inc.m                      whole    a83291aeb7e3f9797c677e3dc3d3e287 sl4,sixty
 tools/firmware/test-armflash-standin.h             whole    dc9651dfbfccf80b78cfd4e70c0f23e8 sl4,sixty
 tools/firmware/test-armflash-standin.inc.m         whole    59909fad06033beec7085c415639e29b sl4,sixty
 tools/firmware/test-BOXflash-standin.sh            body     4ba5ce95407d21f44d0854d404559a0f sl4,sixty
