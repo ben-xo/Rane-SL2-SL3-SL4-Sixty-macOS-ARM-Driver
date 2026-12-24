@@ -74,8 +74,9 @@ reporttest:
 	build/test-reports
 
 # faulttest: the driver against a stand-in mixer whose USB calls throw: no lock stays held, and the next stream starts; and
-# its USB clock on macOS 12 to 15, from frame numbers (tools/test-usb-faults.m). Built twice, release and debug: the
-# debug build also runs the cases for its test hooks, and the release build checks that it refuses them
+# its USB clock on macOS 12 to 15, from frame numbers (tools/test-usb-faults.m, on the four drivers'
+# tools/test-faults.inc.m). Built twice, release and debug: the debug build also runs the cases for its test hooks, and
+# the release build checks that it refuses them
 faulttest: $(SIMDATA_H)
 	@mkdir -p build
 	$(CC) $(ARCH) $(CFLAGS) -fobjc-arc-exceptions -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-usb-faults.m -o build/test-usb-faults
