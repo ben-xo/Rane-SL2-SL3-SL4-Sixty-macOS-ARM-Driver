@@ -130,8 +130,8 @@
       "es": "Qué esperar: unos {total}."
     },
     "intro_untimed": {
-      "en": "What to expect: automatic checks first, then a few steps for you: a quiet tone to listen for, the PHONO / CD switch flipped, which USB socket and whether a power supply is plugged in, and (if you use it) what Serato DJ Pro 2.5.5's decks show as it opens, a track for about a minute and the SAMPLE RATE switch moved while it plays. The optional steps come last, and only ask what your setup allows.",
-      "es": "Qué esperar: primero pruebas automáticas, después unos pasos para ti: escuchar un tono suave, mover el interruptor PHONO / CD, decir qué conector USB y si hay una fuente de alimentación enchufada y (si lo usas) lo que muestran los decks de Serato DJ Pro 2.5.5 al abrirse, una pista durante un minuto y el interruptor SAMPLE RATE movido mientras suena. Los pasos opcionales van al final, y solo piden lo que tu montaje permite."
+      "en": "What to expect: automatic checks first, then a few steps for you: a quiet tone to listen for, the PHONO / CD switch flipped, which USB socket and whether a power supply is plugged in, and (if you use it) how Serato DJ Pro 2.5.5 numbers its decks, what they show as it opens, a track for about a minute and the SAMPLE RATE switch moved while it plays. The optional steps come last, and only ask what your setup allows.",
+      "es": "Qué esperar: primero pruebas automáticas, después unos pasos para ti: escuchar un tono suave, mover el interruptor PHONO / CD, decir qué conector USB y si hay una fuente de alimentación enchufada y (si lo usas) cómo numera sus decks Serato DJ Pro 2.5.5, lo que muestran al abrirse, una pista durante un minuto y el interruptor SAMPLE RATE movido mientras suena. Los pasos opcionales van al final, y solo piden lo que tu montaje permite."
     },
     "intro_need": {
       "en": "What you need: the SL 4 connected, its outputs cabled to your mixer as you play; for Serato, Serato DJ Pro 2.5.5.",
@@ -551,12 +551,18 @@
       "kind": "g",
       "est": "untimed",
       "wait": 300,
-      "plan_en": "If you use Serato DJ Pro 2.5.5 (x if not): the kit opens it; type what each deck shows as it opens, then play a track through the SL 4 for about a minute and say if it played cleanly; then what Decks 3 and 4 showed; then, with a track playing, move the 'SAMPLE RATE' switch on the back and back again.",
-      "plan_es": "Si usas Serato DJ Pro 2.5.5 (x si no): el kit lo abre; escribe lo que muestra cada deck al abrirse, después pon una pista por la SL 4 durante un minuto y di si sonó bien; después lo que mostraban los Decks 3 y 4; después, con una pista sonando, mueve el interruptor 'SAMPLE RATE' de atrás y vuelve a ponerlo.",
+      "comment": "Serato's deck numbering is asked first (kit_serato_numbering): Serato DJ Pro 2.5.5's description of the SL 4 has four decks (num_decks 4) and offers the numbering (allow_channel_setup, default Primary1and2) [read: its device descriptions]. The SL 4's channels are the tester's mixer's, so the questions about Serato's decks say where each pair is among them by the numbering (pair), not on the SL 4.",
+      "plan_en": "If you use Serato DJ Pro 2.5.5 (x if not): the kit opens it; say how Serato numbers its four decks; type what each deck shows as it opens, then play a track through the SL 4 for about a minute and say if it played cleanly; then what Decks 3 and 4 showed; then, with a track playing, move the 'SAMPLE RATE' switch on the back and back again.",
+      "plan_es": "Si usas Serato DJ Pro 2.5.5 (x si no): el kit lo abre; di cómo numera Serato sus cuatro decks; escribe lo que muestra cada deck al abrirse, después pon una pista por la SL 4 durante un minuto y di si sonó bien; después lo que mostraban los Decks 3 y 4; después, con una pista sonando, mueve el interruptor 'SAMPLE RATE' de atrás y vuelve a ponerlo.",
       "args": {
+        "numbering": {
+          "decks": 4,
+          "of": "mixer"
+        },
         "decks": {
-          "en": "When Serato's decks appear, type what each shows, Deck 1 then Deck 2: REL, ABS, INT or THRU (for example: rel thru).",
-          "es": "Cuando aparezcan los decks de Serato, escribe lo que muestra cada uno, el Deck 1 y luego el Deck 2: REL, ABS, INT o THRU (por ejemplo: rel thru)."
+          "en": "When Serato's decks appear, type what each shows, Deck 1 then Deck 2 (on {pair}): REL, ABS, INT or THRU (for example: rel thru).",
+          "es": "Cuando aparezcan los decks de Serato, escribe lo que muestra cada uno, el Deck 1 y luego el Deck 2 (en {pair}): REL, ABS, INT o THRU (por ejemplo: rel thru).",
+          "pair": 1
         },
         "play": {
           "en": "Play any track through the SL 4 for about a minute. Did it play cleanly?",
@@ -569,9 +575,10 @@
         "more": [
           {
             "key": "guided.serato.decks34",
-            "en": "Type what Decks 3 and 4 showed when Serato opened, Deck 3 then Deck 4: REL, ABS, INT or THRU (for example: int thru).",
-            "es": "Escribe lo que mostraban los Decks 3 y 4 cuando se abrió Serato, el Deck 3 y luego el Deck 4: REL, ABS, INT o THRU (por ejemplo: int thru).",
-            "as": "Decks 3 and 4 at launch"
+            "en": "Type what Decks 3 and 4 showed when Serato opened, Deck 3 then Deck 4 (on {pair}): REL, ABS, INT or THRU (for example: int thru).",
+            "es": "Escribe lo que mostraban los Decks 3 y 4 cuando se abrió Serato, el Deck 3 y luego el Deck 4 (en {pair}): REL, ABS, INT o THRU (por ejemplo: int thru).",
+            "as": "Decks 3 and 4 at launch",
+            "pair": 3
           },
           {
             "rate_flip": {
@@ -887,6 +894,7 @@
       "aux": "AUX"
     },
     "answers": {
+      "guided.serato.numbering": "b",
       "guided.serato": "int thru",
       "guided.serato.decks34": "int int",
       "guided.socket": "B"

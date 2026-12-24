@@ -1108,6 +1108,44 @@ NSString *kit_mic_refused(KitRun *k) {
     return k.micRefused;
 }
 
+/* ---- Serato DJ Pro's deck numbering ---- */
+
+/* With four decks, Serato DJ Pro numbers them as the user sets it, (a) 1-2 the leftmost pair of channels and 3-4 the
+   rightmost, or (b) 1-2 the centre pair and 3-4 the outer pair (PLAN.md, "Serato's deck numbers are a user setting"):
+   its descriptions offer the setting (allow_channel_setup) for the four-deck boxes alone, the Sixty-Four,
+   Sixty-Eight and SL 4 [read: Serato DJ Pro 2.5.5's device descriptions]. A tester's answers about Serato's decks are
+   read through it, and a prompt names the channels by their place, never by a Serato deck number alone. */
+NSString *kit_serato_numbering(KitRun *k, NSString *key, int decks, BOOL ofMixer, NSString *fixed) {
+    if (k.config[@"serato_deck_numbering"]) return k.config[@"serato_deck_numbering"];
+    /* Nothing to choose: recorded as the caller says why. */
+    if (decks != 4) return k.config[@"serato_deck_numbering"] = fixed;
+    /* The setting, in the words the tester's Serato and their channels give it. */
+    NSString *n = [k ask:key en:[NSString stringWithFormat:@"Which deck numbering is Serato set to? Type a (decks 1-2 on the leftmost pair of %@, 3-4 on the rightmost), "
+                                  "b (1-2 on the centre pair, 3-4 on the outer pair), or ? if you don't know.", ofMixer ? @"your mixer's channels" : @"channels"]
+                      es:[NSString stringWithFormat:@"¿Qué numeración de decks usa Serato? Escribe a (decks 1-2 en el par de canales de la izquierda%@, 3-4 en el de la derecha), "
+                                  "b (1-2 en el par central, 3-4 en el par exterior), o ? si no lo sabes.", ofMixer ? @" de tu mezclador" : @""] kind:KitAskText];
+    n = n.lowercaseString;
+    return k.config[@"serato_deck_numbering"] = [n hasPrefix:@"a"] ? @"a: decks 1-2 leftmost pair, 3-4 rightmost pair"
+                                              : [n hasPrefix:@"b"] ? @"b: decks 1-2 centre pair, 3-4 outer pair" : @"don't know";
+}
+
+NSString *kit_serato_pair(KitRun *k, int first, BOOL ofMixer, BOOL es, BOOL record) {
+    NSString *n = k.config[@"serato_deck_numbering"];
+    BOOL a = [n hasPrefix:@"a:"], b = [n hasPrefix:@"b:"], low = first < 3;
+    if (!a && !b && ![n isEqual:@"don't know"]) return nil;
+    /* The pair's place, and whose channels they are: in English, "of channels" ... */
+    NSString *whose = !ofMixer ? @"channels" : record ? @"the mixer's channels" : @"your mixer's channels";
+    NSString *en = a ? [NSString stringWithFormat:@"the %@ pair of %@", low ? @"leftmost" : @"rightmost", whose]
+                 : b ? [NSString stringWithFormat:@"the %@ pair of %@", low ? @"centre" : @"outer", whose]
+                     : [NSString stringWithFormat:@"the %@ pair of %@, as Serato is set", low ? @"leftmost or the centre" : @"rightmost or the outer", whose];
+    if (record || !es) return en;
+    /* ... and in Spanish, "de canales", with "de tu mezclador" where they are the mixer's. */
+    NSString *de = ofMixer ? @" de tu mezclador" : @"";
+    return a ? [NSString stringWithFormat:@"el par de canales de la %@%@", low ? @"izquierda" : @"derecha", de]
+         : b ? [NSString stringWithFormat:@"el par %@ de canales%@", low ? @"central" : @"exterior", de]
+             : [NSString stringWithFormat:@"el par de canales de la %@%@, según cómo esté Serato", low ? @"izquierda o el central" : @"derecha o el exterior", de];
+}
+
 /* A step that measures the capture, during which macOS refused the microphone: what it recorded came from silence, so
    each part it recorded is skipped and each check it made, with the reason, and it says so last. */
 static void set_aside(KitRun *k, NSArray<NSDictionary *> *parts, NSArray<NSString *> *checks) {

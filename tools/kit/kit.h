@@ -597,3 +597,16 @@ uint16_t kit_preflight(id<KitBackend> be, const KitBox *b, NSString *dir);
 NSString *kit_mic_refused(KitRun *k);
 /* The results file's records, from the parts recorded (kit.m). */
 NSDictionary *kit_records(KitRun *k);
+
+/* Serato DJ Pro's deck numbering (kit.m), for every box's Serato step, once Serato DJ Pro 2.5.5 is open and before any
+   prompt that names Serato's decks: the config's serato_deck_numbering (docs/KIT-RESULTS.md). Where Serato offers it,
+   with four decks, the tester is asked (key) which it is set to: "a: ..." (decks 1-2 on the leftmost pair of channels,
+   3-4 on the rightmost), "b: ..." (1-2 the centre pair, 3-4 the outer pair) or "don't know". ofMixer: the channels are
+   those of the tester's mixer the box is cabled to, not the box's own. With fewer decks there is nothing to choose,
+   and fixed is recorded, unasked. Asked once a run: an answer already in the config stands. Returns the config's
+   value. */
+NSString *kit_serato_numbering(KitRun *k, NSString *key, int decks, BOOL ofMixer, NSString *fixed);
+/* Where Serato's decks first and first + 1 (1 or 3) are by the numbering in the config, as a prompt says it, in English
+   or Spanish (es) ("the centre pair of your mixer's channels"), or, record, as the results say it, in English ("the
+   centre pair of the mixer's channels"); with "don't know", both places. nil if the numbering wasn't asked. */
+NSString *kit_serato_pair(KitRun *k, int first, BOOL ofMixer, BOOL es, BOOL record);

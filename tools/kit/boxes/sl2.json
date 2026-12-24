@@ -480,9 +480,14 @@
       "phase": "mac",
       "kind": "g",
       "est": "untimed",
+      "comment": "Serato's deck numbering isn't asked: Serato DJ Pro 2.5.5's description of the SL 2 has two decks (num_decks 2), and offers no numbering (no allow_channel_setup) [read: its device descriptions], so the config records that there is none to choose (kit_serato_numbering).",
       "plan_en": "If you use Serato DJ Pro 2.5.5 (x if not): the kit opens it; type what each deck shows as it opens, then play a track through the SL 2 for about a minute and say if it played cleanly.",
       "plan_es": "Si usas Serato DJ Pro 2.5.5 (x si no): el kit lo abre; escribe lo que muestra cada deck al abrirse, después pon una pista por la SL 2 durante un minuto y di si sonó bien.",
       "args": {
+        "numbering": {
+          "decks": 2,
+          "fixed": "two decks: no numbering to choose"
+        },
         "decks": {
           "en": "When Serato's decks appear, type what each shows, the left deck then the right: REL, ABS, INT or THRU (for example: rel thru).",
           "es": "Cuando aparezcan los decks de Serato, escribe lo que muestra cada uno, el izquierdo y luego el derecho: REL, ABS, INT o THRU (por ejemplo: rel thru)."

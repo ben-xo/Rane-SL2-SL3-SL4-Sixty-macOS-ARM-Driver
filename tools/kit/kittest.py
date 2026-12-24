@@ -1019,6 +1019,71 @@ def check_box_run(box, r, zpath, schema, private, tag, cable=False, es=False):
     return res
 
 
+# Serato's deck numbering, per box (kit_serato_numbering): asked only of a box whose Serato offers it, four decks; the
+# others record why not. Each numbering answer: the config's value, and where the SL 4's prompts put Serato's decks 1-2
+# and 3-4 among the mixer's channels, in English and Spanish.
+NUMBERING_FIXED = {"sl2": "two decks: no numbering to choose", "sl3": "three decks: no numbering to choose"}
+NUMBERING_SL4 = {
+    "a": ("a: decks 1-2 leftmost pair, 3-4 rightmost pair", "the leftmost pair of your mixer's channels",
+          "the rightmost pair of your mixer's channels", "el par de canales de la izquierda de tu mezclador"),
+    "b": ("b: decks 1-2 centre pair, 3-4 outer pair", "the centre pair of your mixer's channels",
+          "the outer pair of your mixer's channels", "el par central de canales de tu mezclador"),
+    "?": ("don't know", "the leftmost or the centre pair of your mixer's channels, as Serato is set",
+          "the rightmost or the outer pair of your mixer's channels, as Serato is set",
+          "el par de canales de la izquierda o el central de tu mezclador, según cómo esté Serato"),
+}
+
+
+def check_box_numbering():
+    """Serato's deck numbering in the SL boxes' runs: the SL 4 asks it, once, before its first prompt about Serato's decks,
+    and each answer (a, b, ?) puts that prompt's decks 1-2 and its decks 3-4 on the pairs of the mixer's channels it
+    says, in the config and the record too; the SL 2 and SL 3 record why there is nothing to ask, and don't ask."""
+    schema = json.loads((ROOT / "tools" / "kit" / "results.schema.json").read_text())
+    private = private_strings()
+    runs = [("sl4", n, lang) for n in NUMBERING_SL4 for lang in ("en",)] + [("sl4", "b", "es"), ("sl2", None, "en"), ("sl3", None, "en")]
+    for box, n, lang in runs:
+        with tempfile.TemporaryDirectory() as tmp:
+            args = [str(KIT), "--simulate", box, "--out", tmp]
+            if n:
+                ans = pathlib.Path(tmp) / "answers.json"
+                ans.write_text(json.dumps({"guided.serato.numbering": n}))
+                args += ["--answers", str(ans)]
+            env = dict(os.environ, UI_LANG="es") if lang == "es" else {k: v for k, v in os.environ.items() if k != "UI_LANG"}
+            r = subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300, env=env)
+            zpath = results_zip(pathlib.Path(tmp), f"rane-{box}-results-{box}")
+            tag = f"{box} deck numbering{' ' + n if n else ''} ({lang}):"
+            res = check_box_run(box, r, zpath, schema, private, tag, es=lang == "es")
+            if not res:
+                continue
+            lines = r.stdout.splitlines()
+            keys = [prompt_key(lines, i) for i, line in enumerate(lines) if line.startswith(">>>")]
+            texts = {prompt_key(lines, i): line[4:] for i, line in enumerate(lines) if line.startswith(">>>")}
+            got = res["config"].get("serato_deck_numbering")
+            if not n:
+                check(not any("numbering" in (k or "") for k in keys) and got == NUMBERING_FIXED[box],
+                      f"{tag} not asked, and the config says why: {got!r}")
+                continue
+            want, d12, d34, es12 = NUMBERING_SL4[n]
+            asked = [k for k in keys if k == "guided.serato.numbering"]
+            first = keys.index("guided.serato") if "guided.serato" in keys else -1
+            check(len(asked) == 1 and keys.index("guided.serato.numbering") < first
+                  and ("¿Qué numeración de decks usa Serato?" if lang == "es" else "Which deck numbering is Serato set to?")
+                  in texts["guided.serato.numbering"]
+                  and ("de tu mezclador" if lang == "es" else "of your mixer's channels") in texts["guided.serato.numbering"],
+                  f"{tag} asked once, before the first prompt about Serato's decks, of the mixer's channels ({len(asked)} times)")
+            check(got == want, f"{tag} the config's serato_deck_numbering is {want!r} ({got!r})")
+            if lang == "es":
+                check(es12 in texts.get("guided.serato", ""), f"{tag} the decks' prompt puts decks 1-2 on {es12!r}")
+                continue
+            more = (res["records"]["SERATO-01"]["value"] or {}).get("serato", {}).get("more", [])
+            check(d12 in texts.get("guided.serato", "") and d34 in texts.get("guided.serato.decks34", ""),
+                  f"{tag} the prompts put decks 1-2 on {d12!r} and decks 3-4 on {d34!r}")
+            line34 = next((m for m in more if m.startswith("Decks 3 and 4 at launch")), "")
+            v = (res["records"]["SERATO-01"]["value"] or {}).get("serato", {})
+            check(d34.replace("your mixer", "the mixer") in line34 and d12.replace("your mixer", "the mixer") == v.get("decks_1_2_on"),
+                  f"{tag} the record puts each answer on its pair: {v.get('decks_1_2_on')!r}; {line34!r}")
+
+
 def check_boxes(date):
     """The SL boxes' tables, each simulated: in English, in Spanish, with the loopback cable in, and with the microphone
     refused at the first capture (so the step during which it comes has what it recorded set aside) and the cable in."""
@@ -1177,8 +1242,9 @@ def main():
     # ... and refused only as the loopback's set-up captures (a "Don't Allow" left until then): that step's results are set
     # aside, and the tester isn't asked to check the set-up again.
     check_mic_refused("sixty-four", date, extra={"sim.mic": "refused_at_answer:loop.setup"})
-    # 3b3. The SL boxes' tables, simulated.
+    # 3b3. The SL boxes' tables, simulated; and Serato's deck numbering in each.
     check_boxes(date)
+    check_box_numbering()
     # 3c. FMT-03 with the driver's line: the simulation logs it at the first stream's stop (sim.nonfinite).
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"

@@ -88,7 +88,10 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
     Pro 2.5.5 at <path>", the home folder as `~`), and a copy other than 2.5.5 skips the Serato questions;
   - `serato_deck_numbering`: how the tester's Serato DJ Pro numbers four decks, `a`
     (1-2 the leftmost pair of channels, 3-4 the rightmost), `b` (1-2 the centre pair, 3-4 the outer pair),
-    `don't know`, or `two channels`;
+    `don't know`, or, where Serato has fewer decks for the box and offers no numbering, why there is none to ask:
+    `two channels` (the Sixty-One and Sixty-Two), `two decks: no numbering to choose` (the SL 2) or `three decks: no
+    numbering to choose` (the SL 3). It is there once the tester has opened Serato DJ Pro 2.5.5. On the SL 4 the
+    channels are those of the tester's mixer it is cabled to;
   - `tester_language`, `test_level_dbfs`;
   - `microphone`: `refused` when macOS refused the microphone to the app running the kit, so every capture was
     silence and the steps that measure one were skipped (`docs/COMMUNITY-TESTING.md`, section 8, "The microphone");
@@ -97,7 +100,7 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
     `model_key` are `SL 2` and `sl2`, `SL 3` and `sl3`, or `SL 4` and `sl4`; `driver_host_name` is
     `Core Audio Driver (SL2Device.driver)` and so on; `loopback_cable`, `true` when a maintainer's validation had
     the loopback cable in (`--leave-out`, "listening"), so a step that listens measured through it instead; it has no
-    `firmware_build_stamp`, `firmware_rane_last` or `serato_deck_numbering`.
+    `firmware_build_stamp` or `firmware_rane_last`.
 - **`validation`**: the checks of what is built, as hwtest makes them: `pass`, `fail` or `skip`, and a detail. Two
   say why a run tested less than it could: `a Sixty-series mixer, running its firmware, alone on USB` (an SL box's
   run names its box: `an SL 2, running its firmware, alone on USB`) (passed by the

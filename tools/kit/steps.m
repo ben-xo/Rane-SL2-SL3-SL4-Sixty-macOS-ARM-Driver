@@ -2104,19 +2104,9 @@ static void step_serato_open(KitRun *k) {
     k.scratch[@"serato_tried"] = @YES;
     NSString *who = [NSString stringWithFormat:@"Serato DJ Pro 2.5.5 at %@", kit_tilde(run[@"path"])];
     double opened = [k.be now];
-    /* Serato's deck numbering, with four decks: (a) 1-2 the leftmost pair of channels, 3-4 the rightmost; (b) 1-2 the
-       centre pair, 3-4 the outer pair. A tester's answers about Serato's decks are read through it. */
-    if (channels(k) == 4) {
-        NSString *n = [k ask:@"serato.numbering" en:@"Which deck numbering is Serato set to? Type a (decks 1-2 on the leftmost pair of channels, 3-4 on the rightmost), "
-                       "b (1-2 on the centre pair, 3-4 on the outer pair), or ? if you don't know."
-                          es:@"¿Qué numeración de decks usa Serato? Escribe a (decks 1-2 en el par de canales de la izquierda, 3-4 en el de la derecha), "
-                       "b (1-2 en el par central, 3-4 en el par exterior), o ? si no lo sabes." kind:KitAskText];
-        n = n.lowercaseString;
-        k.config[@"serato_deck_numbering"] = [n hasPrefix:@"a"] ? @"a: decks 1-2 leftmost pair, 3-4 rightmost pair"
-                                           : [n hasPrefix:@"b"] ? @"b: decks 1-2 centre pair, 3-4 outer pair" : @"don't know";
-    } else {
-        k.config[@"serato_deck_numbering"] = @"two channels";
-    }
+    /* Serato's deck numbering (kit_serato_numbering), with four decks; with two, nothing to choose. A tester's answers about
+       Serato's decks are read through it. */
+    kit_serato_numbering(k, @"serato.numbering", channels(k), NO, @"two channels");
     NSString *offer = [k ask:@"serato.offer" en:@"Did Serato offer to install a driver for the mixer?" es:@"¿Ha ofrecido Serato instalar un driver para el mezclador?" kind:KitAskYesNo];
     [k part:@"SERATO-01" name:@"no_install_offer" status:offer ? ANS : SKP value:@{ @"offered_install": offer ? @([offer isEqual:@"y"]) : [NSNull null] } evidence:nil notes:who];
     if (k.model->bit == KM64) {

@@ -258,10 +258,24 @@ static NSString *serato_rate_flip(KitRun *k, NSDictionary *f) {
                    (unsigned long)held];
 }
 
+/* A question about a pair of Serato's decks (row_ask's, with pair: 1 or 3, the first of the two), its {pair} the pair's
+   place among the channels by the deck numbering (kit_serato_pair). */
+static NSString *serato_deck_ask(KitRun *k, NSString *key, NSDictionary *t, BOOL ofMixer) {
+    int first = [t[@"pair"] intValue];
+    NSString *place = first ? kit_serato_pair(k, first, ofMixer, NO, NO) : nil;
+    if (!place) return row_ask(k, key, t, KitAskText);
+    NSString *en = kit_subst(t[@"en"], @{ @"pair": place }), *es = kit_subst(t[@"es"], @{ @"pair": kit_serato_pair(k, first, ofMixer, YES, NO) });
+    return [k ask:key en:kit_fill(k.model, 0, 1, en, NO) es:kit_fill(k.model, 0, 1, es, YES) kind:KitAskText];
+}
+/* Where that question's decks are, as the results say it; nil for a question of no pair. */
+static NSString *serato_decks_on(KitRun *k, NSDictionary *t, BOOL ofMixer) {
+    return t[@"pair"] ? kit_serato_pair(k, [t[@"pair"] intValue], ofMixer, NO, YES) : nil;
+}
+
 /* Serato DJ Pro 2.5.5 with the box (guided.serato): its copy, by bundle ID, opened by the kit (a copy already running
-   quits first, so the launch is seen); what each deck shows as it opens (args: decks); a track for about a minute, heard,
-   or with the loopback cable in, watched on screen; the capture gaps the driver logged meanwhile; then the row's further
-   questions (args: more). */
+   quits first, so the launch is seen); Serato's deck numbering (args: numbering); what each deck shows as it opens (args:
+   decks); a track for about a minute, heard, or with the loopback cable in, watched on screen; the capture gaps the
+   driver logged meanwhile; then the row's further questions (args: more). */
 static void step_box_serato(KitRun *k) {
     const KitStep *s = box_step(k);
     NSDictionary *a = kit_step_args(s);
@@ -293,7 +307,11 @@ static void step_box_serato(KitRun *k) {
                                                    [run[@"version"] length] ? run[@"version"] : @"(version not known)"]);
         return;
     }
-    NSString *decks = deck_modes(row_ask(k, @"guided.serato", a[@"decks"], KitAskText));
+    /* Serato's deck numbering, before any prompt that names its decks (args: numbering, {decks, of, fixed}). */
+    NSDictionary *numbering = a[@"numbering"];
+    BOOL ofMixer = [numbering[@"of"] isEqual:@"mixer"];
+    if (numbering) kit_serato_numbering(k, @"guided.serato.numbering", [numbering[@"decks"] intValue], ofMixer, numbering[@"fixed"]);
+    NSString *decks = deck_modes(serato_deck_ask(k, @"guided.serato", a[@"decks"], ofMixer));
     [k.be sleep:1.0];
     NSArray *seen = log_lines(k, t0, @"Streaming started|Streaming stopped|thru restored|Decks routed");
     double t1 = [k.be now];
@@ -303,6 +321,8 @@ static void step_box_serato(KitRun *k) {
                                  @"track_seconds": num([k.be now] - t1), @"track_clean": played ?: [NSNull null],
                                  @"capture_gaps": [gaps subarrayWithRange:NSMakeRange(0, MIN(gaps.count, 3u))],
                                  @"heard": @(!kit_leave_out(@"listening")) } mutableCopy];
+    NSString *on = serato_decks_on(k, a[@"decks"], ofMixer);
+    if (on) v[@"decks_1_2_on"] = on;
     NSMutableArray *more = [NSMutableArray array];
     for (NSDictionary *m in a[@"more"]) {
         if (m[@"rate_flip"]) {
@@ -310,8 +330,9 @@ static void step_box_serato(KitRun *k) {
             [more addObject:[on isEqual:@"yes"] ? serato_rate_flip(k, m[@"rate_flip"]) : @"SAMPLE RATE: no track playing"];
             continue;
         }
-        NSString *d = deck_modes(row_ask(k, m[@"key"], m, KitAskText));
-        if (d) [more addObject:[NSString stringWithFormat:@"%@: %@", m[@"as"], d]];
+        NSString *d = deck_modes(serato_deck_ask(k, m[@"key"], m, ofMixer));
+        NSString *where = serato_decks_on(k, m, ofMixer);
+        if (d) [more addObject:[NSString stringWithFormat:@"%@%@: %@", m[@"as"], where ? [NSString stringWithFormat:@" (%@)", where] : @"", d]];
     }
     if (more.count) v[@"more"] = more;
     BOOL any = decks || played || more.count;

@@ -367,6 +367,14 @@ and the endpoints' own descriptors (USB-01).
     driver's log and the Mac. An SL box has no record bus, so its tone is listened for at the DJ mixer it is cabled
     to (`guided.tone`); with the loopback cable in (`--leave-out FILE`, a line `listening`, as an SL driver's
     validation writes it), the same row measures the tone through the cable instead.
+  - Serato's deck numbering is one engine step for every box (`kit_serato_numbering`, in `tools/kit/kit.m`), in its
+    Serato step, before any prompt that names Serato's decks. It is asked only where Serato DJ Pro 2.5.5 offers it,
+    with four decks: the Sixty-Four, the Sixty-Eight and the SL 4 [read: Serato DJ Pro 2.5.5's device descriptions,
+    `num_decks` and `allow_channel_setup`]. The SL 4's channels are those of the tester's mixer, so its prompts
+    about Serato's decks say where each pair is among them by the answer ("Deck 3 then Deck 4 (on the outer pair of
+    your mixer's channels)"), and its record says the same. The Sixty-One, Sixty-Two and SL 2 (two decks) and the
+    SL 3 (three: the AUX is Deck 3) record why there is nothing to ask (`docs/KIT-RESULTS.md`,
+    `serato_deck_numbering`).
   - An SL box's results are `rane-<box>-results-<box>-<date>.zip`, in the layout `docs/KIT-RESULTS.md` gives, with the
     SL box's own question IDs.
   - `make kittest` runs every SL table simulated (`sixtykit --simulate sl2`, from the table's `sim`), in English,
