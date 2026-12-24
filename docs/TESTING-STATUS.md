@@ -57,8 +57,8 @@ https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/docs
 Pro 2.5.5 if you want to test DVS (later versions don't support these mixers for DVS).
 
 **Good to know:**
-- not there, on purpose: no volume control on the Mac (use the mixer's faders and master level), 48 kHz only,
-  and no firmware updates (keep the firmware your mixer has);
+- not there, on purpose: no volume control on the Mac (use the mixer's faders and master level), and 48 kHz
+  only;
 - installing it removes Rane's own driver for these mixers. Uninstalling removes this one, and you can then put
   Rane's back if your Mac can run it.
 

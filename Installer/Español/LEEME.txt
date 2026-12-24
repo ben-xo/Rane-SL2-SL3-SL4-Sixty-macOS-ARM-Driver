@@ -98,9 +98,7 @@ LO QUE AÚN FALTA: LÉELO PRIMERO
 No está, a propósito:
 - no hay control de volumen en el Mac: usa los faders y el nivel
   master del mezclador;
-- solo 48 kHz;
-- no se actualiza el firmware: conserva el que tiene tu mezclador (el
-  kit de pruebas anota su versión).
+- solo 48 kHz.
 
 Si el driver original de Rane está instalado, el instalador lo quita:
 este driver lo sustituye. Al desinstalarlo se elimina este, y después

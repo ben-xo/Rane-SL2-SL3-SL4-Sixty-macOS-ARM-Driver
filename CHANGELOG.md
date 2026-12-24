@@ -10,8 +10,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 
 **Not there, on purpose:**
 - no volume control on the Mac: use the mixer's faders and master level;
-- 48 kHz only;
-- no firmware updates: keep the firmware your mixer has (the test kit records its version).
+- 48 kHz only.
 
 **DVS needs Serato DJ Pro 2.5.5:** Serato DJ Pro 2.5.5 is the last official version to support the Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight.
 
@@ -22,6 +21,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - The Sixty Control Panel says when the Mac missed input from the mixer, how often since it was connected and when last, with what to try. It says it instead of the input dropouts each loss also causes, as a longer input safety offset doesn't help. `sixtypanel status` shows it ("Input Lost"), the status carries it (`in_lost`, `in_lost_at`), and the test kit records it with the input dropouts of its 30 s glitch test (LAT-02).
 
 ### Changed
+- README.txt, LEEME.txt and the testing status no longer list firmware updates among what the driver leaves out on purpose.
 - The Sixty Control Panel shows its USB ports section only on a mixer with two USB ports: the Sixty-One's view no longer has a row for its one port.
 - A double-click install ends with the Sixty Control Panel open (`Install.command`, or the package opened in Installer); an install from the command line, or a managed one, opens nothing.
 - The download's README.txt and Español/LEEME.txt are wrapped at 72 characters, so they read whole in any text window; `make package` checks it.

@@ -90,9 +90,7 @@ KNOWN GAPS: READ THIS FIRST
 Not there, on purpose:
 - no volume control on the Mac: use the mixer's faders and master
   level;
-- 48 kHz only;
-- no firmware updates: keep the firmware your mixer has (the test kit
-  records its version).
+- 48 kHz only.
 
 If Rane's original driver is installed, the installer removes it: this
 driver replaces it. Uninstalling removes this one, and you can then put
