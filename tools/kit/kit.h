@@ -220,7 +220,7 @@ double kit_gate_wait(void);
 /* The driver's CoreAudio device for the attached mixer: present (and *pid set), or not. */
 - (BOOL)driverDevice:(uint16_t *)pid;
 /* 'sixs'. */
-- (BOOL)status:(SixtyStatusPacket *)st;
+- (BOOL)status:(RaneStatusPacket *)st;
 /* The device's properties: name, uid, rate, rates, channels in/out, latency and safety offsets, buffer
    frame range, clock domain; other_devices (a count), rane_clock_domains (other Rane devices' clock
    domains, no names). */
@@ -384,7 +384,7 @@ void kit_say_no_answer(double limit);
 /* Is the mixer here, alone and running its firmware, in the USB registry? nil if so, else what isn't, in the
    tester's language. Nothing is sent: the driver is a separate question (driverDevice:). */
 - (NSString *)usbProblem;
-- (BOOL)statusNow:(SixtyStatusPacket *)st;
+- (BOOL)statusNow:(RaneStatusPacket *)st;
 
 /* A box's own panel (the backend's panelRun:), read only: status, stream, watch and --version, and nothing else (a
    safety stop otherwise), each recorded in sent.txt. boxStatus is its status's fields ("Firmware Ver" -> "2.00"), empty

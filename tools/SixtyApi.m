@@ -15,7 +15,7 @@
  * their disassembly; make api checks the names against Rane's lists in tools/api-exports/), on top
  * of the SixtyDevice CoreAudio HAL plug-in's custom properties:
  *   'sixh'  write a 64-byte HID command; the next read returns the box's reply
- *   'sixs'  read the driver's status (SixtyStatusPacket, plugin/SixtyStatus.h)
+ *   'sixs'  read the driver's status (RaneStatusPacket, plugin/RaneStatus.h)
  *   'sixq'  read this process's queued unsolicited reports (the box's 0x40 0x43 0x46 0x49)
  *   'sixc'  read and set this model's MIDI channel and beat-clock settings (SixtyMidiSettingsBlock, SixtyMidiSettingsWrite: SixtyStatus.h)
  * Without the plug-in there is no path to the box: every call that needs it returns "not connected".
@@ -139,7 +139,7 @@ enum {
                                     RHApi.h, RH_SYSEX_COMMAND_SET_CONTROL_PT] */
 };
 
-/* The driver's status ('sixs'), defined once in plugin/SixtyStatus.h, and the mixers' table */
+/* The driver's status ('sixs', plugin/RaneStatus.h, which SixtyStatus.h includes with the MIDI settings), and the mixers' table */
 #include "SixtyStatus.h"
 #include "SixtyModels.h"
 
@@ -209,13 +209,13 @@ typedef void (*clock_cb_t)(MP26_midi_beat_clock_data_t *);
 #define PROP_HID_COMMAND kSixtyPropHIDCommand
 #define PROP_STATUS      kSixtyPropStatus
 #define PROP_UNSOL_QUEUE kSixtyPropUnsolQueue
-#define STATUS_T         SixtyStatusPacket
+#define STATUS_T         RaneStatusPacket
 #define CMD_PORT_STATUS  SIXTY_CMD_PORT_STATUS
 #define CMD_BOOT_DEVICE  SIXTY_CMD_BOOT_DEVICE
 #define CLIENT_CALLBACKS hidi_cb_t hidi; bridge_cb_t bridge; port_cb_t port; midi_cb_t midi; clock_cb_t clock;
 #define STATUS_CONNECTED(st) status_connected(&(st))
 #define POLL_EXTRA(dev, connecting) poll_midi_settings((dev), (connecting))
-static bool status_connected(const SixtyStatusPacket *st);
+static bool status_connected(const RaneStatusPacket *st);
 static void poll_midi_settings(AudioObjectID dev, bool connecting);
 static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]);
 #include "RaneApiCore.inc.m"
@@ -226,7 +226,7 @@ static bool g_have_midi_seen;            /* ... if they could be read */
 /* The status says this framework's mixer is connected (the driver has opened it). The model is
    checked as well as the UID, for a cached device that another model's mixer took over before the
    device-list change reached this process. */
-static bool status_connected(const SixtyStatusPacket *st) {
+static bool status_connected(const RaneStatusPacket *st) {
     return st->connected && st->model_pid == PID;
 }
 

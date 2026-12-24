@@ -556,7 +556,7 @@ static NSString *usb_why(const KitBox *b, KitUSBState u) {
 
 - (NSString *)usbProblem { return usb_why(self.box, usb_state(self.box, [self.be usbDevices], NULL)); }
 
-- (BOOL)statusNow:(SixtyStatusPacket *)st {
+- (BOOL)statusNow:(RaneStatusPacket *)st {
     memset(st, 0, sizeof *st);
     return [self.be status:st];
 }

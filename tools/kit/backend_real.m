@@ -208,14 +208,14 @@ static NSString *strprop(AudioObjectID d, AudioObjectPropertySelector sel) {
 
 /* The driver's status says a debug driver's simulator stands in for the mixer, now or earlier in the run. */
 - (BOOL)simulatedMixer {
-    SixtyStatusPacket st;
+    RaneStatusPacket st;
     if (!_simMixer) [self status:&st];
     return _simMixer;
 }
 
 /* ... replaying another run's results (sixtysim replay), now or earlier in the run. */
 - (BOOL)replayMixer {
-    SixtyStatusPacket st;
+    RaneStatusPacket st;
     if (!_replayMixer) [self status:&st];
     return _replayMixer;
 }
@@ -343,7 +343,7 @@ static BOOL box_pid(const KitBox *b, int pid) {
 
 - (NSArray<NSDictionary *> *)usbDevices {
     /* The driver's simulator has no USB device: the registry's view of the model it simulates, marked so. */
-    SixtyStatusPacket st;
+    RaneStatusPacket st;
     const SixtyModel *sim = [self sixty] && [self status:&st] && st.simulated ? sixty_model_for_pid((int)st.model_pid) : NULL;
     if (sim) return @[ kit_sim_usb_entry(sim, st.port_a == 2, st.streaming, @((const char *)st.serial)) ];
     NSMutableArray *out = [NSMutableArray array];
@@ -403,7 +403,7 @@ static BOOL box_pid(const KitBox *b, int pid) {
 
 - (NSDictionary *)nameMatch:(NSString *)name {
     /* The driver's simulator: its model's USB device, as the registry would name it, marked simulated. */
-    SixtyStatusPacket st;
+    RaneStatusPacket st;
     const SixtyModel *sim = [self status:&st] && st.simulated ? sixty_model_for_pid((int)st.model_pid) : NULL;
     if (sim && [name isEqual:@(sim->product)])
         return @{ @"found": @YES, @"class": @"IOUSBHostDevice", @"idVendor": @(SIXTY_VENDOR), @"idProduct": @(sim->pid), @"simulated": @YES };
@@ -437,7 +437,7 @@ static BOOL box_pid(const KitBox *b, int pid) {
     return YES;
 }
 
-- (BOOL)status:(SixtyStatusPacket *)st {
+- (BOOL)status:(RaneStatusPacket *)st {
     memset(st, 0, sizeof *st);
     if (![self sixty]) return NO;
     AudioObjectID dev = sixh_find_device(NULL);

@@ -31,8 +31,8 @@ static const AudioServerPlugInHostInterface sixq_host = { .PropertiesChanged = s
     .WriteToStorage = host_write, .DeleteFromStorage = host_delete, .RequestDeviceConfigurationChange = host_request };
 
 // The driver's status ('sixs'), as a client reads it.
-static SixtyStatusPacket status_now(void) {
-    SixtyStatusPacket st = { 0 };
+static RaneStatusPacket status_now(void) {
+    RaneStatusPacket st = { 0 };
     AudioObjectPropertyAddress a = { kSixtyPropStatus, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     CFDataRef d = NULL;
     UInt32 sz = sizeof d;
@@ -116,7 +116,7 @@ static void box_cases(void) {
     IOUSBHostIsochronousTransaction none[CAP_PKTS] = {0};
     int64_t lost_t0 = (int64_t)time(NULL);
     cap_complete(0, 150, none, atomic_load(&g_stream_gen));
-    SixtyStatusPacket lost_st = status_now();
+    RaneStatusPacket lost_st = status_now();
     check(streaming && lost_st.in_lost == 1 && (int64_t)lost_st.in_lost_at >= lost_t0,
           "input lost in mid-stream is counted once, with its time, in the status", "");
     SIXTY_StopIO(NULL, kObjDevice, 7);

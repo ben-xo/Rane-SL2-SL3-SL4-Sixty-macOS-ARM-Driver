@@ -1,6 +1,6 @@
 /*
  * SixtyControlPanel-Bridging.h — what the control panel (SixtyControlPanel.swift) takes from the driver's
- * headers: the status packet and MIDI settings (SixtyStatus.h) and the model table (SixtyModels.h). The
+ * headers: the status packet and MIDI settings (SixtyStatus.h, which includes RaneStatus.h) and the model table (SixtyModels.h). The
  * table is a C array, which Swift can't count, so it is reached through the two functions below.
  * build-app.sh passes this file to swiftc with -import-objc-header.
  */

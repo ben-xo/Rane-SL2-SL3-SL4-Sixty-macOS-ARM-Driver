@@ -4,7 +4,7 @@
 // and the input safety offset, the level of each of the model's input and output channels, and the MIDI
 // channel and beat-clock settings the model has. It talks to the SixtyDevice HAL plug-in through
 // CoreAudio, as sixtypanel does:
-//   'sixs'  the driver's status (SixtyStatusPacket, plugin/SixtyStatus.h)
+//   'sixs'  the driver's status (RaneStatusPacket, plugin/RaneStatus.h)
 //   'sixq'  the mixer's unsolicited reports queued for this app (64 bytes each, oldest first)
 //   'sixm'  the peak level of each input and output channel since the last read
 //   'sixi'  the input safety offset setting, in microseconds (set with nothing streaming)
@@ -155,9 +155,9 @@ enum SixtyDriver {
     }
 
     /// The driver's status packet; a shorter packet (an older driver) is zero-filled.
-    static func status(_ dev: AudioObjectID) -> SixtyStatusPacket? {
+    static func status(_ dev: AudioObjectID) -> RaneStatusPacket? {
         guard let bytes = data(dev, propStatus) else { return nil }
-        var packet = SixtyStatusPacket()
+        var packet = RaneStatusPacket()
         _ = withUnsafeMutableBytes(of: &packet) { dst in
             bytes.copyBytes(to: dst.bindMemory(to: UInt8.self), count: min(bytes.count, dst.count))
         }

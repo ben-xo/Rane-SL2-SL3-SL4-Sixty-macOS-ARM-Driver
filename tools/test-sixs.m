@@ -102,8 +102,8 @@ static NSString *device_name(void) {
     if (SIXTY_GetPropertyData(NULL, kObjDevice, getpid(), &a, 0, NULL, sz, &sz, &s) || !s) return nil;
     return (__bridge_transfer NSString *)s;
 }
-static SixtyStatusPacket status(void) {
-    SixtyStatusPacket st = { 0 };
+static RaneStatusPacket status(void) {
+    RaneStatusPacket st = { 0 };
     AudioObjectPropertyAddress a = addr(kSixtyPropStatus);
     CFDataRef d = NULL;
     UInt32 sz = sizeof d;
@@ -348,7 +348,7 @@ static void check_replay(void) {
     double speed = 40;
     CHECK(replay_on(r, speed, false), "the replay didn't come on");
     CHECK([device_name() isEqual:@"SIXTY-EIGHT (SIMULATED REPLAY)"], "the replay is named %s", device_name().UTF8String);
-    SixtyStatusPacket st = status();
+    RaneStatusPacket st = status();
     CHECK(st.simulated == SIXTY_SIMULATED_REPLAY && st.model_pid == 0x0004, "the status's simulated is %u, not SIXTY_SIMULATED_REPLAY", st.simulated);
     CHECK(st.version_maj == 1 && st.version_min == 23 && st.port_a == 2 && st.port_b == 1 && st.usb_link == 1 && st.hub_depth == 1,
           "the status hasn't the results' facts: firmware %u.%02u, port %u/%u, link %u, hubs %u", st.version_maj, st.version_min, st.port_a,
@@ -522,9 +522,9 @@ int main(void) {
             CHECK(ok, "the device doesn't answer its control list (empty) in every scope: CoreAudio would drop it");
         }
         CHECK([device_name() isEqual:@"SIXTY-EIGHT (SIMULATED)"], "the device is named %s", device_name().UTF8String);
-        SixtyStatusPacket st = status();
-        CHECK(st.simulated == 1 && st.connected == 1 && st.model_pid == 0x0004 && st.nch_out == 10, "the status: simulated %u, connected %u, model 0x%04x",
-              st.simulated, st.connected, st.model_pid);
+        RaneStatusPacket st = status();
+        CHECK(st.simulated == 1 && st.connected == 1 && st.model_pid == 0x0004 && st.status_layout == RANE_STATUS_LAYOUT, "the status: simulated %u, connected %u, model 0x%04x, layout 0x%08x",
+              st.simulated, st.connected, st.model_pid, st.status_layout);
         CHECK(st.version_maj == m68->fw_maj && st.version_min == m68->fw_min && st.usb_link == SIMDATA_PORT_SPEED && st.port_a == 1 && st.port_b == 0 &&
               !strcmp((const char *)st.serial, SIMDATA_SERIAL), "the status's firmware %u.%02u, link %u, port %u/%u, serial %s", st.version_maj, st.version_min,
               st.usb_link, st.port_a, st.port_b, st.serial);
@@ -607,7 +607,7 @@ int main(void) {
         CHECK(sim_set(@{ @"cmd": @"on", @"pid": @0x0011 }) == 0, "'sixS' on (Sixty-One) refused");
         CHECK(wait_for(^bool { return [sim_get()[@"pid"] intValue] == 0x0011 && listed() && g_list_changed >= changed + 2; }),
               "the Sixty-One didn't take the Sixty-Eight's place, or the HAL wasn't told the device left and came back");
-        CHECK([device_name() isEqual:@"Sixty-One (SIMULATED)"] && status().nch_out == m61->nch_out, "the Sixty-One is named %s", device_name().UTF8String);
+        CHECK([device_name() isEqual:@"Sixty-One (SIMULATED)"] && status().model_pid == m61->pid, "the Sixty-One is named %s", device_name().UTF8String);
         CHECK(sim_set(@{ @"cmd": @"other", @"on": @YES }) != 0, "the one-port Sixty-One took a computer on another port");
         usleep(2200000);   /* past the reports' start-up gap and the driver's settle check */
         CHECK([sim_get()[@"reports"] boolValue], "the Sixty-One's reports aren't on after the settle check");

@@ -24,7 +24,7 @@
 #import <IOKit/usb/IOUSBHostFamilyDefinitions.h>
 #import "SixtyPassthrough.h"
 #include <ctype.h>
-#include "SixtyStatus.h"   /* the driver's status packet ('sixs') and MIDI settings ('sixc') */
+#include "SixtyStatus.h"   /* the driver's status packet ('sixs', plugin/RaneStatus.h) and MIDI settings ('sixc') */
 
 #ifndef SIXTY_VERSION
 #error "SIXTY_VERSION is set by the Makefile, from VERSION"
@@ -90,7 +90,7 @@ static const SixtyModel *mixer_on_usb(bool *boot_mode) {
 }
 
 /* The driver's status ('sixs'); a shorter packet (an older driver) is zero-filled. */
-static bool read_status(AudioObjectID dev, SixtyStatusPacket *s) {
+static bool read_status(AudioObjectID dev, RaneStatusPacket *s) {
     AudioObjectPropertyAddress a = { kSixtyPropStatus, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     CFDataRef d = NULL;
     UInt32 sz = sizeof(d);
@@ -160,7 +160,7 @@ static void print_midi(AudioObjectID dev, const SixtyModel *model) {
 
 static void print_status(AudioObjectID dev, const SixtyModel *m) {
     /* Read the driver's status ('sixs'). */
-    SixtyStatusPacket s;
+    RaneStatusPacket s;
     if (!read_status(dev, &s)) {
         printf("Error: Could not read the mixer's status from the CoreAudio HAL.\n");
         return;
@@ -194,7 +194,7 @@ static void print_status(AudioObjectID dev, const SixtyModel *m) {
     }
     printf("  Streaming I/O : %s\n", s.streaming ? "ACTIVE" : "IDLE");
     printf("  Sample Rate   : %u Hz (the mixers' only rate)\n", s.sample_rate);
-    printf("  Channels      : %u in, %u out\n", s.nch_in ? s.nch_in : m->nch_in, s.nch_out ? s.nch_out : m->nch_out);
+    printf("  Channels      : %u in, %u out\n", m->nch_in, m->nch_out);
     /* The firmware, flagged if it is older than the newest Rane released for the model. */
     bool known = s.version_maj || s.version_min;
     bool old = known && (s.version_maj < m->fw_maj || (s.version_maj == m->fw_maj && s.version_min < m->fw_min));
@@ -370,7 +370,7 @@ int main(int argc, const char *argv[]) {
             return 1;
         }
         /* The model the driver's status names; the one its device is for if the status hasn't one. */
-        SixtyStatusPacket s;
+        RaneStatusPacket s;
         if (read_status(dev, &s) && sixty_model_for_pid((int)s.model_pid)) model = sixty_model_for_pid((int)s.model_pid);
         if (strcmp(cmd, "status") == 0) {
             if (argc > 2) return usage();

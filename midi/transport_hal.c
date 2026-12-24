@@ -203,10 +203,13 @@ static void tp_rescan(void) {
     bool usable = false;
     uint32_t sim = 0;
     if (dev != kAudioObjectUnknown) {
-        SixtyStatusPacket st;
+        RaneStatusPacket st;
         CFIndex n = tp_read_data(dev, kTpPropStatus, &st, sizeof st);
-        usable = n >= (CFIndex)offsetof(SixtyStatusPacket, nch_out) && !st.boot_mode && st.connected && (int)st.model_pid == pid;
-        sim = usable ? st.simulated : 0;   /* zero-filled from a driver whose status predates the field */
+        /* The model and simulated are read only from a status in the shared layout (plugin/RaneStatus.h: its
+           whole length, with its mark); a driver whose status predates it has other fields there. */
+        bool shared = n >= (CFIndex)sizeof st && st.status_layout == RANE_STATUS_LAYOUT;
+        usable = shared && !st.boot_mode && st.connected && (int)st.model_pid == pid;
+        sim = usable ? st.simulated : 0;
         if (!usable) tp_rescan_later(n >= 0 && st.boot_mode ? TP_BOOT_MS : TP_RETRY_MS);
     }
     if (!usable) { dev = kAudioObjectUnknown; pid = 0; }

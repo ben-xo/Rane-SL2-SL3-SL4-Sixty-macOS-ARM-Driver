@@ -221,7 +221,7 @@ static double maxof(NSArray<NSNumber *> *v) {
 static int channels(KitRun *k) { return k.sm->nch_out == 8 ? 2 : 4; }
 /* The USB port this Mac is on: 1 = A, 2 = B, 0 = not known. */
 static int port_of(KitRun *k) {
-    SixtyStatusPacket st;
+    RaneStatusPacket st;
     return [k statusNow:&st] && (st.port_a == 1 || st.port_a == 2) ? st.port_a : 0;
 }
 /* A prompt in the mixer's words: its template, English or Spanish, with every control filled in as the model prints
@@ -536,7 +536,7 @@ static void step_start(KitRun *k) {
     /* Nothing else may talk to the mixer meanwhile: asked first, before the kit sends anything. */
     ask_serato_quit(k, @"start.quit", @"Quit Serato DJ Pro and any other app using the mixer, then press Return.",
                     @"Cierra Serato DJ Pro y cualquier otra app que use el mezclador, y pulsa Retorno.");
-    SixtyStatusPacket st;
+    RaneStatusPacket st;
     [k statusNow:&st];
     NSDictionary *mac = [k.be macInfo], *inst = [k.be installed];
     NSArray *usb = [k.be usbDevices];
@@ -593,7 +593,7 @@ static NSString *link_words(unsigned link) {
 }
 
 static void step_status(KitRun *k) {
-    SixtyStatusPacket st;
+    RaneStatusPacket st;
     BOOL ok = [k statusNow:&st];
     BOOL pass = ok && st.connected && !st.boot_mode && st.model_pid == k.sm->pid && (st.version_maj || st.version_min) &&
                 st.usb_link == 2 && (st.port_a == 1 || st.port_a == 2) && st.sample_rate == 48000;
@@ -1373,7 +1373,7 @@ static void step_loop_setup(KitRun *k) {
 
 /* A stream starts, and the early read and dropouts after 3.5 s (START-01, CAP-02). */
 static void step_loop_start(KitRun *k) {
-    SixtyStatusPacket s0, s;
+    RaneStatusPacket s0, s;
     [k statusNow:&s0];
     KitAudioSpec *spec = [KitAudioSpec new];
     spec.maxSeconds = 5;
@@ -1488,7 +1488,7 @@ static void step_loop_stale(KitRun *k) {
 static void step_loop_glitch(KitRun *k) {
     if (!k.loopbackWorks) { no_loopback(k, @[ @"START-02", @"PLAY-01", @"LAT-02", @"FMT-05" ]); return; }
     int lo = loop_out(k), li = loop_in(k);
-    SixtyStatusPacket s0, s1;
+    RaneStatusPacket s0, s1;
     [k statusNow:&s0];
     NSString *err = nil;
     KitCapture *cap = play(k, tone(3u << lo, 997.0, k.level), 30.0, 128, &err);
@@ -1548,7 +1548,7 @@ static void step_loop_latency(KitRun *k) {
 
 static BOOL mixer_gone(KitRun *k) { return [k.be usbDevices].count == 0; }
 static BOOL mixer_back(KitRun *k) {
-    SixtyStatusPacket st;
+    RaneStatusPacket st;
     return [k.be usbDevices].count == 1 && [k.be driverDevice:NULL] && [k statusNow:&st] && st.connected;
 }
 
@@ -1597,7 +1597,7 @@ static void step_replug(KitRun *k) {
     NSString *log = [k.be driverLogSince:t0];
     NSMutableArray *attempts = [NSMutableArray array];
     for (NSString *l in [log componentsSeparatedByString:@"\n"]) if ([l containsString:@"opened on attempt"] || [l containsString:@"could not open the box"]) [attempts addObject:[k scrub:l]];
-    SixtyStatusPacket st;
+    RaneStatusPacket st;
     [k statusNow:&st];
     [k part:@"SYS-05" name:@"idle" status:ANS value:@{ @"back_after_s": num(tBack - tGone), @"open_attempt_lines": attempts, @"connected": @(st.connected) }
    evidence:nil notes:@"\"opened on attempt n\" lines mean the first open was refused"];
@@ -1701,7 +1701,7 @@ static void step_replug_handshake(KitRun *k) {
 }
 
 static void step_sleep(KitRun *k) {
-    SixtyStatusPacket s0, s1;
+    RaneStatusPacket s0, s1;
     [k statusNow:&s0];
     double t0 = [k.be now];
     __weak KitRun *w = k;
@@ -1807,7 +1807,7 @@ static void step_other_computer(KitRun *k) {
     __weak KitRun *w = k;
     BOOL came = [k waitFor:@"phys.other.connect" en:te(k, 1, @"Optional: connect a second computer (any kind, switched on) to the other of the mixer's USB jacks, {q:rear.usb_a} and {q:rear.usb_b}. Otherwise type x.")
                         es:ts(k, 1, @"Opcional: conecta un segundo ordenador (cualquiera, encendido) al otro de los conectores USB del mezclador, {q:rear.usb_a} y {q:rear.usb_b}. Si no, escribe x.")
-                     until:^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && s.port_b; } timeout:KIT_WAIT_FETCH];
+                     until:^BOOL { RaneStatusPacket s; return [w statusNow:&s] && s.port_b; } timeout:KIT_WAIT_FETCH];
     if (!came) {
         for (NSString *q in @[ @"PORT-03", @"PORT-04" ]) [k part:q name:@"other_computer" status:SKP value:nil evidence:nil notes:@"no second computer"];
         if (k.model->bit == KM68) [k part:@"PORT-06" name:@"port_change" status:SKP value:nil evidence:nil notes:@"no second computer"];
@@ -1816,7 +1816,7 @@ static void step_other_computer(KitRun *k) {
     uint8_t r1[KIT_REPORT_LEN] = { 0 }, r2[KIT_REPORT_LEN] = { 0 };
     [k query:0x45 reply:r1];
     [k waitFor:@"phys.other.disconnect" en:@"Now unplug the second computer." es:@"Ahora desconecta el segundo ordenador."
-         until:^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && !s.port_b; } timeout:KIT_WAIT_PERSON];
+         until:^BOOL { RaneStatusPacket s; return [w statusNow:&s] && !s.port_b; } timeout:KIT_WAIT_PERSON];
     [k query:0x45 reply:r2];
     NSArray *reps = [k reportsFrom:t0 to:[k.be now]];
     NSArray *came49 = reports_op(reps, 0x49), *gone46 = reports_op(reps, 0x46), *bridge = reports_op(reps, 0x43);
@@ -1891,7 +1891,7 @@ static void step_changeover(KitRun *k) {
         return ans;
     };
     __weak KitRun *w = k;
-    BOOL (^other)(void) = ^BOOL { SixtyStatusPacket s; return [w statusNow:&s] && s.port_b; };
+    BOOL (^other)(void) = ^BOOL { RaneStatusPacket s; return [w statusNow:&s] && s.port_b; };
 
     /* Whether to do it at all; the second Mac's cable out of the mixer first, as its arrival is part of the test. */
     if (![[k ask:@"phys.change.ready" en:@"Optional: two DJs changing over. You need a second Mac with this driver, Serato DJ Pro 2.5.5 and music on both Macs. "
@@ -2173,7 +2173,7 @@ static void step_serato_controls(KitRun *k) {
         __weak KitRun *w = k;
         BOOL onB = [k waitFor:@"serato.portb" en:te(k, 1, @"Move the USB cable to {rear.usb_b} on the back of the mixer (if it isn't there), and wait for Serato to find the mixer. Or type x.")
                            es:ts(k, 1, @"Pasa el cable USB a {rear.usb_b} de la parte trasera del mezclador (si no está ya), y espera a que Serato encuentre el mezclador. O escribe x.")
-                        until:^BOOL { SixtyStatusPacket st; return [w statusNow:&st] && st.connected && st.port_a == 2; } timeout:KIT_WAIT_PERSON];
+                        until:^BOOL { RaneStatusPacket st; return [w statusNow:&st] && st.connected && st.port_a == 2; } timeout:KIT_WAIT_PERSON];
         NSString *b = onB ? ask_t(k, @"serato.portb.selector", 1, @"Turn {ch1.source} between {ch1.source.usb} and its input ({ch1.source.analogue}): does Serato follow?",
                                   @"Gira {ch1.source} entre {ch1.source.usb} y su entrada ({ch1.source.analogue}): ¿lo sigue Serato?", KitAskYesNo) : nil;
         [k part:@"SERATO-05" name:@"port_b" status:b ? ANS : SKP value:@{ @"follows_on_b": b ? @([b isEqual:@"y"]) : [NSNull null] } evidence:nil notes:nil];

@@ -138,7 +138,7 @@
     if (pid) *pid = _m->pid;
     return YES;
 }
-- (BOOL)status:(SixtyStatusPacket *)st { memset(st, 0, sizeof *st); return NO; }
+- (BOOL)status:(RaneStatusPacket *)st { memset(st, 0, sizeof *st); return NO; }
 - (NSDictionary *)audioDeviceInfo { return @{}; }
 - (BOOL)hid:(const uint8_t *)req reply:(uint8_t *)reply { return NO; }
 - (void)startReports:(void (^)(double, NSData *))handler {}

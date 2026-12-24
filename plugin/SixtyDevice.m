@@ -75,7 +75,7 @@
 
 /* Custom CoreAudio Property Selectors */
 #define kSixtyPropHIDCommand  'sixh'   /* CFDataRef (64B cmd in -> 64B reply out) */
-#define kSixtyPropStatus      'sixs'   /* CFDataRef (SixtyStatusPacket out) */
+#define kSixtyPropStatus      'sixs'   /* CFDataRef (RaneStatusPacket out: plugin/RaneStatus.h) */
 #define kSixtyPropUnsolQueue  'sixq'   /* CFDataRef (this client's queued 64B reports, oldest first); its
                                           listeners are told when reports arrive (prop_notify) */
 #define kSixtyPropMeters      'sixm'   /* CFDataRef (Float32 peak levels: the model's inputs, then its outputs:
@@ -522,7 +522,7 @@ static uint32_t g_wait_seq = 0;
    next one has started waiting. */
 static pthread_mutex_t g_reply_mtx = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t  g_reply_buf[HID_REPORT_LEN];
-static SixtyStatusPacket g_st;
+static RaneStatusPacket g_st;
 /* g_st's box-state fields are written from the USB queue (reports), the hot-plug queue and client
    threads: each write, and the copy 'sixs' returns, is made under g_st_lock, so a client never gets
    a packet mixed from two updates. Held only for the copy, never across a HID command. */
@@ -2902,9 +2902,8 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.connected = atomic_load(&g_hw_connected) ? 1 : 0;
                 g_st.streaming = atomic_load(&g_io_running) ? 1 : 0;
                 g_st.model_pid = sixty_model()->pid;
-                g_st.nch_out = sixty_model()->nch_out;
-                g_st.nch_in = sixty_model()->nch_in;
                 g_st.sample_rate = (uint32_t)g_sr;
+                g_st.box_rate = (uint32_t)g_sr;   /* the mixers' one rate, fixed in their clock (g_sr) */
                 g_st.cap_frames = atomic_load(&g_total_cap_frames);
                 g_st.play_frames = atomic_load(&g_total_play_frames);
                 g_st.boot_mode = atomic_load(&g_boot_mode) ? 1 : 0;
@@ -2916,10 +2915,12 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.in_dropouts = atomic_load(&g_in_dropouts);
                 g_st.in_lost = atomic_load(&g_in_lost);
                 g_st.in_lost_at = (uint64_t)atomic_load(&g_in_lost_at);
+                g_st.status_layout = RANE_STATUS_LAYOUT;
+                g_st.dev_regid = atomic_load(&g_dev_regid);
 #if ENGINE_DEBUG
                 g_st.simulated = sim_on() ? sim_status_mark() : 0;
 #endif
-                SixtyStatusPacket copy = g_st;
+                RaneStatusPacket copy = g_st;
                 ST_UNLOCK();
                 pthread_mutex_unlock(&g_mutex);
                 *(CFDataRef*)outData = CFDataCreate(kCFAllocatorDefault, (const UInt8*)&copy, sizeof(copy));

@@ -281,8 +281,8 @@ The SL 4's `SL4Device.m` changes as follows. [read] from the Sixty kexts and the
 - `FRAME_BYTES` 32 or 40 out, 48 in;
 - `PKT_MAX` 224 or 280 out, 336 in, with packet frames capped at 7;
 - the capture check: a packet carries 5 to 7 whole 48-byte frames;
-- the device name, the channel names, the meter count and the status packet (which gains the model and
-  its channel counts);
+- the device name, the channel names, the meter count and the status packet (which carries the model;
+  a client takes its channel counts from the table);
 - the latency figures, which are re-measured on a mixer.
 
 **Changed:**
@@ -519,7 +519,7 @@ The layout mirrors the SL 4's, with the device name changed and model-specific f
 |---|---|---|
 | `plugin/SixtyDevice.m` | The HAL driver | `plugin/SL4Device.m` |
 | `plugin/SixtyModels.h` | The per-model table: PIDs, channel counts, packet sizes, names | (constants in `SL4Device.m`) |
-| `plugin/SixtyStatus.h` | The status packet, shared with every client | `plugin/SL4Status.h` |
+| `plugin/RaneStatus.h`, `plugin/SixtyStatus.h` | The status packet, one layout in the four drivers, and the Sixty's own: the status's `simulated` values and the MIDI settings; shared with every client | `plugin/RaneStatus.h` (`plugin/SL4Status.h` before it) |
 | `plugin/Device-Info.plist` | The driver bundle's `Info.plist` | same |
 | `tools/SixtyApi.m`, `tools/RaneApiCore.inc.m` | The three Api frameworks, from one source, on the Api core the four drivers share | `tools/SL4Api.m`, `tools/RaneApiCore.inc.m` |
 | `tools/SixtyPassthrough.{h,m}` | The passthrough client | `tools/SL4Passthrough.{h,m}` |

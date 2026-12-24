@@ -68,6 +68,15 @@ The engine's sections that are the same in the four Rane drivers are files in `p
   stands in for a mixer. The driver tells the HAL of new reports (`'sixq'`) and of the mixer opening or closing or its
   boot mode changing (`'sixs'`) only while `g_hal_listed` (`prop_notify`).
 
+The status (`'sixs'`) is the four drivers' one packet too, `RaneStatusPacket` (`plugin/RaneStatus.h`): the fields
+every driver has where the SL 2's are, then, from byte 136, the shared layout's mark (`status_layout`,
+`RANE_STATUS_LAYOUT`), the box's own rate (`box_rate`: 48000, the mixers' only one), the model's product ID
+(`model_pid`), whether the simulator stands in (`simulated`), and the USB registry entry ID of the device the driver
+has open (`dev_regid`, 0 for none). A client reads those only in a packet that long with that mark (the MIDI driver
+checks both). On the mixers `phono`, `thru`, `ext_power` and `overload` stay 0, and the model's channel counts come
+from the model table (`plugin/SixtyModels.h`); the status's `simulated` values and the MIDI settings (`'sixc'`) are the
+Sixty's own, in `plugin/SixtyStatus.h`.
+
 Facts are marked [read] (from Rane's drivers, Api frameworks or firmware, or Serato DJ Pro 2.5.5, with the binary
 and address), [measured] (with the report and its test configuration), [inferred] or [unknown]. What has been
 measured on a mixer is in `PLAN.md`, "Measured so far". Firmware addresses are in the images inside Rane's

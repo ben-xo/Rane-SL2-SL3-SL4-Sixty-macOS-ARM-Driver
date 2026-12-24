@@ -459,7 +459,7 @@
     return YES;
 }
 
-- (BOOL)status:(SixtyStatusPacket *)st {
+- (BOOL)status:(RaneStatusPacket *)st {
     if (!_attached || _noDriver) { memset(st, 0, sizeof *st); return NO; }
     memset(st, 0, sizeof *st);
     st->simulated = _driverSim;
@@ -479,9 +479,9 @@
     /* The driver's simulator has no USB timing to judge the early read by: never judged there. */
     st->early_read = _driverSim ? 0 : run > 1.0 || _streams ? 1 : 0;
     st->usb_link = 2;
+    st->status_layout = RANE_STATUS_LAYOUT;
+    st->box_rate = (uint32_t)KIT_RATE;
     st->model_pid = _sm->pid;
-    st->nch_out = _sm->nch_out;
-    st->nch_in = _sm->nch_in;
     return YES;
 }
 
