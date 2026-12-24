@@ -37,6 +37,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - When a USB device is removed, the driver tells whether it was the mixer it has open by the device's registry entry ID, as the SL 3 driver does, rather than by asking for the open device under the driver's lock: a removal is no longer held up while the HAL is using the mixer (bug catalogue entry 29).
 
 ### Fixed
+- A mixer that restarts is connected again even when a USB error closed its old device before that device was gone; it had stayed closed, its MIDI not taken, until an app started audio or sent it a command (bug catalogue entry 43).
 - A mixer that restarts no longer has the driver's check a while after connecting, or after a wake, send commands to its old device in the moment before that device is gone, which delayed the new device's open by each command's timeout (bug catalogue entry 42).
 - A command a client sends the mixer (`sixtyflash`'s version check as an update ends, say) in the moment before the driver has handled the mixer's arrival no longer opens the mixer early: that mixer had never been listed, nor any mixer after it until coreaudiod restarted (bug catalogue entry 40).
 - A mixer of the model in use that is neither running its firmware nor in its firmware updater (another bcdDevice, or none readable) is now logged and left alone; it had been listed as a mixer that then failed to open ten times. An SL box or any other Rane device beside the mixer is left alone and not logged (bug catalogue entry 38).

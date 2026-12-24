@@ -634,3 +634,17 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
     nothing once the new device waits (on the code before, FAIL); the deferral case checks the number moved by one,
     nothing sent, and the old device still the open one. From the SL 2's `6080dec` (its entry 125). Not yet shown on a
     Sixty-series mixer.
+43. **A restarted mixer's waiting device was never connected if something else closed the old one first.** Symptom: [read;
+    no case seen on a mixer] with a restarted mixer's new device waiting for the old one's removal (entry 42), a USB error
+    that closed the old device first (`usb_fault`, which forgets `g_dev_regid`) left that removal not the open device's:
+    nothing was reopened. The mixer stayed listed but closed, with no settle check (so no `reports_on`), and its status
+    said not connected, so the MIDI driver didn't take it, until a StartIO or a passthrough command opened it. Cause: only
+    the removal of the device that was open opened the waiting one. Fix (shared, in `plugin/engine/usb-close.inc.m` and
+    `plugin/engine/lifecycle.inc.m`): the deferral keeps the connection number it ended and the old device's registry entry
+    ID (`g_waiting_gen`, `g_waiting_old`); while no connection has started since, a removal that finds the old device no
+    longer open (closed, or a HAL thread has opened the new one meanwhile, which `connect_box` then finds open) opens the
+    new one as a new connection. Not keyed on "present and nothing open" alone: with the Sixty's matching, which delivers
+    every USB device's removal, any removal on the Mac would then restart the tries of a mixer that had failed all of them.
+    The driver's own part is unchanged. Test: `make faulttest`: the old device closed by a USB error, its removal still
+    opens the new one (on the code before, FAIL). From the SL 2's `fd7d318` (its entry 126). Not yet shown on a
+    Sixty-series mixer.
