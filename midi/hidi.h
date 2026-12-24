@@ -2,7 +2,7 @@
 /*
  * hidi.h — the mixers' Hidi messages to and from MIDI 1.0 bytes, as Rane's Sixty MIDI driver plug-ins
  * convert them (docs/SIXTY-MIDI.md). Pure C, with no CoreMIDI or CoreAudio in it, so that
- * tools/tests/miditest.c can check it on any Mac.
+ * tools/test-midi.c can check it on any Mac.
  *
  * A Hidi message is what one HID report carries: a length byte, then up to HIDI_MAX_LEN bytes of raw
  * MIDI, in 0x41 reports to the mixer and 0x40 reports from it [read: Rane's RHApi.h,

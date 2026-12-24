@@ -16,7 +16,7 @@
  *   - settings stored earlier are loaded back, per model.
  * Prints PASS or FAIL and exits 0 or 1.
  */
-#include "../../plugin/SixtyDevice.m"
+#include "../plugin/SixtyDevice.m"
 #include <stdio.h>
 
 static int g_fails;

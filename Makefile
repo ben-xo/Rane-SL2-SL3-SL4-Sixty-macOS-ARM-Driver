@@ -58,34 +58,38 @@ macos-calls:
 	@mkdir -p build
 	$(CC) $(ARCH) -fobjc-arc -O2 -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
 
-# captest: host-side checks of the capture path, no mixer needed (tools/tests/captest.m); both slices are
+# captest: host-side checks of the capture path, no mixer needed (tools/test-capture.m); both slices are
 # built, and the one for this Mac runs
 captest:
-	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/captest.m -o tools/tests/captest
-	tools/tests/captest
+	@mkdir -p build
+	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-capture.m -o build/test-capture
+	build/test-capture
 
 # reporttest: what the driver does with the reports the mixer sends, on a stand-in for its HID interface: one of a type it
 # doesn't know is logged once a connection, and a late reply isn't taken for one; and the rate sends nothing and opens
-# nothing (tools/tests/reporttest.m, on the four drivers' tools/test-reports.inc.m)
+# nothing (tools/test-reports.m, on the four drivers' tools/test-reports.inc.m)
 reporttest:
-	$(CC) $(ARCH) $(CFLAGS) -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/reporttest.m -o tools/tests/reporttest
-	tools/tests/reporttest
+	@mkdir -p build
+	$(CC) $(ARCH) $(CFLAGS) -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-reports.m -o build/test-reports
+	build/test-reports
 
 # faulttest: the driver against a stand-in mixer whose USB calls throw: no lock stays held, and the next stream starts; and
-# its USB clock on macOS 12 to 15, from frame numbers (tools/tests/usbfaulttest.m). Built twice, release and debug: the
+# its USB clock on macOS 12 to 15, from frame numbers (tools/test-usb-faults.m). Built twice, release and debug: the
 # debug build also runs the cases for its test hooks, and the release build checks that it refuses them
 faulttest: $(SIMDATA_H)
-	$(CC) $(ARCH) $(CFLAGS) -fobjc-arc-exceptions -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/usbfaulttest.m -o tools/tests/usbfaulttest
-	tools/tests/usbfaulttest
-	$(CC) $(ARCH) $(CFLAGS) -fobjc-arc-exceptions -Wall -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/usbfaulttest.m -o tools/tests/usbfaulttest-debug
-	tools/tests/usbfaulttest-debug
+	@mkdir -p build
+	$(CC) $(ARCH) $(CFLAGS) -fobjc-arc-exceptions -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-usb-faults.m -o build/test-usb-faults
+	build/test-usb-faults
+	$(CC) $(ARCH) $(CFLAGS) -fobjc-arc-exceptions -Wall -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-usb-faults.m -o build/test-usb-faults-debug
+	build/test-usb-faults-debug
 
-# miditest: host-side checks of the MIDI driver's byte handling, no mixer needed (tools/tests/miditest.c);
+# miditest: host-side checks of the MIDI driver's byte handling, no mixer needed (tools/test-midi.c);
 # both slices are built, and the one for this Mac runs
 MIDI_CFLAGS = -O2 -Wall -Wextra $(OLDEST) -Iplugin -Imidi
 miditest:
-	$(CC) $(ARCH) $(MIDI_CFLAGS) tools/tests/miditest.c -o tools/tests/miditest
-	tools/tests/miditest
+	@mkdir -p build
+	$(CC) $(ARCH) $(MIDI_CFLAGS) tools/test-midi.c -o build/test-midi
+	build/test-midi
 
 # the CoreMIDI driver plug-in (PLAN.md, section 6; docs/SIXTY-MIDI.md): SixtyMidiDriver.plugin in the
 # repository root, its version from VERSION, ad-hoc signed; then each slice must export the factory
@@ -102,11 +106,12 @@ midi:
 	@echo "midi: SixtyMidiDriver.plugin built ($$(lipo -archs SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver | tr ' ' ','))"
 
 # midipushtest: the mixer's MIDI from the engine's push to CoreMIDI, and its latency, with the engine, the
-# transport and the driver's input path in one process and the HAL stubbed (tools/tests/midipushtest.m);
+# transport and the driver's input path in one process and the HAL stubbed (tools/test-midi-push.m);
 # both slices are built, and the one for this Mac runs
 midipushtest:
-	$(CC) $(ARCH) $(CFLAGS) -Iplugin -Imidi -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -framework CoreMIDI tools/tests/midipushtest.m -o tools/tests/midipushtest
-	tools/tests/midipushtest
+	@mkdir -p build
+	$(CC) $(ARCH) $(CFLAGS) -Iplugin -Imidi -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -framework CoreMIDI tools/test-midi-push.m -o build/test-midi-push
+	build/test-midi-push
 
 # build the driver and install it into the installed driver bundle, then restart coreaudiod, which stops
 # every audio device for a moment (tools/install-sixty.sh, which also takes --api and --midi; asks for
@@ -206,32 +211,36 @@ apitest:
 	$(CC) $(ARCH) -O2 $(OLDEST) tools/sixtyapitest.c -o sixtyapitest
 	tools/check-macos-calls.sh sixtyapitest
 
-# sixctest: host-side checks of the driver's MIDI settings property, 'sixc' (tools/tests/sixctest.m)
+# sixctest: host-side checks of the driver's MIDI settings property, 'sixc' (tools/test-sixc.m)
 sixctest:
-	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/sixctest.m -o tools/tests/sixctest
-	tools/tests/sixctest
+	@mkdir -p build
+	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-sixc.m -o build/test-sixc
+	build/test-sixc
 
-# usbmatchtest: host-side checks of how the driver finds a mixer in the USB registry (tools/tests/usbmatchtest.m:
+# usbmatchtest: host-side checks of how the driver finds a mixer in the USB registry (tools/test-usb-match.m:
 # the driver's source against the USB devices this Mac has attached; nothing is opened)
 usbmatchtest:
-	$(CC) $(ARCH) $(CFLAGS) -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/usbmatchtest.m -o tools/tests/usbmatchtest
-	tools/tests/usbmatchtest
+	@mkdir -p build
+	$(CC) $(ARCH) $(CFLAGS) -Wall -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-usb-match.m -o build/test-usb-match
+	build/test-usb-match
 
-# sixstest: host-side checks of the debug driver's simulated mixer (tools/tests/sixstest.m: the driver's source with
+# sixstest: host-side checks of the debug driver's simulated mixer (tools/test-sixs.m: the driver's source with
 # SIXTY_DEBUG and a stand-in host), and of a replay of the kit's simulated results zips (sixtysim's replay
 # loader, tools/sim/replay.m); then a release build of the same source must have none of it, on either slice
 # (tools/check-sim.sh: no sim_ symbol, no 'sixS' marker)
-SIXSTEST_RELEASE = tools/tests/sixstest-release
+SIXSTEST_RELEASE = build/test-sixs-release
 sixstest: $(SIMDATA_H) $(SCHEMA_H) kit
-	$(CC) $(ARCH) $(CFLAGS) -Wall -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/sixstest.m tools/sim/replay.m -o tools/tests/sixstest
-	tools/tests/sixstest
+	@mkdir -p build
+	$(CC) $(ARCH) $(CFLAGS) -Wall -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-sixs.m tools/sim/replay.m -o build/test-sixs
+	build/test-sixs
 	$(CC) $(ARCH) -bundle $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o $(SIXSTEST_RELEASE)
 	tools/check-sim.sh absent $(SIXSTEST_RELEASE)
 
-# apisettest: host-side checks of how the Api frameworks call the MIDI-setting callbacks (tools/tests/apisettest.m)
+# apisettest: host-side checks of how the Api frameworks call the MIDI-setting callbacks (tools/test-api-settings.m)
 apisettest:
-	$(CC) $(ARCH) $(API_TEST_FLAGS) tools/tests/apisettest.m -o tools/tests/apisettest
-	tools/tests/apisettest
+	@mkdir -p build
+	$(CC) $(ARCH) $(API_TEST_FLAGS) tools/test-api-settings.m -o build/test-api-settings
+	build/test-api-settings
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin, both slices
 LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sixtydbg meters startcheck memload
@@ -279,18 +288,20 @@ runthrough:
 	tools/runthrough.sh $(ARGS)
 
 # mixtest: what the driver does to the clients' mix (plugin/SixtyMix.h: data that isn't audio silenced, the
-# clip to the mixer's samples), on the host: no mixer needed (tools/tests/test-mix.c; the SL 4's, from its 1.4.1)
+# clip to the mixer's samples), on the host: no mixer needed (tools/test-mix.c; the SL 4's, from its 1.4.1)
 mixtest:
-	$(CC) -O2 -Wall -Werror -Iplugin tools/tests/test-mix.c -o tools/tests/test-mix
-	tools/tests/test-mix
+	@mkdir -p build
+	$(CC) -O2 -Wall -Werror -Iplugin tools/test-mix.c -o build/test-mix
+	build/test-mix
 
 # simtest: the simulator's scripts (tools/sim/scripts/*.sim) end to end with no mixer and no install: each through
 # sixtysim's own command code to the debug driver's source in one process, with a stand-in host
-# (tools/tests/simtest.m, docs/SIMULATOR.md, "Scripts"). The same scripts run against an installed debug driver
+# (tools/test-sim.m, docs/SIMULATOR.md, "Scripts"). The same scripts run against an installed debug driver
 # with sixtysim script.
 simtest: $(SIMDATA_H) $(SCHEMA_H)
-	$(CC) $(ARCH) $(CFLAGS) -Wall -DSIXTY_DEBUG=1 -DSIXTYSIM_EMBED $(SIMDATA_INC) -Iplugin -Itools/sim -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/tests/simtest.m tools/sim/sixtysim.m tools/sim/replay.m -o tools/tests/simtest
-	tools/tests/simtest tools/sim/scripts
+	@mkdir -p build
+	$(CC) $(ARCH) $(CFLAGS) -Wall -DSIXTY_DEBUG=1 -DSIXTYSIM_EMBED $(SIMDATA_INC) -Iplugin -Itools/sim -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-sim.m tools/sim/sixtysim.m tools/sim/replay.m -o build/test-sim
+	build/test-sim tools/sim/scripts
 
 # flashargstest: sixtyflash's argument rules (exactly one action, and the options that go with it), on a
 # build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sixtyflash-args.sh);
@@ -308,7 +319,7 @@ dumpargstest:
 	tools/test-sixtydump-args.sh
 
 clean:
-	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim tools/tests/captest tools/tests/reporttest tools/tests/usbfaulttest tools/tests/usbfaulttest-debug tools/tests/miditest tools/tests/sixctest tools/tests/apisettest tools/tests/midipushtest tools/tests/sixstest tools/tests/simtest tools/tests/test-mix $(SIXSTEST_RELEASE)
+	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
 .PHONY: dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together runthrough captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest

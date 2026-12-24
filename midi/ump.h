@@ -2,7 +2,7 @@
 /*
  * ump.h — MIDI 1.0 messages to and from Universal MIDI Packets (UMP) of the MIDI 1.0 protocol, the
  * words CoreMIDI's event lists carry (MIDIEventList, kMIDIProtocol_1_0) for a version 3 MIDI driver
- * (docs/SIXTY-MIDI.md). Pure C, with no CoreMIDI in it, so that tools/tests/miditest.c can check it.
+ * (docs/SIXTY-MIDI.md). Pure C, with no CoreMIDI in it, so that tools/test-midi.c can check it.
  *
  * The packets used, from the UMP format (the MIDI Association's "Universal MIDI Packet and MIDI 2.0
  * Protocol"), each starting with its message type in the top 4 bits and its group in the next 4:

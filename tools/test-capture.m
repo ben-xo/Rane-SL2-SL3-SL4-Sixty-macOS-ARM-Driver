@@ -36,7 +36,7 @@ static void err_line(const char *fmt, ...) {
     g_err_lines++;
 }
 #define LOG_ERR(fmt, ...) err_line(fmt, ##__VA_ARGS__)
-#include "../../plugin/SixtyDevice.m"
+#include "../plugin/SixtyDevice.m"
 #include <stdlib.h>
 
 static int g_fails;

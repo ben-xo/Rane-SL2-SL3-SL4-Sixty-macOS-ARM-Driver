@@ -11,7 +11,7 @@
  * expected to fail that succeeds, and one with a malformed line each fail, and a script can't run another.
  * Prints each script's lines and result, then PASS or FAIL, and exits 0 or 1.
  */
-#include "../../plugin/SixtyDevice.m"
+#include "../plugin/SixtyDevice.m"
 #include "sixtysim.h"
 #include <stdio.h>
 

@@ -289,7 +289,7 @@ The same uninstaller removes it, `sixtysim` included, and installing the release
 
 ## Tests
 
-- `make sixstest` (`tools/tests/sixstest.m`): the driver's source with `SIXTY_DEBUG` and a stub host. It switches
+- `make sixstest` (`tools/test-sixs.m`): the driver's source with `SIXTY_DEBUG` and a stub host. It switches
   the simulator on through `'sixS'` and checks the device's listing, name and status; every query against the
   facts; the refusals; an injected fader move reaching `'sixq'` as a `0x40` report, and dropped with the
   reports off; the state dump; the other port's reports; the Sixty-Four's beat clock; the audio clock (the zero timestamp, the tones' levels
@@ -306,7 +306,7 @@ The same uninstaller removes it, `sixtysim` included, and installing the release
   the driver's simulator, and checks the SIMULATED stamping and that `ingest.py` refuses the zip; then
   `--driver-replay`, standing in for a replay, and checks the SIMULATED REPLAY stamping and that `ingest.py`
   refuses that zip even with `--allow-simulated`.
-- `make simtest` (`tools/tests/simtest.m`): every script in `tools/sim/scripts`, end to end with no mixer, no
+- `make simtest` (`tools/test-sim.m`): every script in `tools/sim/scripts`, end to end with no mixer, no
   install and no coreaudiod. Each goes through `sixtysim`'s own command code (`tools/sim/sixtysim.m`, built with
   `SIXTYSIM_EMBED`) to the debug driver's source in the same process, through a transport that reads and writes
   `'sixS'` and `'sixq'` as CoreAudio would for a client, with a stand-in host. First it checks that the runner

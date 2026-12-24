@@ -43,7 +43,7 @@
  * The Makefile also checks that a release build of the same source has no sim_ symbols and no 'sixS'.
  * Prints PASS or FAIL and exits 0 or 1.
  */
-#include "../../plugin/SixtyDevice.m"
+#include "../plugin/SixtyDevice.m"
 #include "replay.h"
 #include <stdio.h>
 

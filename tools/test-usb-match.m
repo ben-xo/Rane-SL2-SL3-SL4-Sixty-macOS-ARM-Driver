@@ -17,7 +17,7 @@
  * With no USB device attached it has nothing to check, and says so (SKIP, exit 0).
  * Prints PASS or FAIL and exits 0 or 1.
  */
-#include "../../plugin/SixtyDevice.m"
+#include "../plugin/SixtyDevice.m"
 #include <stdio.h>
 
 static int g_failures;

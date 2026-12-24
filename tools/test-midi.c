@@ -25,8 +25,8 @@
  *     packets -> bytes -> Hidi message).
  * Prints PASS or FAIL and exits 0 or 1.
  */
-#include "../../midi/hidi.c"
-#include "../../midi/ump.c"
+#include "../midi/hidi.c"
+#include "../midi/ump.c"
 #include <stdio.h>
 #include <stdlib.h>
 

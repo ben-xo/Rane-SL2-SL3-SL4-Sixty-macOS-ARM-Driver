@@ -18,7 +18,7 @@
  * Prints PASS or FAIL and exits 0 or 1.
  */
 #define SIXTY_API_MODEL 62
-#include "../SixtyApi.m"
+#include "SixtyApi.m"
 #include <stdio.h>
 
 static int g_fails;

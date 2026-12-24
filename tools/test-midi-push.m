@@ -29,7 +29,7 @@
  * wheel at the HID interface's 1 ms interval), and bursts of 8 back to back every 10 ms. Every report
  * must arrive, in order; the latencies are printed. Prints PASS or FAIL and exits 0 or 1.
  */
-#include "../../plugin/SixtyDevice.m"
+#include "../plugin/SixtyDevice.m"
 #include <CoreAudio/CoreAudio.h>
 #include <CoreMIDI/CoreMIDI.h>
 #include <stdio.h>
@@ -45,10 +45,10 @@ static OSStatus stub_received(MIDIEndpointRef, const MIDIEventList *);
 #define AudioObjectAddPropertyListenerBlock stub_listen
 #define AudioObjectRemovePropertyListenerBlock stub_unlisten
 #define MIDIReceivedEventList stub_received
-#include "../../midi/hidi.c"
-#include "../../midi/ump.c"
-#include "../../midi/transport_hal.c"
-#include "../../midi/SixtyMidiDriver.c"
+#include "../midi/hidi.c"
+#include "../midi/ump.c"
+#include "../midi/transport_hal.c"
+#include "../midi/SixtyMidiDriver.c"
 #undef AudioObjectGetPropertyData
 #undef MIDIReceivedEventList
 

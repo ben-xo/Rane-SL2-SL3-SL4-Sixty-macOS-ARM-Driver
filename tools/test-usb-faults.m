@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// usbfaulttest.m: the driver against a stand-in mixer whose USB calls throw (make faulttest), and on a macOS without
+// test-usb-faults.m: the driver against a stand-in mixer whose USB calls throw (make faulttest), and on a macOS without
 // currentMicroframeWithTime:. The driver's own source; the stand-in is put where the opened device and interfaces go, and
 // no mixer is looked for (IOServiceMatching gives nothing), so it needs none and opens none.
 //   1. Each USB call the driver makes under g_mutex throws in turn, from each way in: the mutex is free afterwards, the
@@ -35,7 +35,7 @@ static int unknown_lines;   // "neither its firmware nor its loader" lines logge
 static void keep(const char *fmt, ...) { if (strstr(fmt, "neither its firmware nor its loader")) unknown_lines++; }
 #undef os_log
 #define os_log(log, fmt, ...) keep(fmt, ##__VA_ARGS__)
-#include "../../plugin/SixtyDevice.m"
+#include "../plugin/SixtyDevice.m"
 #undef IOServiceMatching
 // The iterator's services' vendor ID (Rane's), product ID and bcdDevice: a Sixty-Four running its firmware, unless a test
 // says otherwise (-1: none to read).

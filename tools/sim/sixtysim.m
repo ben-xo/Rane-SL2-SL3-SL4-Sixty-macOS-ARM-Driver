@@ -80,7 +80,7 @@ static void help(FILE *f) {
 /* ---- The driver ---- */
 
 /* How sixtysim reaches the driver's simulator (sixtysim.h): CoreAudio's plug-in object, the default; or, in make
-   simtest, the driver's own source in the same process with a stand-in host (tools/tests/simtest.m). */
+   simtest, the driver's own source in the same process with a stand-in host (tools/test-sim.m). */
 static const SixtysimTransport *g_tp;
 
 /* The driver's plug-in object, or kAudioObjectUnknown if the driver isn't loaded. */

@@ -12,19 +12,6 @@
 /sixtysim
 /tools/kit/__pycache__/
 /Sixty Control Panel.app/
-/tools/tests/captest
-/tools/tests/reporttest
-/tools/tests/usbfaulttest
-/tools/tests/usbfaulttest-debug
-/tools/tests/miditest
-/tools/tests/midipushtest
-/tools/tests/sixctest
-/tools/tests/apisettest
-/tools/tests/sixstest
-/tools/tests/sixstest-release
-/tools/tests/simtest
-/tools/tests/test-mix
-/tools/tests/usbmatchtest
 /tools/latency/bin/
 /build/
 *.o

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// reporttest.m: the Sixty-series driver against the shared report test (tools/test-reports.inc.m, which says what it
+// test-reports.m: the Sixty-series driver against the shared report test (tools/test-reports.inc.m, which says what it
 // covers), and the Sixty's own cases: the reports a mixer sends, the other port on either side, and that its one rate
 // sends it nothing and opens it for nothing (make reporttest). Needs no mixer, and opens none.
 #define DRIVER_SOURCE "SixtyDevice.m"
@@ -7,7 +7,7 @@
 #define OWN_PROPS     kSixtyPropHIDCommand, kSixtyPropStatus, kSixtyPropUnsolQueue, kSixtyPropMeters, kSixtyPropInSafety, kSixtyPropMidiSettings
 #define KEEP_ALSO     ""
 static void box_cases(void);
-#include "../test-reports.inc.m"
+#include "test-reports.inc.m"
 
 static void box_cases(void) {
     // The four reports a mixer sends: to the clients, nothing logged.

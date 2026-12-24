@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * sixtysim.h — how sixtysim reaches the debug driver's simulator. The tool uses CoreAudio and the plug-in object's
- * 'sixS'; make simtest (tools/tests/simtest.m) runs the same commands and scripts against the driver's own source
+ * 'sixS'; make simtest (tools/test-sim.m) runs the same commands and scripts against the driver's own source
  * in its process, with a stand-in host, through a transport of its own.
  */
 #ifndef SIXTY_SIXTYSIM_H
