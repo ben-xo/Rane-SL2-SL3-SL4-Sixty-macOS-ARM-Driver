@@ -93,6 +93,7 @@ static __weak id pending_pipe;      // the pipe that read is queued on: aborting
 static bool other_port;             // the box says a computer is on its other USB port (0x45)
 static bool port_silent;            // the box doesn't answer who is on its ports (0x45)
 static bool decks_lost;             // the box's next answer reports every deck on USB audio, as its state read would
+static bool decks_refused;          // the box refuses deck commands (no answer); it takes them otherwise
 static uint64_t refuse_ahead;       // the capture pipe refuses a request further ahead than this many frames (0: none)
 static int cap_ok, cap_refused;     // capture requests the stand-in took, and refused
 static uint64_t refuse_play_ahead;  // the playback pipe refuses a request further ahead than this many frames (0: none)
@@ -164,11 +165,13 @@ static bool is_deck_cmd(const uint8_t *c) {
 #ifdef DECK_CMD
     if (decks_lost) { decks_lost = false; for (int d = 0; d < NDECKS; d++) deck_reported(d, false); }
 #endif
-    if (c[0] != CMD_PORT_STATUS || port_silent) return NO;
-    // Who is on the box's ports: this Mac on port A, and a computer on the other if other_port. The reply comes on the
-    // queued read, as the box's does; every other command is refused.
+    bool deck = is_deck_cmd(c) && !decks_refused;
+    if ((c[0] != CMD_PORT_STATUS || port_silent) && !deck) return NO;
+    // Who is on the box's ports: this Mac on port A, and a computer on the other if other_port; or a deck taken (its tag
+    // back). The reply comes on the queued read, as the box's does; every other command is refused.
     uint8_t r[HID_REPORT_LEN] = {0};
-    memcpy(r, c, 5); r[5] = 0; r[6] = other_port;
+    memcpy(r, c, 5);
+    if (!deck) { r[5] = 0; r[6] = other_port; }
     NSData *d = [NSData dataWithBytes:r length:sizeof r];
     dispatch_async(g_q, ^{
         Done h = pending; pending = nil;
@@ -954,13 +957,28 @@ int main(void) { @autoreleasepool {
     CFNumberRef yes = CFNumberCreate(NULL, kCFNumberIntType, &one);
     enum { ALL = (1 << NDECKS) - 1, FIRST = 1, SECOND = 2 };   // every deck; the first; the second
     #define DECKS(m) (decks_now() == (unsigned)(m))
-    #define BY_HAND(m) do { for (int d_ = 0; d_ < NDECKS; d_++) deck_reported(d_, (m) >> d_ & 1); } while (0)   // as the box reports it
+    // The DJ sets the decks in an app: its commands through the driver's passthrough (deck_catch, which the passthrough calls
+    // for a command the box took), and then, from a box that reports it (REPORTED), the box's report.
+    #define CLIENT_SETS(m, reported) do { for (int d_ = 0; d_ < NDECKS; d_++) { \
+        uint8_t req_[5 + HID_MAX_ARGS] = { DECK_CMD }, pl_[DECK_LEN] = DECK_TEMPLATE; \
+        pl_[DECK_AT] = (uint8_t)(DECK_BASE + DECK_STRIDE * d_); \
+        pl_[DECK_VALUE_AT] = ((m) >> d_ & 1) ? DECK_THRU_VALUE : DECK_USB_VALUE; \
+        memcpy(req_ + 5, pl_, DECK_LEN); deck_catch(req_); \
+        if (reported) deck_reported(d_, (m) >> d_ & 1); } } while (0)
+    #define BY_HAND(m) CLIENT_SETS(m, true)
     #define APP_THRU(m) do { for (int d_ = 0; d_ < NDECKS; d_++) g_app_thru[d_] = (m) >> d_ & 1; } while (0)
     #define SERATO_ASKS() DRIVER(SetPropertyData)(NULL, kObjDevice, 1, &da, 0, NULL, sizeof yes, &yes)
     #define START(app) (thru_sent = 0, box_again(), DRIVER(StartIO)(NULL, kObjDevice, app) == 0)
     #define STOP(app) (DRIVER(StopIO)(NULL, kObjDevice, app), box_again())
     #define REST() usleep((STOP_WAIT_MS + 300) * 1000)
     enum { MUSIC = 8, OTHER = 9, SERATO = 7 };
+    // Each app's client of the device, with its process: Serato's is the process that asks for its decks (pid 1, as
+    // SERATO_ASKS gives it).
+    AudioServerPlugInClientInfo serato_ci = { .mClientID = SERATO, .mProcessID = 1 }, music_ci = { .mClientID = MUSIC, .mProcessID = 2 },
+                                other_ci = { .mClientID = OTHER, .mProcessID = 3 };
+    DRIVER(AddDeviceClient)(NULL, kObjDevice, &serato_ci);
+    DRIVER(AddDeviceClient)(NULL, kObjDevice, &music_ci);
+    DRIVER(AddDeviceClient)(NULL, kObjDevice, &other_ci);
     throw_at = "";
     g_host = &host;
     box_again();
@@ -999,6 +1017,96 @@ int main(void) { @autoreleasepool {
     check(DECKS(FIRST) && !thru_sent, "it asks twice: nothing more is sent", "");
     usleep((RESUME_WAIT_MS + 400) * 1000);
     check(DECKS(ALL) && !g_decks_set && stored == FIRST, "it starts no stream: every deck on thru after 5 s", "");
+
+    // A box that doesn't report a client's deck change (the SL 3 on firmware 2.31): what Serato set is still how it left
+    // them, and what a replug mid-stream puts back.
+    SERATO_ASKS();
+    START(SERATO);
+    CLIENT_SETS(SECOND, false);
+    STOP(SERATO);
+    bool kept_unreported = stored == SECOND;
+    REST();
+    SERATO_ASKS();
+    START(SERATO);
+    CLIENT_SETS(FIRST, false);
+    unplug();
+    unsigned resume = 0;
+    for (int d = 0; d < NDECKS; d++) if (g_resume_thru[d]) resume |= 1u << d;
+    check(kept_unreported && g_resume_pending && resume == FIRST,
+          "a client's deck change the box doesn't report: kept as Serato's, and put back after a replug", "");
+    g_resume_pending = false;
+    box_again();
+    set_idle_routing();
+    stored = FIRST; APP_THRU(FIRST);
+
+    // Deck commands the box doesn't take: neither the routing the driver knows nor the status changes, and the decks are
+    // owed; the settle check sets them once the box takes them.
+    box_again();
+    set_usb_switches(true);
+    decks_refused = true;
+    bool refused_set = set_usb_switches(false);
+    unsigned known_now = 0;
+    for (int d = 0; d < NDECKS; d++) if (g_routing_known[d]) known_now |= 1u << d;
+    bool unchanged = DECKS(0) && known_now == 0 && g_decks_owed;
+    decks_refused = false;
+    settle_box("Test", atomic_load(&g_conn_gen));
+    check(!refused_set && unchanged && DECKS(ALL) && !g_decks_owed,
+          "deck commands the box doesn't take: nothing noted as set, the decks owed, and set by the settle check", "");
+    usleep((SETTLE_STATE_MS + 100) * 1000);
+
+    // Serato's decks owed while nothing streams (the box didn't take them when it asked): the settle check sets them as
+    // Serato's, and its stream then keeps them.
+    REST();
+    APP_THRU(FIRST);
+    decks_refused = true;
+    SERATO_ASKS();
+    decks_refused = false;
+    settle_box("Test", atomic_load(&g_conn_gen));
+    bool paid = DECKS(FIRST) && g_decks_set && g_app_here;
+    check(paid && START(SERATO) && DECKS(FIRST),
+          "Serato's decks owed while idle: set by the settle check as Serato's, and its stream keeps them", "");
+    STOP(SERATO);
+    REST();
+    usleep((SETTLE_STATE_MS + 100) * 1000);
+
+    // Owed decks with no settle check to come: Serato's, owed as it asks, are set as its stream starts; and a stream's,
+    // owed as it starts, are tried again within a second.
+    decks_refused = true;
+    SERATO_ASKS();
+    decks_refused = false;
+    bool at_start = START(SERATO) && DECKS(FIRST) && !g_decks_owed;
+    STOP(SERATO);
+    REST();
+    decks_refused = true;
+    bool music_owed = START(MUSIC) && DECKS(ALL) && g_decks_owed;
+    decks_refused = false;
+    usleep((OWED_RETRY_MS + 200) * 1000);
+    check(at_start && music_owed && DECKS(0) && !g_decks_owed,
+          "owed decks: Serato's set as its stream starts; a stream's tried again within a second", "");
+    STOP(MUSIC);
+    REST();
+
+    // Serato's stream starting more than 5 s after it asked: the decks went back on thru meanwhile, and its stream gets its
+    // own decks, not USB audio; another app's stream, after the same wait, gets USB audio; and once Serato's process has
+    // gone, nothing is kept for it.
+    SERATO_ASKS();
+    usleep((RESUME_WAIT_MS + 400) * 1000);
+    bool waited_thru = DECKS(ALL);
+    bool late_own = START(SERATO) && DECKS(FIRST);
+    STOP(SERATO);
+    REST();
+    SERATO_ASKS();
+    usleep((RESUME_WAIT_MS + 400) * 1000);
+    bool other_usb = START(MUSIC) && DECKS(0);
+    STOP(MUSIC);
+    REST();
+    SERATO_ASKS();
+    usleep((RESUME_WAIT_MS + 400) * 1000);
+    DRIVER(RemoveDeviceClient)(NULL, kObjDevice, &serato_ci);
+    bool app_forgotten = g_app_pid == 0;
+    DRIVER(AddDeviceClient)(NULL, kObjDevice, &serato_ci);
+    check(waited_thru && late_own && other_usb && app_forgotten,
+          "Serato's stream starting long after it asked: its own decks; another app's then: USB audio; Serato gone: nothing kept", "");
 
     check(START(MUSIC) && DECKS(0), "Music first: USB audio", "");
     SERATO_ASKS();
@@ -1121,8 +1229,8 @@ int main(void) { @autoreleasepool {
     check(restored_lines == 1 && DECKS(ALL), "  with this Mac alone they are", "");
     usleep((RESUME_WAIT_MS + 400) * 1000);   // Serato's 5 s wait, from its asking above
 
-    // A box that doesn't say who is on its ports as Serato asks for its decks: they are owed, and in use, so its stream's start
-    // leaves them, and the settle check sets them as Serato left them.
+    // A box that doesn't say who is on its ports as Serato asks for its decks: they are owed, and in use, and its stream's
+    // start sets them as Serato left them (the stream's own decks are those it is owed).
     APP_THRU(0x04 & ALL ? 0x04 : 0x01);
     unsigned owed_mask = app_thru_mask();
     port_silent = true;
@@ -1132,13 +1240,24 @@ int main(void) { @autoreleasepool {
     port_silent = false;
     box_again();
     bool silent_start = START(SERATO);
-    bool silent_left = !thru_sent;
-    settle_check("test", atomic_load(&g_conn_gen));
-    usleep(100 * 1000);
-    check(owed && silent_start && silent_left && DECKS(owed_mask) && !g_decks_owed,
-          "the box silent as Serato asks: its decks owed, left by its stream's start, and set by the settle check", "");
+    check(owed && silent_start && thru_sent && DECKS(owed_mask) && !g_decks_owed,
+          "the box silent as Serato asks: its decks owed, and set as its stream starts", "");
     STOP(SERATO);
     REST();
+
+    // A computer on the other port that goes without this Mac being told (its 0x46 missed while this Mac's reports were
+    // off): the settle check asks who is on the ports, and the decks go back on thru as if it had been told.
+    box_again();
+    set_usb_switches(true);
+    other_port = true;
+    settle_box("Test", atomic_load(&g_conn_gen));
+    bool seen_there = g_st.port_b != 0;
+    other_port = false;
+    settle_box("Test", atomic_load(&g_conn_gen));
+    bool seen_gone = g_st.port_b == 0;
+    usleep((RESUME_WAIT_MS + STOP_WAIT_MS + 500) * 1000);
+    check(seen_there && seen_gone && DECKS(ALL),
+          "a computer gone from the other port unannounced: noticed by the settle check, the decks back on thru", "");
 #endif
 #if RATE_BY_BOX
     // A connect reads the box's rate once, in the open (rate_at_connect), streaming or not: the decks' part adds no read.
