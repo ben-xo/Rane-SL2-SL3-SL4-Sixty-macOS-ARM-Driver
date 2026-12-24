@@ -173,7 +173,7 @@ flash:
 # the dump tool's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
 # flashstandintest refuses while a Rane device is attached: then it says so, and check-package's last line names it
 # ("PASS (not run: ...)"), from build/hosttests-not-run.txt, which hosttests empties first.
-hosttests: hosttests-begin flashstandintest captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest paneltest lifecycletest
+hosttests: hosttests-begin flashstandintest captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest paneltest lifecycletest hwtesttest
 
 hosttests-begin:
 	@rm -f build/hosttests-not-run.txt
@@ -330,6 +330,12 @@ lifecycle: latency
 lifecycletest:
 	tools/test-lifecycle.sh $(WITH)
 
+# hwtesttest: tools/hwtest.sh's runs on stand-ins for the mixer, its driver, the latency tools and the person at it, case
+# by case (a whole run, a release build's, nobody at the mixer, faults each test must catch), about 2 minutes, the cases
+# side by side (tools/test-hwtest.sh); CASES="<case>..." for only those.
+hwtesttest:
+	tools/test-hwtest.sh $(CASES)
+
 # the run-through on a Mac with no mixer, in one window with one sudo prompt (tools/runthrough.sh;
 # docs/TEST-DESIGN.md, goal 1a): it builds both packages, installs the debug run-through package and
 # walks through the simulated mixer (sixtysim's scripts, the control panel, the test kit), uninstalls it, then
@@ -419,4 +425,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: lifecycletest hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
+.PHONY: hwtesttest lifecycletest hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
