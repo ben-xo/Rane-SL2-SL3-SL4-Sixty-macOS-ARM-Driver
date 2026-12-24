@@ -369,12 +369,12 @@ dumpargstest:
 
 # analyze: the Clang static analyzer over everything built from C and Objective-C, each with its own build's flags, in
 # each slice: the driver (release and debug), the MIDI driver, the Api frameworks (each model), sixtypanel,
-# SixtyPassthrough, sixtydump, sixtyflash, macos-calls, sixtyapitest, the latency tools, the kit, sixtysim and the host
-# tests. A finding stops it (-analyzer-werror); a proven false alarm is told so in the code, with its reason. A
-# stand-in's leak must be found first, so a run that checks nothing can't pass. faulttest is left out: the four
-# drivers' tools/test-faults.inc.m stands in for IORegistryEntryCreateCFProperty under another name, which the
-# analyzer takes to return an object the caller doesn't own, so every release of one in the driver reads as an
-# over-release. check-package runs it (check 21).
+# SixtyPassthrough, sixtydump, sixtyflash, macos-calls, sixtyapitest, the latency tools, the kit, sixtysim, and the host
+# tests that build the driver's, the Api frameworks', the MIDI driver's or a tool's own source (faulttest release and
+# debug, and the flasher's and the dump tool's argument builds among them; the flasher's stand-in build, which
+# test-sixtyflash-standin.sh makes in a temporary tree, aside). A finding stops it (-analyzer-werror); a proven false
+# alarm is told so in the code, with its reason. A stand-in's leak must be found first, so a run that checks nothing
+# can't pass. check-package runs it (check 21).
 ANALYZE = $(CC) --analyze --analyzer-output text -Xanalyzer -analyzer-werror
 analyze1 = for a in arm64 x86_64; do $(ANALYZE) -arch $$a $(1) -o /dev/null || exit 1; done
 ANALYZE_KIT = $(CFLAGS) -Itools -Iplugin -Imidi -Itools/latency $(SIMDATA_INC)
@@ -398,6 +398,10 @@ analyze: $(SIMDATA_H) $(SCHEMA_H) $(KITBOXES_H)
 	@for f in $(filter-out tools/SixtyPassthrough.m midi/%,$(KIT_SRC)); do $(call analyze1,$(ANALYZE_KIT) $$f); done
 	@for f in tools/sim/sixtysim.m tools/sim/replay.m; do $(call analyze1,$(CFLAGS) -Iplugin $(SIMDATA_INC) $$f); done
 	@for t in $(ANALYZE_TESTS); do $(call analyze1,$(ANALYZE_TEST) tools/$$t.m); done
+	@$(call analyze1,$(CFLAGS) -fobjc-arc-exceptions -Iplugin tools/test-usb-faults.m)
+	@$(call analyze1,$(CFLAGS) -fobjc-arc-exceptions -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin tools/test-usb-faults.m)
+	@$(call analyze1,$(CFLAGS) -DARMFLASH_ARGS_ONLY -Itools -Iplugin tools/firmware/sixtyflash.m)
+	@$(call analyze1,$(CFLAGS) -DSIXTYDUMP_ARGS_ONLY -Itools -Iplugin tools/sixtydump.m)
 	@$(call analyze1,$(ANALYZE_TEST) -DSIXTY_DEBUG=1 $(SIMDATA_INC) tools/test-sixs.m)
 	@for f in tools/test-sim.m tools/sim/sixtysim.m; do $(call analyze1,$(ANALYZE_TEST) -DSIXTY_DEBUG=1 -DSIXTYSIM_EMBED $(SIMDATA_INC) -Itools/sim $$f); done
 	@for m in $(APICORE_MODELS); do $(call analyze1,$(ANALYZE_TEST) -DSIXTY_API_MODEL=$$m tools/test-api-core.m); done
