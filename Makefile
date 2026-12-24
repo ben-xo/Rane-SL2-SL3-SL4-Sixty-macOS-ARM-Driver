@@ -263,7 +263,7 @@ apicoretest:
 	done
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin, both slices
-LATENCY_TOOLS = rtlat sinetest chtone chrec devprobe setrate sixtydbg meters startcheck memload listencheck devlist
+LATENCY_TOOLS = rtlat sinetest chancheck chtone chrec devprobe setrate sixtydbg meters startcheck memload listencheck devlist
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 	tools/check-macos-calls.sh $^
 

@@ -1,7 +1,5 @@
-// rtlat <device> <out-ch> <in-ch> [clicks] [buffer-frames]   (device: "mixer", or a name; a channel by
-// number or by its name on the device, e.g. "Deck 1 Out L" and "Record In L")
-// Round-trip latency through a loopback, device output -> device input (on a Sixty-series mixer, through
-// a channel and the record bus, with no cable: tools/latency/README.md).
+// rtlat <device-name-substring> <out-ch> <in-ch> [clicks] [buffer-frames]
+// Round-trip latency through a physical loopback cable (device output -> device input).
 // Starts IO from cold, writes a short click on <out-ch> every 0.5 s, finds each click in <in-ch>,
 // and reports, using the HAL's own sample timestamps:
 //   hidden   = input sample where the click is found - output sample it was written at
@@ -21,7 +19,7 @@
 #define CLICK_AMP 0.5f
 
 static int g_out_ch, g_in_ch, g_nclicks;
-static double g_sr = 48000, g_interval;
+static double g_sr, g_interval;   /* the device's rate, read at the start */
 static double g_next_click = -1;            /* output sample time of the next click to write */
 static double g_click_out[MAXCLICK];        /* output sample time each click was written at */
 static int g_written;
@@ -74,13 +72,14 @@ int main(int argc, char **argv) {
     AudioObjectID d = find(argv[1]);
     if (!d) { fprintf(stderr, "device not found\n"); return 1; }
     stop_if_device_changes(d, "rtlat");   // a replug or a rate change stops it (run.h)
-    g_out_ch = (int)channel_arg(d, kAudioObjectPropertyScopeOutput, argv[2]); g_in_ch = (int)channel_arg(d, kAudioObjectPropertyScopeInput, argv[3]);
-    if (!g_out_ch || !g_in_ch) { fprintf(stderr, "no output \"%s\" or no input \"%s\" on the device\n", argv[2], argv[3]); return 2; }
+    g_out_ch = channel_arg(d, kAudioObjectPropertyScopeOutput, argv[2]);
+    g_in_ch = channel_arg(d, kAudioObjectPropertyScopeInput, argv[3]);
+    if (!g_out_ch || !g_in_ch) { fprintf(stderr, "\"%s\" is not one of the device's outputs, or \"%s\" one of its inputs (a number from 1, or its name)\n", argv[2], argv[3]); return 2; }
     g_nclicks = argc > 4 ? atoi(argv[4]) : 6; if (g_nclicks > MAXCLICK) g_nclicks = MAXCLICK;
 
     // Read the sample rate (a click every 0.5 s) and apply the IO buffer size, if given.
-    AudioObjectPropertyAddress ra = { kAudioDevicePropertyNominalSampleRate, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    UInt32 s = sizeof g_sr; AudioObjectGetPropertyData(d, &ra, 0, NULL, &s, &g_sr);
+    if ((g_sr = device_rate(d)) <= 0) { fprintf(stderr, "no sample rate\n"); return 1; }
+    UInt32 s;
     g_interval = g_sr * 0.5;
     if (argc > 5) {
         UInt32 bf = (UInt32)atoi(argv[5]);
@@ -101,13 +100,13 @@ int main(int argc, char **argv) {
     AudioDeviceIOProcID id = NULL;
     if (AudioDeviceCreateIOProcID(d, proc, NULL, &id)) { fprintf(stderr, "CreateIOProcID failed\n"); return 1; }
     AudioDeviceStart(d, id);
-    usleep((useconds_t)(secs * 1e6));
+    run_for(secs, "rtlat");   // Ctrl-C stops early and reports the clicks written so far (run.h)
     AudioDeviceStop(d, id);
     AudioDeviceDestroyIOProcID(d, id);
 
     /* noise floor from the stretch before the first click could have arrived, skipping the first
-       300 ms, where a device can still pass on what it carried before the stream (c.f. the SL boxes,
-       which take ~100 ms to leave analogue thru) */
+       300 ms: a box with analogue thru needs ~100 ms to leave it, and with a loopback cable whatever was
+       circulating through thru shows up there */
     float noise = 0;
     size_t quiet_end = (g_written > 0 && g_click_out[0] > g_in0) ? (size_t)(g_click_out[0] - g_in0) : 0;
     for (size_t i = (size_t)(0.3 * g_sr); i < quiet_end && i < g_in_len; i++) if (fabsf(g_in[i]) > noise) noise = fabsf(g_in[i]);

@@ -133,7 +133,8 @@ LOOP_IN=$(chnum in "${SL_LOOP_IN:-$LOOP_IN_CH}")
 # thru commands take: none, the panel has neither) and LOOP_SWITCH (the number of the input switch in the loop;
 # "" where the loop goes through no switch, as here). The leftmost channel, set to play USB 1-2, goes to the record
 # bus (tools/latency/README.md). LOOP_NAME is the looped channel, for results. LOOP_OUTS and LOOP_INS, the looped deck's
-# two channels each way, are "": the "loopback channels" test plays both through chancheck, which this driver hasn't got.
+# two channels each way, are "": the loop is taken as one channel, LOOP_OUT to LOOP_IN, the route #8's test kit run
+# measured, so the "loopback channels" test (chancheck) is SKIP.
 LOOP_OUTS=""
 LOOP_INS=""
 loop_describe() {

@@ -123,7 +123,7 @@ runs them in the order that needs the fewest physical steps:
    safety offset setting, and the early capture read working;
 3. with `ARGS="--loopback"`, which says the loopback is set up (the tests play clicks and a loud tone into
    it): the loopback's gain (a tone through the mixer, read on the driver's meters: no signal, or a weak one,
-   fails it; "loopback channels" is SKIP, as this driver has no `chancheck`), `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch test (with no 0x37
+   fails it; "loopback channels" is SKIP, as the loop is taken as one channel), `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch test (with no 0x37
    heartbeat sent), IO buffer sizes, the level meters, and with a debug build `dptest.sh`, the capture
    packet sizes and the `sixtydbg` fault hooks (a USB stall, errored capture packets). Then, with a debug
    build, with or without the loopback: streams stopped under stress (`stopstress.sh`);
@@ -154,16 +154,16 @@ the debug build's counters and hooks; run it again with a debug build to cover t
 
 ## Tools
 
-Each tool takes the device, its channels and its rate once, at the start; `sinetest` without the device's rate stops rather
-than assume one. `rtlat`, `sinetest`, `startcheck`,
+Each tool takes the device, its channels and its rate once, at the start; a tool without the device's rate stops rather
+than assume one. `rtlat`, `sinetest`, `chancheck`, `startcheck`,
 `meters`, `chtone` and `chrec` stop, saying so (exit status 3), if the device goes away (the mixer unplugged,
 the driver reloaded) or its rate changes while they run, rather than report what they measured after it:
 run the tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
 stops only if the device goes away. `run.h` has this, the same in all four drivers; on a mixer it is [inferred].
 
-`chrec` and `sinetest` also say how far they've got on stderr every 10 s in a terminal, and Ctrl-C (or SIGTERM) ends
-a run early, with the results so far marked "cut short" rather than nothing; their output, and `startcheck`'s, is
-line-buffered, so a pipe gets each line as it's printed. A second Ctrl-C quits at once.
+`sinetest`, `rtlat`, `chrec` and `chtone` also say how far they've got on stderr every 10 s in a terminal, and Ctrl-C (or
+SIGTERM) ends a run early, with the results so far marked "cut short" rather than nothing (`meters` and `chancheck` too);
+their output, and `startcheck`'s, is line-buffered, so a pipe gets each line as it's printed. A second Ctrl-C quits at once.
 
 | Tool | What it does | Pass |
 |---|---|---|
@@ -176,14 +176,15 @@ line-buffered, so a pipe gets each line as it's printed. A second Ctrl-C quits a
 | `driver-host.sh <bundle>` | Prints the pid of the process CoreAudio runs a HAL driver in, "Core Audio Driver (<bundle>)", e.g. `driver-host.sh SixtyDevice.driver`. A crash in the driver restarts that process, not coreaudiod, so the survival checks (`hwtest.sh`, `restartcheck.sh`) watch it. On a macOS that runs no such processes at all, it prints coreaudiod's pid (the driver is hosted there) and says so on stderr. Exits 1 if the driver has no host (it isn't loaded) | a pid |
 | `bin/startcheck <device> <out-ch> <in-ch> [runs]` | Stale audio at stream start: a stream that plays a tone, then a silent one recorded through the loopback; any signal in the silent one is the earlier stream's audio sent again when capture restarted. It fails, saying why, if a channel isn't the device's, IO doesn't start, the silent stream records too little, or the tone doesn't reach the input (no loopback between those channels) | "0 of N" |
 | `bin/sixtydbg stall <ms> \| errpkts <n> \| lose <ms> \| capdepth <n> \| caplead <n> \| playdepth <n> \| noearly 1\|0 \| reserve <n> \| oldclock 1\|0 \| fault \| relist` | Debug build only: test hooks (debug commands `0xF0`-`0xFC` through the driver's `sixh` property, never sent to the mixer) that stall the driver's USB queue, error capture packets, lose input, or switch the early capture read off; `fault` closes the mixer as after an exception in a USB call, and the next use opens it again; `relist` sets the device up again, as a new safety offset does. (The input safety offset is a setting in every build: `sixtypanel safety <ms>`.) | — |
+| `bin/chancheck <device> <out-L> <out-R> <in-count>` | Which input each of two looped-back outputs comes back on: a different tone on each for 2 s, then each one's level in every input, in dB against what was played. hwtest runs it ("loopback channels") only where two channels are looped, which they aren't here: the loop is taken as one channel | about 0 on its own input, -80 or lower elsewhere |
 | `bin/chtone <device> <seconds> <ch...>` | A 440 Hz tone on chosen output channels, the way Audio MIDI Setup's test tone plays it | heard on each channel |
 | `bin/chrec <device> <seconds> <out.wav \| ->` | Starts IO from cold and records every input channel, reporting when signal first appears and any dropouts (silence allowing the lowest mantissa bit); with `-` for the WAV it only holds a stream open, counting the frames and keeping none | no dropouts |
 | `envelope.py <wav>` | Peak level of a `chrec` recording's first channel in 100 ms windows | — |
 | `bin/devlist [uid-prefix]` | Every CoreAudio device, or those whose UID starts with the prefix: "<UID>, tab, <name>", one a line. `tools/lifecycle.sh` counts a driver's devices with it | — |
 | `bin/listencheck <device> <status-fourcc> <queue-fourcc> [seconds]` | A client that listens to the driver's status and report queue instead of polling them, and follows the device through changes of the device list: one line per notification, timed. `tools/lifecycle.sh`'s listen step runs it | — |
 | `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check, and the device's channel counts | — |
-| `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate, says whether the device is at it, and otherwise refuses (the mixers run at 48 kHz only); `try` asks the driver anyway and passes if the driver refuses | — |
-| `bin/meters <device> [seconds]` | Reads the driver's level meters (`sixm`, what the control panel shows: the model's inputs, then its outputs, as many as the device has) for a while and prints each channel's highest peak in dB. They move only while an app is streaming | — |
+| `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate it lists, asks for it (on a mixer, 48 kHz: it is already at it); one it doesn't list, it refuses (the mixers run at 48 kHz only); `try` asks anyway, and passes if the rate stays | — |
+| `bin/meters <device> [seconds] [every]` | Reads the driver's level meters (`sixm`, what the control panel shows: the model's inputs, then its outputs, as many as the device has each way) for a while and prints each channel's highest peak in dB, once at the end, or with `[every]` a line per that many seconds, with its time. Meter data of another length is an error, not silence. They move only while an app is streaming | — |
 | `logq.sh [minutes] [lines]` | The driver's log, with coreaudiod's and Audio MIDI Setup's relevant lines | — |
 
 Also in `tools/`: `install-sixty.sh` installs a driver build and restarts coreaudiod and the processes that
