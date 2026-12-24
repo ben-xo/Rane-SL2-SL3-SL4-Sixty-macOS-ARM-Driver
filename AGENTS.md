@@ -52,7 +52,7 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 | `tools/SixtyPassthrough.{h,m}` | Shared client for the driver's HID passthrough (`sixh`) |
 | `tools/sixtypanel.m` | Command-line status and MIDI settings |
 | `tools/controlpanel/` | The Sixty Control Panel app (SwiftUI, macOS 12+), and the icon the installer's background is drawn from |
-| `tools/sixtydump.m`, `tools/firmware/` | Read-only status and flash-table dump (in the package), the firmware extractor and the flasher (in the repository only: no firmware tool is in the package or the download, `PLAN.md` decision 5, check-package check 6) |
+| `tools/sixtydump.m`, `tools/firmware/` | Read-only status and flash-table dump (in the package), the firmware extractor and the flasher, `sixtyflash.m` over the ARM flasher flow it shares with the SL 4 driver (`armflash.inc.m`, `armflash.h`) (in the repository only: no firmware tool is in the package or the download, `PLAN.md` decision 5, check-package check 6) |
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
 | `tools/validate.sh` | A whole validation pass in one run (`make validate`): builds, installs, hwtest, one summary |
@@ -65,7 +65,7 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 | `.github/ISSUE_TEMPLATE/` | The issue forms: one per model, and a catch-all |
 | `tools/shared.txt` | The files other Rane drivers use too. Change one like any other file and leave this list alone (`CONTRIBUTING.md`, section 10) |
 | `tools/check-txlists.sh`, `tools/check-package.sh`, `tools/check-sim.sh` | Build checks: the transaction lists' alignment, the built package, and whether a binary holds the simulated mixer |
-| `tools/mark-old-releases.sh` | After a release, the banner on every older release's notes saying where the newest test build is (`docs/RELEASING.md`, section 5) |
+| `tools/mark-old-releases.sh` | After a release, the banner on every older release's notes saying there is a newer version and where it is (`docs/RELEASING.md`, section 5); shared by the four drivers |
 | `tools/install-sixty.sh`, `tools/restart-audio.sh` | Install a local build over an installed package; restart coreaudiod and what goes stale |
 | `Installer/` | The package builder, its scripts and pages, Rane's metadata plists, and the end-user commands and instructions: English at the top, Spanish in `Installer/Español/`, each Spanish command a wrapper that runs its English twin with `UI_LANG=es` (`docs/LOCALISATION.md`; `check-package.sh` checks the copies of the language snippet and the download's layout) |
 
@@ -81,11 +81,13 @@ target in the `Makefile` says what it builds.
   (bcdDevice `0x9900`), at once and at every power-up, until it is written again. `0x14` writes flash (erasing
   a whole sector at its first page), `0x16` ends an update and restarts the mixer, `0x1a` reconnects it under
   another product ID until it is power-cycled or sent `0x1b`. Never send them to a working mixer to "see what
-  happens". Only `sixtyflash` sends `0x14`, `0x16` and `0x17`; nothing sends `0x1a` or `0x1b`.
+  happens". Only `sixtyflash` sends `0x14`, `0x16` and `0x17` (their code is in `tools/firmware/armflash.inc.m`,
+  which `sixtydump` includes with `ARMFLASH_NO_MAIN`, leaving it out); nothing sends `0x1a` or `0x1b`.
 - **`sixtyflash` acts only when told to by name** (Ben, 2026-12-03: "flashers should need an explicit
   command! safety first!"): exactly one action, `--update`, `--check` (`--dry-run`), `--backup-only` or
   `--leave-updater`; with none it prints its usage and exits 2, before reading an image or looking for a
-  mixer. Writing needs `--update`. `make flashargstest` checks the rules on a build that touches no device.
+  mixer. Writing needs `--update`. `make flashargstest` checks the rules on a build that touches no device, and
+  `make flashstandintest` runs every other path on a stand-in.
 - **A read-only flasher action (`--check`, with `--wait`) may run with a box attached or not** (an SL box or a
   mixer): it only reads. Every other action runs only as a step in an approved run plan, and never as a test on a
   working mixer. Scripts that exercise the flasher's other paths still source
