@@ -1142,11 +1142,8 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
                 uint8_t *q = fbuf + k * pkt_bytes + (j - off[k]) * frame_bytes;
                 const float *src = buf + (size_t)(i + s) * stride;
                 /* Clip to [-1, 1] and store the float, little-endian (the Mac's byte order), as Rane's
-                   driver does; a NaN as silence (SixtyMix.h). */
-                for (int c = 0; c < nch; c++) {
-                    float v = mix_to_mixer(src[c]);
-                    memcpy(q + c * 4, &v, 4);
-                }
+                   driver does; a NaN as silence (engine/samples.h, in the format SixtyMix.h sets). */
+                for (int c = 0; c < nch; c++) sample_out(src[c], q + c * SAMPLE_BYTES);
             }
             DBG_DO(atomic_fetch_add_explicit(&dbg_dp_written, n, memory_order_relaxed));
         }
@@ -1366,43 +1363,22 @@ static void dbg_er_log(const char *what) {
 }
 #endif
 
-/* A captured sample's bits as the float a client gets: the float itself, or silence (0) if it isn't
-   finite. Every byte from the mixer reaches the input ring through here, so no NaN or infinity reaches
-   a client, whose mix one NaN would poison: not one the mixer sent (its DSP's float processing doesn't
-   clamp the capture side, so one would take an internal fault, but can't be ruled out:
-   docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"), and not the capture fill template
-   (whose every sample is CAP_FILL_MARK, a NaN, see "Early read"), should the kernel ever count bytes as written that
-   the controller didn't write. A float is finite unless its exponent bits are all ones. */
-static inline bool cap_sample_finite(uint32_t u) { return (u & 0x7F800000u) != 0x7F800000u; }
-static inline float cap_sample(uint32_t u) {
-    float v;
-    if (!cap_sample_finite(u)) return 0.0f;
-    memcpy(&v, &u, sizeof v);
-    return v;
-}
-/* The mixer's capture samples are finite [read: its DSP makes them from the converters' integers:
-   docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"]; cap_sample makes any that isn't silence. This stream's
-   live capture samples, and those that weren't finite (g_q, cap_complete): usb_stop_streaming logs an
-   error if any weren't (cap_log_assumptions). Counted in every build, at one compare and add per sample, in
-   the conversion loop (cap_frame_to_float). */
+/* A captured sample becomes the float a client gets in cap_frame_to_float and cap_frame_to_float_live
+   (engine/samples.h, in the format SixtyMix.h sets): the float itself, as Rane's driver takes it [read:
+   convertInputSamples, SIXTY-EIGHT.10.9.kext], or silence (0) if it isn't finite (its exponent bits all ones).
+   Every byte from the mixer reaches the input ring through them, so no NaN or infinity reaches a client, whose
+   mix one NaN would poison: not one the mixer sent (its DSP's float processing doesn't clamp the capture side,
+   so one would take an internal fault, but can't be ruled out: docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"),
+   and not the capture fill template (whose every sample is CAP_FILL_MARK, a NaN, see "Early read"), should the
+   kernel ever count bytes as written that the controller didn't write.
+   The mixer's capture samples are finite [read: its DSP makes them from the converters' integers:
+   docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"]. This stream's live capture samples, and those that weren't
+   finite (g_q, cap_complete): usb_stop_streaming logs an error if any weren't (cap_log_assumptions). Counted
+   in every build, at one compare and add per sample, in the conversion loop (cap_frame_to_float). */
 static uint64_t g_cap_samples, g_cap_nonfinite;
 /* This stream's playback: the samples the clients' mix held, and how many of them weren't audio (muted in
-   ProcessMix, SixtyMix.h). Added once per IO cycle on the IO thread; read at stream stop. */
+   ProcessMix, engine/samples.h). Added once per IO cycle on the IO thread; read at stream stop. */
 static _Atomic uint64_t g_mix_samples, g_mix_not_audio;
-/* One captured frame of nch channels: each sample is a 32-bit float, little-endian (the Mac's byte
-   order), full scale +-1.0, taken as it is, as Rane's driver does [read: convertInputSamples,
-   SIXTY-EIGHT.10.9.kext], except that a sample that isn't finite becomes silence (cap_sample). Returns how
-   many of its samples weren't finite (see g_cap_nonfinite). */
-static inline int cap_frame_to_float(const uint8_t *q, float *fr, int nch) {
-    int nonfinite = 0;
-    for (int c = 0; c < nch; c++) {
-        uint32_t u;
-        memcpy(&u, q + c * 4, sizeof u);
-        nonfinite += !cap_sample_finite(u);
-        fr[c] = cap_sample(u);
-    }
-    return nonfinite;
-}
 /* An assumption about the mixer's data that didn't hold this stream (every build; one line at error level,
    only if broken), in the drivers' shared template; and the clients' playback data that wasn't audio (the
    SL 4's line, from its 1.4.1). Called once the stream's completions have drained, so the counts are final. */
@@ -1415,15 +1391,6 @@ static void cap_log_assumptions(void) {
         LOG_ERR("playback: client sent %llu of %llu samples that were not audio (muted)",
                 (unsigned long long)atomic_load(&g_mix_not_audio), (unsigned long long)atomic_load(&g_mix_samples));
 }
-/* The same, from a buffer the controller may still be writing (the early reader). */
-static inline void cap_frame_to_float_live(const volatile uint8_t *q, float *fr, int nch) {
-    for (int c = 0; c < nch; c++) {
-        uint32_t u = (uint32_t)q[c * 4] | (uint32_t)q[c * 4 + 1] << 8 | (uint32_t)q[c * 4 + 2] << 16 |
-                     (uint32_t)q[c * 4 + 3] << 24;
-        fr[c] = cap_sample(u);
-    }
-}
-
 /* The capture fill mark (see "Early read"): a signalling NaN, exponent all ones, quiet bit clear,
    payload 0x25A5A5. */
 #define CAP_FILL_MARK 0xFFA5A5A5u
@@ -3357,7 +3324,7 @@ static OSStatus SIXTY_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID 
         }
 
         /* ProcessMix: the mix of all clients, before WriteMix. First silence, for this buffer, any channel
-           holding data that isn't audio (SixtyMix.h), so it reaches neither the meters nor the mixer; then the
+           holding data that isn't audio (engine/samples.h), so it reaches neither the meters nor the mixer; then the
            output meters. */
     } else if (op == kAudioServerPlugInIOOperationProcessMix) {
         if (sid == kObjStreamOut && buf) {

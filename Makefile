@@ -289,8 +289,8 @@ validate-together:
 runthrough:
 	tools/runthrough.sh $(ARGS)
 
-# mixtest: what the driver does to the clients' mix (plugin/SixtyMix.h: data that isn't audio silenced, the
-# clip to the mixer's samples), on the host: no mixer needed (tools/test-mix.c; the SL 4's, from its 1.4.1)
+# mixtest: plugin/engine/samples.h in the mixers' format (plugin/SixtyMix.h): data that isn't audio silenced, the
+# samples both ways, on the host: no mixer needed (tools/test-mix.c)
 mixtest:
 	@mkdir -p build
 	$(CC) -O2 -Wall -Werror -Iplugin tools/test-mix.c -o build/test-mix

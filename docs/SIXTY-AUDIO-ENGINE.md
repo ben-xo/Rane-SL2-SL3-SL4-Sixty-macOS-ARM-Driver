@@ -123,8 +123,8 @@ checked.
     NaN check [read]. The audio code has no reciprocal or square-root instructions [read]. It calls the
     DSP's on-chip ROM maths routines (`0x2C560` and others), which aren't in the image [unknown]. So a
     NaN or infinity on capture would take a fault inside the DSP's filters or effects: unlikely [inferred],
-    but not ruled out. The driver turns any non-finite captured sample into silence (`cap_sample`), so none
-    reaches a client.
+    but not ruled out. The driver turns any non-finite captured sample into silence (`cap_frame_to_float`), so
+    none reaches a client.
 - **Firmware fills in the stream, and the fill template.** None can match the template's mark, `0xFFA5A5A5`,
   which is a signalling NaN:
   - the FX2 zeroes its buffer memory once at start-up (Sixty-Eight FX2 `CODE:1BFC`, from `1790`) [read];
@@ -140,6 +140,12 @@ checked.
 - **The models differ in their DSP blocks:** 8 frames on the Sixty-One and Sixty-Two, 16 on the Sixty-Four
   and Sixty-Eight [read]. The Sixty-One's FPGA section isn't in Xilinx format (part unknown); the Sixty-Two
   has its own XC3S100E bitstream, the Sixty-Four and Sixty-Eight share one [read].
+
+The samples, both ways, are `plugin/engine/samples.h`, the same in the four drivers: `plugin/SixtyMix.h` sets the
+mixers' format, `SAMPLE_F32` (a 32-bit float, full scale ±1.0), and includes it. `sample_out` clips each playback
+sample to full scale (a NaN to 0) and stores the float; `cap_frame_to_float` takes each captured float as it is,
+makes one that isn't finite silence, and counts those (`g_cap_nonfinite`). The format is fixed when the driver is
+built, so the IO thread makes no call or branch for it. The capture fill mark, `CAP_FILL_MARK`, is the driver's.
 
 ## Bug catalogue
 
@@ -158,8 +164,9 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    while a tone plays; no crash. Commits `b3d240b`, `027cd42`.
 3. **A NaN or infinity on capture would reach clients.** Symptom (possible): one non-finite sample poisons a
    client's mix bus. Cause: the converters copied the bits as they were, as Rane's driver does; the mixer's
-   DSP doesn't clamp capture ("Capture samples"), and the fill template is NaNs. Fix: `cap_sample` makes any
-   non-finite sample silence in both converters, the only path from the mixer's bytes to the input ring.
+   DSP doesn't clamp capture ("Capture samples"), and the fill template is NaNs. Fix: both converters
+   (`cap_frame_to_float` and `cap_frame_to_float_live`, in `plugin/engine/samples.h`) make any non-finite sample
+   silence; they are the only path from the mixer's bytes to the input ring.
    Test: `make captest`. Commit `b2924b0`.
 4. **The driver never found a mixer.** Symptom (#5, a Sixty-Four on macOS 27.2.1): the driver loaded, the USB
    registry listed the mixer, and the driver's log had nothing after "Initialized": no device, no MIDI, no
@@ -568,3 +575,14 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    before, it was listed), and an SL 2's is left alone and not logged (with the shared arrival's first form, which logged
    any unclassified device with Rane's vendor ID, it was logged). From the SL 2's `368610a` and `f4ba315` (its entry 118).
    Not yet shown on a Sixty-series mixer.
+39. **The samples were converted by code of each driver's own.** Symptom: none: the four drivers each wrote the same
+    conversions (the SL 2's and SL 4's word for word, the SL 3's and this driver's by their formats), so a fix to one
+    reached the others only by hand. Fix: `plugin/engine/samples.h`, shared, replaces this driver's conversions:
+    `plugin/SixtyMix.h` sets `SAMPLE_FORMAT` to `SAMPLE_F32` and includes it; the driver's `cap_sample`,
+    `cap_sample_finite`, `cap_frame_to_float` and `cap_frame_to_float_live`, and `SixtyMix.h`'s `mix_to_mixer`, give way
+    to the header's `cap_frame_to_float`, `cap_frame_to_float_live` and `sample_out`, each with the same arithmetic;
+    `CAP_FILL_MARK` stays the driver's. check-package's check 19 covers `plugin/engine/*.h` too. From the SL 2's
+    `5272879` (its entry 121). Test: `make mixtest`: the mute on 10 and 8 channels, the clip, known captured floats (a
+    NaN and -Inf silence, and counted), and -1 to 1 out and back, the early reader's conversion the same; `make
+    captest`, its output unchanged. The driver's `__text` is byte-identical before and after, release and debug, both
+    slices.
