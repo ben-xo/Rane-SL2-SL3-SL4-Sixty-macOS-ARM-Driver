@@ -109,10 +109,9 @@ THRU_RE='^  Deck [0-9]+ Mode +: ANALOG THRU'   # a deck on analogue thru in the 
 USB_RE='^  Deck [0-9]+ Mode +: USB AUDIO'      # a deck on USB audio there: never printed
 VOLUME=no                           # the driver has an output volume and mute (volctl): no, the mixers have
                                     # their own
-PANEL_STREAM=no                     # the panel has a stream command (the test kit's stream), yes or no. no here,
-                                    # though sixtypanel has one: "input peaks" reads the tone on the input pair named
-                                    # as the pair it plays on (LOOP_PAIR), and this loop comes back on another (Deck 1
-                                    # Out to Record In), so it would fail on every mixer
+PANEL_STREAM=yes                    # the panel has a stream command (the test kit's stream), yes or no: "input
+                                    # peaks" plays its tone on USB playback LOOP_PAIR and reads it back on the input
+                                    # pair LOOP_PAIR_IN (loop_describe)
 PAD_BYTE=float                      # the capture sample: 32-bit float, no pad byte
 SWITCHES_REPORTED=0                 # input switches the mixer reports: none
 SWITCH_POSITIONS=""                 # their positions, as the panel reports them
@@ -132,18 +131,21 @@ chnum() {   # <in|out> <number or name>: the channel's number, or nothing if the
 LOOP_OUT=$(chnum out "${SL_LOOP_OUT:-$LOOP_CH}")
 LOOP_IN=$(chnum in "${SL_LOOP_IN:-$LOOP_IN_CH}")
 # loop_describe: LOOPBACK (the setup, named as printed on the mixer), LOUD_FIX (what to do about a gain above the
-# range; "" = nothing, accept it: the route has no switch to set), LOOP_PAIR (the pair the panel's stream and
-# thru commands take: none, the panel has no thru and its stream isn't run here, PANEL_STREAM) and LOOP_SWITCH (the
-# number of the input switch in the loop; "" where the loop goes through no switch, as here). The leftmost channel, set to play USB 1-2, goes to the record
-# bus (tools/latency/README.md). LOOP_NAME is the looped channel, for results. LOOP_OUTS and LOOP_INS, the looped deck's
-# two channels each way, are "": the loop is taken as one channel, LOOP_OUT to LOOP_IN, the route #8's test kit run
-# measured, so the "loopback channels" test (chancheck) is SKIP.
+# range; "" = nothing, accept it: the route has no switch to set), LOOP_PAIR (the USB playback pair the panel's
+# stream plays its tone on, by number: 1, channels 1-2, "Deck 1 Out" on every model), LOOP_PAIR_IN (the input pair
+# the tone comes back on, by its name's first word in the stream's lines: Record, "Record In", channels 11-12 on
+# every model, plugin/SixtyModels.h) and LOOP_SWITCH (the number of the input switch in the loop; "" where the loop
+# goes through no switch, as here). The leftmost channel, set to play USB 1-2, goes to the record bus on every model
+# (tools/latency/README.md, "The loopback"). LOOP_NAME is the looped channel, for results. LOOP_OUTS and LOOP_INS,
+# the looped deck's two channels each way, are "": the loop is taken as one channel, LOOP_OUT to LOOP_IN, the route
+# #8's test kit run measured, so the "loopback channels" test (chancheck) is SKIP.
 LOOP_OUTS=""
 LOOP_INS=""
 loop_describe() {
     LOOPBACK="the leftmost channel to the record bus: its selector on USB 1-2, its fader up, every other channel down (each model's positions: tools/latency/README.md)"
     LOUD_FIX=""
-    LOOP_PAIR=""
+    LOOP_PAIR=1
+    LOOP_PAIR_IN=Record
     LOOP_NAME="the leftmost channel"
     LOOP_SWITCH=""
 }
@@ -163,7 +165,7 @@ T_STALE=""                          # stale audio at stream start
 T_DPTEST=""                         # glitch test idle and under memory load
 T_IO_SIZES=""                       # IO buffer sizes, 7 sizes
 T_VOLUME=""                         # output volume and mute (none here)
-T_PEAKS=""                          # input peaks (none here: not run, PANEL_STREAM)
+T_PEAKS="5 s"                       # input peaks: the panel's stream, 5 s
 T_PACKETS=""                        # capture packet sizes
 T_EARLY=""                          # early capture read under a 20 ms stall
 T_FAULTS=""                         # fault hooks: a USB stall, errored capture packets
@@ -284,6 +286,8 @@ DRIVER_BIN=$DRIVER_PATH/Contents/MacOS/$DRIVER
 PANEL_LIVE=${PANEL_LIVE:-Box Rate}
 loop_describe
 LOOP_SWITCH=${LOOP_SWITCH-1}        # the input switch in the loop, where loop_describe didn't set it ("": none)
+LOOP_PAIR_IN=${LOOP_PAIR_IN:-$LOOP_PAIR}   # the input pair the loop comes back on, by its name's first word, where
+                                           # loop_describe didn't set it: LOOP_PAIR's own, as on a deck looped to itself
 # For the latency scripts hwtest runs, so none relies on its own default: the device, its driver's log
 # subsystem and bundle, and the loop.
 export SL_DEVICE="$DEV" SL_LOG_SUBSYSTEM="$SUBSYS" SL_DRIVER_BUNDLE="$DRIVER_BUNDLE" SL_LOOP_OUT=$LOOP_OUT SL_LOOP_IN=$LOOP_IN
@@ -1072,12 +1076,12 @@ if asked audio; then
     # A stream as the community test kit runs it (docs/COMMUNITY-TESTING.md): the panel's stream plays a quiet
     # tone (-30 dBFS) on the looped-back pair (LOOP_PAIR) for 5 s and prints each input pair's peak every second
     # ("   2 s  inputs (dBFS):  LEFT DECK -31.2  RIGHT DECK silent"). The pair whose name's first word is
-    # LOOP_PAIR must carry the tone in every second after the first (above -45 dBFS), and no input may be NaN.
-    # A panel without a stream command (PANEL_STREAM=no) can't run it.
+    # LOOP_PAIR_IN must carry the tone in every second after the first (above -45 dBFS), and no input may be NaN.
+    # It runs where the device block sets PANEL_STREAM=yes.
     if [ "$PANEL_STREAM" = yes ]; then
         running "input peaks, the panel's stream $(about "$T_PEAKS")"
         out=$("$PANEL" stream 5 "$LOOP_PAIR" 2>&1); rc=$?
-        peaks=$(echo "$out" | awk -v want="$LOOP_PAIR" '/^ *[0-9]+ s  inputs/ {
+        peaks=$(echo "$out" | awk -v want="$LOOP_PAIR_IN" '/^ *[0-9]+ s  inputs/ {
                 n++; m = split($0, f, "  +")
                 for (i = 1; i <= m; i++) {
                     if (f[i] !~ / (silent|NaN|-?[0-9.]+)$/ || f[i] ~ /^ *[0-9]+ s$/) continue
@@ -1094,7 +1098,7 @@ if asked audio; then
             record FAIL "input peaks" "exit $rc; $LOOP_NAME low in $low of $k s, $nan NaN; last: $(echo "$out" | tail -1)"
         fi
     else
-        record SKIP "input peaks" "the $DEV's panel has no stream command"
+        record SKIP "input peaks" "PANEL_STREAM is no in this driver's device block"
     fi
 
     # rate_tests <rate>: the loopback tests whose result depends on the rate, at that rate (already set). Each
