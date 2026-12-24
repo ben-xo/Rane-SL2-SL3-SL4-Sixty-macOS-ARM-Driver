@@ -123,7 +123,8 @@ make flash dump
   `tools/firmware/test-sixtyflash-args.sh` (`make flashargstest`) checks these rules on a build that stops
   after parsing them, so it touches no device.
 
-The package installs `sixtyflash` and `sixtydump` in `/usr/local/bin`. `sixtyflash` reads the image from
+`sixtyflash` is built in this repository (`make flash`) and is not in the package or the download (`PLAN.md`,
+decision 5); the package installs `sixtydump` in `/usr/local/bin`. `sixtyflash` reads the image from
 `/Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware` (where `sixty-firmware-install.sh` puts it), or from
 `--firmware PATH` (the image, or a folder holding it). It needs no root. A running mixer is reached through
 this project's HAL driver, so the driver must be installed; stop any audio on the mixer and quit Serato
