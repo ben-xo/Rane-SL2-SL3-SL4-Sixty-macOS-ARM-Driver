@@ -608,3 +608,16 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
     that is open connects it if it wasn't, and does nothing if it was (on the code before, both FAIL). The "new device while
     the old one is open" case now tests the comparison (its two IDs differ). From the SL 2's `9503329` (its entry 123). Not
     yet shown on a Sixty-series mixer.
+41. **A mixer unplugged during a relist: the HAL was told the device left a second time.** Symptom: [read; no case seen on a
+    mixer] a mixer unplugged within the half second a relist takes (`relist_device`: after a connect where the HAL had read
+    another input safety offset, as on a USB 2 controller; after the offset's setting changes; or after the mixer restarts
+    while streaming, entry 35) had the HAL sent a second DeviceList change, and an IsAlive change for a device it had
+    already dropped (the "object is not valid" case `notify_device_list_changed` avoids, entry 34); the log said "Device set
+    up again" for a device that wasn't. Cause: the relist's delayed block told the HAL unconditionally. Fix (shared, in
+    `plugin/engine/lifecycle.inc.m`): the block ends with `hal_sync()`, which tells the HAL only if the listing changed
+    (and applies the input safety offset when it lists the device, so the block's own `in_safety_apply` goes), and logs
+    "set up again" only if the device is listed. The driver's own part is unchanged. Test: `make faulttest`: a mixer
+    unplugged during a relist, the HAL told once, as the relist takes the device out (on the code before, twice: FAIL); and
+    a mixer that restarts while streaming, the device out at once and back half a second later, its clients counted from
+    zero (passes on the code before too: coverage for entry 35's removal half, which its own test couldn't reach). From
+    the SL 2's `4786f76` (its entry 124). Not yet shown on a Sixty-series mixer.
