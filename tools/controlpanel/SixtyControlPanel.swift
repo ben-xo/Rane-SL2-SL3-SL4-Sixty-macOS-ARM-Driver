@@ -9,7 +9,7 @@
 //   'sixm'  the peak level of each input and output channel since the last read
 //   'sixi'  the input safety offset setting, in microseconds (set with nothing streaming)
 //   'sixc'  the model's MIDI settings: read a SixtyMidiSettingsBlock, write a SixtyMidiSettingsWrite naming
-//           the one field that changes (plugin/SixtyStatus.h)
+//           the one field that changes (plugin/SixtyMidiSettings.h)
 // What tells the models apart (names, channel names, USB ports, the settings it has) comes from plugin/SixtyModels.h, through
 // SixtyControlPanel-Bridging.h. The mixers run at 48 kHz only, have no thru, and have their own faders and
 // master level, so the panel has no rate control, no thru switches and no volume.
@@ -421,7 +421,7 @@ final class PanelModel: ObservableObject {
                 lostAt: s.in_lost_at == 0 ? nil : Date(timeIntervalSince1970: TimeInterval(s.in_lost_at))),
             midi: SixtyDriver.midiSettings(dev, pid: model.pid),
             simulated: s.simulated != 0,
-            replay: s.simulated == UInt32(SIXTY_SIMULATED_REPLAY))))
+            replay: s.simulated == UInt32(RANE_SIMULATED_REPLAY))))
     }
 
     /// The input counts climb with every IO cycle input is late, many times a second under load. Each change would redraw

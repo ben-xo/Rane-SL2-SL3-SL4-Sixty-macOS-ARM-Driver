@@ -17,7 +17,7 @@
  *   'sixh'  write a 64-byte HID command; the next read returns the box's reply
  *   'sixs'  read the driver's status (RaneStatusPacket, plugin/RaneStatus.h)
  *   'sixq'  read this process's queued unsolicited reports (the box's 0x40 0x43 0x46 0x49)
- *   'sixc'  read and set this model's MIDI channel and beat-clock settings (SixtyMidiSettingsBlock, SixtyMidiSettingsWrite: SixtyStatus.h)
+ *   'sixc'  read and set this model's MIDI channel and beat-clock settings (SixtyMidiSettingsBlock, SixtyMidiSettingsWrite: SixtyMidiSettings.h)
  * Without the plug-in there is no path to the box: every call that needs it returns "not connected".
  * Beneath the exports, the handles, the driver's device and status, the commands, the events (IOKit's
  * and the driver's notifications: nothing is polled) and the connect sequence are the Api core the four
@@ -140,8 +140,9 @@ enum {
                                     RHApi.h, RH_SYSEX_COMMAND_SET_CONTROL_PT] */
 };
 
-/* The driver's status ('sixs', plugin/RaneStatus.h, which SixtyStatus.h includes with the MIDI settings), and the mixers' table */
-#include "SixtyStatus.h"
+/* The driver's status ('sixs', plugin/RaneStatus.h), its MIDI settings ('sixc', plugin/SixtyMidiSettings.h), and the mixers' table */
+#include "RaneStatus.h"
+#include "SixtyMidiSettings.h"
 #include "SixtyModels.h"
 
 /* Rane's API types, as its RHApi.h declares them (sizes from Rane's copies of them) */

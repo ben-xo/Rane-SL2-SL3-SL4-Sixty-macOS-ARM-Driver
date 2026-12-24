@@ -50,7 +50,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "SixtyModels.h"
-#include "SixtyStatus.h"
+#include "RaneStatus.h"
+#include "SixtyMidiSettings.h"
 #include "hidi.h"
 #include "ump.h"
 #include "transport.h"
@@ -147,7 +148,7 @@ static void port_adopt(int i, MIDIDeviceRef dev) {
    tester's results (docs/SIMULATOR.md), so no app takes it for a mixer. The caller releases it. */
 static CFStringRef port_name(int i, uint32_t simulated) {
     return CFStringCreateWithFormat(NULL, NULL, CFSTR("%s%s"), kSixtyModels[i].midi_name,
-                                    simulated == SIXTY_SIMULATED_REPLAY ? " (SIMULATED REPLAY)" : simulated ? " (SIMULATED)" : "");
+                                    simulated == RANE_SIMULATED_REPLAY ? " (SIMULATED REPLAY)" : simulated ? " (SIMULATED)" : "");
 }
 
 /* Make model i's device, as Rane's plug-in makes it, and save it in the MIDI setup. */

@@ -1,24 +1,15 @@
 /*
- * SixtyStatus.h — the Sixty-series driver's own parts of what it tells its clients, for the driver
- * (plugin/SixtyDevice.m), SixtyApi, sixtypanel, the MIDI driver, the kit and the control panel (C structs,
- * so Swift sees the same layout the driver writes): the values of the status's `simulated`, and the MIDI
- * settings ('sixc'). The status packet itself ('sixs') is the one the four Rane drivers share,
- * RaneStatusPacket (plugin/RaneStatus.h), included here: on the Sixty its phono, thru, ext_power and
- * overload are always 0 (the mixers have none of them), box_rate is 48000 (their only rate), model_pid is
- * the model the driver drives (plugin/SixtyModels.h: the attached mixer's, kept after it goes), and a
- * client takes that model's channel counts from the model table.
+ * SixtyMidiSettings.h — the Sixty-series driver's MIDI settings ('sixc'): the one definition, used by the
+ * driver (plugin/SixtyDevice.m), SixtyApi, sixtypanel, the MIDI driver, the kit and the control panel (C
+ * structs, so Swift sees the same layout the driver writes). The driver's status ('sixs') is the packet the
+ * four Rane drivers share, RaneStatusPacket (plugin/RaneStatus.h): on the Sixty its phono, thru, ext_power
+ * and overload are always 0 (the mixers have none of them), box_rate is 48000 (their only rate), model_pid is
+ * the model the driver drives (plugin/SixtyModels.h: the attached mixer's, kept after it goes), and a client
+ * takes that model's channel counts from the model table.
  */
-#ifndef SIXTY_STATUS_H
-#define SIXTY_STATUS_H
-#include <stddef.h>
+#ifndef SIXTY_MIDI_SETTINGS_H
+#define SIXTY_MIDI_SETTINGS_H
 #include <stdint.h>
-#include "RaneStatus.h"
-
-/* The status's simulated: not 0 = no mixer: a debug build's simulator stands in for one (sixtysim,
-   docs/SIMULATOR.md), and everything in the status is canned: SIXTY_SIMULATED, or SIXTY_SIMULATED_REPLAY
-   while it replays a tester's results (sixtysim replay); 0 = a mixer. */
-#define SIXTY_SIMULATED        1
-#define SIXTY_SIMULATED_REPLAY 2
 
 /* The MIDI settings ('sixc'): which MIDI channels the mixer's messages use, and whether MIDI beat clock
    passes each way. They are the host's, not the mixer's: Rane's kexts keep them in memory, store what a

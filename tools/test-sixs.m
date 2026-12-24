@@ -32,7 +32,7 @@
  *     included);
  *   - the device presents the zip's model and facts (the version, build stamp, port, other port, port speed,
  *     boot device, hub depth), and the summary says which facts are the results' and which the facts file's;
- *   - it is marked: named " (SIMULATED REPLAY)", the status's simulated SIXTY_SIMULATED_REPLAY;
+ *   - it is marked: named " (SIMULATED REPLAY)", the status's simulated RANE_SIMULATED_REPLAY;
  *   - its reports reach 'sixq' in order, with their relative times (at 40x) within a tolerance, none dropped;
  *   - the capture is the zip's clips, frame for frame;
  *   - a zip with a home path, a user name and a computer's name planted is taken with them scrubbed or not
@@ -349,7 +349,7 @@ static void check_replay(void) {
     CHECK(replay_on(r, speed, false), "the replay didn't come on");
     CHECK([device_name() isEqual:@"SIXTY-EIGHT (SIMULATED REPLAY)"], "the replay is named %s", device_name().UTF8String);
     RaneStatusPacket st = status();
-    CHECK(st.simulated == SIXTY_SIMULATED_REPLAY && st.model_pid == 0x0004, "the status's simulated is %u, not SIXTY_SIMULATED_REPLAY", st.simulated);
+    CHECK(st.simulated == RANE_SIMULATED_REPLAY && st.model_pid == 0x0004, "the status's simulated is %u, not RANE_SIMULATED_REPLAY", st.simulated);
     CHECK(st.version_maj == 1 && st.version_min == 23 && st.port_a == 2 && st.port_b == 1 && st.usb_link == 1 && st.hub_depth == 1,
           "the status hasn't the results' facts: firmware %u.%02u, port %u/%u, link %u, hubs %u", st.version_maj, st.version_min, st.port_a,
           st.port_b, st.usb_link, st.hub_depth);
@@ -414,7 +414,7 @@ static void check_replay(void) {
           [device_name() isEqual:@"SIXTY-EIGHT (SIMULATED)"], "replay-off didn't bring back the plain simulator (%s)", device_name().UTF8String);
     st = status();
     const SixtyModel *m68 = sixty_model_for_pid(0x0004);
-    CHECK(st.simulated == SIXTY_SIMULATED && st.version_maj == m68->fw_maj && st.version_min == m68->fw_min && st.port_a == 1 && st.hub_depth == 0 &&
+    CHECK(st.simulated == RANE_SIMULATED && st.version_maj == m68->fw_maj && st.version_min == m68->fw_min && st.port_a == 1 && st.hub_depth == 0 &&
           query(0x01, q) && !memcmp(q + 7, kSimdataBuildStamp, 4), "after replay-off the facts aren't the facts file's");
     CHECK(![fm fileExistsAtPath:cache_dir()], "the replay's cache is still there after replay off");
 

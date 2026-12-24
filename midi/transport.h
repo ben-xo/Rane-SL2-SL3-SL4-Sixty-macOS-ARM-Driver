@@ -9,13 +9,14 @@
 #define SIXTY_MIDI_TRANSPORT_H
 #include <stdbool.h>
 #include <stdint.h>
-#include "SixtyStatus.h"
+#include "RaneStatus.h"
+#include "SixtyMidiSettings.h"
 
 /* What the transport tells the driver. Every call comes on the transport's own serial queue, in order. */
 typedef struct {
     /* The mixer with this product ID is now reachable (present) or not. One mixer at a time is. simulated:
-       its status's simulated, not 0 while a debug driver's simulator stands in for it (SIXTY_SIMULATED, or
-       SIXTY_SIMULATED_REPLAY while it replays a tester's results; docs/SIMULATOR.md). */
+       its status's simulated, not 0 while a debug driver's simulator stands in for it (RANE_SIMULATED, or
+       RANE_SIMULATED_REPLAY while it replays a tester's results; docs/SIMULATOR.md). */
     void (*present)(int pid, bool present, uint32_t simulated);
     /* A Hidi message from it: the bytes of one 0x40 report ([5] is len, [6..] the bytes), with the
        host time it was read at. */

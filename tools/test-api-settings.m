@@ -26,7 +26,8 @@
 #import <Foundation/Foundation.h>
 #import <CoreAudio/CoreAudio.h>
 #import <IOKit/IOKitLib.h>
-#include "SixtyStatus.h"
+#include "RaneStatus.h"
+#include "SixtyMidiSettings.h"
 
 /* The stand-in driver: one device, the model's, open (its status), answering 0x13 and 0x45 as a mixer running its
    firmware on port A with no other computer; its 'sixc' is g_block; no reports queued. The listeners added and not

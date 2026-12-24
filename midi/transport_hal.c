@@ -170,7 +170,7 @@ static void tp_attach(AudioObjectID dev, int pid, uint32_t sim) {
     g_tp_sim = sim;
     g_tp_found = g_tp_missed_logged = false;
     os_log(tp_log(), "%{public}s: MIDI online%{public}s", sixty_model_for_pid(pid)->midi_name,
-           sim == SIXTY_SIMULATED_REPLAY ? " (SIMULATED REPLAY)" : sim ? " (SIMULATED)" : "");
+           sim == RANE_SIMULATED_REPLAY ? " (SIMULATED REPLAY)" : sim ? " (SIMULATED)" : "");
     g_tp_cb.present(pid, true, sim);
     tp_read_settings(true);
 }

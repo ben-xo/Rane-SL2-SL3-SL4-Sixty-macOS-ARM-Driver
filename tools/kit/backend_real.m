@@ -182,7 +182,7 @@ static NSString *strprop(AudioObjectID d, AudioObjectPropertySelector sel) {
     IONotificationPortRef _pmPort;
     io_object_t _pmNotifier;
     BOOL _simMixer;                 /* the driver's status has said simulated (simulatedMixer) */
-    BOOL _replayMixer;              /* ... and SIXTY_SIMULATED_REPLAY (replayMixer) */
+    BOOL _replayMixer;              /* ... and RANE_SIMULATED_REPLAY (replayMixer) */
     const KitBox *_box;             /* the box the run tests: its driver's log, host and diagnostic */
     NSTask *_panelTask;             /* the box's panel, run in the background (panelStart:), and its output's file */
     NSString *_panelOut;
@@ -450,7 +450,7 @@ static BOOL box_pid(const KitBox *b, int pid) {
     memcpy(st, CFDataGetBytePtr(d), (size_t)(n < (CFIndex)sizeof *st ? n : (CFIndex)sizeof *st));
     CFRelease(d);
     if (st->simulated) _simMixer = YES;
-    if (st->simulated == SIXTY_SIMULATED_REPLAY) _replayMixer = YES;
+    if (st->simulated == RANE_SIMULATED_REPLAY) _replayMixer = YES;
     return YES;
 }
 

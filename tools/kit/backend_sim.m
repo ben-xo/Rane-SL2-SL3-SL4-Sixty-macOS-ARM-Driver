@@ -125,12 +125,12 @@
 
 - (BOOL)isSimulation { return YES; }
 - (BOOL)simulatedMixer { return _driverSim != 0; }
-- (BOOL)replayMixer { return _driverSim == SIXTY_SIMULATED_REPLAY; }
+- (BOOL)replayMixer { return _driverSim == RANE_SIMULATED_REPLAY; }
 
 /* A name as the driver gives it: with " (SIMULATED)" when standing in for its simulator, " (SIMULATED REPLAY)"
    for a replay. */
 - (NSString *)named:(const char *)name {
-    return [NSString stringWithFormat:@"%s%@", name, _driverSim == SIXTY_SIMULATED_REPLAY ? @" (SIMULATED REPLAY)" : _driverSim ? @" (SIMULATED)" : @""];
+    return [NSString stringWithFormat:@"%s%@", name, _driverSim == RANE_SIMULATED_REPLAY ? @" (SIMULATED REPLAY)" : _driverSim ? @" (SIMULATED)" : @""];
 }
 - (double)now { return _t; }
 
@@ -245,7 +245,7 @@
    knob|switch <name> <v>, button <name> (pressed and released). The leftmost fader opens the loopback, as the
    simulator's loop_route does. */
 - (BOOL)simulatorMove:(NSArray<NSString *> *)args {
-    if (!_driverSim || _driverSim == SIXTY_SIMULATED_REPLAY || !args.count) return NO;
+    if (!_driverSim || _driverSim == RANE_SIMULATED_REPLAY || !args.count) return NO;
     NSString *cmd = args[0], *name = nil;
     int v = -1;
     if ([cmd isEqual:@"fader"] && args.count == 3) { name = [@"fader" stringByAppendingString:args[1]]; v = args[2].intValue; }

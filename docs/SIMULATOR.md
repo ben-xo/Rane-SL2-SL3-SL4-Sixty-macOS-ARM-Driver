@@ -231,7 +231,7 @@ that:
 
 **Marked.** A replay is still the simulator, and marked REPLAY as well: the audio device is named "*model*
 (SIMULATED REPLAY)", and so is the MIDI device ("*Rane's name* (SIMULATED REPLAY)"); the status's `simulated` is
-`SIXTY_SIMULATED_REPLAY` (2, where the plain simulator's is 1), so every client that shows the simulator's banner
+`RANE_SIMULATED_REPLAY` (2, where the plain simulator's is 1), so every client that shows the simulator's banner
 shows it (`sixtypanel status`'s says it is a replay, the control panel's reads "SIMULATED MIXER: REPLAY"), and
 `tools/hwtest.sh` refuses it; `sixtysim status` says it is a replay. The test kit stamps a run against it SIMULATED
 REPLAY in every file name, file and record (`docs/KIT-RESULTS.md`), and `ingest.py` refuses its zip even with

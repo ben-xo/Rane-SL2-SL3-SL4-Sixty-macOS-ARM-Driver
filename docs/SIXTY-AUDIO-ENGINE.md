@@ -76,8 +76,8 @@ every driver has where the SL 2's are, then, from byte 136, the shared layout's 
 (`model_pid`), whether the simulator stands in (`simulated`), and the USB registry entry ID of the device the driver
 has open (`dev_regid`, 0 for none). A client reads those only in a packet that long with that mark (the MIDI driver
 checks both). On the mixers `phono`, `thru`, `ext_power` and `overload` stay 0, and the model's channel counts come
-from the model table (`plugin/SixtyModels.h`); the status's `simulated` values and the MIDI settings (`'sixc'`) are the
-Sixty's own, in `plugin/SixtyStatus.h`.
+from the model table (`plugin/SixtyModels.h`); `simulated` is `RANE_SIMULATED`, or `RANE_SIMULATED_REPLAY` for a
+replay. The MIDI settings (`'sixc'`) are the Sixty's own, in `plugin/SixtyMidiSettings.h`.
 
 Facts are marked [read] (from Rane's drivers, Api frameworks or firmware, or Serato DJ Pro 2.5.5, with the binary
 and address), [measured] (with the report and its test configuration), [inferred] or [unknown]. What has been

@@ -521,7 +521,7 @@ The layout mirrors the SL 4's, with the device name changed and model-specific f
 |---|---|---|
 | `plugin/SixtyDevice.m` | The HAL driver | `plugin/SL4Device.m` |
 | `plugin/SixtyModels.h` | The per-model table: PIDs, channel counts, packet sizes, names | (constants in `SL4Device.m`) |
-| `plugin/RaneStatus.h`, `plugin/SixtyStatus.h` | The status packet, one layout in the four drivers, and the Sixty's own: the status's `simulated` values and the MIDI settings; shared with every client | `plugin/RaneStatus.h` (`plugin/SL4Status.h` before it) |
+| `plugin/RaneStatus.h`, `plugin/SixtyMidiSettings.h` | The status packet, one layout in the four drivers, and the Sixty's own MIDI settings; shared with every client | `plugin/RaneStatus.h` (`plugin/SL4Status.h` before it) |
 | `plugin/Device-Info.plist` | The driver bundle's `Info.plist` | same |
 | `tools/SixtyApi.m`, `tools/RaneApiCore.inc.m` | The three Api frameworks, from one source, on the Api core the four drivers share | `tools/SL4Api.m`, `tools/RaneApiCore.inc.m` |
 | `tools/SixtyPassthrough.{h,m}` | The passthrough client | `tools/SL4Passthrough.{h,m}` |

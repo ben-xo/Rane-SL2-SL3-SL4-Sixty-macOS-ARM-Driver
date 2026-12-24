@@ -24,7 +24,8 @@
 #import <IOKit/usb/IOUSBHostFamilyDefinitions.h>
 #import "SixtyPassthrough.h"
 #include <ctype.h>
-#include "SixtyStatus.h"   /* the driver's status packet ('sixs', plugin/RaneStatus.h) and MIDI settings ('sixc') */
+#include "RaneStatus.h"          /* the driver's status packet ('sixs') */
+#include "SixtyMidiSettings.h"   /* its MIDI settings ('sixc') */
 
 #ifndef SIXTY_VERSION
 #error "SIXTY_VERSION is set by the Makefile, from VERSION"
@@ -172,7 +173,7 @@ static void print_status(AudioObjectID dev, const SixtyModel *m) {
         printf("%s==================================================\n", warn_on());
         printf("  SIMULATED MIXER: no mixer is attached. A debug\n");
         printf("  driver's simulator stands in for one (sixtysim):\n");
-        if (s.simulated == SIXTY_SIMULATED_REPLAY) {
+        if (s.simulated == RANE_SIMULATED_REPLAY) {
             printf("  a REPLAY of a tester's results (sixtysim replay\n");
             printf("  status says what is theirs).\n");
         }

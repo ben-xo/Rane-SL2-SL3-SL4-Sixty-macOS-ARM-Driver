@@ -436,8 +436,8 @@ int main(int argc, char **argv) {
             for (NSString *x in [t componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) if (x.length) [w addObject:x];
             kit_set_leave_out(w);
         }
-        else if (!strcmp(a, "--driver-simulator")) driverSim = SIXTY_SIMULATED;
-        else if (!strcmp(a, "--driver-replay")) driverSim = SIXTY_SIMULATED_REPLAY;
+        else if (!strcmp(a, "--driver-simulator")) driverSim = RANE_SIMULATED;
+        else if (!strcmp(a, "--driver-replay")) driverSim = RANE_SIMULATED_REPLAY;
         else { help(stderr); return 2; }
     }
     if ((answers || driverSim) && !simulate) { fprintf(stderr, "sixtykit: --answers, --driver-simulator and --driver-replay need --simulate\n"); return 2; }

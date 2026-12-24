@@ -13,7 +13,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "SixtyStatus.h"
+#include "SixtyMidiSettings.h"
 
 /* The most MIDI bytes one Hidi message holds. A 64-byte HID report is [0] opcode, [1..4] tag, [5]
    length, [6..63] the bytes: 58 of them. Rane's header says the same (RH_MAX_HIDI_MESSAGE_LENGTH 58),

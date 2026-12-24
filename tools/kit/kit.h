@@ -15,7 +15,8 @@
 #import <Foundation/Foundation.h>
 #include <CoreAudio/CoreAudio.h>
 #include "SixtyModels.h"
-#include "SixtyStatus.h"
+#include "RaneStatus.h"
+#include "SixtyMidiSettings.h"
 
 #define KIT_REPORT_LEN     64
 #define KIT_SCHEMA_VERSION 1
@@ -182,7 +183,7 @@ double kit_gate_wait(void);
    sixtysim drives): the run goes on, with nothing measured, and is stamped SIMULATED throughout (kit.m). Once
    seen, for the rest of the run. */
 - (BOOL)simulatedMixer;
-/* ... replaying another run's results (its status says SIXTY_SIMULATED_REPLAY: sixtysim replay): the run is
+/* ... replaying another run's results (its status says RANE_SIMULATED_REPLAY: sixtysim replay): the run is
    stamped SIMULATED REPLAY throughout instead. Once seen, for the rest of the run. */
 - (BOOL)replayMixer;
 /* A debug driver's simulated mixer (simulatedMixer): move one of its controls as sixtysim does, with sixtysim's own
@@ -302,8 +303,8 @@ double kit_gate_wait(void);
 /* The real backend, for the box a run tests (its driver's log, host process and diagnostic come from its table). */
 id<KitBackend> kit_real_backend(const KitBox *box);
 /* driverSim: the kit's simulation stands in for a debug driver's simulated mixer as well (for make kittest's
-   check of the stamping): the status's simulated it gives, 0 for none, SIXTY_SIMULATED (its names carry
-   " (SIMULATED)") or SIXTY_SIMULATED_REPLAY (" (SIMULATED REPLAY)"). */
+   check of the stamping): the status's simulated it gives, 0 for none, RANE_SIMULATED (its names carry
+   " (SIMULATED)") or RANE_SIMULATED_REPLAY (" (SIMULATED REPLAY)"). */
 id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers, uint32_t driverSim);
 /* The simulation of a box whose table gives its own (its sim, backend_sim_box.m); kit_sim_backend returns it for such a
    box. */

@@ -41,7 +41,8 @@
 #include <pthread.h>
 #include <os/log.h>
 #include <os/lock.h>
-#include "SixtyStatus.h"
+#include "RaneStatus.h"
+#include "SixtyMidiSettings.h"
 #include "SixtyMix.h"
 #include "SixtyModels.h"
 #include <stdatomic.h>
@@ -82,7 +83,7 @@
                                           12 + 8 or 12 + 10) */
 #define kSixtyPropInSafety    'sixi'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
 #define kSixtyPropMidiSettings 'sixc'  /* CFDataRef: read a SixtyMidiSettingsBlock, write a SixtyMidiSettingsWrite
-                                          (SixtyStatus.h): the attached model's MIDI channels and beat clock */
+                                          (SixtyMidiSettings.h): the attached model's MIDI channels and beat clock */
 
 /* The box's HID protocol (docs/SIXTY-COMMANDS.md). Every command and reply is one 64-byte report:
    [0] = command, [1..4] = tag (echoed in the reply), [5..] = arguments / results. The box's USB chip
@@ -243,7 +244,7 @@ static OSStatus sim_do_io(UInt32 op, AudioObjectID sid, UInt32 frames, const Aud
 static CFDictionaryRef sim_status_copy(void);
 static OSStatus sim_command(CFPropertyListRef plist);
 static const char *sim_name_mark(void);   /* " (SIMULATED)", or " (SIMULATED REPLAY)" for a replay */
-static uint32_t sim_status_mark(void);    /* the status's simulated: SIXTY_SIMULATED or SIXTY_SIMULATED_REPLAY */
+static uint32_t sim_status_mark(void);    /* the status's simulated: RANE_SIMULATED or RANE_SIMULATED_REPLAY */
 #endif
 
 static AudioServerPlugInHostRef g_host = NULL;
@@ -379,7 +380,7 @@ static void in_safety_save(void) {
     g_host->WriteToStorage(g_host, IN_SAFETY_STORAGE_KEY, n);
     CFRelease(n);
 }
-/* The MIDI settings ('sixc', SixtyStatus.h): one set per model, as each model had its own kext, kept for
+/* The MIDI settings ('sixc', SixtyMidiSettings.h): one set per model, as each model had its own kext, kept for
    clients, which read and set them, in the plug-in's storage (under "midi settings <model>") so they
    survive restarts. A set value is kept as given, as Rane's kexts keep it. */
 static os_unfair_lock g_midi_lock = OS_UNFAIR_LOCK_INIT;

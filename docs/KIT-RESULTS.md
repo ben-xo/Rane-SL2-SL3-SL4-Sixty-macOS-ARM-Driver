@@ -42,7 +42,7 @@ the capture under `"capture"`, a WAV file's comment); `summary.txt`'s first line
 below, `simulated` is `true`, `config.simulator` gives the stamp, and every record's notes start with it.
 
 **A run against a replay** of another run's results in that simulator (`sixtysim replay`, `docs/SIMULATOR.md`: the
-status's `simulated` is `SIXTY_SIMULATED_REPLAY`) is stamped both ways: the folder and zip are
+status's `simulated` is `RANE_SIMULATED_REPLAY`) is stamped both ways: the folder and zip are
 `rane-sixty-results-SIMULATED-REPLAY-<model>-<date>`, every other file's name starts `SIMULATED-REPLAY-`, and the
 stamp everywhere above starts `SIMULATED REPLAY:`. Its config holds the replayed run's facts (its firmware, its
 port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` refuses to replay it.
