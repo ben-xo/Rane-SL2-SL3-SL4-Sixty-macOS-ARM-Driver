@@ -82,6 +82,7 @@ dev_sections() {
     section "Rane's MIDI plug-ins (SYS-08)" probe_sys08
 }
 
+# shellcheck disable=SC2329  # called by name, through section()
 probe_channels() {
     if [ -x "$TOOLS/$PANEL_NAME" ]; then "$TOOLS/$PANEL_NAME" channels 2>&1; else printf '%s: not installed\n' "$PANEL_NAME"; fi
 }
@@ -90,6 +91,7 @@ probe_channels() {
 probe_dump() {
     if [ -x "$TOOLS/sixtydump" ]; then "$TOOLS/sixtydump" 2>&1; else printf 'sixtydump: not installed\n'; fi
 }
+# shellcheck disable=SC2329  # called by name, through section()
 print_dump() { printf '%s\n' "$DUMP"; }
 
 # The firmware, from sixtydump's output ($DUMP): the mixer's line (model, product ID, bcdDevice: running firmware
@@ -97,6 +99,7 @@ print_dump() { printf '%s\n' "$DUMP"; }
 # Rane's last for the model. 0x01 is the one version query the mixers have: the USB (FX2), DSP and FPGA code are
 # sections of the same image [read: docs/SIXTY-COMMANDS.md]. sixtydump reads it through the driver, so before the
 # driver is installed only the registry's bcdDevice is known.
+# shellcheck disable=SC2329  # called by name, through section()
 probe_firmware() {
     local lines bcd
     lines=$(printf '%s\n' "$DUMP" | grep -E '^[A-Za-z-]+ +1cc5:|^firmware version|^updater version' || true)
@@ -112,19 +115,21 @@ probe_firmware() {
 
 # The driver's audio and MIDI devices: names, rate, channels, latency and safety offsets; endpoints and
 # whether online; the Mac's other devices only counted. The kit sends the mixer nothing for this.
+# shellcheck disable=SC2329  # called by name, through section()
 probe_devices() {
     if [ -x "$KIT" ]; then "$KIT" --probe 2>&1 | grep -v 'unique_id'; else printf 'sixtykit: not beside the diagnostic\n'; fi
 }
 
 # SYS-08: can MIDIServer load Rane's x86_64-only MIDI plug-ins? Their architectures and MIDIServer's, whether
 # CoreMIDI lists a Rane Sixty device (only with the kit beside it), and MIDIServer's log lines that name one.
+# shellcheck disable=SC2329  # called by name, through section()
 probe_sys08() {
     local p n found=0 ms
     for n in SixtyOneMidiDriver SixtyTwoMidiDriver SixtyFourMidiDriver SixtyEightMidiDriver; do
         p="/Library/Audio/MIDI Drivers/$n.plugin/Contents/MacOS/$n"
         if [ -f "$p" ]; then printf '%s.plugin: %s\n' "$n" "$(lipo -archs "$p" 2>/dev/null)"; found=1; fi
     done
-    [ $found = 1 ] || printf "Rane's MIDI plug-ins: none installed\n"
+    [ "$found" = 1 ] || printf "Rane's MIDI plug-ins: none installed\n"
     ms=$(find /System/Library/Frameworks/CoreMIDI.framework -name MIDIServer -type f 2>/dev/null | head -1)
     printf 'midiserver: %s\n' "${ms:+$(lipo -archs "$ms" 2>/dev/null)}"
     if [ -x "$KIT" ]; then
@@ -160,6 +165,7 @@ TOOLS=/usr/local/bin
 
 # ---------------------------------------------------------------------------- the probes
 
+# shellcheck disable=SC2329  # called by name, through section()
 probe_mac() {
     printf 'macos: %s (%s)\n' "$(sw_vers -productVersion 2>/dev/null)" "$(sw_vers -buildVersion 2>/dev/null)"
     if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then printf 'arch: Apple silicon\n'; else printf 'arch: Intel\n'; fi
@@ -167,6 +173,7 @@ probe_mac() {
 }
 
 # This driver's files, and Rane's own components for the box (what the package's preinstall removes).
+# shellcheck disable=SC2329  # called by name, through section()
 probe_installed() {
     local p
     if [ -f "$DRIVER_PLIST" ]; then
@@ -187,6 +194,7 @@ probe_installed() {
 # The box and its interfaces, from the USB registry (read only), the listed keys only. The serial becomes
 # SERIAL_ALL or other. Each is asked for by its modern name and by its older one, with the class of what came back: on an
 # Intel Mac the older name gives a separate entry, which the driver can't open.
+# shellcheck disable=SC2329  # called by name, through section()
 probe_usb() {
     local cls
     for cls in IOUSBHostDevice IOUSBHostInterface IOUSBDevice IOUSBInterface; do
@@ -219,7 +227,9 @@ probe_usb() {
 # the registry shows it. On macOS 12 to 15 the plane has the legacy classes: the box and its hubs are AppleUSBDevice,
 # and the Mac's ports a root hub (AppleUSBRootHubDevice) named after its controller ("AppleUSBEHCI Root Hub
 # Simulation"), so the controller is that name.
+# shellcheck disable=SC2329  # called by the probes, which section() calls by name
 usb_tree() { ioreg -p IOUSB -l -w0 2>/dev/null; }
+# shellcheck disable=SC2329  # called by name, through section()
 probe_usb_path() {
     usb_tree | awk -v ids="$USB_ID_ALL" -v unit="$UNIT" -v dev="$DEV" '
         BEGIN { k = split(ids, w, /[ \t]+/); for (i = 1; i < k; i += 2) want[w[i] " " w[i + 1]] = 1 }
@@ -268,6 +278,7 @@ probe_usb_path() {
     return 0
 }
 
+# shellcheck disable=SC2329  # called by name, through section()
 probe_panel() {
     if [ -x "$TOOLS/$PANEL_NAME" ]; then
         "$TOOLS/$PANEL_NAME" --version 2>&1
@@ -282,7 +293,9 @@ probe_panel() {
 
 # The process that hosts the driver, and for how long: on macOS 27 its own, "Core Audio Driver (<bundle>)", earlier
 # coreaudiod. Other drivers' hosts are only counted.
+# shellcheck disable=SC2329  # called by the probes, which section() calls by name
 processes() { ps -axo pid=,etime=,comm= 2>/dev/null; }
+# shellcheck disable=SC2329  # called by name, through section()
 probe_host() {
     processes | awk -v host="Core Audio Driver ($DRIVER_BUNDLE)" '
         length($0) >= length(host) && substr($0, length($0) - length(host) + 1) == host { printf "driver_host: %s, pid %s, running for %s\n", host, $1, $2; own = 1; next }
@@ -307,6 +320,7 @@ syslog() {
 DRIVER_LINES=
 driver_lines() { syslog "subsystem == \"$SUBSYS\""; }
 
+# shellcheck disable=SC2329  # called by name, through section()
 probe_log() { printf '%s\n' "$DRIVER_LINES" | tail -n 3000; }
 
 # What the driver's host logged of its own, beyond the driver's log: its errors and faults, its lines about USB and
@@ -315,6 +329,7 @@ probe_log() { printf '%s\n' "$DRIVER_LINES" | tail -n 3000; }
 # be a refusal that names one. When coreaudiod hosts the driver, only lines that name the driver are kept, as
 # coreaudiod serves every device. Refusals are looked for only where they come from, the kernel and sandboxd: asking
 # every process's messages for them takes minutes.
+# shellcheck disable=SC2329  # called by name, through section()
 probe_host_log() {
     local tag="\\[${SUBSYS//./\\.}" own cad pids pred="" refused="" p
     # The host's process, as the log names it: "com.apple.audio.Core-Audio-Driver-Service.helper[pid:tid]" on
@@ -328,12 +343,12 @@ probe_host_log() {
             printf 'no host process found in the driver'"'"'s log\n'
         return 0
     fi
-    printf 'host pids: %s\n' "$(printf '%s ' $pids)"
+    printf 'host pids: %s\n' "$(printf '%s\n' "$pids" | tr '\n' ' ')"
     for p in $pids; do
         pred="$pred${pred:+ OR }(processID == $p AND subsystem != \"$SUBSYS\" AND (messageType >= 16 OR eventMessage CONTAINS[c] \"usb\" OR eventMessage CONTAINS[c] \"iokit\" OR eventMessage CONTAINS[c] \"ioservice\"))"
         refused="$refused${refused:+ OR }eventMessage CONTAINS \"($p)\""
     done
-    syslog "$pred OR ((processID == 0 OR process == \"sandboxd\") AND eventMessage CONTAINS \"Sandbox\" AND ($refused))" | awk -v cad=" $(printf '%s ' $cad)" -v names="$(printf '%s|%s|%s|%s' "$DRIVER" "$DEV" "$SUBSYS" "$LOG_TAG" | tr '[:upper:]' '[:lower:]')" '
+    syslog "$pred OR ((processID == 0 OR process == \"sandboxd\") AND eventMessage CONTAINS \"Sandbox\" AND ($refused))" | awk -v cad=" $(printf '%s\n' "$cad" | tr '\n' ' ')" -v names="$(printf '%s|%s|%s|%s' "$DRIVER" "$DEV" "$SUBSYS" "$LOG_TAG" | tr '[:upper:]' '[:lower:]')" '
         BEGIN { k = split(names, name, "|") }
         /^\(the system log/ { print; next }
         /Sandbox: (com\.apple\.audio|Core ?Audio|coreaudiod)/ { print; next }
@@ -353,7 +368,9 @@ probe_host_log() {
 SERATO_ID=com.serato.seratodj
 SERATO_EXE="Serato DJ Pro"
 SERATO_DIRS=("/Applications" "$HOME/Applications")
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_info() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_copies() {
     local a
     { mdfind "kMDItemCFBundleIdentifier == '$SERATO_ID'" 2>/dev/null
@@ -364,6 +381,7 @@ serato_copies() {
     done
     return 0
 }
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_running() {
     local p a
     for p in $(pgrep -x "$SERATO_EXE" 2>/dev/null); do
@@ -373,25 +391,29 @@ serato_running() {
     done
     return 1
 }
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_pick() {   # <serato_copies' lines> <version>: that version's copy, one in an Applications folder first
     printf '%s\n' "$1" | awk -F'\t' -v v="$2" -v h="$HOME/Applications/" '$1 == v {
         if (index($2, "/Applications/") == 1 || index($2, h) == 1) { print $2; f = 1; exit } if (o == "") o = $2 }
         END { if (!f && o != "") print o }'
 }
+# shellcheck disable=SC2329  # one of the Serato helpers the kit, the diagnostic and validate share, the same in each; not every copy calls every one
 serato_from() {   # <path> <en|es>: "from Applications" (/Applications, ~/Applications), else "from <its folder>"
     local d; d=$(dirname "$1")
     case $d in "$HOME"/*) d="~${d#"$HOME"}" ;; esac
+    # shellcheck disable=SC2088  # the path as no_home writes it: ~ is text here
     case $d in /Applications | "~/Applications") if [ "$2" = es ]; then echo "desde Aplicaciones"; else echo "from Applications"; fi ;;
         *) if [ "$2" = es ]; then echo "desde $d"; else echo "from $d"; fi ;; esac
 }
 # Every copy of Serato DJ Pro, its version and where it is (the home folder as ~).
+# shellcheck disable=SC2329  # called by name, through section()
 probe_serato() {
     local v a n=0
     while IFS=$'\t' read -r v a; do
         case $a in "$HOME"/*) a="~${a#"$HOME"}" ;; esac
         printf 'serato_dj_pro: %s at %s\n' "${v:-version not known}" "$a"; n=$((n + 1))
     done < <(serato_copies)
-    [ $n -gt 0 ] || printf 'serato_dj_pro: not installed\n'
+    [ "$n" -gt 0 ] || printf 'serato_dj_pro: not installed\n'
 }
 
 # What must never reach the report: the home folder, user and host names, the Mac's serial and UUID.
