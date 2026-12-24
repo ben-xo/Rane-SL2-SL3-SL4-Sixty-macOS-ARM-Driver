@@ -37,6 +37,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - When a USB device is removed, the driver tells whether it was the mixer it has open by the device's registry entry ID, as the SL 3 driver does, rather than by asking for the open device under the driver's lock: a removal is no longer held up while the HAL is using the mixer (bug catalogue entry 29).
 
 ### Fixed
+- With a mixer attached that the driver can't open (macOS refuses it, or another app holds it), the Api frameworks wait the 2 s for it once for each time it is plugged in, not on every call: a client such as Serato DJ Pro 2.5.5 had stalled 2 s a call (bug catalogue entry 45).
 - The Api frameworks (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi) call none of a handle's callbacks once its close has returned: one closed while another handle's callback ran could still have had its own called after, which a client freeing what its callback uses on close (on quitting, say) would crash on (bug catalogue entry 44).
 - A mixer that restarts is connected again even when a USB error closed its old device before that device was gone; it had stayed closed, its MIDI not taken, until an app started audio or sent it a command (bug catalogue entry 43).
 - A mixer that restarts no longer has the driver's check a while after connecting, or after a wake, send commands to its old device in the moment before that device is gone, which delayed the new device's open by each command's timeout (bug catalogue entry 42).

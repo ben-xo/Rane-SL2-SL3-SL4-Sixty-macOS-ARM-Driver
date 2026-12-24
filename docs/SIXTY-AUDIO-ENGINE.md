@@ -662,3 +662,16 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
     block of its own on the queue, so nothing of its own changes; its `RH_close` (and `RH61_close`, `RH62_close`) is
     `close_handle`. Test: `make apicoretest`: a handle closed while another's callback runs gets none of its callbacks
     once its close has returned (on the core before, FAIL). From the SL 2's `2e158c8` (its entry 133).
+45. **With a mixer attached that the driver never opened, every Api call waited 2 s.** Symptom: [read; no case seen on a
+    mixer] if the driver can't open an attached mixer running its firmware (macOS refuses the open, or something else holds
+    the device), every Api call that needs the mixer (`hid_request`, `is_connected`, `RH_get_buffer_millisecs`, and the
+    MIDI-setting calls: Serato's `driver_timer` and `get_usb_port_status` among them) waited the full 2 s for it before
+    returning 12: a client calling on its main thread would stall 2 s a call for as long as the mixer stayed so. Cause:
+    `ready_hal_device` waits up to `READY_WAIT_MS` for the driver to open a mixer that has just arrived (Serato sends its
+    hardware check about 25 ms after the mixer appears), and nothing remembered that the wait for this same arrival had
+    already timed out. Fix (shared, in `tools/RaneApiCore.inc.m`): `usb_registry_entry` gives the mixer's registry entry
+    ID (`in_usb_registry` is it not 0, and `static inline`, as `SixtyApi.m` doesn't call it); the entry whose wait timed
+    out is kept (`g_ready_timed_out`), calls for the same arrival return at once, and a new arrival (a new entry ID) is
+    waited for again. A mixer in its firmware updater (bcdDevice 0x9900) was never waited for (`BCD_RUNNING`). Test:
+    `make apicoretest`: a mixer the driver doesn't open is waited for once (2 s), not again for the same arrival, and again
+    for a new one (on the core before, FAIL). From the SL 2's `0b4b7fb` and `1b582f9` (its entry 135).
