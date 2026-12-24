@@ -3,6 +3,8 @@
 // covers), and the Sixty's own cases (make faulttest, which builds it twice, release and debug). Needs no mixer, and opens
 // none. Its own cases:
 //   - the settle step for an earlier connection sends nothing;
+//   - the settle step asks who is on the mixer's USB ports, so the status follows a computer on the other port that came
+//     or went unreported;
 //   - what a device is: another model is another, an SL 2 beside the mixer is nothing (left alone, not logged), and a
 //     mixer in a state the driver doesn't know is logged once;
 //   - the box table: plugin/SixtyModels.h's rows, each mixer named by its product, no loader version, every USB device
@@ -50,6 +52,19 @@ static void box_cases(void) {
     cmds_sent = 0;
     settle_box("test", old_gen);
     check(cmds_sent == 0, "the mixer's settle step for an earlier connection sends nothing", "");
+    unplug();
+
+    // A computer that comes to or goes from the mixer's other USB port with no report reaching this Mac (its 0x49 or 0x46
+    // dropped while the reports were off): the settle step asks who is on the ports (0x45), and the status follows.
+    throw_at = "";
+    box_again();
+    other_port = true;
+    settle_box("test", atomic_load(&g_conn_gen));
+    bool came_seen = status_now().port_b != 0;
+    other_port = false;
+    settle_box("test", atomic_load(&g_conn_gen));
+    bool went_seen = status_now().port_b == 0;
+    check(came_seen && went_seen, "a computer coming to and going from the other port unreported: the settle step sees both", "");
     unplug();
 
     // What a device is goes by its model as well as its bcdDevice: another model is another model; a device that isn't a

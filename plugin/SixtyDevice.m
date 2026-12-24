@@ -2354,17 +2354,43 @@ static void box_connected(bool routed) { rate_at_connect(); }
 static void box_leaving(void) { }
 static void box_left(void) { }
 
+/* Ask the mixer who is on its USB ports (0x45, a read), up to tries times, and note it in the status, as
+   refresh_hw_status does at connect. True if it answered; *other: a computer is on the other port. A computer that came
+   to or went from the other port while this Mac's reports were off (its 0x49 or 0x46 dropped by the mixer) is noticed
+   here, and one gone is handled as if the 0x46 had come (other_computer_left). The SL drivers' ports_ask (their
+   engine/deck.inc.m). Every model's firmware has 0x45 [read: each FX2 HID dispatch table, in docs/SIXTY-COMMANDS.md,
+   "Commands on the firmware path"]; the Sixty-One, with one port, answers port A and nobody on the other [inferred]; a
+   mixer that doesn't answer leaves the status as it was. */
+static bool ports_ask(int tries, bool *other) {
+    uint8_t r[HID_REPORT_LEN];
+    bool said = false;
+    for (int i = 0; i < tries && !said; i++) said = hid_cmd(CMD_PORT_STATUS, NULL, 0, r, NULL);
+    if (!said) return false;
+    uint8_t me = r[5] ? 2 : 1;
+    ST_LOCK();
+    bool was = g_st.port_b != 0;
+    g_st.port_a = me; g_st.port_b = r[6] ? (uint8_t)(3 - me) : 0;
+    ST_UNLOCK();
+    *other = r[6] != 0;
+    if (was && !*other) other_computer_left();
+    return true;
+}
+
 /* The settle check on the mixers: the reports can be off again after connect_box has enabled them [inferred] (c.f.
    the SL 4, which loses what the driver set at connect at both [measured on an SL 4]), so they are enabled again,
    streaming or not, on the mixer open now (settle_check doesn't open one, and it may have closed since), and only for
-   the connection the check is for (gen: another may have started since settle_check looked). The rate's check
-   (rate_reconcile) has nothing to do on a mixer, which has one rate. This is the SL drivers' shared settle_box (their
+   the connection the check is for (gen: another may have started since settle_check looked). While they were off, a
+   computer could come to or go from the other USB port with no report, so the check then asks who is on the ports
+   (ports_ask): after the reports are on, so a change after its answer is reported. The rate's check (rate_reconcile)
+   has nothing to do on a mixer, which has one rate. This is the SL drivers' shared settle_box (their
    engine/deck.inc.m) with no decks to put back and no state dump to ask for. */
 static void settle_box(const char *why, uint32_t gen) {
     pthread_mutex_lock(&g_mutex);
     if (atomic_load(&g_hw_connected) && gen == atomic_load(&g_conn_gen)) {
         rate_reconcile(why);
         reports_on();
+        bool other;
+        ports_ask(1, &other);
     }
     pthread_mutex_unlock(&g_mutex);
 }

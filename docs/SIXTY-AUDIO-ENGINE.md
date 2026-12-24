@@ -30,7 +30,8 @@ The engine's sections that are the same in the four Rane drivers are files in `p
   the device up again for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`,
   `on_power`, `relist_device`), and watching for it (`start_hotplug_monitor`, `start_power_monitor`, and the start's
   device log, `usb_log_visible`, which ends ", in its loader" for a mixer in its firmware updater), followed in the driver by the Sixty's own part of it (`box_arrivals_held`,
-  `box_before_open`, `box_connected`, `box_leaving`, `box_left`, `settle_box`). A removal knows the device the driver has open by its registry entry
+  `box_before_open`, `box_connected`, `box_leaving`, `box_left`, and `settle_box`, which turns the reports on again and
+  then asks who is on the USB ports, `ports_ask`). A removal knows the device the driver has open by its registry entry
   ID (`g_dev_regid`, set when the device is opened and cleared when it closes), which a terminated service still has,
   so it needs no lock. A box attached but not running its firmware is one state in the shared code: listed in boot
   mode, never routed, settle-checked or streamed from. It is recognised from USB before the box is opened (`svc_kind`
@@ -675,3 +676,22 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
     waited for again. A mixer in its firmware updater (bcdDevice 0x9900) was never waited for (`BCD_RUNNING`). Test:
     `make apicoretest`: a mixer the driver doesn't open is waited for once (2 s), not again for the same arrival, and again
     for a new one (on the core before, FAIL). From the SL 2's `0b4b7fb` and `1b582f9` (its entry 135).
+46. **The status could say a computer was on the mixer's other USB port when it had gone, or none when one had come.**
+    Symptom: [read; no case seen on a mixer] the status's `port_b` (the Sixty Control Panel's "Other port", `sixtypanel
+    status`'s "Other Port") is set by `0x45` at connect (`refresh_hw_status`), and then only by the mixer's reports of a
+    computer coming to the other port (`0x49`) or going (`0x46`, `port_report`). The mixer sends its reports only while
+    they are on (`0x36`) [read, for its `0x43`: `docs/OPEN-QUESTIONS.md`, PORT-04], and doesn't send later what it would
+    have reported while they were off [inferred]. A computer that came or went then stayed unseen until the mixer was
+    connected again: in the moment between the connect's `0x45` and its `0x36`; if the mixer turned them off as it
+    finished starting up (START-04: not on #8's Sixty-Four with its power on; switching it on wasn't tried); or across a
+    sleep, if the mixer dropped a report it couldn't send (SYS-04: #8's reports came back after a wake, with no computer
+    coming or going meanwhile) [inferred]. The Api frameworks weren't affected: they ask `0x45` at connect and at every
+    `RH_get_usb_port_status`, as Rane's do [read: SixtyTwoApi `_RH_get_usb_port_status`, `0x21a5`]. Cause: nothing in
+    the driver asked `0x45` after the connect. Fix: the settle check (`settle_box`, 2 s after connecting and 4 s after a
+    wake) asks it once more (`ports_ask`, the SL drivers' own, from their `engine/deck.inc.m`), after turning the
+    reports on, so a change after its answer is reported; a computer gone is handled as its `0x46` would be
+    (`other_computer_left`, which does nothing on a mixer). `0x45` is a read, safe on a running mixer
+    (`docs/SIXTY-COMMANDS.md`, "Safety"), every model's firmware has it [read: each FX2 HID dispatch table], and a mixer
+    that doesn't answer leaves the status as it was. Test: `make faulttest`: a computer coming to and going from the
+    other port with no report is seen by the settle step (on the code before, FAIL). From the SL 2's `a5a7165` (its
+    entry 131), which does the same for the SL 4. Not yet shown on a Sixty-series mixer.
