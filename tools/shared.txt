@@ -55,6 +55,11 @@ tools/latency/devprobe.c                           whole    83e588b85a56744407a9
 tools/latency/logq.sh                              whole    0a666045f37d02b3ed4711789b4b6a73 all
 tools/firmware/rane-attached.sh                    whole    641c47c3077eacfb548991795939ef92 all
 tools/firmware/test-rane-attached.sh               whole    b240865cf924aac810b5fd075689bc44 all
+tools/firmware/armflash.h                          whole    694726892834e1bd2c002929ee8145b8 sl4,sixty
+tools/firmware/armflash.inc.m                      whole    4a1fd3cce8c1166797e4ff229eaf22f9 sl4,sixty
+tools/firmware/test-armflash-standin.h             whole    dc9651dfbfccf80b78cfd4e70c0f23e8 sl4,sixty
+tools/firmware/test-armflash-standin.inc.m         whole    ed4a62e5968af8c64629a969c2c64cd5 sl4,sixty
+tools/firmware/test-BOXflash-standin.sh            body     3ab0f4f11c2d8ef413c8d9f13199f73a sl4,sixty
 tools/check-kernel-buffers.sh                      whole    008a2a9f09841260f46d8ca885a4264b all
 tools/latency/volctl.c                             whole    44a3b30c3234007e50cf0edddfee48be sl2,sl3,sl4
 tools/latency/rtlat.c                              whole    0faa646690fc2ad76d172450522a8e08 sl2,sl3,sl4
@@ -118,6 +123,7 @@ keys tools/validate.sh all AT_BOX_AFTER_MIN AT_BOX_FOR_MIN EXTRA_CHECKS LOOP_AT 
 keys tools/hwtest.sh all API_ARGS API_NAMES APITEST AT_BOX_AFTER_MIN_DEBUG AT_BOX_AFTER_MIN_RELEASE AT_BOX_TAKES BOX_RATE_FIELD DBG dev_box_tests() dev_loop_tests() dev_phys_tests() dev_thru_skip() FLASH_COMPARES FLASH_HINT FLASH_NOBOX FW_NOT_RUNNING FW_RESTORE_HINT LIVE_READ LOG_ASSUMPTION LOG_DISCONNECT_STOP LOG_ROUTED LOG_WOKE LOOP_CH loop_describe() LOOP_GAIN_RANGE LOOP_NAME MODEL NCH_IN NCH_OUT NDECKS_THRU NOT_TESTABLE_RE PAD_BYTE PANEL_STREAM RATE_CONTROL RATE_SWITCH RATE_SWITCH_WHERE RATES switch_back() switch_flip() switch_label() switch_name() switch_pos() SWITCH_POSITIONS SWITCHES_REPORTED T_DPTEST T_EARLY T_FAULTS T_FWCHECK T_IO_SIZES T_PACKETS T_PEAKS T_RATETHRU T_READS T_RESTARTS T_STALE T_STOPS T_VOLUME THRU_RE USB_RE usb_socket() VOLUME
 keys tools/kit/BOXkit.sh sl2,sl3,sl4 CONNECT_EN CONNECT_ES device_auto() device_config() device_guided() device_special() NEEDS NO_BOX_STEPS NOT_ASKED Q_HOST Q_MAC Q_PAD Q_STREAM Q_TONE Q_USB serato_more() SERATO_DECKS_EN SERATO_DECKS_ES TONE_EN TONE_ES TONE_PAIR WAIT_S
 keys tools/kit/BOXdiag.sh sl2,sl3,sl4 OURS RANES
+keys tools/firmware/test-BOXflash-standin.sh sl4,sixty ALT_PID AN_ANY ANY BOX_VER CHECK_IMAGE DUMP_TOOL HAL_NAME IMAGE_KIND IMG_VER LEAVE_ASIDE MODEL MODEL_ARG MODEL_PID NEW_VER NSEC OLD_VER OTHER_ARG OTHER_MODEL OTHER_PID OTHER_VER QUERIES USB_DEVICES
 keys Installer/Install.command all banner() closing() notice()
 keys Installer/Uninstall.command all leftovers()
 keys Installer/Control-Panel.command all banner()

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * A stand-in for <IOUSBHost/IOUSBHost.h>, for tools/firmware/test-sixtyflash-standin.sh, which copies it into a
- * framework folder of its own (IOUSBHost.framework/Headers/IOUSBHost.h) and puts that first on the framework search
- * path when it builds sixtyflash. It declares only what sixtyflash.m uses of IOUSBHost, under class names of its own,
- * and test-sixtyflash-standin.m implements it: the build doesn't link IOUSBHost, so the flasher's updater code, which
- * opens a mixer in its firmware updater directly, reaches the stand-in mixer and no device.
+ * A stand-in for <IOUSBHost/IOUSBHost.h>, for the ARM-family flasher's stand-in test, shared by sl4flash and
+ * sixtyflash (tools/firmware/test-<flasher>-standin.sh), which copies it into a framework folder of its own
+ * (IOUSBHost.framework/Headers/IOUSBHost.h) and puts that first on the framework search path when it builds the flasher.
+ * It declares only what tools/firmware/armflash.inc.m uses of IOUSBHost, under class names of its own, and
+ * test-armflash-standin.inc.m implements it: the build doesn't link IOUSBHost, so the flasher's updater code, which
+ * opens a box in its firmware updater directly, reaches the stand-in box and no device.
  */
 #import <Foundation/Foundation.h>
 #import <IOKit/IOKitLib.h>

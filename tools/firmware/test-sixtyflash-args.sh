@@ -1,6 +1,6 @@
 #!/bin/bash
 # test-sixtyflash-args.sh: sixtyflash's argument rules, tested on a build that stops once the arguments are
-# parsed (-DSIXTYFLASH_ARGS_ONLY), so no image is read and no device is looked for: safe with a mixer or any
+# parsed (-DARMFLASH_ARGS_ONLY), so no image is read and no device is looked for: safe with a mixer or any
 # other box attached (review lens 40). Run by `make flashargstest`.
 # - No action, two actions, --force with anything but --update, --yes with --check or --backup-only, an
 #   IMAGE without --check, and unknown arguments: a usage error (exit 2) that names the actions, before
@@ -12,7 +12,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-clang -fobjc-arc -O0 -DSIXTYFLASH_ARGS_ONLY -DSIXTY_VERSION=\"args-test\" -I"$ROOT/tools" -I"$ROOT/plugin" \
+clang -fobjc-arc -O0 -DARMFLASH_ARGS_ONLY -DSIXTY_VERSION=\"args-test\" -I"$ROOT/tools" -I"$ROOT/plugin" \
     -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost \
     "$ROOT/tools/firmware/sixtyflash.m" "$ROOT/tools/SixtyPassthrough.m" -o "$T/sixtyflash" || { echo "FAIL: build"; exit 1; }
 

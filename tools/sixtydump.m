@@ -32,9 +32,9 @@
  * It sends nothing else. In particular it never sends the commands that write the flash, end an
  * update or start one (0x14, 0x16, 0x17), nor those that change the mixer's USB identity (0x1a,
  * 0x1b): only the flasher sends those, and the flasher's code for them isn't built into sixtydump
- * (SIXTYFLASH_NO_MAIN). Build: make dump.
+ * (ARMFLASH_NO_MAIN). Build: make dump.
  */
-#define SIXTYFLASH_NO_MAIN
+#define ARMFLASH_NO_MAIN
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-function"
 #include "firmware/sixtyflash.m"   /* the models, the image, finding the mixer, the updater's transport */
@@ -42,7 +42,8 @@
 
 /* A running mixer, through the driver's device for its model: the read-only queries, printed. */
 static int dump_running(const flash_model_t *m, const image_t *im) {
-    AudioObjectID hal = find_driver_device(m);
+    int other = 0;
+    AudioObjectID hal = dev_find(m, &other);
     if (hal == kAudioObjectUnknown) { printf("the Sixty-series driver has no device for the %s (is it installed and loaded?)\n", m->name); return 1; }
     uint8_t req[SIXTY_REPORT] = { SIXTY_CMD_VERSION }, reply[SIXTY_REPORT];
     if (!sixh_command(hal, req, reply)) { printf("the mixer doesn't answer its version (0x01) through the driver\n"); return 1; }
@@ -146,7 +147,7 @@ static void help(void) {
 
 int main(int argc, char **argv) {
   @autoreleasepool {
-    if (!models_consistent()) { printf("sixtydump: its model table doesn't match plugin/SixtyModels.h (a build error); not running\n"); return 1; }
+    if (!family_consistent()) { printf("sixtydump: its model table doesn't match plugin/SixtyModels.h or its own header bytes (a build error); not running\n"); return 1; }
     /* The arguments: --help and --version first, whatever else is given; nothing below runs until they are valid. */
     const char *image = NULL, *save = NULL;
     for (int i = 1; i < argc; i++) {
