@@ -96,7 +96,7 @@ measured on a mixer is in `PLAN.md`, "Measured so far". Firmware addresses are i
 | Volume | none in the driver: the mixers have their own volume controls | Ben, 2026-12-03 |
 | Clock domain | `'RAN6'`, so a mixer and an SL box on one Mac aren't taken for one clock | bug catalogue entry 1 |
 | Early-read fill template | one constant signalling NaN, `0xFFA5A5A5`, in every 4-byte slot, compared byte by byte (c.f. the SL 2's `0xFF` low-byte mark) | "Capture samples" below; the comment at "Early read" in the code |
-| Unsolicited reports | `'sixq'` has a listener: the MIDI driver, told when reports arrive by the engine's `prop_notify` (shared with the SL drivers, which also tell of `'sixs'`; nothing listens there yet): one notification per burst, sent from a queue of its own, never the USB queue | the MIDI driver passes the mixer's controls on as they move (`PLAN.md`, section 6); the Api frameworks still poll |
+| Unsolicited reports | `'sixq'` has listeners: the MIDI driver and the Api frameworks, told when reports arrive by the engine's `prop_notify` (shared with the SL drivers; it tells of `'sixs'` too, which the Api frameworks also listen to): one notification per burst, sent from a queue of its own, never the USB queue | the MIDI driver passes the mixer's controls on as they move (`PLAN.md`, section 6); the Api frameworks poll nothing (`tools/RaneApiCore.inc.m`) |
 
 ## Channel names are Serato's, not the panel's
 
@@ -707,3 +707,27 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
     that doesn't answer leaves the status as it was. Test: `make faulttest`: a computer coming to and going from the
     other port with no report is seen by the settle step (on the code before, FAIL). From the SL 2's `a5a7165` (its
     entry 131), which does the same for the SL 4. Not yet shown on a Sixty-series mixer.
+47. **One failed status read told the Api frameworks' clients the mixer had gone; a reply a little late gave them no
+    port.** Symptom: [read; no case seen on a mixer] the Api core polled the driver every 15 ms and took any poll that
+    didn't find the mixer open (the status read failing once, the device list changing, coreaudiod restarting, the
+    driver closing and opening the mixer again, a model take-over's relist) for the mixer gone: every client got
+    `{0, 0}`, then a fresh connect, as if it had been unplugged; and a `0x45` unanswered at connect gave `{0, 0}` for
+    good. Serato DJ Pro 2.5.5 takes `{0, 0}` as the mixer gone. Cause: "gone" came from the driver's status, not from
+    the USB device; Rane's libraries say it only when IOKit says the device has gone [read: their monitor thread's
+    IOKit notifications]. Fix (shared, in `tools/RaneApiCore.inc.m`): no polling. IOKit's notifications for the mixer's
+    USB device (arrival; removal, the only "gone", and only for the device the clients were told of, by its registry
+    entry ID, which the status carries: `dev_regid`); the driver tells the HAL when its queue or status changes
+    (`prop_notify`), and the core listens to both and to the device list, moving its listeners to the device as the
+    list changes and reading the queue as it does. Every event is handled on the core's queue (`EVENT_Q_BLOCK`). The
+    connect sequence runs once for each device the driver opens, asked again for a command without a reply, up to 10
+    times 100 ms apart; a different device open first says "gone" for the old one. `SixtyApi.m`'s MIDI settings, which
+    each poll read, have a listener of their own that moves with the core's (`EXTRA_LISTEN`): read at the connect and
+    on a new device and only noted there, their sets passed on as the driver tells of them (its `prop_notify` for
+    `'sixc'`). The debug driver's simulator, with no USB device, gives each session its own `dev_regid`, so the
+    frameworks connect to it; they hear "gone" only as the next session's device opens. Test: `make apicoretest` (each
+    model): a failed status read and a reopen of the same device tell nothing; only the told device's removal is
+    "gone"; a restart's new device first gives `{0, 0}` then its port; the listeners follow a list change and read what
+    was queued; `0x45` asked again, and `{0, 0}` after 10; a handle closed in the `{0, 0}` callback from IOKit doesn't
+    deadlock; nothing asked with no handle open. `make apisettest`: the MIDI settings' sets through `'sixc'`
+    notifications, and none passed on from a device-list change. From the SL 2's `5c678bc` (its entry 136), with
+    `fe9f53b` (`EXTRA_LISTEN`) and `d845080` (its test). Not yet shown on a Sixty-series mixer or with Serato.

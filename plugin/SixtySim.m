@@ -159,6 +159,11 @@ static bool sim_rp(uint32_t bit) { return (atomic_load_explicit(&g_sim_rp_have, 
 /* The marking the driver shows: the device's name after the model's, and the status's simulated. */
 static const char *sim_name_mark(void) { return sim_rp(SIM_RP_ON) ? " (SIMULATED REPLAY)" : " (SIMULATED)"; }
 static uint32_t sim_status_mark(void) { return sim_rp(SIM_RP_ON) ? SIXTY_SIMULATED_REPLAY : SIXTY_SIMULATED; }
+/* The status's dev_regid while it stands in: there is no USB device, so the session's number, with the top bit set, far
+   above the registry entry IDs macOS gives. The Api frameworks connect once to each device they are told is open, so
+   they connect to each session as to a new mixer; with no USB device to go, they hear "gone" ({0, 0}) only as the next
+   session's device opens. */
+static uint64_t sim_dev_regid(void) { return (UINT64_C(1) << 63) | atomic_load(&g_sim_session); }
 
 /* ============================================================================
  * The mixer's reports

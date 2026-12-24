@@ -256,7 +256,11 @@ The simulator stands in at the USB pipe, so it shows the driver's own code and i
 - **the handshake's real answer**, which only the Sixty-Four's firmware can give, and Serato DJ Pro's acceptance
   of anything;
 - **sleep and replug**: `sixtysim off` and `on` stand in for an unplug and replug, but not the mixer's own
-  behaviour at either, nor a Mac's sleep.
+  behaviour at either, nor a Mac's sleep;
+- **the Api frameworks' "gone"**: they tell their clients `{0, 0}` only when IOKit removes the mixer's USB device, which
+  the simulator hasn't got. `sixtysim off` tells them nothing; each session has a USB registry entry ID of its own in
+  the status (`dev_regid`, with its top bit set), so the next `sixtysim on` brings `{0, 0}` for the old one, then the
+  new one's port status.
 
 ## Release safety
 

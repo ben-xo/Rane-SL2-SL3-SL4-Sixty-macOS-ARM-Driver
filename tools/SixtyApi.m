@@ -19,9 +19,10 @@
  *   'sixq'  read this process's queued unsolicited reports (the box's 0x40 0x43 0x46 0x49)
  *   'sixc'  read and set this model's MIDI channel and beat-clock settings (SixtyMidiSettingsBlock, SixtyMidiSettingsWrite: SixtyStatus.h)
  * Without the plug-in there is no path to the box: every call that needs it returns "not connected".
- * Beneath the exports, the handles, the driver's device and status, the commands, the polling and the
- * connect sequence are the Api core the four Rane drivers share (tools/RaneApiCore.inc.m); this file
- * keeps the exports, Rane's types, the report dispatch and the MIDI settings.
+ * Beneath the exports, the handles, the driver's device and status, the commands, the events (IOKit's
+ * and the driver's notifications: nothing is polled) and the connect sequence are the Api core the four
+ * Rane drivers share (tools/RaneApiCore.inc.m); this file keeps the exports, Rane's types, the report
+ * dispatch and the MIDI settings.
  *
  * Serato DJ Pro 2.5.5 looks up five functions in the Sixty-One's and the Sixty-Two's framework:
  * open, close, driver_timer, get_usb_port_status and get_driver_version, with its prefix (it never
@@ -191,7 +192,7 @@ typedef void (*port_cb_t)(RH_usb_port_status_t *);
 typedef void (*midi_cb_t)(RH_midi_ch_data_t *);
 typedef void (*clock_cb_t)(MP26_midi_beat_clock_data_t *);
 
-/* The shared core (tools/RaneApiCore.inc.m): handles, the driver's device and status, commands, polling, the connect
+/* The shared core (tools/RaneApiCore.inc.m): handles, the driver's device and status, commands, its events, the connect
    sequence. Rane's Sixty frameworks ask the box whether it is a boot device (0x13) when it connects, and report {0, 0}
    when that fails or is refused [read: HandleDeviceConnected, SixtyTwoApi 2.0.0b3 at 0x6f44, the reply's opcode
    checked at 0x6f83; SixtyOneApi at 0x6854, SIXTY-EIGHTApi at 0x674c, the same code]: CMD_BOOT_DEVICE. The device UID
@@ -204,7 +205,7 @@ typedef void (*clock_cb_t)(MP26_midi_beat_clock_data_t *);
 #define DEVICE_UID       "com.rane.sixty.hal.device.sixty-eight"
 #endif
 #define API_SUBSYSTEM    API_LOG
-#define API_POLL_QUEUE   API_LOG ".poll"
+#define API_EVENT_QUEUE  API_LOG ".events"
 #define PLUGIN_BUNDLE    "io.github.ben-xo.sixtydevice"
 #define PROP_HID_COMMAND kSixtyPropHIDCommand
 #define PROP_STATUS      kSixtyPropStatus
@@ -214,13 +215,15 @@ typedef void (*clock_cb_t)(MP26_midi_beat_clock_data_t *);
 #define CMD_BOOT_DEVICE  SIXTY_CMD_BOOT_DEVICE
 #define CLIENT_CALLBACKS hidi_cb_t hidi; bridge_cb_t bridge; port_cb_t port; midi_cb_t midi; clock_cb_t clock;
 #define STATUS_CONNECTED(st) status_connected(&(st))
-#define POLL_EXTRA(dev, connecting) poll_midi_settings((dev), (connecting))
+#define EXTRA_CONNECT(dev) midi_settings_read((dev), false)
+#define EXTRA_LISTEN(dev, add) midi_settings_listen((dev), (add))
 static bool status_connected(const RaneStatusPacket *st);
-static void poll_midi_settings(AudioObjectID dev, bool connecting);
+static void midi_settings_read(AudioObjectID dev, bool tell);
+static void midi_settings_listen(AudioObjectID dev, bool add);
 static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]);
 #include "RaneApiCore.inc.m"
 
-static SixtyMidiSettingsBlock g_midi_seen;   /* the MIDI settings and set counts at the last poll (g_poll_q) */
+static SixtyMidiSettingsBlock g_midi_seen;   /* the MIDI settings and set counts as last read (g_event_q) */
 static bool g_have_midi_seen;            /* ... if they could be read */
 
 /* The status says this framework's mixer is connected (the driver has opened it). The model is
@@ -278,7 +281,7 @@ static int send_hidi(const uint8_t *msg, uint8_t len) {
 }
 
 /* ============================================================================
- * Reports and events, polled from the driver and passed to the client's callbacks
+ * Reports and events, read from the driver as it tells of them and passed to the client's callbacks
  * ============================================================================ */
 
 /* One report from 'sixq' to the callbacks, as Rane's HandleUnsolicitedData. */
@@ -322,18 +325,19 @@ static void dispatch_report(const uint8_t pkt[HID_REPORT_LEN]) {
     free(cs);
 }
 
-/* The most callbacks of one kind a single poll makes: sets beyond this, counted since the last poll, are
-   passed on as this many. */
+/* The most callbacks of one kind a single read of the settings makes: sets beyond this, counted since the
+   last read, are passed on as this many. */
 #define MIDI_CALLBACKS_MAX 16
 
-/* The MIDI settings were set (by another client, or this one): for every set counted since the last
-   poll, call every handle's callback of that kind, with the current value as Rane's kernel extension's
+/* The MIDI settings were set (by another client, or this one): for every set counted since they were
+   last read, call every handle's callback of that kind, with the current value as Rane's kernel extension's
    notification carries it, its low byte. Rane's tells every handle of every set, even of the value
    already there, with no comparison [read: SixtyTwo.10.9 userclient ProtectedSetMidiData, 0x6870 ->
    SendMidiDataChange 0x687f; SixtyTwoApi ASixtyTwoApiState::HandleNotificationCallback at 0x5a8c,
    notifications 0xE0 and 0xE1, which calls every callback]; so do these, counting sets
-   (SixtyMidiSettingsBlock) rather than comparing values. Sets that fall between two polls each get a
-   callback, but all with the value at the poll: the values in between aren't kept. */
+   (SixtyMidiSettingsBlock) rather than comparing values. Sets the driver tells of in one notification (it
+   tells the HAL from a queue of its own, and writes made before it does share the call) each get a
+   callback, all with the value read then: the values in between aren't kept. */
 static void notify_midi_settings(const SixtyMidiSettingsBlock *was, const SixtyMidiSettingsBlock *now) {
     uint32_t chan = now->channel_sets - was->channel_sets, clock = now->clock_sets - was->clock_sets;
     if (!chan && !clock) return;
@@ -363,16 +367,38 @@ static void notify_midi_settings(const SixtyMidiSettingsBlock *was, const SixtyM
     free(cs);
 }
 
-/* Note the MIDI settings seen at a poll, and pass on the sets since the last one. A poll as the device
-   connects only notes them: the counts start there. */
-static void midi_settings_seen(const SixtyMidiSettingsBlock *now, bool connecting) {
-    if (!connecting && g_have_midi_seen) notify_midi_settings(&g_midi_seen, now);
+/* Note the MIDI settings read now, and, if `tell`, pass on the sets since they were last read (g_event_q). */
+static void midi_settings_seen(const SixtyMidiSettingsBlock *now, bool tell) {
+    if (tell && g_have_midi_seen) notify_midi_settings(&g_midi_seen, now);
     g_midi_seen = *now;
     g_have_midi_seen = true;
 }
-static void poll_midi_settings(AudioObjectID dev, bool connecting) {
+static void midi_settings_read(AudioObjectID dev, bool tell) {
     SixtyMidiSettingsBlock now;
-    if (hal_get_midi_block(dev, &now)) midi_settings_seen(&now, connecting);
+    if (hal_get_midi_block(dev, &now)) midi_settings_seen(&now, tell);
+}
+
+/* The driver tells of every change to the settings ('sixc', its prop_notify) while its device is listed (a HAL
+   thread): on g_event_q, they are read, and the sets since the last read passed on while the clients have been told
+   of the mixer (before, only noted: Rane's clients hear nothing before a connect). */
+static OSStatus midi_settings_changed(AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a, void *c) {
+    dispatch_async(g_event_q, EVENT_Q_BLOCK({ if (g_listened != kAudioObjectUnknown) midi_settings_read(g_listened, g_told != 0); }));
+    return 0;
+}
+
+/* The core moves its listeners to the device the list has now (EXTRA_LISTEN, on g_event_q): the settings' listener
+   goes with them. On the new device the settings are read again and only noted: the device may be another one (a
+   restart of the driver, whose set counts start again from 0; the model's mixer back after another model's took
+   over, under its own UID), and sets made while it was out of the list brought no notification, as a connect's
+   (EXTRA_CONNECT) are only noted. */
+static void midi_settings_listen(AudioObjectID dev, bool add) {
+    AudioObjectPropertyAddress a = { kSixtyPropMidiSettings, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    if (!add) {
+        AudioObjectRemovePropertyListener(dev, &a, midi_settings_changed, NULL);
+        return;
+    }
+    AudioObjectAddPropertyListener(dev, &a, midi_settings_changed, NULL);
+    midi_settings_read(dev, false);
 }
 
 /* ============================================================================
@@ -599,8 +625,9 @@ EXPORT int RH_send_bridge_packet(void *h, const RH_bridgepacket_data_t *p) {
 
 EXPORT int RH_set_bridgepacket_callback(void *h, bridge_cb_t cb) { return RET(SET_CALLBACK(h, bridge, cb)); }
 
-/* Called with {this, other} when the box becomes reachable (from 0x13 and 0x45), {0, 0} when it goes,
-   {this, 0} when the other port's computer goes (0x46) and {this, other} when one comes (0x49). */
+/* Called with {this, other} when the box becomes reachable (from 0x13 and 0x45; {0, 0} if they fail), {0, 0} when
+   its USB device goes, {this, 0} when the other port's computer goes (0x46) and {this, other} when one comes
+   (0x49). */
 EXPORT int RH_set_usb_port_status_callback(void *h, port_cb_t cb) { return RET(SET_CALLBACK(h, port, cb)); }
 
 /* Firmware update. Rane's sends 0x17 (the box invalidates its image and restarts in its firmware

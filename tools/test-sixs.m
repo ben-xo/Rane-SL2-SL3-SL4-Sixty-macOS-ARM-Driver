@@ -523,8 +523,9 @@ int main(void) {
         }
         CHECK([device_name() isEqual:@"SIXTY-EIGHT (SIMULATED)"], "the device is named %s", device_name().UTF8String);
         RaneStatusPacket st = status();
-        CHECK(st.simulated == 1 && st.connected == 1 && st.model_pid == 0x0004 && st.status_layout == RANE_STATUS_LAYOUT, "the status: simulated %u, connected %u, model 0x%04x, layout 0x%08x",
-              st.simulated, st.connected, st.model_pid, st.status_layout);
+        CHECK(st.simulated == 1 && st.connected == 1 && st.model_pid == 0x0004 && st.status_layout == RANE_STATUS_LAYOUT &&
+              st.dev_regid >> 63, "the status: simulated %u, connected %u, model 0x%04x, layout 0x%08x, device 0x%llx",
+              st.simulated, st.connected, st.model_pid, st.status_layout, (unsigned long long)st.dev_regid);
         CHECK(st.version_maj == m68->fw_maj && st.version_min == m68->fw_min && st.usb_link == SIMDATA_PORT_SPEED && st.port_a == 1 && st.port_b == 0 &&
               !strcmp((const char *)st.serial, SIMDATA_SERIAL), "the status's firmware %u.%02u, link %u, port %u/%u, serial %s", st.version_maj, st.version_min,
               st.usb_link, st.port_a, st.port_b, st.serial);

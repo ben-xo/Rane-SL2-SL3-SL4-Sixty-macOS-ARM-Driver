@@ -2922,6 +2922,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.dev_regid = atomic_load(&g_dev_regid);
 #if ENGINE_DEBUG
                 g_st.simulated = sim_on() ? sim_status_mark() : 0;
+                if (sim_on()) g_st.dev_regid = sim_dev_regid();
 #endif
                 RaneStatusPacket copy = g_st;
                 ST_UNLOCK();

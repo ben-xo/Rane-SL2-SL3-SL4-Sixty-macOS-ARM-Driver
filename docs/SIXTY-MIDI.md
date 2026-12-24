@@ -219,8 +219,8 @@ can replace this file without touching the driver.
   same channel, so they're expected to work [inferred]. With no mixer, no Sixty device is published to try them
   on. That is the first thing to check with a mixer.
 
-**Push, not poll.** Serato's faders, jog wheels and crossfader ride on the mixer's `0x40` reports. A poll, as
-the Api frameworks make every 15 ms, would add up to 15 ms and its jitter to every move. So the mixer's MIDI
+**Push, not poll.** Serato's faders, jog wheels and crossfader ride on the mixer's `0x40` reports. A poll would
+add its period and its jitter to every move (the Api frameworks listen too: `tools/RaneApiCore.inc.m`). So the mixer's MIDI
 comes by push:
 - the engine calls `PropertiesChanged` for `'sixq'` as reports arrive (`prop_notify` in `plugin/engine/usb-close.inc.m`),
   from a queue of its own, never the USB queue or the IO thread, with one notification per burst;

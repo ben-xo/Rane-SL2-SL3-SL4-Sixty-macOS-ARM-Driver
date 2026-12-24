@@ -378,17 +378,19 @@ and a write changes only the fields it names, so two clients can't lose each oth
 The Api frameworks read and set it, and call each handle's callback for every set, even of the value already
 there, as Rane's do (Ben, 2026-12-03) [read: Rane's kexts notify every client of every set without comparing,
 e.g. SixtyTwo.10.9 0x6870 -> 0x687f, and their Api frameworks call every callback, SixtyTwoApi 0x5a8c]. The
-driver counts the sets per model, and each process calls a callback per set it counts at its 15 ms poll, with
-the value at the poll. Serato DJ Pro 2.5.5 uses none of these calls [read: its dlsym sites for the three
+driver counts the sets per model and tells the HAL of each change (`prop_notify`), and each process, listening,
+reads the settings and calls a callback per set it counts since its last read, with the value read then. Serato DJ Pro 2.5.5 uses none of these calls [read: its dlsym sites for the three
 frameworks], so only this project's own clients see them.
 
 **One source, three products.** `tools/SixtyApi.m` holds the exports with Rane's names, types and return codes,
 the report dispatch, the MIDI settings and the per-model wrappers. It is built once per framework with the model and
 prefix as compile-time definitions. Beneath the exports it includes the Api core the four Rane drivers share,
 `tools/RaneApiCore.inc.m`: the handles, each with its callbacks, the driver's device and status, one HID command at a
-time, the polling and the connect sequence (0x13, then 0x45). Its two hooks give the Sixty's own parts: a status counts
-as connected only for the framework's model (`STATUS_CONNECTED`), and each poll reads the MIDI settings
-(`POLL_EXTRA`).
+time, its events (IOKit's notifications for the mixer's USB device, and the driver's for its report queue, status and
+device list: nothing is polled) and the connect sequence (0x13, then 0x45); "gone" (`{0, 0}`) only when the USB
+device the clients were told of goes. Its hooks give the Sixty's own parts: a status counts as connected only for the
+framework's model (`STATUS_CONNECTED`), the connect reads the MIDI settings (`EXTRA_CONNECT`), and a listener on them
+moves with the core's (`EXTRA_LISTEN`), so their sets reach the callbacks as the driver tells of them.
 
 **The Sixty-Four's framework isn't built.** Rane's `SixtyFourApi` (`RH4_*`) is used only by Rane's own MIDI
 plug-in, control panel and settings service [read: `otool -L`]. The package removes all of those, and Serato
@@ -482,7 +484,7 @@ The replacements keep:
   unsolicited-report properties of the same kind as the SL 4's `sl4h`/`sl4q`, so MIDI and the Api share one
   HID pipe.
 - **The mixer's MIDI comes by push, not by polling.** Serato's faders, jog wheels and crossfader ride on it,
-  and a 15 ms poll, as the Api frameworks use, would add up to 15 ms and its jitter to every move. The engine
+  and a poll would add its period and its jitter to every move. The engine
   calls `PropertiesChanged` for `'sixq'` as reports arrive, from a queue of its own (never the USB queue or the
   IO thread). The plug-in listens and reads the queue at once. A read every 250 ms catches anything a lost
   notification left, and logs it.
