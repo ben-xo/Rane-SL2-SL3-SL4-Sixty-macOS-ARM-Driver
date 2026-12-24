@@ -111,6 +111,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - The Sixty Control Panel takes each model's name from its row's title, and the driver's vendor ID and device UIDs from `plugin/SixtyModels.h`, not copies of its own; its window is the same as before.
 - The Sixty Control Panel's notices with no mixer to show (no driver, no mixer, a mixer the driver doesn't list, one in its firmware updater) are drawn by the SL drivers' shared panel's Message view, which can also carry buttons and a narrower text; on screen only the title moves, by under a pixel.
 - The Sixty Control Panel's source uses the SL drivers' shared panel's names (Driver, BoxModel, BoxState, PanelState.noBox) and helpers (property codes from one prefix, each CFData property read where it is used, rateName, windowVisible, a section's title init); it reads the mixer's reports only on a model with two USB ports, as the shared panel does. The window is the same.
+- `make validate` and `make validate-together` take whether a box has a power supply step from `tools/device.sh`'s `REPORTS_POWER`, `""` here as no Sixty-series mixer reports one, and validate-together each box's Serato DJ Pro step from its `validate.sh`'s device block, read as validate reads it, not from a search of the status tool's or validate's source; validate-together refuses a checkout whose `device.sh` has no `REPORTS_POWER`, and `make package` checks it against the model rows (check 23).
 
 ## [0.2.0] — 2026-12-17
 
