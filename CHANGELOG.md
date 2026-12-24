@@ -73,6 +73,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - `make flashargstest` no longer runs `--check`'s answers on a stand-in mixer: `make flashstandintest` runs them, with every other way out of `sixtyflash`.
 - Every compiler warning stops the build (`-Wall -Werror` in the Makefile's every C and Objective-C build, the driver, its debug build, the Api frameworks, the MIDI driver, the tools, the kit, `sixtysim`, the latency tools, `sixtyapitest` and every host test; and in the flasher's and dump tool's argument tests), and the Swift builds, the control panel's, its test's and the installer background's icon (`-warnings-as-errors`), so a warning can't pass unread behind a PASS line.
 - The debug build logs each settle check after a connect or a wake ("<why>: settle check, connection <n>") and each HID command the mixer leaves without a reply within 150 ms ("HID command 0x<cmd>: no reply within 150 ms"), so a check at the mixer can count them; the release build logs neither.
+- `sixtydbg fault` closes the mixer as after an exception in a USB call, the next use opening it again, and `sixtydbg relist` sets the driver's device up again, as a new input safety offset does (debug build only: commands `0xFA` and `0xFB`).
 
 ## [0.2.0] — 2026-12-17
 
