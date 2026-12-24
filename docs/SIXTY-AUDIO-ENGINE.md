@@ -29,7 +29,7 @@ The engine's sections that are the same in the four Rane drivers are files in `p
 - `lifecycle.inc.m`: the mixer arriving and leaving, the settle check after connecting and after a wake, and setting
   the device up again for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`,
   `on_power`, `relist_device`), and watching for it (`start_hotplug_monitor`, `start_power_monitor`, and the start's
-  device log, `usb_log_visible`), followed in the driver by the Sixty's own part of it (`box_arrivals_held`,
+  device log, `usb_log_visible`, which ends ", in its loader" for a mixer in its firmware updater), followed in the driver by the Sixty's own part of it (`box_arrivals_held`,
   `box_before_open`, `box_connected`, `box_leaving`, `box_left`, `settle_box`). A removal knows the device the driver has open by its registry entry
   ID (`g_dev_regid`, set when the device is opened and cleared when it closes), which a terminated service still has,
   so it needs no lock. A box attached but not running its firmware is one state in the shared code: listed in boot
