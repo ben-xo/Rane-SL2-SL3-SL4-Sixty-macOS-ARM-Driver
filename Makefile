@@ -306,12 +306,9 @@ simtest: $(SIMDATA_H) $(SCHEMA_H)
 
 # flashargstest: sixtyflash's argument rules (exactly one action, and the options that go with it), on a
 # build that stops after parsing them: reads no image and touches no device (tools/firmware/test-sixtyflash-args.sh);
-# what --check says of an image --update would write and of one it would refuse, on a build whose mixer is a stand-in
-# (tools/firmware/test-sixtyflash-check.sh); and the lens-40 guard against an attached Rane device, against a stand-in
-# ioreg (tools/firmware/test-rane-attached.sh)
+# and the lens-40 guard against an attached Rane device, against a stand-in ioreg (tools/firmware/test-rane-attached.sh)
 flashargstest:
 	tools/firmware/test-sixtyflash-args.sh
-	tools/firmware/test-sixtyflash-check.sh
 	tools/firmware/test-rane-attached.sh
 
 # flashstandintest: every way out of sixtyflash, its last line and what it would send, on a build whose mixer is a

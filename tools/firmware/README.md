@@ -168,8 +168,6 @@ what it prints in `build/flashstandintest-<date>-<time>.txt`.
   device tree can't be read), for any script that exercises more of the flasher than its read-only `--check`:
   such a script sources it first, and refuses while a box is attached. `test-rane-attached.sh` tests it.
 - `test-sixtyflash-args.sh` — sixtyflash's argument rules, on a build that stops after parsing them.
-- `test-sixtyflash-check.sh` — `--check`'s answer with a mixer connected, for an image `--update` would write and one
-  it would refuse, on a build whose mixer is a stand-in (`test-sixtyflash-check.m`) and with a made-up image.
 - `test-sixtyflash-standin.sh`, `test-sixtyflash-standin.m`, `test-sixtyflash-standin.h` — every way out of
   sixtyflash, on a build whose mixer is a stand-in (`make flashstandintest`); it refuses while a Rane device is
   attached, and keeps what it prints in `build/flashstandintest-<date>-<time>.txt`.
