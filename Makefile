@@ -238,10 +238,11 @@ sixstest: $(SIMDATA_H) $(SCHEMA_H) kit
 	$(CC) $(ARCH) -bundle $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o $(SIXSTEST_RELEASE)
 	tools/check-sim.sh absent $(SIXSTEST_RELEASE)
 
-# apisettest: host-side checks of how the Api frameworks call the MIDI-setting callbacks (tools/test-api-settings.m)
+# apisettest: host-side checks of how the Api frameworks call the MIDI-setting callbacks (tools/test-api-settings.m), with
+# CoreAudio's calls answered by the test's stand-in for the driver: CoreAudio isn't linked, so no call can reach the HAL
 apisettest:
 	@mkdir -p build
-	$(CC) $(ARCH) $(API_TEST_FLAGS) tools/test-api-settings.m -o build/test-api-settings
+	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework IOKit -Iplugin tools/test-api-settings.m -o build/test-api-settings
 	build/test-api-settings
 
 # latency and glitch test tools (tools/latency/README.md), built into tools/latency/bin, both slices

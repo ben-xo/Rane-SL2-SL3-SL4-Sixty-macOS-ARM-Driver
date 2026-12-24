@@ -15,8 +15,29 @@
  *   - a burst beyond MIDI_CALLBACKS_MAX is passed on as that many.
  * And what it makes of the mixer's reports about the computer on its other USB port: a bridge packet (0x43) reaches every
  * handle's callback whole, and its coming (0x49) and going (0x46) the port-status callback, as Rane's numbers give them.
+ * CoreAudio's property calls go to a stand-in for the driver that lists no device, so the framework's poll finds no
+ * mixer and the blocks come only from the test; nothing reaches the HAL (coreaudiod), and the build doesn't link
+ * CoreAudio. The USB registry lookup is a stand-in too: no mixer attached.
  * Prints PASS or FAIL and exits 0 or 1.
  */
+#import <Foundation/Foundation.h>
+#import <CoreAudio/CoreAudio.h>
+#import <IOKit/IOKitLib.h>
+
+/* The stand-in driver: no device for any UID, no property; a listener is taken and never called. */
+static OSStatus stub_get(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt32 qs, const void *q, UInt32 *sz, void *out) {
+    if (a->mSelector == kAudioHardwarePropertyTranslateUIDToDevice) { *(AudioObjectID *)out = kAudioObjectUnknown; return noErr; }
+    return kAudioHardwareUnknownPropertyError;
+}
+static OSStatus stub_set(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt32 qs, const void *q, UInt32 sz, const void *in) {
+    return kAudioHardwareUnknownPropertyError;
+}
+static OSStatus stub_listen(AudioObjectID o, const AudioObjectPropertyAddress *a, AudioObjectPropertyListenerProc p, void *c) { return noErr; }
+#define AudioObjectGetPropertyData stub_get
+#define AudioObjectSetPropertyData stub_set
+#define AudioObjectAddPropertyListener stub_listen
+#define IOServiceGetMatchingService(port, m) (CFRelease(m), (io_service_t)0)
+
 #define SIXTY_API_MODEL 62
 #include "SixtyApi.m"
 #include <stdio.h>
