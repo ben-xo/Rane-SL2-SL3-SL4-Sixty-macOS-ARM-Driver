@@ -10,9 +10,9 @@
 //   'sixi'  the input safety offset setting, in microseconds (set with nothing streaming)
 //   'sixc'  the model's MIDI settings: read a SixtyMidiSettingsBlock, write a SixtyMidiSettingsWrite naming
 //           the one field that changes (plugin/SixtyMidiSettings.h)
-// What tells the models apart (names, channel names, USB ports, the settings it has) comes from plugin/SixtyModels.h, through
-// SixtyControlPanel-Bridging.h. The mixers run at 48 kHz only, have no thru, and have their own faders and
-// master level, so the panel has no rate control, no thru switches and no volume.
+// What tells the models apart (titles, product IDs, channel names, USB ports, the settings it has) and the driver's vendor ID
+// and device UIDs come from plugin/SixtyModels.h, through SixtyControlPanel-Bridging.h. The mixers run at 48 kHz only, have
+// no thru, and have their own faders and master level, so the panel has no rate control, no thru switches and no volume.
 // Built by tools/controlpanel/build-app.sh (make controlpanel).
 
 import AppKit
@@ -29,7 +29,7 @@ enum Legacy { static var views = false }
 struct Model: Equatable {
     let pid: Int
     let altPID: Int              // the product ID after HID 0x1A; 0 if the model has none
-    let name: String             // "Sixty-Two": its uid, capitalised
+    let name: String             // "Sixty-Two": its title
     let uid: String              // "sixty-two": the model's part of the driver's device UID
     let outNames: [String]       // its channels to the mixer, in order
     let inNames: [String]        // and from it
@@ -42,7 +42,7 @@ struct Model: Equatable {
         pid = Int(m.pid)
         altPID = Int(m.alt_pid)
         uid = String(cString: m.uid)
-        name = uid.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: "-")
+        name = String(cString: m.title)
         outNames = (0..<Int(m.nch_out)).map { String(cString: m.out_names[$0]!) }
         inNames = (0..<Int(m.nch_in)).map { String(cString: m.in_names[$0]!) }
         usbPorts = Int(m.usb_ports)
@@ -53,12 +53,12 @@ struct Model: Equatable {
 }
 
 enum SixtyDriver {
-    /// The driver's device for a model has the UID com.rane.sixty.hal.device.<the model's uid>.
-    static let deviceUIDPrefix = "com.rane.sixty.hal.device."
+    /// The driver's device for a model has the UID SIXTY_DEVICE_UID_PREFIX and the model's uid (plugin/SixtyModels.h).
+    static let deviceUIDPrefix = String(cString: kDeviceUIDPrefix)
     static let pluginBundleID = "io.github.ben-xo.sixtydevice"
     static let driverBundlePath = "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver"
 
-    static let vendorID = 0x1cc5
+    static let vendorID = Int(SIXTY_VID)
     /// bcdDevice of a mixer in its firmware updater.
     static let bcdUpdater = 0x9900
 
