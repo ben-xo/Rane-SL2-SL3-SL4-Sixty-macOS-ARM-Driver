@@ -106,13 +106,13 @@ int main(void) {
     SixtyMidiSettingsBlock b;
 
     /* Defaults, and the block names the attached model. */
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) {
-        usb_set_model(&kSixtyModels[i]);
-        CHECK(read_block(&b) && b.model_pid == kSixtyModels[i].pid && same(b.s, def), "%s: not Rane's defaults", kSixtyModels[i].name);
+    for (size_t i = 0; i < RANE_NMODELS; i++) {
+        usb_set_model(&kRaneModels[i]);
+        CHECK(read_block(&b) && b.model_pid == kRaneModels[i].pid && same(b.s, def), "%s: not Rane's defaults", kRaneModels[i].name);
     }
 
     /* Per field: the channels, then the beat clock, each leaving the other alone. */
-    const SixtyModel *m62 = sixty_model_for_pid(0x0009), *m68 = sixty_model_for_pid(0x0004);
+    const RaneModel *m62 = sixty_model_for_pid(0x0009), *m68 = sixty_model_for_pid(0x0004);
     usb_set_model(m62);
     CHECK(write_fields(m62->pid, SIXTY_MIDI_FIELD_IN_CHANNEL | SIXTY_MIDI_FIELD_OUT_CHANNEL,
                        (SixtyMidiSettings){ .in_channel = 5, .out_channel = 6, .clock_send = 9, .clock_receive = 9 }) == 0, "channel write refused");

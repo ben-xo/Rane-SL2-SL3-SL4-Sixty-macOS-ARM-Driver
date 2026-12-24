@@ -21,7 +21,7 @@
 #define T_VENDOR    0x1cc5    /* Rane's USB vendor ID */
 
 /* The stand-in driver and its mixer. */
-static size_t b_model;                  /* the model the driver's device is for: its row in kSixtyModels */
+static size_t b_model;                  /* the model the driver's device is for: its row in kRaneModels */
 static bool b_driver;                   /* the driver lists its device */
 static int b_usb_pid, b_bcd;            /* the mixer in the USB registry: its product ID (0: none), its bcdDevice */
 static RaneStatusPacket b_st;           /* the driver's status ('sixs') */
@@ -35,7 +35,7 @@ static OSStatus t_get(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt
     /* The device, under the UID the driver gives the model's (com.rane.sixty.hal.device.<uid>). */
     if (a->mSelector == kAudioHardwarePropertyTranslateUIDToDevice) {
         char want[96], got[96] = "";
-        snprintf(want, sizeof want, "com.rane.sixty.hal.device.%s", kSixtyModels[b_model].uid);
+        snprintf(want, sizeof want, "com.rane.sixty.hal.device.%s", kRaneModels[b_model].uid);
         if (o == kAudioObjectSystemObject && qs == sizeof(CFStringRef))
             CFStringGetCString(*(const CFStringRef *)q, got, sizeof got, kCFStringEncodingUTF8);
         *(AudioObjectID *)d = b_driver && !strcmp(got, want) ? T_DEV : kAudioObjectUnknown;
@@ -126,12 +126,12 @@ static kern_return_t t_release(io_object_t o) { (void)o; return 0; }
 static const struct { int pid; const char *title; int nout; } kNames[] = {
     { 0x0011, "Sixty-One", 8 }, { 0x0009, "Sixty-Two", 8 }, { 0x0017, "Sixty-Four", 10 }, { 0x0004, "Sixty-Eight", 10 },
 };
-static const char *title(const SixtyModel *m) {
+static const char *title(const RaneModel *m) {
     for (size_t i = 0; i < sizeof kNames / sizeof *kNames; i++) if (kNames[i].pid == m->pid) return kNames[i].title;
     printf("FAIL  the model with product ID 0x%04x has no name in this test (kNames)\n", m->pid);
     exit(1);
 }
-static int nout(const SixtyModel *m) {
+static int nout(const RaneModel *m) {
     for (size_t i = 0; i < sizeof kNames / sizeof *kNames; i++) if (kNames[i].pid == m->pid) return kNames[i].nout;
     return 0;
 }
@@ -151,7 +151,7 @@ static const char *f(const char *fmt, ...) {
 /* Model i's mixer, attached, idle and as Rane last left its firmware, on its port A by a direct high-speed link; its
    MIDI settings not Rane's defaults, so a line read from them is told from one the panel made up. */
 static void mixer(size_t i) {
-    const SixtyModel *m = &kSixtyModels[i];
+    const RaneModel *m = &kRaneModels[i];
     b_model = i;
     b_driver = true;
     b_usb_pid = m->pid;
@@ -168,7 +168,7 @@ static void mixer(size_t i) {
 }
 
 /* The status lines of the MIDI settings the model offers, from the stand-in's settings. */
-static const char *midi_lines(const SixtyModel *m) {
+static const char *midi_lines(const RaneModel *m) {
     static char t[256];
     t[0] = 0;
     if (m->offers & SIXTY_OFFERS_MIDI_CHANNELS) {
@@ -190,13 +190,13 @@ static void wrote(const char *what, uint32_t field, int32_t value) {
                   field == SIXTY_MIDI_FIELD_CLOCK_SEND ? s->clock_send : s->clock_receive;
     expect(b_writes == 1 && b_wrote.model_pid == b_midi.model_pid && b_wrote.fields == field && got == value,
            "%s on the %s: %d writes, the last for product ID 0x%04x naming fields 0x%x with %d; wanted 1, 0x%04x, 0x%x, %d",
-           what, title(&kSixtyModels[b_model]), b_writes, b_wrote.model_pid, b_wrote.fields, got, b_midi.model_pid, field, value);
+           what, title(&kRaneModels[b_model]), b_writes, b_wrote.model_pid, b_wrote.fields, got, b_midi.model_pid, field, value);
     b_writes = 0;
 }
 
 /* The command line wrote no MIDI setting. */
 static void wrote_none(const char *what) {
-    expect(b_writes == 0, "%s on the %s: %d MIDI settings written, wanted none", what, title(&kSixtyModels[b_model]), b_writes);
+    expect(b_writes == 0, "%s on the %s: %d MIDI settings written, wanted none", what, title(&kRaneModels[b_model]), b_writes);
     b_writes = 0;
 }
 
@@ -211,8 +211,8 @@ int main(void) {
     check("--version", 0, "sixtypanel " SIXTY_VERSION "\n"); check("-v", 0, "sixtypanel " SIXTY_VERSION "\n");
     /* The help names the models that offer each MIDI setting. */
     char channels[128] = "", clock[128] = "";
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) {
-        const SixtyModel *m = &kSixtyModels[i];
+    for (size_t i = 0; i < RANE_NMODELS; i++) {
+        const RaneModel *m = &kRaneModels[i];
         if (m->offers & SIXTY_OFFERS_MIDI_CHANNELS) strlcat(channels, f("%s%s", channels[0] ? ", " : "", title(m)), sizeof channels);
         if (m->offers & SIXTY_OFFERS_BEAT_CLOCK) strlcat(clock, f("%s%s", clock[0] ? ", " : "", title(m)), sizeof clock);
     }
@@ -223,8 +223,8 @@ int main(void) {
     for (size_t i = 0; i < sizeof every / sizeof *every; i++) check(every[i], 1, "No Sixty-series mixer connected.\n");
     wrote_none("no mixer");
 
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) {
-        const SixtyModel *m = &kSixtyModels[i];
+    for (size_t i = 0; i < RANE_NMODELS; i++) {
+        const RaneModel *m = &kRaneModels[i];
         const char *t = title(m);
         bool two = m->usb_ports == 2, ch = m->offers & SIXTY_OFFERS_MIDI_CHANNELS, bc = m->offers & SIXTY_OFFERS_BEAT_CLOCK;
         printf("model %zu, the %s: %d USB port%s, MIDI settings:%s%s\n", i, t, m->usb_ports, two ? "s" : "", ch ? " channels" : "", bc ? " beat clock" : "");
@@ -267,7 +267,7 @@ int main(void) {
         /* MIDI settings the driver hasn't got, or has for another model. */
         mixer(i); b_no_midi = true;
         check("status", 0, "  MIDI Settings : not known\n  Captured Frms");
-        mixer(i); b_midi.model_pid = kSixtyModels[(i + 1) % SIXTY_NMODELS].pid;
+        mixer(i); b_midi.model_pid = kRaneModels[(i + 1) % RANE_NMODELS].pid;
         check("status", 0, "  MIDI Settings : not known\n  Captured Frms");
         /* The simulated mixer and a replay, each with its banner. */
         mixer(i); b_st.simulated = RANE_SIMULATED;
@@ -279,8 +279,8 @@ int main(void) {
         check("status", 0, "  Driver Build  : release\n  Firmware      : NOT RUNNING — the mixer is in its firmware updater\n"
                            "                  it passes no audio until its firmware is written again\n==================================================\n");
         /* The model the status names, over the one the device is for; the device's where the status names none it knows. */
-        mixer(i); b_st.model_pid = kSixtyModels[(i + 1) % SIXTY_NMODELS].pid;
-        check("status", 0, f("  Model         : %s (product ID 0x%04x)\n", title(&kSixtyModels[(i + 1) % SIXTY_NMODELS]), b_st.model_pid));
+        mixer(i); b_st.model_pid = kRaneModels[(i + 1) % RANE_NMODELS].pid;
+        check("status", 0, f("  Model         : %s (product ID 0x%04x)\n", title(&kRaneModels[(i + 1) % RANE_NMODELS]), b_st.model_pid));
         b_st.model_pid = 0;
         check("status", 0, f("  Model         : %s (product ID 0x%04x)\n", t, m->pid));
         b_st.model_pid = 0xFFFF;
@@ -301,7 +301,7 @@ int main(void) {
         check("midi", 0, midi_lines(m));
         b_no_midi = true;
         check("midi", 1, f("The driver has no MIDI settings for the %s.\n", t));
-        mixer(i); b_midi.model_pid = kSixtyModels[(i + 1) % SIXTY_NMODELS].pid;
+        mixer(i); b_midi.model_pid = kRaneModels[(i + 1) % RANE_NMODELS].pid;
         check("midi", 1, f("The driver has no MIDI settings for the %s.\n", t));
         /* A set writes only the field named, with the model's product ID, then shows the driver's settings; a setting the
            model doesn't offer is refused, with nothing written. */

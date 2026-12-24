@@ -122,7 +122,7 @@ static NSString *model_keys(void) {
 
 static int self_test(void) {
     int fails = 0;
-    const SixtyModel *m61 = sixty_model_for_pid(0x0011), *m64 = sixty_model_for_pid(0x0017), *m68 = sixty_model_for_pid(0x0004);
+    const RaneModel *m61 = sixty_model_for_pid(0x0011), *m64 = sixty_model_for_pid(0x0017), *m68 = sixty_model_for_pid(0x0004);
     uint8_t r[KIT_REPORT_LEN];
 #define EXPECT(what, ...) do { if (!(__VA_ARGS__)) { printf("FAIL: %s\n", what); fails++; } } while (0)
     /* The queries are allowed, alone. */

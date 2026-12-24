@@ -235,11 +235,11 @@ int main(void) {
     /* The engine, with its default MIDI settings (no storage), the stub host and a Sixty-One attached. */
     midi_settings_load();
     g_host = &g_stub_host;
-    usb_set_model(&kSixtyModels[0]);
+    usb_set_model(&kRaneModels[0]);
     atomic_store(&g_hal_listed, true);   /* the HAL told the device is listed: the push tells it of reports only then */
     /* The driver's input path behind the transport, with Rane's default settings. */
     g_drv_log = os_log_create("com.rane.sixty", "MIDI");
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) g_set[i] = SIXTY_MIDI_SETTINGS_DEFAULT;
+    for (size_t i = 0; i < RANE_NMODELS; i++) g_set[i] = SIXTY_MIDI_SETTINGS_DEFAULT;
     static const TpCallbacks cb = { .present = present_now, .hidi = on_hidi, .settings = on_settings };
     tp_start(&cb);
     /* Listed but not yet open (its connect queries unanswered, so its port not known): not taken. Once the

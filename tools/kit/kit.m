@@ -236,7 +236,7 @@ enum {
     KIT_OP_VERSION = 0x01, KIT_OP_USB_STATE = 0x0a, KIT_OP_BOOT_DEV = 0x13, KIT_OP_PORTS = 0x45, KIT_OP_HIDI = 0x41,
 };
 
-BOOL kit_hid_allowed(const uint8_t req[KIT_REPORT_LEN], const SixtyModel *sm, NSString **why) {
+BOOL kit_hid_allowed(const uint8_t req[KIT_REPORT_LEN], const RaneModel *sm, NSString **why) {
     uint8_t op = req[0];
     /* A box that isn't a Sixty-series mixer: its steps send it nothing through the driver. */
     if (!sm) { if (why) *why = [NSString stringWithFormat:@"opcode 0x%02x to a box whose steps send nothing through the driver", op]; return NO; }
@@ -264,7 +264,7 @@ BOOL kit_hid_allowed(const uint8_t req[KIT_REPORT_LEN], const SixtyModel *sm, NS
 static const uint8_t kHandshakeHead[8] = { 0xF0, 0x00, 0x20, 0x7F, 0x01, 0x02, 0x01, 0x01 };
 #define KIT_HANDSHAKE_LEN 26
 
-BOOL kit_midi_allowed(const uint8_t *b, size_t n, const SixtyModel *sm, NSString **why) {
+BOOL kit_midi_allowed(const uint8_t *b, size_t n, const RaneModel *sm, NSString **why) {
     if (!sm) { if (why) *why = @"MIDI to a box whose steps send it none"; return NO; }
     const uint8_t *init = sm->init_midi;
     size_t ni = sm->init_midi_len;

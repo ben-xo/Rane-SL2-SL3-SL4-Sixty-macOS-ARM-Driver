@@ -38,7 +38,7 @@ struct Model: Equatable {
     let offersChannels: Bool     // its MIDI channels can be set (SIXTY_OFFERS_MIDI_CHANNELS)
     let offersBeatClock: Bool    // its beat clock is switched each way (SIXTY_OFFERS_BEAT_CLOCK)
 
-    init(_ m: SixtyModel) {
+    init(_ m: RaneModel) {
         pid = Int(m.pid)
         altPID = Int(m.alt_pid)
         uid = String(cString: m.uid)
@@ -63,7 +63,7 @@ enum SixtyDriver {
     static let bcdUpdater = 0x9900
 
     /// Every model the driver knows, in the order of its table.
-    static let models: [Model] = (0..<sixty_model_count()).compactMap { sixty_model_at($0).map { Model($0.pointee) } }
+    static let models: [Model] = (0..<rane_model_count()).compactMap { rane_model_at($0).map { Model($0.pointee) } }
 
     /// The model with this product ID (or alternate product ID), if any.
     static func model(pid: Int) -> Model? {

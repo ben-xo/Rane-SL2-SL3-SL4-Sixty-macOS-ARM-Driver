@@ -35,7 +35,7 @@
 
 @implementation KitSim {
     const KitModelName *_m;
-    const SixtyModel *_sm;
+    const RaneModel *_sm;
     NSDictionary *_answers;
     double _t;
     BOOL _attached, _loopback, _insert, _otherComputer, _uninstalled, _midiOffline;
@@ -697,7 +697,7 @@ id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers,
     return [[KitSim alloc] initWithModel:model answers:answers driverSim:driverSim];
 }
 
-NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, NSString *serial) {
+NSDictionary *kit_sim_usb_entry(const RaneModel *sm, int port, BOOL streaming, NSString *serial) {
     /* The interfaces the firmware's descriptors give [read: PLAN.md, section 1], the streaming ones at
        alternate setting 1 while streaming. */
     NSMutableArray *ifs = [NSMutableArray array];

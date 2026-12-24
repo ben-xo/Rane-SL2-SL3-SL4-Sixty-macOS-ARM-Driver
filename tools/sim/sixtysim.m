@@ -153,7 +153,7 @@ static OSStatus simulator_write(NSDictionary *d) { return tp()->set(d); }
 /* ---- Models and controls ---- */
 
 /* "61" ... "68", "62z", or the model table's uid. */
-static const SixtyModel *model_arg(const char *a, bool *z) {
+static const RaneModel *model_arg(const char *a, bool *z) {
     static const struct { const char *arg; uint16_t pid; bool z; } names[] = {
         { "61", 0x0011, false }, { "62", 0x0009, false }, { "62z", 0x0009, true }, { "64", 0x0017, false }, { "68", 0x0004, false },
         { "sixty-two-z", 0x0009, true },
@@ -161,7 +161,7 @@ static const SixtyModel *model_arg(const char *a, bool *z) {
     if (z) *z = false;
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
         if (!strcasecmp(a, names[i].arg)) { if (z) *z = names[i].z; return sixty_model_for_pid(names[i].pid); }
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) if (!strcasecmp(a, kSixtyModels[i].uid)) return &kSixtyModels[i];
+    for (size_t i = 0; i < RANE_NMODELS; i++) if (!strcasecmp(a, kRaneModels[i].uid)) return &kRaneModels[i];
     return NULL;
 }
 
@@ -178,7 +178,7 @@ static const char *class_name(uint8_t cls) {
 
 /* The model's controls: each with what it sends, its evidence, and what is printed on the panel for it, from
    Rane's owner's manual (the page given). */
-static void print_controls(const SixtyModel *m, uint8_t only) {
+static void print_controls(const RaneModel *m, uint8_t only) {
     SimdataCtl c[64];
     int n = simdata_controls(m, c, 64);
     if (!only) printf("The %s's controls (%d channels, 1 = the leftmost), what each sends [evidence], and what is printed for it on the panel:\n",
@@ -214,7 +214,7 @@ static void print_status(NSDictionary *s) {
         printf("Simulator: off (facts %s). sixtysim on 61|62|62z|64|68 switches it on.\n", [s[@"facts"] UTF8String]);
         return;
     }
-    const SixtyModel *m = sixty_model_for_pid([s[@"pid"] intValue]);
+    const RaneModel *m = sixty_model_for_pid([s[@"pid"] intValue]);
     printf("Simulator: ON — a simulated %s%s on USB port %s, no USB device (facts %s)%s\n", m ? m->name : "?",
            [s[@"z"] boolValue] ? " (as a Sixty-Two Z)" : "", [s[@"port"] intValue] ? "B" : "A", [s[@"facts"] UTF8String],
            [s[@"replay"] boolValue] ? "\n  A REPLAY of a tester's results: sixtysim replay status says what is theirs" : "");
@@ -251,9 +251,9 @@ static void print_facts(void) {
     }
     printf("\nFrom the model table (plugin/SixtyModels.h) [read]: the version 0x01 answers, Rane's last firmware for\n"
            "the model, and its USB ports:\n");
-    for (size_t i = 0; i < SIXTY_NMODELS; i++)
-        printf("  %-16s firmware %u.%02u, %u USB port%s\n", kSixtyModels[i].name, kSixtyModels[i].fw_maj, kSixtyModels[i].fw_min,
-               kSixtyModels[i].usb_ports, kSixtyModels[i].usb_ports > 1 ? "s" : "");
+    for (size_t i = 0; i < RANE_NMODELS; i++)
+        printf("  %-16s firmware %u.%02u, %u USB port%s\n", kRaneModels[i].name, kRaneModels[i].fw_maj, kRaneModels[i].fw_min,
+               kRaneModels[i].usb_ports, kRaneModels[i].usb_ports > 1 ? "s" : "");
     printf("\nWhat it can't show (docs/SIMULATOR.md): real USB timing, glitches and latency; the real float format and\n"
            "channel order; the mixer's real MIDI beyond these guesses; its real firmware and port behaviour; the\n"
            "handshake's real answer; sleep and replug.\n");
@@ -283,7 +283,7 @@ static int send_midi(const uint8_t *b, size_t n, const char *what) {
 }
 
 /* The control `name` of the model on now: false, having said why, if it has none of that class. */
-static bool find_control(const SixtyModel *m, const char *name, uint8_t cls, SimdataCtl *c) {
+static bool find_control(const RaneModel *m, const char *name, uint8_t cls, SimdataCtl *c) {
     if (simdata_find(m, name, c) && c->c->cls == cls) return true;
     printf("The %s has no %s called %s. Its %ss:\n", m->name, class_name(cls), name, class_name(cls));
     print_controls(m, cls);
@@ -352,7 +352,7 @@ int sixtysim_command(int argc, const char *argv[]) {
     /* What needs no driver. */
     if (!strcmp(cmd, "facts") && argc == 1) { print_facts(); return 0; }
     if (!strcmp(cmd, "controls") && argc == 2) {
-        const SixtyModel *m = model_arg(argv[1], NULL);
+        const RaneModel *m = model_arg(argv[1], NULL);
         if (!m) { help(stderr); return 2; }
         print_controls(m, 0);
         return 0;
@@ -360,7 +360,7 @@ int sixtysim_command(int argc, const char *argv[]) {
     if (!simulator()) return 1;
     NSDictionary *s = simulator_state();
     if (!s) { printf("The driver's simulator didn't answer.\n"); return 1; }
-    const SixtyModel *on = [s[@"on"] boolValue] ? sixty_model_for_pid([s[@"pid"] intValue]) : NULL;
+    const RaneModel *on = [s[@"on"] boolValue] ? sixty_model_for_pid([s[@"pid"] intValue]) : NULL;
 
     /* On, off, status, and a replay. */
     if (!strcmp(cmd, "status") && argc == 1) { print_status(s); return 0; }
@@ -373,7 +373,7 @@ int sixtysim_command(int argc, const char *argv[]) {
     }
     if (!strcmp(cmd, "on") && (argc == 2 || argc == 3)) {
         bool z = false;
-        const SixtyModel *m = model_arg(argv[1], &z);
+        const RaneModel *m = model_arg(argv[1], &z);
         int port = argc == 3 ? (!strcasecmp(argv[2], "B") ? 1 : !strcasecmp(argv[2], "A") ? 0 : -1) : 0;
         if (!m || port < 0) { help(stderr); return 2; }
         if (port == 1 && m->usb_ports == 1) { printf("The %s has one USB port, A.\n", m->name); return 1; }

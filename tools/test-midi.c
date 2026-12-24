@@ -243,8 +243,8 @@ static void test_channels(void) {
     memcpy(msgs + n, (uint8_t[]){ 0xF0, 0x17, 0x04, 0xF7 }, 4);
     n += 4;
     static const int chans[] = { 0, 1, 2, 3, 5, 16 };
-    for (size_t mi = 0; mi < SIXTY_NMODELS; mi++) {
-        const SixtyModel *m = &kSixtyModels[mi];
+    for (size_t mi = 0; mi < RANE_NMODELS; mi++) {
+        const RaneModel *m = &kRaneModels[mi];
         bool channels = m->pid == 0x0011 || m->pid == 0x0004;   /* the Sixty-One and Sixty-Eight */
         CHECK(channels == (m->midi_settings == SIXTY_MIDI_CHANNELS), "%s: the wrong MIDI settings kind", m->name);
         for (size_t a = 0; a < sizeof chans / sizeof chans[0]; a++) for (size_t b = 0; b < sizeof chans / sizeof chans[0]; b++) {
@@ -303,7 +303,7 @@ static void test_serato_channels(void) {
     static const uint8_t ch1[] = { 0xB0, 116, 0x01, 0xB0, 83, 0x40, 0x90, 31, 0x7F };
     static const uint8_t lamps[] = { 0x90, 0x5C, 0x7F, 0x90, 0x5D, 0x40, 0x90, 0x5E, 0x00 };
     for (int pid = 0; pid < 2; pid++) {
-        const SixtyModel *m = sixty_model_for_pid(pid ? 0x0004 : 0x0011);
+        const RaneModel *m = sixty_model_for_pid(pid ? 0x0004 : 0x0011);
         HidiPolicy in = hidi_policy_in(m->pid, &def), out = hidi_policy_out(m->pid, &def);
         Got g;
         Sent s;
@@ -321,7 +321,7 @@ static void test_serato_channels(void) {
     /* The Sixty-Eight with the MIDI out channel set to 5: its channel-1 controls come on 5, and the
        FlexFX notes still on 2. With the in channel set to 3: the host's channel-3 notes reach the mixer
        on channel 1, and its channel-1 notes as they are. */
-    const SixtyModel *m = sixty_model_for_pid(0x0004);
+    const RaneModel *m = sixty_model_for_pid(0x0004);
     SixtyMidiSettings five = def, three = def;
     five.out_channel = 5;
     three.in_channel = 3;
@@ -343,8 +343,8 @@ static void test_realtime(void) {
     static const uint8_t pass_always[] = { 0xF9, 0xFD };
     SixtyMidiSettings set[64];
     int nset = settings_list(set);
-    for (size_t mi = 0; mi < SIXTY_NMODELS; mi++) {
-        const SixtyModel *m = &kSixtyModels[mi];
+    for (size_t mi = 0; mi < RANE_NMODELS; mi++) {
+        const RaneModel *m = &kRaneModels[mi];
         bool channels = m->midi_settings == SIXTY_MIDI_CHANNELS;
         for (int k = 0; k < nset; k++) {
             HidiPolicy in = hidi_policy_in(m->pid, &set[k]), out = hidi_policy_out(m->pid, &set[k]);
@@ -376,8 +376,8 @@ static void test_handshake(void) {
     for (int t = 0; t < 200; t++) {
         uint8_t hs[26], in[128];
         handshake(hs);
-        for (size_t mi = 0; mi < SIXTY_NMODELS; mi++) {
-            const SixtyModel *m = &kSixtyModels[mi];
+        for (size_t mi = 0; mi < RANE_NMODELS; mi++) {
+            const RaneModel *m = &kRaneModels[mi];
             for (int k = 0; k < nset; k++) {
                 HidiPolicy pin = hidi_policy_in(m->pid, &set[k]), pout = hidi_policy_out(m->pid, &set[k]);
                 bool in_off = m->midi_settings == SIXTY_MIDI_CHANNELS && set[k].out_channel == 0;
@@ -405,8 +405,8 @@ static void test_handshake(void) {
 /* init_midi_string: one Hidi message per model, unchanged, with Rane's default settings. */
 static void test_init_string(void) {
     SixtyMidiSettings def = SIXTY_MIDI_SETTINGS_DEFAULT;
-    for (size_t mi = 0; mi < SIXTY_NMODELS; mi++) {
-        const SixtyModel *m = &kSixtyModels[mi];
+    for (size_t mi = 0; mi < RANE_NMODELS; mi++) {
+        const RaneModel *m = &kRaneModels[mi];
         const uint8_t *init = m->init_midi;
         size_t n = m->init_midi_len;
         HidiPolicy pol = hidi_policy_out(m->pid, &def);
@@ -424,7 +424,7 @@ static void test_unlock_61(void) {
     static const uint8_t unlock[5] = { 0xF0, 0x17, 0x18, 0x55, 0xF7 };
     SixtyMidiSettings set[64];
     int nset = settings_list(set);
-    const SixtyModel *m = sixty_model_for_pid(0x0011);
+    const RaneModel *m = sixty_model_for_pid(0x0011);
     uint8_t in[64], out[64];
     size_t n = m->init_midi_len;
     memcpy(in, m->init_midi, n);
@@ -518,8 +518,8 @@ static void test_handshake_ump(void) {
     for (int t = 0; t < 100; t++) {
         uint8_t hs[26], out[256];
         handshake(hs);
-        for (size_t mi = 0; mi < SIXTY_NMODELS; mi++) {
-            const SixtyModel *m = &kSixtyModels[mi];
+        for (size_t mi = 0; mi < RANE_NMODELS; mi++) {
+            const RaneModel *m = &kRaneModels[mi];
             for (int k = 0; k < nset; k++) {
                 bool chans = m->midi_settings == SIXTY_MIDI_CHANNELS;
                 HidiPolicy pin = hidi_policy_in(m->pid, &set[k]), pout = hidi_policy_out(m->pid, &set[k]);

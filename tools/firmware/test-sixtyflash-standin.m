@@ -14,7 +14,7 @@
 
 #include "test-armflash-standin.inc.m"
 
-AudioObjectID sixh_find_device(const SixtyModel **model) {
+AudioObjectID sixh_find_device(const RaneModel **model) {
     int pid = PID_MAIN;
     AudioObjectID dev = standin_find_device(&pid);
     if (dev != kAudioObjectUnknown && model) *model = sixty_model_for_pid(pid);

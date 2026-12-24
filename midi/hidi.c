@@ -61,7 +61,7 @@ static HidiPolicy policy_default(void) {
    0x59f5-0x5a12; SixtyEightMidiDriver 0x567d-0x5695, 0x5a05-0x5a22; SixtyTwoMidiDriver 0x5660,
    0x537b-0x5387]. */
 HidiPolicy hidi_policy_in(int pid, const SixtyMidiSettings *s) {
-    const SixtyModel *m = sixty_model_for_pid(pid);
+    const RaneModel *m = sixty_model_for_pid(pid);
     HidiPolicy p = policy_default();
     if (!m) return p;
     if (m->midi_settings == SIXTY_MIDI_CHANNELS) {
@@ -92,7 +92,7 @@ HidiPolicy hidi_policy_in(int pid, const SixtyMidiSettings *s) {
    0x5bf0-0x5c05; SixtyEightMidiDriver 0x5459-0x546f, 0x5b68-0x5b6b, 0x5c00-0x5c15; SixtyTwoMidiDriver
    ConvertFromMidi 0x5af8, 0x5ba5-0x5bca]. */
 HidiPolicy hidi_policy_out(int pid, const SixtyMidiSettings *s) {
-    const SixtyModel *m = sixty_model_for_pid(pid);
+    const RaneModel *m = sixty_model_for_pid(pid);
     HidiPolicy p = policy_default();
     if (!m) return p;
     if (m->midi_settings == SIXTY_MIDI_CHANNELS) {

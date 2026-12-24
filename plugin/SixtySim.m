@@ -72,7 +72,7 @@ static pthread_mutex_t  g_sim_bridge_mtx = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t         g_sim_bridge_n;
 static uint8_t          g_sim_bridge[SIM_BRIDGE_LEN];
 /* The models whose firmware carries them (docs/SIXTY-COMMANDS.md, "Two computers on one mixer"). */
-static bool sim_bridges(const SixtyModel *m) { return m->pid == SIM_PID_SIXTY_TWO || m->pid == SIM_PID_SIXTY_EIGHT; }
+static bool sim_bridges(const RaneModel *m) { return m->pid == SIM_PID_SIXTY_TWO || m->pid == SIM_PID_SIXTY_EIGHT; }
 static dispatch_queue_t g_sim_q;            /* the mixer's own sends, in order, and what sixtysim injects */
 
 static bool sim_on(void) { return atomic_load_explicit(&g_sim_on, memory_order_acquire); }
@@ -129,7 +129,7 @@ typedef struct { float *x; uint32_t frames, nch; bool loop; } SimRpAudio;
    and its reports and audio, each filled in by chunks. */
 typedef struct {
     SimRpFacts f;
-    const SixtyModel *m;
+    const RaneModel *m;
     bool     z;
     int      port;
     uint8_t *ev;
@@ -221,7 +221,7 @@ static void sim_send_later(const uint8_t r[HID_REPORT_LEN], double ms, uint32_t 
 /* The state dump (F0 17 04 F7): every control's value, one message a report, and on the Sixty-Eight its
    active port (the facts: MIDI-05, PORT-06). */
 static void sim_state_dump(void) {
-    const SixtyModel *m = sixty_model();
+    const RaneModel *m = sixty_model();
     uint32_t session = atomic_load(&g_sim_session);
     uint8_t r[HID_REPORT_LEN];
     /* A replay's: the tester's dump as it came, its messages at their times. */
@@ -299,7 +299,7 @@ static void sim_take_midi(const uint8_t *b, size_t n) {
 
 /* The mixer's answer to a command, from the facts. False if it sends none. */
 static bool sim_answer(const uint8_t q[HID_REPORT_LEN], uint8_t r[HID_REPORT_LEN]) {
-    const SixtyModel *m = sixty_model();
+    const RaneModel *m = sixty_model();
     memset(r, 0, HID_REPORT_LEN);
     r[0] = q[0];
     memcpy(r + 1, q + 1, 4);
@@ -526,7 +526,7 @@ static void sim_rp_log(void) {
 
 /* A simulated mixer of model m arrives on port `port` (0 = A): the driver connects to it as to a mixer. With
    rp, it is a replay of a tester's mixer (rp passes to it; freed if it can't come on). */
-static void sim_turn_on(const SixtyModel *m, bool z, int port, SimRpLoad *rp) {
+static void sim_turn_on(const RaneModel *m, bool z, int port, SimRpLoad *rp) {
     /* Never beside a real mixer. */
     if (atomic_load(&g_box_present) || atomic_load(&g_boot_mode)) {
         LOG("SIMULATOR not switched on: a mixer is attached");
@@ -732,7 +732,7 @@ static void sim_tick(uint32_t gen) {
    and stream generation, the timer. */
 static bool sim_io_start(void) {
     if (!sim_on()) return false;
-    const SixtyModel *m = sixty_model();
+    const RaneModel *m = sixty_model();
     /* Record In, and each channel's Deck Out pair and fader. */
     g_sim_rec_in = -1;
     for (int c = 0; c < m->nch_in; c++) if (!strcmp(m->in_names[c], "Record In L")) g_sim_rec_in = c;
@@ -871,7 +871,7 @@ static OSStatus sim_do_io(UInt32 op, AudioObjectID sid, UInt32 frames, const Aud
  * ============================================================================ */
 
 static CFDictionaryRef sim_status_copy(void) {
-    const SixtyModel *m = sixty_model();
+    const RaneModel *m = sixty_model();
     bool on = sim_on();
     NSMutableString *packet = [NSMutableString string];
     pthread_mutex_lock(&g_sim_bridge_mtx);
@@ -934,7 +934,7 @@ static OSStatus sim_rp_begin(NSDictionary *d) {
     if (!sim_num(d, @"pid", 1, 0xFFFF, &pid) || !sim_num(d, @"port", 0, 1, &port) || !sim_num(d, @"events", 0, SIM_RP_EVENTS_MAX, &nev) ||
         !sim_num(d, @"audio_frames", 0, SIM_RP_AUDIO_MAX, &frames) || !sim_num(d, @"audio_channels", 0, SIXTY_NCH_IN_MAX, &nch))
         return kAudioHardwareIllegalOperationError;
-    const SixtyModel *m = sixty_model_for_pid((int)pid);
+    const RaneModel *m = sixty_model_for_pid((int)pid);
     if (!m || (port == 1 && m->usb_ports == 1) || (frames > 0 && nch != m->nch_in)) return kAudioHardwareIllegalOperationError;
     NSDictionary *f = d[@"facts"];
     if (f && ![f isKindOfClass:[NSDictionary class]]) return kAudioHardwareIllegalOperationError;
@@ -1067,7 +1067,7 @@ static OSStatus sim_command(CFPropertyListRef plist) {
     /* On, as a model; refused with a mixer attached. */
     if ([cmd isEqual:@"on"]) {
         NSNumber *pid = d[@"pid"], *z = d[@"z"], *port = d[@"port"];
-        const SixtyModel *m = [pid isKindOfClass:[NSNumber class]] ? sixty_model_for_pid(pid.intValue) : NULL;
+        const RaneModel *m = [pid isKindOfClass:[NSNumber class]] ? sixty_model_for_pid(pid.intValue) : NULL;
         int p = [port isKindOfClass:[NSNumber class]] ? port.intValue : 0;
         if (!m || p < 0 || p > 1 || (p == 1 && m->usb_ports == 1)) return kAudioHardwareIllegalOperationError;
         if (atomic_load(&g_box_present) || atomic_load(&g_boot_mode)) return kAudioHardwareIllegalOperationError;

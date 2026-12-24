@@ -173,7 +173,7 @@ flash:
 # the dump tool's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
 # flashstandintest refuses while a Rane device is attached: then it says so, and check-package's last line names it
 # ("PASS (not run: ...)"), from build/hosttests-not-run.txt, which hosttests empties first.
-hosttests: hosttests-begin flashstandintest captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest paneltest lifecycletest hwtesttest
+hosttests: hosttests-begin flashstandintest captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest paneltest lifecycletest hwtesttest uidtest
 
 hosttests-begin:
 	@rm -f build/hosttests-not-run.txt
@@ -241,6 +241,13 @@ sixctest:
 	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-sixc.m -o build/test-sixc
 	build/test-sixc
 
+# uidtest: each model's device and model UIDs, built by the shared rule from plugin/SixtyModels.h, against the last
+# release's: users' settings are kept under them (tools/test-model-uids.c)
+uidtest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Iplugin -Itools tools/test-model-uids.c -o build/test-model-uids
+	build/test-model-uids
+
 # usbmatchtest: host-side checks of how the driver finds a mixer in the USB registry (tools/test-usb-match.m:
 # the driver's source against the USB devices this Mac has attached; nothing is opened)
 usbmatchtest:
@@ -286,7 +293,7 @@ LATENCY_TOOLS = rtlat sinetest chancheck chtone chrec devprobe setrate sixtydbg 
 latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 	tools/check-macos-calls.sh $^
 
-tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h plugin/SixtyModels.h
+tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h plugin/SixtyModels.h plugin/RaneModel.h
 	@mkdir -p tools/latency/bin
 	$(CC) $(ARCH) -O2 $(WARN) $(OLDEST) -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
 
@@ -425,4 +432,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: hwtesttest lifecycletest hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
+.PHONY: uidtest hwtesttest lifecycletest hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest

@@ -93,10 +93,10 @@ static void box_cases(void) {
     // the log's name for a mixer is its product, for anything else the shared phrase; no version of a mixer is a loader's,
     // whatever build stamp it answers (1.02 with 0x4D252003 is the SL 2's bootstrap, a running firmware here); and the USB
     // matching takes every device.
-    bool rows = NMODELS == SIXTY_NMODELS;
+    bool rows = NMODELS == RANE_NMODELS;
     for (size_t i = 0; i < NMODELS; i++)
-        rows = rows && kModels[i].sixty == &kSixtyModels[i] && kModels[i].pid == kSixtyModels[i].pid &&
-               !strcmp(kModels[i].product, kSixtyModels[i].product) && kModels[i].loader_bcd == 0x9900 &&
+        rows = rows && kModels[i].rane == &kRaneModels[i] && kModels[i].pid == kRaneModels[i].pid &&
+               !strcmp(kModels[i].product, kRaneModels[i].product) && kModels[i].loader_bcd == 0x9900 &&
                kModels[i].audio_bcd == 0x0100 && !kModels[i].loader_if_no_strings && kModels[i].bootstrap_version == 0 &&
                kModels[i].bootstrap_stamp == 0;
     services_pid = 0x0004; bool named = !strcmp(svc_name((io_service_t)1), "Rane SIXTY-EIGHT");

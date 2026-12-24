@@ -488,9 +488,9 @@ static NSDictionary *load(NSString *zip, NSString *cache, NSString *audio, NSStr
     /* The model, and its product ID agreeing. */
     NSString *key = cfg[@"model_key"];
     BOOL z = [key isEqual:@"sixty-two-z"];
-    const SixtyModel *m = NULL;
-    for (size_t i = 0; i < SIXTY_NMODELS; i++)
-        if ([key isEqual:@(kSixtyModels[i].uid)] || (z && kSixtyModels[i].pid == 0x0009)) m = &kSixtyModels[i];
+    const RaneModel *m = NULL;
+    for (size_t i = 0; i < RANE_NMODELS; i++)
+        if ([key isEqual:@(kRaneModels[i].uid)] || (z && kRaneModels[i].pid == 0x0009)) m = &kRaneModels[i];
     if (!m || ![cfg[@"product_id"] isEqual:[NSString stringWithFormat:@"0x%04x", m->pid]]) {
         *why = @"its config's model and product ID don't agree";
         return nil;

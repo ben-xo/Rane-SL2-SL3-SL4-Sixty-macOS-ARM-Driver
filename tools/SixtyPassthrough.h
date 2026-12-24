@@ -33,7 +33,7 @@
    is none; *model (if given) gets the model whose device it is. The driver lists its device only
    while a mixer is attached, so a mixer that restarts or is replugged takes the device out of the
    list and back: look it up again rather than keep its ID across that. */
-AudioObjectID sixh_find_device(const SixtyModel **model);
+AudioObjectID sixh_find_device(const RaneModel **model);
 
 /* Send one command report and fetch its reply. Fills in the tag (req[1..4]) itself. True if the
    reply echoes the opcode and tag; the driver returns an all-zero reply when the mixer does not

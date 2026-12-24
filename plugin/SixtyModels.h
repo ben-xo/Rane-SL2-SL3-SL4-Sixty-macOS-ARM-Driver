@@ -1,14 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * SixtyModels.h — the Sixty-series mixers: one entry per model, with what tells the models apart.
- * Everything else the driver needs is the same on all four (PLAN.md, section 2). Each value is [read]
- * from the FX2 descriptors in the model's firmware and from Rane's kexts, unless it is marked
- * otherwise; docs/SIXTY-COMMANDS.md will give the details.
+ * SixtyModels.h — the Sixty-series mixers: one row per model in kRaneModels[] (the struct in plugin/RaneModel.h, which
+ * says how the four Rane drivers' model tables work), with what tells the models apart, and the facts the four share
+ * given once, as macros. Everything else the driver needs is the same on all four (PLAN.md, section 2). Each value is
+ * [read] from the FX2 descriptors in the model's firmware and from Rane's kexts, unless it is marked otherwise;
+ * docs/SIXTY-COMMANDS.md will give the details. The driver reads the macros and the rows; the tools and the control
+ * panel read the rows.
  */
 #ifndef SIXTY_MODELS_H
 #define SIXTY_MODELS_H
-#include <stddef.h>
-#include <stdint.h>
+#include "RaneModel.h"
+
+/* The driver: its log subsystem and the stem of its UIDs. A model's device UID is SIXTY_DEVICE_UID_PREFIX and the model's
+   uid, its model UID SIXTY_MODEL_UID_PREFIX and the uid (rane_device_uid, rane_model_uid): users' Audio MIDI Setup
+   settings are kept under them, so they never change. */
+#define SIXTY_DRIVER_ID          "com.rane.sixty"
+#define SIXTY_DEVICE_UID_PREFIX  SIXTY_DRIVER_ID ".hal.device."
+#define SIXTY_MODEL_UID_PREFIX   SIXTY_DRIVER_ID ".hal.model."
+
+/* Its custom CoreAudio properties, on the device. */
+#define kSixtyPropHIDCommand  'sixh'   /* CFDataRef (64B cmd in -> 64B reply out) */
+#define kSixtyPropStatus      'sixs'   /* CFDataRef (RaneStatusPacket out: plugin/RaneStatus.h) */
+#define kSixtyPropUnsolQueue  'sixq'   /* CFDataRef (this client's queued 64B reports, oldest first); its
+                                          listeners are told when reports arrive (prop_notify) */
+#define kSixtyPropMeters      'sixm'   /* CFDataRef (Float32 peak levels: the model's inputs, then its outputs:
+                                          12 + 8 or 12 + 10) */
+#define kSixtyPropInSafety    'sixi'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
+#define kSixtyPropMidiSettings 'sixc'  /* CFDataRef: read a SixtyMidiSettingsBlock, write a SixtyMidiSettingsWrite
+                                          (SixtyMidiSettings.h): the attached model's MIDI channels and beat clock */
+
+/* Rane's USB vendor ID; the product IDs are the models' (the rows below). */
+#define SIXTY_VID  0x1cc5
 
 /* The largest values in the table below, for storage sized for any model. */
 #define SIXTY_NCH_OUT_MAX  10
@@ -17,46 +39,49 @@
 #define SIXTY_PKT_IN_MAX   336
 #define SIXTY_PKT_FRAMES_MAX 7   /* frames a packet holds: wMaxPacketSize / frame bytes, every model, both ways */
 
-typedef struct {
-    uint16_t pid;                   /* USB product ID, the same in running firmware (bcdDevice 0x0100) and
-                                       in the firmware updater (0x9900) */
-    uint16_t alt_pid;               /* the product ID the mixer reconnects with after 0x1A, which Rane's
-                                       driver doesn't match either; 0 = the model has no 0x1A */
-    uint8_t  nch_out, nch_in;       /* channels to the mixer (EP 0x06) and from it (EP 0x82) */
-    uint8_t  frame_out, frame_in;   /* bytes per frame: 4 per channel (32-bit float) */
-    uint16_t pkt_out, pkt_in;       /* wMaxPacketSize of EP 0x06 and EP 0x82: 7 frames each way */
-    const char *name;               /* the audio device's name, as Rane's driver names it (Serato DJ Pro
-                                       finds the device by it: its mac_audio_device_name) */
-    const char *product;            /* the USB product string */
-    const char *uid;                /* the model's part of the device and model UIDs */
-    const char *const *out_names;   /* the name of each channel to the mixer: nch_out of them */
-    const char *const *in_names;    /* ... and from it: nch_in */
-    const char *midi_name;          /* the MIDI device's name, which its entity and endpoints share, as
-                                       Rane's MIDI plug-ins name it: Serato DJ Pro finds the mixer's MIDI
-                                       ports by it [read: Rane's <model>MidiDriver CreateDevice, e.g.
-                                       SixtyTwoMidiDriver 0x5090; Serato DJ Pro 2.5.5's port-name table
-                                       at 0x100b96d4d] */
-    uint8_t midi_settings;          /* which of the MIDI settings ('sixc') Rane's MIDI plug-in applies to
-                                       the model's MIDI (docs/SIXTY-MIDI.md) */
-    uint8_t offers;                 /* which of the MIDI settings sixtypanel and the control panel show for
-                                       the model (SIXTY_OFFERS_*): the ones that change its MIDI */
-    uint8_t usb_ports;              /* the mixer's USB ports: 1 (A only) or 2 (A and B, one FX2 each)
-                                       [read: PLAN.md, section 2] */
-    uint8_t fw_maj, fw_min;         /* the firmware in Rane's last driver for the model, 2.0.0b3: the newest
-                                       Rane released [read: tools/firmware/README.md] */
-    const uint8_t *init_midi;       /* Serato DJ Pro 2.5.5's init_midi_string for the model: the MIDI it sends
-                                       the mixer on every connect, whole messages in order [read: its device
-                                       descriptions; docs/SIXTY-MIDI.md] */
-    uint8_t init_midi_len;
-} SixtyModel;
+/* The sample rate: 48 kHz, the mixers' only rate, on every model. Their clock is internal and fixed, they have no rate
+   command, and Rane's driver offers 48 kHz alone [read: the clock source descriptor, the HID dispatch in each model's
+   firmware, Rane's kexts]. */
+#define SIXTY_RATE_48K     48000
+#define SIXTY_RATE_OWNER   RANE_RATE_FIXED
+static const double kSixtyRates[] = { SIXTY_RATE_48K };
 
-/* SixtyModel.midi_settings [read: Rane's <model>MidiDriver PrepareOutput and HandleHidiMessageCallback,
+/* What every model has the same way, after each row's own facts: the rate above; no analogue thru, as the mixers
+   have none (PLAN.md, decision 6); its pairs named from its channel names; no LINE / PHONO switch, power supply or
+   overload flag reported to the driver; and no model's firmware written by sixtyflash, so the flasher isn't proven on
+   any. */
+#define SIXTY_ROW_COMMON .rates = kSixtyRates, .nrates = sizeof kSixtyRates / sizeof *kSixtyRates, \
+                         .rate_owner = SIXTY_RATE_OWNER, .thru_pairs = 0, .thru_base = 0, .thru_stride = 0, \
+                         .pair_names = NULL, .phono_switches = 0, .reports_power = false, .overload_flags = 0, \
+                         .flasher_proven = false
+
+/* The fields of RaneModel that only the Sixty-series fills, each [read] as follows:
+   pid: the same in running firmware (bcdDevice 0x0100) and in the firmware updater (0x9900).
+   alt_pid: Rane's driver doesn't match it either.
+   frame_out, frame_in: 4 bytes per channel (32-bit float); pkt_out, pkt_in: 7 frames each way.
+   name: as Rane's driver names the device: Serato DJ Pro finds the device by it (its mac_audio_device_name).
+   uid: the model's part of the device and model UIDs (SIXTY_DEVICE_UID_PREFIX above), and of its saved MIDI settings.
+   midi_name: shared by the MIDI device's entity and endpoints, as Rane's MIDI plug-ins name it: Serato DJ Pro finds the
+     mixer's MIDI ports by it [read: Rane's <model>MidiDriver CreateDevice, e.g. SixtyTwoMidiDriver 0x5090; Serato DJ
+     Pro 2.5.5's port-name table at 0x100b96d4d].
+   midi_settings: which of the MIDI settings ('sixc') Rane's MIDI plug-in applies to the model's MIDI
+     (docs/SIXTY-MIDI.md; SIXTY_MIDI_* below).
+   offers: which of the MIDI settings sixtypanel and the control panel show for the model (SIXTY_OFFERS_* below): the
+     ones that change its MIDI.
+   usb_ports: 1 (A only) or 2 (A and B, one FX2 each) [read: PLAN.md, section 2].
+   fw_maj, fw_min: the firmware in Rane's last driver for the model, 2.0.0b3: the newest Rane released [read:
+     tools/firmware/README.md].
+   init_midi: Serato DJ Pro 2.5.5's init_midi_string for the model: the MIDI it sends the mixer on every connect, whole
+     messages in order [read: its device descriptions; docs/SIXTY-MIDI.md].
+   title: the model's name as people read it ("Sixty-Four"), where name is the string Serato matches. */
+
+/* RaneModel.midi_settings [read: Rane's <model>MidiDriver PrepareOutput and HandleHidiMessageCallback,
    e.g. SixtyOneMidiDriver 0x5449, 0x566d; SixtyTwoMidiDriver 0x5427, 0x5660]:
    SIXTY_MIDI_CHANNELS: the MIDI channels (0 = MIDI off); real-time bytes are always dropped.
    SIXTY_MIDI_BEAT_CLOCK: the beat-clock switches gate real-time bytes; channels are left as they are. */
 enum { SIXTY_MIDI_CHANNELS = 1, SIXTY_MIDI_BEAT_CLOCK = 2 };
 
-/* SixtyModel.offers [read]:
+/* RaneModel.offers [read]:
    SIXTY_OFFERS_MIDI_CHANNELS: the MIDI channels, which Rane's Api framework for the model gets and sets
    (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi: PLAN.md, section 5) and Rane's MIDI plug-in applies to the
    model's MIDI (midi_settings above). Not offered on the Sixty-Two: SixtyTwoApi gets and sets its
@@ -105,38 +130,42 @@ static const uint8_t kSixtyInitMidi62_68[] = { 0xB0, 0x2E, 0x7F, 0xF0, 0x17, 0x0
 static const uint8_t kSixtyInitMidi64[]    = { 0xB0, 0x2E, 0x7F, 0xF0, 0x17, 0x04, 0xF7 };
 
 /* The Sixty-Two Z has no entry of its own: it probably reports the Sixty-Two's product ID [inferred]. */
-static const SixtyModel kSixtyModels[] = {
+static const RaneModel kRaneModels[] = {
     { .pid = 0x0011, .alt_pid = 0x0012, .nch_out = 8, .nch_in = 12, .frame_out = 32, .frame_in = 48,
       .pkt_out = 224, .pkt_in = 336, .name = "Sixty-One", .product = "Rane SIXTY-ONE", .uid = "sixty-one",
       .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn,
       .midi_name = "SixtyOne", .midi_settings = SIXTY_MIDI_CHANNELS,
       .offers = SIXTY_OFFERS_MIDI_CHANNELS, .usb_ports = 1, .fw_maj = 1, .fw_min = 20,
-      .init_midi = kSixtyInitMidi61, .init_midi_len = sizeof kSixtyInitMidi61 },
+      .init_midi = kSixtyInitMidi61, .init_midi_len = sizeof kSixtyInitMidi61,
+      .title = "Sixty-One", SIXTY_ROW_COMMON },
     { .pid = 0x0009, .alt_pid = 0x000A, .nch_out = 8, .nch_in = 12, .frame_out = 32, .frame_in = 48,
       .pkt_out = 224, .pkt_in = 336, .name = "Sixty-Two", .product = "Rane SIXTY-TWO", .uid = "sixty-two",
       .out_names = kSixty2DeckOut, .in_names = kSixty2DeckIn,
       .midi_name = "SixtyTwo", .midi_settings = SIXTY_MIDI_BEAT_CLOCK,
       .offers = SIXTY_OFFERS_BEAT_CLOCK, .usb_ports = 2, .fw_maj = 2, .fw_min = 53,
-      .init_midi = kSixtyInitMidi62_68, .init_midi_len = sizeof kSixtyInitMidi62_68 },
+      .init_midi = kSixtyInitMidi62_68, .init_midi_len = sizeof kSixtyInitMidi62_68,
+      .title = "Sixty-Two", SIXTY_ROW_COMMON },
     { .pid = 0x0017, .alt_pid = 0, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
       .pkt_out = 280, .pkt_in = 336, .name = "Rane Sixty-Four", .product = "Rane Sixty-Four", .uid = "sixty-four",
       .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn,
       .midi_name = "Rane Sixty-Four", .midi_settings = SIXTY_MIDI_BEAT_CLOCK,
       .offers = SIXTY_OFFERS_BEAT_CLOCK, .usb_ports = 2, .fw_maj = 1, .fw_min = 11,
-      .init_midi = kSixtyInitMidi64, .init_midi_len = sizeof kSixtyInitMidi64 },
+      .init_midi = kSixtyInitMidi64, .init_midi_len = sizeof kSixtyInitMidi64,
+      .title = "Sixty-Four", SIXTY_ROW_COMMON },
     { .pid = 0x0004, .alt_pid = 0x0005, .nch_out = 10, .nch_in = 12, .frame_out = 40, .frame_in = 48,
       .pkt_out = 280, .pkt_in = 336, .name = "SIXTY-EIGHT", .product = "Rane SIXTY-EIGHT", .uid = "sixty-eight",
       .out_names = kSixty4DeckOut, .in_names = kSixty4DeckIn,
       .midi_name = "SIXTY-EIGHT", .midi_settings = SIXTY_MIDI_CHANNELS,
       .offers = SIXTY_OFFERS_MIDI_CHANNELS, .usb_ports = 2, .fw_maj = 1, .fw_min = 40,
-      .init_midi = kSixtyInitMidi62_68, .init_midi_len = sizeof kSixtyInitMidi62_68 },
+      .init_midi = kSixtyInitMidi62_68, .init_midi_len = sizeof kSixtyInitMidi62_68,
+      .title = "Sixty-Eight", SIXTY_ROW_COMMON },
 };
-#define SIXTY_NMODELS (sizeof kSixtyModels / sizeof kSixtyModels[0])
+#define RANE_NMODELS (sizeof kRaneModels / sizeof kRaneModels[0])
 
 /* The model with this product ID (running firmware or firmware updater), or NULL if it isn't one. */
-static inline const SixtyModel *sixty_model_for_pid(int pid) {
-    for (size_t i = 0; i < SIXTY_NMODELS; i++)
-        if (kSixtyModels[i].pid == pid) return &kSixtyModels[i];
+static inline const RaneModel *sixty_model_for_pid(int pid) {
+    for (size_t i = 0; i < RANE_NMODELS; i++)
+        if (kRaneModels[i].pid == pid) return &kRaneModels[i];
     return NULL;
 }
 

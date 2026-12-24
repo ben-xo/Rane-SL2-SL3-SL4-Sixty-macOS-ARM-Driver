@@ -10,14 +10,14 @@
 #include "RaneStatus.h"
 #include "SixtyModels.h"
 
-static size_t g_model;   /* the model the stand-in's status names: its row in kSixtyModels */
+static size_t g_model;   /* the model the stand-in's status names: its row in kRaneModels */
 
 /* The driver's status ('sixs') with the model's product ID; -1 for every other property, which the stand-in answers. */
 static OSStatus model_status(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt32 qs, const void *q, UInt32 *sz, void *d) {
     (void)o; (void)qs; (void)q;
     if (a->mSelector != 'sixs' || *sz < sizeof(CFDataRef)) return -1;
     RaneStatusPacket s = { .connected = 1, .sample_rate = 48000, .status_layout = RANE_STATUS_LAYOUT,
-                           .model_pid = kSixtyModels[g_model].pid };
+                           .model_pid = kRaneModels[g_model].pid };
     *(CFDataRef *)d = CFDataCreate(NULL, (const UInt8 *)&s, sizeof s);
     *sz = sizeof(CFDataRef);
     return noErr;
@@ -35,9 +35,9 @@ static OSStatus model_status(AudioObjectID o, const AudioObjectPropertyAddress *
 static int layout(int i, const char *const **names) {
     static char text[SIXTY_NCH_IN_MAX / 2][32];
     static const char *list[SIXTY_NCH_IN_MAX / 2];
-    if (i < 0 || (size_t)i >= SIXTY_NMODELS) return 0;
+    if (i < 0 || (size_t)i >= RANE_NMODELS) return 0;
     g_model = (size_t)i;
-    const SixtyModel *m = &kSixtyModels[i];
+    const RaneModel *m = &kRaneModels[i];
     printf("model %d, the %s: input pairs", i, m->name);
     for (int p = 0; p < m->nch_in / 2; p++) {
         /* The pair's name: what its left and right channels' names share, before " L" and " R". */

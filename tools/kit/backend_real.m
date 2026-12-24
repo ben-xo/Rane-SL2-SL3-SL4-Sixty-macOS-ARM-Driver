@@ -360,7 +360,7 @@ static BOOL box_pid(const KitBox *b, int pid) {
 - (NSArray<NSDictionary *> *)usbDevices {
     /* The driver's simulator has no USB device: the registry's view of the model it simulates, marked so. */
     RaneStatusPacket st;
-    const SixtyModel *sim = [self sixty] && [self status:&st] && st.simulated ? sixty_model_for_pid((int)st.model_pid) : NULL;
+    const RaneModel *sim = [self sixty] && [self status:&st] && st.simulated ? sixty_model_for_pid((int)st.model_pid) : NULL;
     if (sim) return @[ kit_sim_usb_entry(sim, st.port_a == 2, st.streaming, @((const char *)st.serial)) ];
     NSMutableArray *out = [NSMutableArray array];
     /* Every USB device, the mixers picked out below by vendor and product ID: a dictionary with the vendor ID
@@ -420,7 +420,7 @@ static BOOL box_pid(const KitBox *b, int pid) {
 - (NSDictionary *)nameMatch:(NSString *)name {
     /* The driver's simulator: its model's USB device, as the registry would name it, marked simulated. */
     RaneStatusPacket st;
-    const SixtyModel *sim = [self status:&st] && st.simulated ? sixty_model_for_pid((int)st.model_pid) : NULL;
+    const RaneModel *sim = [self status:&st] && st.simulated ? sixty_model_for_pid((int)st.model_pid) : NULL;
     if (sim && [name isEqual:@(sim->product)])
         return @{ @"found": @YES, @"class": @"IOUSBHostDevice", @"idVendor": @(SIXTY_VENDOR), @"idProduct": @(sim->pid), @"simulated": @YES };
     io_service_t s = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceNameMatching(name.UTF8String));
@@ -447,7 +447,7 @@ static BOOL box_pid(const KitBox *b, int pid) {
         if (pid && usb.count) *pid = (uint16_t)[usb[0][@"props"][@"idProduct"] intValue];
         return YES;
     }
-    const SixtyModel *m = NULL;
+    const RaneModel *m = NULL;
     if (sixh_find_device(&m) == kAudioObjectUnknown) return NO;
     if (pid && m) *pid = m->pid;
     return YES;
@@ -570,7 +570,7 @@ static BOOL box_pid(const KitBox *b, int pid) {
 /* The mixer's MIDI device: the MIDI driver's, with Rane's name and manufacturer (and " (SIMULATED)" or
    " (SIMULATED REPLAY)" after the
    name while a debug driver's simulator stands in for the mixer). */
-static MIDIDeviceRef midi_device(const SixtyModel **model, int *others) {
+static MIDIDeviceRef midi_device(const RaneModel **model, int *others) {
     MIDIDeviceRef found = 0;
     ItemCount n = MIDIGetNumberOfDevices();
     if (others) *others = 0;
@@ -581,12 +581,12 @@ static MIDIDeviceRef midi_device(const SixtyModel **model, int *others) {
         MIDIObjectGetStringProperty(d, kMIDIPropertyManufacturer, &maker);
         BOOL ours = NO;
         if (name && maker && [(__bridge NSString *)maker isEqual:@"Rane"])
-            for (size_t m = 0; m < SIXTY_NMODELS; m++)
-                if ([(__bridge NSString *)name isEqual:@(kSixtyModels[m].midi_name)] ||
-                    [(__bridge NSString *)name isEqual:[NSString stringWithFormat:@"%s (SIMULATED)", kSixtyModels[m].midi_name]] ||
-                    [(__bridge NSString *)name isEqual:[NSString stringWithFormat:@"%s (SIMULATED REPLAY)", kSixtyModels[m].midi_name]]) {
+            for (size_t m = 0; m < RANE_NMODELS; m++)
+                if ([(__bridge NSString *)name isEqual:@(kRaneModels[m].midi_name)] ||
+                    [(__bridge NSString *)name isEqual:[NSString stringWithFormat:@"%s (SIMULATED)", kRaneModels[m].midi_name]] ||
+                    [(__bridge NSString *)name isEqual:[NSString stringWithFormat:@"%s (SIMULATED REPLAY)", kRaneModels[m].midi_name]]) {
                     ours = YES;
-                    if (model) *model = &kSixtyModels[m];
+                    if (model) *model = &kRaneModels[m];
                 }
         if (name) CFRelease(name);
         if (maker) CFRelease(maker);
@@ -639,7 +639,7 @@ static MIDIDeviceRef midi_device(const SixtyModel **model, int *others) {
 }
 
 - (BOOL)midiOpen:(void (^)(double, NSData *))handler {
-    const SixtyModel *m = NULL;
+    const RaneModel *m = NULL;
     MIDIDeviceRef d = midi_device(&m, NULL);
     if (!d || !MIDIDeviceGetNumberOfEntities(d)) return NO;
     MIDIEntityRef e = MIDIDeviceGetEntity(d, 0);

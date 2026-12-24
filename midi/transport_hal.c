@@ -93,7 +93,7 @@ static CFIndex tp_read_data(AudioObjectID dev, AudioObjectPropertySelector sel, 
 }
 
 /* The plug-in's device for a model, by its UID, or kAudioObjectUnknown. */
-static AudioObjectID tp_device_for(const SixtyModel *m) {
+static AudioObjectID tp_device_for(const RaneModel *m) {
     CFStringRef uid = CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), m->uid);
     if (!uid) return kAudioObjectUnknown;
     AudioObjectPropertyAddress a = tp_addr(kAudioHardwarePropertyTranslateUIDToDevice);
@@ -191,9 +191,9 @@ static void tp_rescan(void) {
     /* The listed device, if any. */
     AudioObjectID dev = kAudioObjectUnknown;
     int pid = 0;
-    for (size_t i = 0; i < SIXTY_NMODELS && dev == kAudioObjectUnknown; i++) {
-        dev = tp_device_for(&kSixtyModels[i]);
-        if (dev != kAudioObjectUnknown) pid = kSixtyModels[i].pid;
+    for (size_t i = 0; i < RANE_NMODELS && dev == kAudioObjectUnknown; i++) {
+        dev = tp_device_for(&kRaneModels[i]);
+        if (dev != kAudioObjectUnknown) pid = kRaneModels[i].pid;
     }
     /* Usable: its status says this model, running firmware, and the mixer open (connected, which the
        plug-in sets once its connect queries have been answered, so the status's port_a is this Mac's port

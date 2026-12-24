@@ -159,7 +159,7 @@ static void io(UInt32 op, uint64_t pos, float *buf, UInt32 frames) {
 static uint64_t now_pos(void) { return (uint64_t)clk_sample_at(mach_absolute_time()); }
 static void wait_head(uint64_t p) { wait_for(^bool { return atomic_load(&g_sim_cap_head) >= p; }); }
 
-static void check_audio(const SixtyModel *m) {
+static void check_audio(const RaneModel *m) {
     const int nin = m->nch_in, nout = m->nch_out;
     int rec = -1;
     for (int c = 0; c < nin; c++) if (!strcmp(m->in_names[c], "Record In L")) rec = c;
@@ -413,7 +413,7 @@ static void check_replay(void) {
     CHECK(wait_for(^bool { NSDictionary *d = sim_get(); return [d[@"on"] boolValue] && ![d[@"replay"] boolValue] && listed() && status().connected; }) &&
           [device_name() isEqual:@"SIXTY-EIGHT (SIMULATED)"], "replay-off didn't bring back the plain simulator (%s)", device_name().UTF8String);
     st = status();
-    const SixtyModel *m68 = sixty_model_for_pid(0x0004);
+    const RaneModel *m68 = sixty_model_for_pid(0x0004);
     CHECK(st.simulated == RANE_SIMULATED && st.version_maj == m68->fw_maj && st.version_min == m68->fw_min && st.port_a == 1 && st.hub_depth == 0 &&
           query(0x01, q) && !memcmp(q + 7, kSimdataBuildStamp, 4), "after replay-off the facts aren't the facts file's");
     CHECK(![fm fileExistsAtPath:cache_dir()], "the replay's cache is still there after replay off");
@@ -499,7 +499,7 @@ int main(void) {
         CHECK(sim_set(@{ @"cmd": @"on", @"pid": @0x0011, @"port": @1 }) != 0, "the one-port Sixty-One was switched on on port B");
 
         /* On as a Sixty-Eight: listed, named, and its status, with no input lost from before it connected. */
-        const SixtyModel *m68 = sixty_model_for_pid(0x0004), *m61 = sixty_model_for_pid(0x0011);
+        const RaneModel *m68 = sixty_model_for_pid(0x0004), *m61 = sixty_model_for_pid(0x0011);
         int changed = g_list_changed;
         atomic_store(&g_in_lost, 4);
         atomic_store(&g_in_lost_at, 1797500000);

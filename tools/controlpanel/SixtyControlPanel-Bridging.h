@@ -9,5 +9,5 @@
 #include "../../plugin/SixtyModels.h"
 
 /* The number of models in the table, and the model at index i (0 to that number - 1). */
-static inline size_t sixty_model_count(void) { return SIXTY_NMODELS; }
-static inline const SixtyModel *sixty_model_at(size_t i) { return i < SIXTY_NMODELS ? &kSixtyModels[i] : NULL; }
+static inline size_t rane_model_count(void) { return RANE_NMODELS; }
+static inline const RaneModel *rane_model_at(size_t i) { return i < RANE_NMODELS ? &kRaneModels[i] : NULL; }

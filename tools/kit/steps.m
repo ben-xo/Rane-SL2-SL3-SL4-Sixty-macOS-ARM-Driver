@@ -155,7 +155,7 @@ static NSString *report_lines(NSArray<NSDictionary *> *reports, double t0) {
 
 /* The state request, F0 17 04 F7, and the model's init_midi_string's messages one by one. */
 static NSData *state_request(void) { return bytes_of((const uint8_t[]){ 0xF0, 0x17, 0x04, 0xF7 }, 4); }
-static NSArray<NSData *> *init_messages(const SixtyModel *sm) {
+static NSArray<NSData *> *init_messages(const RaneModel *sm) {
     NSMutableArray *out = [NSMutableArray array];
     const uint8_t *b = sm->init_midi;
     size_t n = sm->init_midi_len;
@@ -560,7 +560,7 @@ static void step_start(KitRun *k) {
     /* Running firmware or the updater, from the registry's bcdDevice; 0x01 is the mixer's one version query (the
        USB, DSP and FPGA code are sections of the same image [read: docs/SIXTY-COMMANDS.md]). */
     int bcd = [props[@"bcdDevice"] intValue];
-    const SixtyModel *sm = sixty_model_for_pid(k.model->pid);
+    const RaneModel *sm = sixty_model_for_pid(k.model->pid);
     NSString *mode = bcd == 0x0100 ? @"running firmware (bcdDevice 0x0100)" : bcd == 0x9900 ? @"firmware updater (bcdDevice 0x9900)"
                    : [NSString stringWithFormat:@"bcdDevice 0x%04x", bcd];
     [k.config addEntriesFromDictionary:@{

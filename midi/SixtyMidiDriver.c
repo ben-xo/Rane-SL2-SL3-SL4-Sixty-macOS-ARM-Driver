@@ -96,11 +96,11 @@ typedef struct {
     size_t          out_len;
     _Atomic uint32_t out_dropped;           /* bytes that didn't fit in out */
 } Port;
-static Port g_ports[SIXTY_NMODELS];
+static Port g_ports[RANE_NMODELS];
 
 /* Each model's MIDI settings ('sixc'), as the transport last read them: Rane's defaults until then. */
 static os_unfair_lock    g_set_lock = OS_UNFAIR_LOCK_INIT;
-static SixtyMidiSettings g_set[SIXTY_NMODELS];
+static SixtyMidiSettings g_set[RANE_NMODELS];
 
 static dispatch_queue_t  g_out_q;
 static dispatch_source_t g_out_src;         /* data: a bit per model with MIDI waiting */
@@ -109,7 +109,7 @@ static bool              g_out_failing;     /* the last send failed (g_out_q; fo
 #define DRV_LOG(fmt, ...) os_log(g_drv_log, fmt, ##__VA_ARGS__)
 
 static int port_index(int pid) {
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) if (kSixtyModels[i].pid == pid) return (int)i;
+    for (size_t i = 0; i < RANE_NMODELS; i++) if (kRaneModels[i].pid == pid) return (int)i;
     return -1;
 }
 
@@ -128,7 +128,7 @@ static SixtyMidiSettings settings_of(int i) {
    destination's refCon, which tells Send which mixer the MIDI is for. */
 static void port_adopt(int i, MIDIDeviceRef dev) {
     Port *p = &g_ports[i];
-    CFStringRef name = CFStringCreateWithCString(NULL, kSixtyModels[i].midi_name, kCFStringEncodingUTF8);
+    CFStringRef name = CFStringCreateWithCString(NULL, kRaneModels[i].midi_name, kCFStringEncodingUTF8);
     /* The entity, or a new one. */
     MIDIEntityRef ent = 0;
     if (MIDIDeviceGetNumberOfEntities(dev) > 0) ent = MIDIDeviceGetEntity(dev, 0);
@@ -147,13 +147,13 @@ static void port_adopt(int i, MIDIDeviceRef dev) {
    while a debug driver's simulator stands in for the mixer, or " (SIMULATED REPLAY)" while it replays a
    tester's results (docs/SIMULATOR.md), so no app takes it for a mixer. The caller releases it. */
 static CFStringRef port_name(int i, uint32_t simulated) {
-    return CFStringCreateWithFormat(NULL, NULL, CFSTR("%s%s"), kSixtyModels[i].midi_name,
+    return CFStringCreateWithFormat(NULL, NULL, CFSTR("%s%s"), kRaneModels[i].midi_name,
                                     simulated == RANE_SIMULATED_REPLAY ? " (SIMULATED REPLAY)" : simulated ? " (SIMULATED)" : "");
 }
 
 /* Make model i's device, as Rane's plug-in makes it, and save it in the MIDI setup. */
 static void port_create(int i, uint32_t simulated) {
-    const SixtyModel *m = &kSixtyModels[i];
+    const RaneModel *m = &kRaneModels[i];
     CFStringRef name = port_name(i, simulated);
     MIDIDeviceRef dev = 0;
     MIDIEntityRef ent = 0;
@@ -210,7 +210,7 @@ static void on_settings(int pid, const SixtyMidiSettings *s) {
     os_unfair_lock_lock(&g_set_lock);
     g_set[i] = *s;
     os_unfair_lock_unlock(&g_set_lock);
-    DRV_LOG("%{public}s: MIDI channel in %d, out %d; beat clock send %d, receive %d", kSixtyModels[i].midi_name,
+    DRV_LOG("%{public}s: MIDI channel in %d, out %d; beat clock send %d, receive %d", kRaneModels[i].midi_name,
         s->in_channel, s->out_channel, s->clock_send, s->clock_receive);
 }
 
@@ -280,7 +280,7 @@ static void out_send(const uint8_t *msg, uint8_t len, void *ctx) {
    Hidi messages, sent in order. */
 static void out_drain(unsigned long mask) {
     static uint8_t buf[OUT_FIFO_BYTES];   /* g_out_q is serial */
-    for (int i = 0; i < (int)SIXTY_NMODELS; i++) {
+    for (int i = 0; i < (int)RANE_NMODELS; i++) {
         if (!(mask & (1ul << i))) continue;
         Port *p = &g_ports[i];
         /* Take what is waiting. */
@@ -291,11 +291,11 @@ static void out_drain(unsigned long mask) {
         os_unfair_lock_unlock(&p->out_lock);
         uint32_t dropped = atomic_exchange(&p->out_dropped, 0);
         if (dropped) DRV_LOG("%{public}s: %u bytes of MIDI for the mixer were dropped: it isn't keeping up",
-                         kSixtyModels[i].midi_name, dropped);
+                         kRaneModels[i].midi_name, dropped);
         /* Send it. */
         SixtyMidiSettings s = settings_of(i);
-        HidiPolicy pol = hidi_policy_out(kSixtyModels[i].pid, &s);
-        OutCtx c = { kSixtyModels[i].pid };
+        HidiPolicy pol = hidi_policy_out(kRaneModels[i].pid, &s);
+        OutCtx c = { kRaneModels[i].pid };
         hidi_pack(&pol, buf, n, out_send, &c);
     }
 }
@@ -307,7 +307,7 @@ static void out_drain(unsigned long mask) {
 /* The mixer a destination's refCon names, or -1. */
 static int dest_index(void *ref1) {
     uintptr_t r = (uintptr_t)ref1;
-    return r >= 1 && r <= SIXTY_NMODELS ? (int)r - 1 : -1;
+    return r >= 1 && r <= RANE_NMODELS ? (int)r - 1 : -1;
 }
 
 /* Version 3: an event list of Universal MIDI Packets (MIDI 1.0 protocol, the endpoint's) */
@@ -344,7 +344,7 @@ static OSStatus drv_send(MIDIDriverRef self, const MIDIPacketList *list, void *r
 static OSStatus drv_flush(MIDIDriverRef self, MIDIEndpointRef dest, void *ref1, void *ref2) {
     (void)self; (void)ref2;
     int one = dest ? dest_index(ref1) : -1;
-    for (int i = 0; i < (int)SIXTY_NMODELS; i++) {
+    for (int i = 0; i < (int)RANE_NMODELS; i++) {
         if (dest && i != one) continue;
         os_unfair_lock_lock(&g_ports[i].out_lock);
         g_ports[i].out_len = 0;
@@ -358,7 +358,7 @@ static OSStatus drv_start(MIDIDriverRef self, MIDIDeviceListRef devs) {
     g_main_rl = CFRunLoopGetCurrent();
     DRV_LOG("SixtyMidiDriver %{public}s started (interface version %d)", SIXTY_VERSION, g_iface);
     /* Rane's default settings, until the mixer's are read. */
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) g_set[i] = SIXTY_MIDI_SETTINGS_DEFAULT;
+    for (size_t i = 0; i < RANE_NMODELS; i++) g_set[i] = SIXTY_MIDI_SETTINGS_DEFAULT;
     /* This driver's devices from the MIDI setup: each model's is taken back, by its USBVendorProduct,
        and every one starts offline until its mixer is seen. */
     ItemCount n = MIDIDeviceListGetNumberOfDevices(devs);
@@ -387,7 +387,7 @@ static OSStatus drv_stop(MIDIDriverRef self) {
     (void)self;
     /* No more MIDI either way; the devices go offline. */
     tp_stop();
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) {
+    for (size_t i = 0; i < RANE_NMODELS; i++) {
         atomic_store(&g_ports[i].live_src, 0);
         if (g_ports[i].dev) MIDIObjectSetIntegerProperty(g_ports[i].dev, kMIDIPropertyOffline, 1);
     }

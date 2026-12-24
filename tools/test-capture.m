@@ -69,8 +69,8 @@ static void check_silence(const uint8_t *q, int nch, const char *what, const cha
 }
 
 int main(void) {
-    for (size_t mi = 0; mi < SIXTY_NMODELS; mi++) {
-        const SixtyModel *m = &kSixtyModels[mi];
+    for (size_t mi = 0; mi < RANE_NMODELS; mi++) {
+        const RaneModel *m = &kRaneModels[mi];
         usb_set_model(m);
         cap_fill_init();
         const int pb = m->pkt_in, fb = m->frame_in, nch = m->nch_in;
@@ -146,7 +146,7 @@ int main(void) {
            "the mixer can't send one [inferred]\n");
     /* The count of non-finite samples, and the one line at stop. */
     {
-        const SixtyModel *m = &kSixtyModels[3];
+        const RaneModel *m = &kRaneModels[3];
         const int nch = m->nch_in, frames = 1000;
         uint8_t fr[4 * SIXTY_NCH_IN_MAX];
         float out[SIXTY_NCH_IN_MAX];

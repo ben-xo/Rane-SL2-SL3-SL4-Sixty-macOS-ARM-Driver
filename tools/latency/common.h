@@ -12,8 +12,8 @@
 // com.rane.sixty.hal.device.<the model's uid>. kAudioObjectUnknown if there is none.
 static inline AudioObjectID find_mixer(void) {
     AudioObjectPropertyAddress a = { kAudioHardwarePropertyTranslateUIDToDevice, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) {
-        CFStringRef uid = CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), kSixtyModels[i].uid);
+    for (size_t i = 0; i < RANE_NMODELS; i++) {
+        CFStringRef uid = CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), kRaneModels[i].uid);
         AudioObjectID dev = kAudioObjectUnknown;
         UInt32 sz = sizeof dev;
         OSStatus e = AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof uid, &uid, &sz, &dev);

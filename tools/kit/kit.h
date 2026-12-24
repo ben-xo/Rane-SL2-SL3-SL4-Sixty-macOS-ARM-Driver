@@ -311,7 +311,7 @@ id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers,
 id<KitBackend> kit_sim_box_backend(const KitModelName *model, NSDictionary *answers);
 /* The USB registry's view of a simulated mixer of model sm on port (0 = A), marked simulated: the kit's
    simulation's, and the real backend's for a debug driver's simulator, which has no USB device. */
-NSDictionary *kit_sim_usb_entry(const SixtyModel *sm, int port, BOOL streaming, NSString *serial);
+NSDictionary *kit_sim_usb_entry(const RaneModel *sm, int port, BOOL streaming, NSString *serial);
 
 /* How long a typed answer waits, in seconds; 0 is without limit, as in every run with a mixer. Only in a run
    against a debug driver's simulator, and only when SIXTYKIT_ASK_WAIT is set (make runthrough sets it to its own
@@ -329,7 +329,7 @@ void kit_say_no_answer(double limit);
 @property id<KitBackend> be;
 @property const KitModelName *model;      /* what the tester says the box is */
 @property const KitBox *box;               /* its box: its table (the model's) */
-@property const SixtyModel *sm;            /* a Sixty-series mixer's entry in the driver's model table; NULL for another box */
+@property const RaneModel *sm;            /* a Sixty-series mixer's entry in the driver's model table; NULL for another box */
 @property NSString *outDir;                /* the results folder */
 @property double level;                    /* test tone level, linear (default -30 dBFS) */
 @property NSMutableDictionary *config;
@@ -432,8 +432,8 @@ NSTask *kit_start_program(NSString *path, NSArray<NSString *> *args, NSFileHandl
 NSArray<NSString *> *kit_user_strings(void);
 
 /* The safety gate: what the kit may send the mixer (kit.m). */
-BOOL kit_hid_allowed(const uint8_t req[KIT_REPORT_LEN], const SixtyModel *sm, NSString **why);
-BOOL kit_midi_allowed(const uint8_t *bytes, size_t n, const SixtyModel *sm, NSString **why);
+BOOL kit_hid_allowed(const uint8_t req[KIT_REPORT_LEN], const RaneModel *sm, NSString **why);
+BOOL kit_midi_allowed(const uint8_t *bytes, size_t n, const RaneModel *sm, NSString **why);
 
 /* Whether MIDI from the mixer says anything: a byte that isn't real-time (F8 and above). The Sixty-Four sends its
    beat clock all the time, so a report or a message with only real-time bytes answers nothing. */

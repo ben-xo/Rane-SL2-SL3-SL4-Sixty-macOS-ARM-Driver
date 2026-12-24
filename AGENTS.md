@@ -45,7 +45,8 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 | `CONTRIBUTING.md` | How to set up, build, install, test and send a change; shared with the other Rane drivers but for its per-device lines |
 | `plugin/SixtyDevice.m` | The driver: a CoreAudio HAL plug-in (run by `coreaudiod`, in a host process of its own, "Core Audio Driver (SixtyDevice.driver)", on macOS 27: `docs/OPEN-QUESTIONS.md`, SYS-09) that drives the mixer over IOUSBHost, one mixer of any of the four models at a time |
 | `plugin/engine/` | The engine's sections that are the same in the four Rane drivers, each included by the driver at its place (`tools/shared.txt`) |
-| `plugin/SixtyModels.h` | The model table: product IDs, channel counts and names, packet sizes, device and MIDI names, USB ports, Rane's last firmware, the MIDI settings each model has. Every per-model fact lives here |
+| `plugin/SixtyModels.h` | The model table, `kRaneModels`, one row per model: product IDs, channel counts and names, packet sizes, device and MIDI names, USB ports, Rane's last firmware, the MIDI settings each model has; and, as macros, what the four models share (the driver's ID and UIDs, its properties, the vendor ID, the rate). Every per-model fact lives here |
+| `plugin/RaneModel.h` | The struct each Rane driver's model table fills, `RaneModel`, one row per model; the same in the four drivers (`tools/shared.txt`) |
 | `plugin/SixtySim.m` | The simulated mixer, in a debug build only: a stand-in for a mixer with no USB device, for running the driver and its clients on a Mac with no mixer (`docs/SIMULATOR.md`) |
 | `plugin/SixtyMidiSettings.h` | The Sixty's MIDI settings (`'sixc'`), shared by the driver and every client |
 | `midi/` | The CoreMIDI driver plug-in (`SixtyMidiDriver.plugin`): the mixer's MIDI, through the HAL plug-in |
@@ -278,7 +279,8 @@ the design:
 <!-- per-device { -->
 **Names**
 - Identifiers use `SIXTY_`, `kSixtyProp…`, `'six?'` where the SL 4 uses `SL4_`, `kSL4Prop…`, `'sl4?'`; the
-  full map is in `docs/UPSTREAM.md`.
+  full map is in `docs/UPSTREAM.md`. The model table's struct and array have the four drivers' names, `RaneModel`
+  and `kRaneModels` (`plugin/RaneModel.h`).
 - Rane's names stay where Serato or users see them: the framework paths and prefixes, the stub kext paths, and
   the audio and MIDI device names.
 - Nothing shipped, printed or shown names the SL 4 except as a cross-reference.

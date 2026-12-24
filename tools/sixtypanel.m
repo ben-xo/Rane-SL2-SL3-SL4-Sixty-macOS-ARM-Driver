@@ -50,9 +50,9 @@ static const char *warn_on(void)  { return isatty(STDOUT_FILENO) ? "\033[31m" : 
 static const char *warn_off(void) { return isatty(STDOUT_FILENO) ? "\033[0m" : ""; }
 
 /* The model's name for messages, from its uid: "sixty-two" -> "Sixty-Two". */
-static const char *model_title(const SixtyModel *m) {
-    static char buf[SIXTY_NMODELS][32];
-    char *t = buf[m - kSixtyModels];
+static const char *model_title(const RaneModel *m) {
+    static char buf[RANE_NMODELS][32];
+    char *t = buf[m - kRaneModels];
     if (!t[0]) {
         bool start = true;
         for (size_t i = 0; m->uid[i] && i < sizeof buf[0] - 1; i++) {
@@ -67,9 +67,9 @@ static const char *model_title(const SixtyModel *m) {
    lists its device while a mixer is attached, so this tells "no mixer" from "driver not loaded". Sets
    *boot_mode if the mixer is in its firmware updater (bcdDevice 0x9900). Only the registry is read:
    nothing is opened. */
-static const SixtyModel *mixer_on_usb(bool *boot_mode) {
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) {
-        const int pids[] = { kSixtyModels[i].pid, kSixtyModels[i].alt_pid };
+static const RaneModel *mixer_on_usb(bool *boot_mode) {
+    for (size_t i = 0; i < RANE_NMODELS; i++) {
+        const int pids[] = { kRaneModels[i].pid, kRaneModels[i].alt_pid };
         for (size_t k = 0; k < 2; k++) {
             if (!pids[k]) continue;
             /* Match USB devices with the model's vendor and product IDs. */
@@ -92,7 +92,7 @@ static const SixtyModel *mixer_on_usb(bool *boot_mode) {
             }
             *boot_mode = bcd == SIXTY_BCD_BOOT;
             IOObjectRelease(svc);
-            return &kSixtyModels[i];
+            return &kRaneModels[i];
         }
     }
     return NULL;
@@ -112,15 +112,15 @@ static bool read_status(AudioObjectID dev, RaneStatusPacket *s) {
 }
 
 /* The model the driver's status names; the one its device is for (dflt) if the status hasn't one. */
-static const SixtyModel *attached_model(AudioObjectID dev, const SixtyModel *dflt) {
+static const RaneModel *attached_model(AudioObjectID dev, const RaneModel *dflt) {
     RaneStatusPacket s;
-    const SixtyModel *m = read_status(dev, &s) ? sixty_model_for_pid((int)s.model_pid) : NULL;
+    const RaneModel *m = read_status(dev, &s) ? sixty_model_for_pid((int)s.model_pid) : NULL;
     return m ? m : dflt;
 }
 
 /* The attached model's MIDI settings ('sixc'); false if the driver has none, or they are another
    model's. */
-static bool read_midi(AudioObjectID dev, const SixtyModel *model, SixtyMidiSettings *ms) {
+static bool read_midi(AudioObjectID dev, const RaneModel *model, SixtyMidiSettings *ms) {
     AudioObjectPropertyAddress a = { kSixtyPropMidiSettings, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     CFDataRef d = NULL;
     UInt32 sz = sizeof(d);
@@ -136,7 +136,7 @@ static bool read_midi(AudioObjectID dev, const SixtyModel *model, SixtyMidiSetti
 
 /* Change one MIDI setting: the write names only that field (SIXTY_MIDI_FIELD_*), so the driver leaves
    the others as they are, whoever else is setting them. False if the driver refused it. */
-static bool write_midi(AudioObjectID dev, const SixtyModel *model, uint32_t field, int32_t value) {
+static bool write_midi(AudioObjectID dev, const RaneModel *model, uint32_t field, int32_t value) {
     SixtyMidiSettingsWrite w = { .model_pid = model->pid, .fields = field };
     if (field == SIXTY_MIDI_FIELD_IN_CHANNEL) w.s.in_channel = value;
     else if (field == SIXTY_MIDI_FIELD_OUT_CHANNEL) w.s.out_channel = value;
@@ -160,7 +160,7 @@ static void print_channel(const char *label, int32_t ch) {
 
 /* The MIDI settings the model has, as status lines: the ones the model table offers, which are the ones
    that change its MIDI (no channels on the Sixty-Two, whose MIDI keeps the mixer's: SixtyModels.h). */
-static void print_midi(AudioObjectID dev, const SixtyModel *model) {
+static void print_midi(AudioObjectID dev, const RaneModel *model) {
     SixtyMidiSettings ms;
     if (!(model->offers & (SIXTY_OFFERS_MIDI_CHANNELS | SIXTY_OFFERS_BEAT_CLOCK))) return;
     if (!read_midi(dev, model, &ms)) { printf("  MIDI Settings : not known\n"); return; }
@@ -175,7 +175,7 @@ static void print_midi(AudioObjectID dev, const SixtyModel *model) {
 }
 
 /* The status; false if the driver's couldn't be read. */
-static bool print_status(AudioObjectID dev, const SixtyModel *m) {
+static bool print_status(AudioObjectID dev, const RaneModel *m) {
     /* Read the driver's status ('sixs'). */
     RaneStatusPacket s;
     if (!read_status(dev, &s)) {
@@ -260,7 +260,7 @@ static bool print_status(AudioObjectID dev, const SixtyModel *m) {
 }
 
 /* The model's channels, inputs then outputs, numbered as CoreAudio numbers them (from 1). */
-static void print_channels(const SixtyModel *m) {
+static void print_channels(const RaneModel *m) {
     printf("%s: %u in, %u out\n", model_title(m), m->nch_in, m->nch_out);
     for (unsigned c = 0; c < m->nch_in; c++)  printf("  in  %2u: %s\n", c + 1, m->in_names[c]);
     for (unsigned c = 0; c < m->nch_out; c++) printf("  out %2u: %s\n", c + 1, m->out_names[c]);
@@ -361,7 +361,7 @@ static const char *pair_name(const char *const *names, int pair, char *buf, size
     return buf;
 }
 
-static int stream(AudioObjectID dev, const SixtyModel *m, double secs, int pair) {
+static int stream(AudioObjectID dev, const RaneModel *m, double secs, int pair) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     /* The rate, for the tone (48 kHz on every model). */
     double hz = stream_rate(dev);
@@ -439,10 +439,10 @@ static double number(const char *arg, double max) {
    Sixty-Four". */
 static const char *models_offering(uint8_t setting, char *t, size_t n) {
     t[0] = 0;
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) {
-        if (!(kSixtyModels[i].offers & setting)) continue;
+    for (size_t i = 0; i < RANE_NMODELS; i++) {
+        if (!(kRaneModels[i].offers & setting)) continue;
         if (t[0]) strlcat(t, ", ", n);
-        strlcat(t, model_title(&kSixtyModels[i]), n);
+        strlcat(t, model_title(&kRaneModels[i]), n);
     }
     return t;
 }
@@ -514,7 +514,7 @@ static bool midi_args(int argc, const char *argv[], uint32_t *field, int32_t *va
 }
 
 /* "midi ...": show the model's MIDI settings (field 0), or change one. */
-static int midi_command(AudioObjectID dev, const SixtyModel *m, uint32_t field, int32_t value) {
+static int midi_command(AudioObjectID dev, const RaneModel *m, uint32_t field, int32_t value) {
     bool channels = m->offers & SIXTY_OFFERS_MIDI_CHANNELS, clock = m->offers & SIXTY_OFFERS_BEAT_CLOCK;
     SixtyMidiSettings ms;
     /* No setting named: show them. */
@@ -581,11 +581,11 @@ int main(int argc, const char *argv[]) {
         }
         if (argc > most) return usage();
         /* Find the driver's device; without it, say whether a mixer is attached at all. */
-        const SixtyModel *model = NULL;
+        const RaneModel *model = NULL;
         AudioObjectID dev = sixh_find_device(&model);
         if (dev == kAudioObjectUnknown) {
             bool boot_mode = false;
-            const SixtyModel *usb = mixer_on_usb(&boot_mode);
+            const RaneModel *usb = mixer_on_usb(&boot_mode);
             if (!usb)
                 printf("No Sixty-series mixer connected.\n");
             else if (boot_mode)

@@ -44,8 +44,8 @@ The engine's sections that are the same in the four Rane drivers are files in `p
   `note_bootloader_device`), the USB matching (`usb_match_pid`: -1, every USB device, as the four models' product IDs
   can't share one matching dictionary), whether the open box runs a loader (`version_is_loader`), and the model driven
   (`box_model`, `box_adopt`). The rows are `plugin/SixtyModels.h`'s, in its order: each takes that row's product ID and
-  name and points at the row itself (`MODEL_EXTRA`: `sixty`), which holds every other fact; the firmware updater is
-  bcdDevice 0x9900 and the firmware 0x0100. `sixty_model()` is the driven row's `sixty`, and the status gives its
+  name and points at the row itself (`MODEL_EXTRA`: `rane`), which holds every other fact; the firmware updater is
+  bcdDevice 0x9900 and the firmware 0x0100. `sixty_model()` is the driven row's `rane`, and the status gives its
   product ID and channel counts as it is read;
 - `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`);
 - `rate.inc.m`: the device's sample rate and the box's, made to agree, under one of three modes. The mixers have one

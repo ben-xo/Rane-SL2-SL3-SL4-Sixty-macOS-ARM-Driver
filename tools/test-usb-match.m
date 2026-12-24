@@ -80,8 +80,8 @@ int main(void) {
         while ((s = IOIteratorNext(it))) {
             int vid = svc_int(s, CFSTR(kUSBVendorID)), pid = svc_int(s, CFSTR(kUSBProductID));
             const BoxModel *row = svc_model(s);
-            const SixtyModel *m = row ? row->sixty : NULL;
-            const SixtyModel *want = vid == VID ? sixty_model_for_pid(pid) : NULL;
+            const RaneModel *m = row ? row->rane : NULL;
+            const RaneModel *want = vid == VID ? sixty_model_for_pid(pid) : NULL;
             if (m != want) wrong++;
             if (m) named++;
             if (vid0 < 0 && vid > 0 && pid >= 0) { vid0 = vid; pid0 = pid; }

@@ -91,10 +91,10 @@ static const flash_model_t kModels[] = {
 /* The rows against plugin/SixtyModels.h: the same models, product IDs and alternate product IDs, --model names
    and Rane's build versions. A mismatch is a bug here. */
 static bool models_consistent(void) {
-    if (NMODELS != SIXTY_NMODELS) return false;
+    if (NMODELS != RANE_NMODELS) return false;
     for (size_t i = 0; i < NMODELS; i++) {
         const flash_model_t *f = &kModels[i];
-        const SixtyModel *m = sixty_model_for_pid(f->pid);
+        const RaneModel *m = sixty_model_for_pid(f->pid);
         if (!m || m->alt_pid != f->alt_pid || strcmp(m->uid, f->arg) != 0 || m->fw_maj != f->maj || m->fw_min != f->min) return false;
     }
     return true;
@@ -102,7 +102,7 @@ static bool models_consistent(void) {
 
 /* The passthrough: the driver's device, if it is for model m; else *other gets its model's product ID. */
 static AudioObjectID dev_find(const flash_model_t *m, int *other) {
-    const SixtyModel *hm = NULL;
+    const RaneModel *hm = NULL;
     AudioObjectID hal = sixh_find_device(&hm);
     *other = 0;
     if (hal == kAudioObjectUnknown || !hm) return kAudioObjectUnknown;

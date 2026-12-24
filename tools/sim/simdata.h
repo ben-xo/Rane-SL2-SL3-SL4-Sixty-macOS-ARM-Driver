@@ -30,14 +30,14 @@ typedef struct {
 } SimdataCtl;
 
 /* The model's channels: as many as its "Deck n Out L" outputs. */
-static inline int simdata_channels(const SixtyModel *m) {
+static inline int simdata_channels(const RaneModel *m) {
     int n = 0;
     for (int i = 0; i < m->nch_out; i++)
         if (!strncmp(m->out_names[i], "Deck ", 5) && strstr(m->out_names[i], " Out L")) n++;
     return n;
 }
 
-static inline bool simdata_on_model(const SimdataControl *c, const SixtyModel *m) {
+static inline bool simdata_on_model(const SimdataControl *c, const RaneModel *m) {
     char key[40];
     snprintf(key, sizeof key, ",%s,", m->uid);
     return strstr(c->models, key) != NULL;
@@ -57,7 +57,7 @@ static inline void simdata_fill(const SimdataControl *c, int n, SimdataCtl *out)
 
 /* Every control the model has, in the data's order, each channel's in turn: up to max into out. Returns
    how many. */
-static inline int simdata_controls(const SixtyModel *m, SimdataCtl *out, int max) {
+static inline int simdata_controls(const RaneModel *m, SimdataCtl *out, int max) {
     int k = 0, chans = simdata_channels(m);
     for (int i = 0; i < SIMDATA_NCONTROLS; i++) {
         const SimdataControl *c = &kSimdataControls[i];
@@ -69,7 +69,7 @@ static inline int simdata_controls(const SixtyModel *m, SimdataCtl *out, int max
 }
 
 /* The model's control of this name ("fader2", "xfader"); false if it has none. */
-static inline bool simdata_find(const SixtyModel *m, const char *name, SimdataCtl *out) {
+static inline bool simdata_find(const RaneModel *m, const char *name, SimdataCtl *out) {
     SimdataCtl all[64];
     int n = simdata_controls(m, all, 64);
     for (int i = 0; i < n; i++)

@@ -51,7 +51,7 @@
 #ifndef SIXTY_VERSION
 #error "SIXTY_VERSION is set by the Makefile, from VERSION"
 #endif
-#define VID          0x1cc5  /* the product IDs are the models' (SixtyModels.h) */
+#define VID          SIXTY_VID   /* Rane's; the product IDs are the models' (SixtyModels.h) */
 #define BCD_UPDATER  0x9900  /* the box's firmware updater (ARM bootloader): HID only, no audio */
 #define BCD_AUDIO    0x0100  /* running firmware: the 4-interface audio device */
 #define IF_PLAY      1
@@ -74,16 +74,7 @@
 #define RING_FRAMES  131072  /* ~2.7 s */
 #define RING_MASK    (RING_FRAMES - 1)
 
-/* Custom CoreAudio Property Selectors */
-#define kSixtyPropHIDCommand  'sixh'   /* CFDataRef (64B cmd in -> 64B reply out) */
-#define kSixtyPropStatus      'sixs'   /* CFDataRef (RaneStatusPacket out: plugin/RaneStatus.h) */
-#define kSixtyPropUnsolQueue  'sixq'   /* CFDataRef (this client's queued 64B reports, oldest first); its
-                                          listeners are told when reports arrive (prop_notify) */
-#define kSixtyPropMeters      'sixm'   /* CFDataRef (Float32 peak levels: the model's inputs, then its outputs:
-                                          12 + 8 or 12 + 10) */
-#define kSixtyPropInSafety    'sixi'   /* CFNumberRef (int): the input safety offset setting in us; set with nothing streaming */
-#define kSixtyPropMidiSettings 'sixc'  /* CFDataRef: read a SixtyMidiSettingsBlock, write a SixtyMidiSettingsWrite
-                                          (SixtyMidiSettings.h): the attached model's MIDI channels and beat clock */
+/* The custom CoreAudio properties, kSixtyProp…, are in SixtyModels.h. */
 
 /* The box's HID protocol (docs/SIXTY-COMMANDS.md). Every command and reply is one 64-byte report:
    [0] = command, [1..4] = tag (echoed in the reply), [5..] = arguments / results. The box's USB chip
@@ -128,7 +119,6 @@ enum {
     SIXTY_CMD_DBG_RELIST     = 0xFB,   /* set the device up again (relist_device), as a new input safety offset does */
     SIXTY_CMD_DBG_PLAYDEPTH  = 0xFC,   /* [5..6] n, big-endian: the next streams' playback transfers queued (0: the driver's own) */
 };
-#define SIXTY_RATE_48K   48000
 
 enum {
     kObjPlugIn    = kAudioObjectPlugInObject,
@@ -157,7 +147,7 @@ static os_log_t g_log;
 /* The same switch under a name every Rane driver defines, which the engine (plugin/engine/ and the code that is the
    same in the four drivers) tests; and the driver's reverse-DNS name, for its log subsystem and queue labels. */
 #define ENGINE_DEBUG SIXTY_DEBUG
-#define DRIVER_ID "com.rane.sixty"
+#define DRIVER_ID SIXTY_DRIVER_ID
 #if ENGINE_DEBUG
 #define DBG_LOG(fmt, ...) LOG(fmt, ##__VA_ARGS__)
 #define DBG_DO(stmt)      do { stmt; } while (0)
@@ -253,9 +243,8 @@ static pthread_mutex_t g_hid_mtx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_hout_mtx = PTHREAD_MUTEX_INITIALIZER;   /* writes to the HID OUT pipe */
 static pthread_mutex_t g_unsol_mtx = PTHREAD_MUTEX_INITIALIZER;
 
-/* The sample rate: 48 kHz, the mixers' only rate. Their clock is internal and fixed, they have no rate
-   command, and Rane's driver offers 48 kHz alone [read: the clock source descriptor, the HID dispatch
-   in each model's firmware, Rane's kexts]. Nothing writes it (engine/rate.inc.m, RATE_FIXED). */
+/* The sample rate: 48 kHz, the mixers' only rate (SIXTY_RATE_48K, SixtyModels.h). Nothing writes it (engine/rate.inc.m,
+   RATE_FIXED). */
 static const Float64 g_sr = SIXTY_RATE_48K;
 static UInt32   g_io_clients = 0;
 #define IO_CLIENTS_MAX 64
@@ -287,7 +276,7 @@ static uint64_t g_box_arrived;               /* host time the box last appeared 
    sets it (box_adopt), and it stays until a mixer of another model arrives with none attached: one mixer at a time
    (c.f. the SL 4's engine, which drives one box). It changes only while the device is out of the HAL's list and
    nothing streams. */
-static const SixtyModel *sixty_model(void);
+static const RaneModel *sixty_model(void);
 static uint32_t g_ref_count = 0;
 
 /* Capture ring buffer (Float32 interleaved, the model's input channels), indexed by timeline position */
@@ -384,17 +373,17 @@ static void in_safety_save(void) {
    clients, which read and set them, in the plug-in's storage (under "midi settings <model>") so they
    survive restarts. A set value is kept as given, as Rane's kexts keep it. */
 static os_unfair_lock g_midi_lock = OS_UNFAIR_LOCK_INIT;
-static SixtyMidiSettings g_midi_settings[SIXTY_NMODELS];
-static uint32_t g_midi_channel_sets[SIXTY_NMODELS], g_midi_clock_sets[SIXTY_NMODELS];   /* SixtyMidiSettingsBlock */
-static size_t model_index(const SixtyModel *m) { return (size_t)(m - kSixtyModels); }
-static CFStringRef midi_settings_key(const SixtyModel *m) {
+static SixtyMidiSettings g_midi_settings[RANE_NMODELS];
+static uint32_t g_midi_channel_sets[RANE_NMODELS], g_midi_clock_sets[RANE_NMODELS];   /* SixtyMidiSettingsBlock */
+static size_t model_index(const RaneModel *m) { return (size_t)(m - kRaneModels); }
+static CFStringRef midi_settings_key(const RaneModel *m) {
     return CFStringCreateWithFormat(NULL, NULL, CFSTR("midi settings %s"), m->uid);
 }
 static void midi_settings_load(void) {
-    for (size_t i = 0; i < SIXTY_NMODELS; i++) {
+    for (size_t i = 0; i < RANE_NMODELS; i++) {
         SixtyMidiSettings ms = SIXTY_MIDI_SETTINGS_DEFAULT;
         CFPropertyListRef v = NULL;
-        CFStringRef key = midi_settings_key(&kSixtyModels[i]);
+        CFStringRef key = midi_settings_key(&kRaneModels[i]);
         if (g_host && key && g_host->CopyFromStorage(g_host, key, &v) == 0 && v) {
             if (CFGetTypeID(v) == CFDataGetTypeID() && CFDataGetLength((CFDataRef)v) == (CFIndex)sizeof ms)
                 memcpy(&ms, CFDataGetBytePtr((CFDataRef)v), sizeof ms);
@@ -406,7 +395,7 @@ static void midi_settings_load(void) {
         os_unfair_lock_unlock(&g_midi_lock);
     }
 }
-static void midi_settings_save(const SixtyModel *m, SixtyMidiSettings ms) {
+static void midi_settings_save(const RaneModel *m, SixtyMidiSettings ms) {
     if (!g_host) return;
     CFDataRef d = CFDataCreate(NULL, (const UInt8 *)&ms, sizeof ms);
     CFStringRef key = midi_settings_key(m);
@@ -418,7 +407,7 @@ static void midi_settings_save(const SixtyModel *m, SixtyMidiSettings ms) {
    counted as a set of the channels or the beat clock (or both) whatever the values; returns the result.
    The change and the read are one step under the lock, so two writers of different fields keep both
    changes. */
-static SixtyMidiSettings midi_settings_apply(const SixtyModel *m, uint32_t fields, SixtyMidiSettings v) {
+static SixtyMidiSettings midi_settings_apply(const RaneModel *m, uint32_t fields, SixtyMidiSettings v) {
     os_unfair_lock_lock(&g_midi_lock);
     size_t i = model_index(m);
     SixtyMidiSettings *ms = &g_midi_settings[i];
@@ -899,7 +888,7 @@ static int dp_packet_frames(void) {
     g_dp_acc += rate;
     int n = (int)g_dp_acc;
     g_dp_acc -= n;
-    const SixtyModel *m = sixty_model();
+    const RaneModel *m = sixty_model();
     if (n < 4) n = 4;
     if (n > m->pkt_out / m->frame_out) n = m->pkt_out / m->frame_out;
     /* The reserve goes into the stream's first packets, a sample each. */
@@ -976,7 +965,7 @@ static void dp_submit(int slot, uint32_t gen) {
 
         /* Size each packet from the predicted rate, recording where each packet's samples start (and the sizing's
            state before it, to give the frame back as it was if the controller won't take it this far ahead). */
-        const SixtyModel *m = sixty_model();
+        const RaneModel *m = sixty_model();
         double acc0 = g_dp_acc; int reserve0 = g_dp_reserve_left;
         uint16_t off = 0;
         for (int k = 0; k < PLAY_PKTS; k++) {
@@ -1076,7 +1065,7 @@ static void dp_write(const float *buf, UInt32 frames, uint64_t pos) {
     /* Where the channels go in a packet: the model's layout, which the schedule's buffers were made
        for (dp_alloc; the model changes only after dp_stop). The HAL's buffer has g_io_nch_out channels
        (SIXTY_StartIO), so that is its stride; a frame gets no more channels than it holds. */
-    const SixtyModel *m = sixty_model();
+    const RaneModel *m = sixty_model();
     const int frame_bytes = m->frame_out, pkt_bytes = m->pkt_out;
     const int stride = atomic_load_explicit(&g_io_nch_out, memory_order_relaxed);
     const int nch = stride < frame_bytes / 4 ? stride : frame_bytes / 4;
@@ -1431,7 +1420,7 @@ static void cap_read_early(void) {
     uint64_t now = mach_absolute_time(), uf, ut;
     dp_ref_get(&uf, &ut);
     double tpu = ticks_per_ms() / 8.0;   /* host ticks per microframe */
-    const SixtyModel *m = sixty_model();
+    const RaneModel *m = sixty_model();
     const int nch = m->nch_in, frame_bytes = m->frame_in, pkt_bytes = m->pkt_in;
     float tmp[SIXTY_PKT_FRAMES_MAX * SIXTY_NCH_IN_MAX];
     for (int budget = CAP_NXF * CAP_PKTS; budget > 0; budget--) {
@@ -1643,7 +1632,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
 
     /* Each packet: convert its frames into the ring, or fill an errored one with silence. */
     const uint8_t *b = g_cap_xf[idx].buf.bytes;
-    const SixtyModel *m = sixty_model();
+    const RaneModel *m = sixty_model();
     const int nch = m->nch_in;
     for (int k = 0; k < CAP_PKTS; k++) {
         /* An errored packet, or one that isn't live audio (cap_bytes_live; this also
@@ -2101,9 +2090,9 @@ static void usb_release_audio(void) {
 
 /* The rate (engine/rate.inc.m): the mixers have one, 48 kHz (g_sr), and no command to read or set it, so there is nothing
    to send, follow or reconcile, and a client asking for another rate is refused. */
-#define RATE_FIXED       1
-#define RATE_BY_BOX      0
-#define RATES            48000.0
+#define RATE_FIXED       (SIXTY_RATE_OWNER == RANE_RATE_FIXED)
+#define RATE_BY_BOX      (SIXTY_RATE_OWNER == RANE_RATE_BOX)
+#define RATES            SIXTY_RATE_48K
 #define BOX_NAME         "the mixer"
 #if ENGINE_DEBUG
 #define CFG_SAFETY 1   /* the configuration change action for a new input safety offset (a rate change's action is the rate) */
@@ -2287,21 +2276,21 @@ static void usb_stop_streaming(bool box_attached) {
    so usb_matching, which usbmatchtest checks, gives every USB device and svc_kind picks out the mixers), the model
    driven (box_model, box_adopt), and the log's names for a device (svc_name, note_other_device,
    note_bootloader_device). */
-#define MODEL_EXTRA const SixtyModel *sixty;   /* the model's row in plugin/SixtyModels.h */
+#define MODEL_EXTRA const RaneModel *rane;   /* the model's row in plugin/SixtyModels.h */
 #define SIXTY_LOADER_LOG "is in its firmware updater (bcdDevice 0x9900): no audio until its firmware is written " \
                          "again (tools/firmware/sixtyflash)."
-#define SIXTY_ROW(i) { .pid = kSixtyModels[i].pid, .product = kSixtyModels[i].product, .loader_bcd = BCD_UPDATER, \
-                       .audio_bcd = BCD_AUDIO, .loader_log = SIXTY_LOADER_LOG, .sixty = &kSixtyModels[i] }
+#define SIXTY_ROW(i) { .pid = kRaneModels[i].pid, .product = kRaneModels[i].product, .loader_bcd = BCD_UPDATER, \
+                       .audio_bcd = BCD_AUDIO, .loader_log = SIXTY_LOADER_LOG, .rane = &kRaneModels[i] }
 #define MODEL_ROWS SIXTY_ROW(0), SIXTY_ROW(1), SIXTY_ROW(2), SIXTY_ROW(3)
 #include "engine/models.inc.m"
-_Static_assert(NMODELS == SIXTY_NMODELS, "the box table has a row for each model in plugin/SixtyModels.h");
+_Static_assert(NMODELS == RANE_NMODELS, "the box table has a row for each model in plugin/SixtyModels.h");
 
-static const SixtyModel *sixty_model(void) { return box_model()->sixty; }
+static const RaneModel *sixty_model(void) { return box_model()->rane; }
 
 /* Model m is the one attached, as box_adopt makes a mixer arriving: for the simulator and the tests, so a release build
    of the driver has no caller (unused). */
-__attribute__((unused)) static void usb_set_model(const SixtyModel *m) {
-    atomic_store_explicit(&g_model, &kModels[m - kSixtyModels], memory_order_relaxed);
+__attribute__((unused)) static void usb_set_model(const RaneModel *m) {
+    atomic_store_explicit(&g_model, &kModels[m - kRaneModels], memory_order_relaxed);
 }
 
 /* box_stand_in: the simulator, while it stands in for a mixer (a debug build only). */
@@ -2598,7 +2587,7 @@ static UInt32 device_owned_objects(AudioObjectPropertyScope sc, UInt32 qsz, cons
    (the default device, an app's choice, its channel setup) stays with the model it was set for: the models
    have different channels. */
 static CFStringRef device_uid_copy(void) {
-    return CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.device.%s"), sixty_model()->uid);
+    return CFStringCreateWithFormat(NULL, NULL, CFSTR(SIXTY_DEVICE_UID_PREFIX "%s"), sixty_model()->uid);
 }
 
 /* The device's name or model name: the model's, with " (SIMULATED)" while the simulator stands in for the
@@ -2798,7 +2787,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 *outSize = sizeof(CFStringRef); return 0;
             case kAudioDevicePropertyDeviceUID: *(CFStringRef*)outData = device_uid_copy(); *outSize = sizeof(CFStringRef); return 0;
             case kAudioDevicePropertyModelUID:
-                *(CFStringRef*)outData = CFStringCreateWithFormat(NULL, NULL, CFSTR("com.rane.sixty.hal.model.%s"), sixty_model()->uid);
+                *(CFStringRef*)outData = CFStringCreateWithFormat(NULL, NULL, CFSTR(SIXTY_MODEL_UID_PREFIX "%s"), sixty_model()->uid);
                 *outSize = sizeof(CFStringRef); return 0;
             case kAudioDevicePropertyTransportType: *(UInt32*)outData = kAudioDeviceTransportTypeUSB; *outSize = sizeof(UInt32); return 0;
             case kAudioDevicePropertyRelatedDevices: *(AudioObjectID*)outData = kObjDevice; *outSize = sizeof(AudioObjectID); return 0;
@@ -2864,7 +2853,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             case kAudioObjectPropertyElementName: {
                 /* The model's channel names (SixtyModels.h) [inferred]; the descriptors name the channels
                    only "CH1 Out".."CH10 Out" and "CH1 In".."CH12 In" [read]. */
-                const SixtyModel *m = sixty_model();
+                const RaneModel *m = sixty_model();
                 UInt32 el = addr->mElement;
                 if (el >= 1 && el <= scope_nch(sc)) {
                     const char *nm = (sc == kAudioObjectPropertyScopeInput) ? m->in_names[el-1] : m->out_names[el-1];
@@ -2941,7 +2930,7 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
             }
             case kSixtyPropMidiSettings: {
                 /* The attached model's MIDI settings, as a CFData holding a SixtyMidiSettingsBlock. */
-                const SixtyModel *m = sixty_model();
+                const RaneModel *m = sixty_model();
                 SixtyMidiSettingsBlock b = { .model_pid = m->pid };
                 os_unfair_lock_lock(&g_midi_lock);
                 b.s = g_midi_settings[model_index(m)];
@@ -3164,7 +3153,7 @@ static OSStatus SIXTY_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectI
             return kAudioHardwareBadPropertySizeError;
         SixtyMidiSettingsWrite w;
         memcpy(&w, CFDataGetBytePtr(cd), sizeof w);
-        const SixtyModel *m = sixty_model();
+        const RaneModel *m = sixty_model();
         if (w.model_pid != m->pid || !w.fields || (w.fields & ~(uint32_t)SIXTY_MIDI_FIELDS_ALL))
             return kAudioHardwareIllegalOperationError;
         /* Change the fields named, then store the model's settings. */
