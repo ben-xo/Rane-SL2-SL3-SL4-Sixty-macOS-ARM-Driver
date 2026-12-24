@@ -341,7 +341,7 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
    - Set a MIDI channel in the panel: `sixtypanel midi` shows it.
 4. **Each model.** `sixtysim on 61`, `on 62`, `on 62z`, `on 64` in turn, and `on 68` again: each time the device
    goes and comes back as the model, and the panel shows its view: its channels (8 or 10 out), its firmware,
-   one USB port on the Sixty-One, the MIDI channels on the Sixty-One and Sixty-Eight, the beat clock on the
+   no USB ports section on the Sixty-One (one port), the MIDI channels on the Sixty-One and Sixty-Eight, the beat clock on the
    Sixty-Two and Sixty-Four. `sixtysim controls` lists each model's controls.
 5. **The kit, end to end.** With `sixtysim on 68` (or any model), run `sixtykit` (or `Test-Kit.command`).
    It says what to expect against the simulated mixer and what to do, and names its folder SIMULATED; it prints no

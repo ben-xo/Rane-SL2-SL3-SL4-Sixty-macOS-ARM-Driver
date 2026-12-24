@@ -844,18 +844,15 @@ struct PanelView: View {
         } header: {
             Text("Rane \(mixer.model.name)")
         }
-        PanelSection {
-            if mixer.model.usbPorts == 2 {
+        // The USB ports: which one this Mac is on and whether a computer is on the other, on a model with more than one.
+        if mixer.model.usbPorts > 1 {
+            PanelSection {
                 LabeledRow("This Mac", value: mixer.port == 0 ? "—" : "Port \(portName(mixer.port))")
                 LabeledRow("Other port", value: mixer.otherPort == 0 ? "No computer" :
                                                 "A computer is connected (port \(portName(mixer.otherPort)))")
-            } else {
-                LabeledRow("This Mac", value: "Its one USB port")
-            }
-        } header: {
-            Text("USB ports")
-        } footer: {
-            if mixer.model.usbPorts == 2 {
+            } header: {
+                Text("USB ports")
+            } footer: {
                 Text("The \(mixer.model.name) takes two computers, on its USB ports A and B.")
                     .foregroundStyle(.secondary)
             }

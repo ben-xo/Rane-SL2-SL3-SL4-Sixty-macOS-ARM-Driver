@@ -9,6 +9,7 @@ All notable changes to the Rane Sixty-series macOS driver are documented in this
 - The Sixty Control Panel says when the Mac missed input from the mixer, how often since it was connected and when last, with what to try. It says it instead of the input dropouts each loss also causes, as a longer input safety offset doesn't help. `sixtypanel status` shows it ("Input Lost"), the status carries it (`in_lost`, `in_lost_at`), and the test kit records it with the input dropouts of its 30 s glitch test (LAT-02).
 
 ### Changed
+- The Sixty Control Panel shows its USB ports section only on a mixer with two USB ports: the Sixty-One's view no longer has a row for its one port.
 - The download's README.txt and Español/LEEME.txt are wrapped at 72 characters, so they read whole in any text window; `make package` checks it.
 - The driver reads the mixer's replies and reports by the rules the four Rane drivers share: a report of the mixer's own is told from a late reply by Rane's vendor ID or a zero tag, so one with a zero tag is now logged once as a report of a type the driver doesn't know.
 - What the driver reads from a mixer it has just opened (version, USB link, serial, USB ports, reports) is one shared code path with the SL 2, SL 3 and SL 4 drivers; its log line for a mixer on a full-speed USB link names the model, not "The mixer".
