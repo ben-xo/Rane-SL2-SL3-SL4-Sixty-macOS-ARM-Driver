@@ -142,8 +142,8 @@
       "es": "Qué esperar: los pasos de la SL 4, simulados."
     },
     "plan_legend": {
-      "en": "Each line: the step, its time where the SL 4's kit gives one (untimed: not timed yet), how long it waits for you (none: until you answer), what you do.",
-      "es": "Cada línea: el paso, su tiempo donde el kit de la SL 4 da uno (sin medir: aún sin medir), cuánto te espera (none: hasta que respondas), lo que haces."
+      "en": "Each line: the step, its time where the SL 4's kit gives one, how long it waits for you (none: until you answer), what you do.",
+      "es": "Cada línea: el paso, su tiempo donde el kit de la SL 4 da uno, cuánto te espera (none: hasta que respondas), lo que haces."
     },
     "usb_none": {
       "en": "No SL 4 is connected.",

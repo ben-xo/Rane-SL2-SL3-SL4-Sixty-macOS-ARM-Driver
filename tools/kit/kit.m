@@ -972,8 +972,8 @@ void kit_print_plan(const KitModelName *m) {
                                                                   @" (su primer paso que espera un cambio espera hasta %.0f s)"), kit_gate_wait()].UTF8String : "");
         print_phase_plan(m, 0, ph, &guided, &guidedSecs, &autoSecs, &longest);
     }
-    /* Your time: none to give where no guided step has been timed yet (a box no run has timed). */
-    NSString *yours = guided && !guidedSecs ? kit_l(@"none of them timed yet", @"ninguno medido aún")
+    /* Your time: none to give where no guided step has a time of its own (they are named below). */
+    NSString *yours = guided && !guidedSecs ? kit_l(@"no time given for them", @"sin tiempo dado para ellos")
                                             : [NSString stringWithFormat:kit_l(@"about %@ of your time", @"unos %@ de tu tiempo"), minutes(guidedSecs)];
     printf("   %s\n", [NSString stringWithFormat:kit_l(@"In all: %d guided steps, %@; about %@ of automatic checks, all before the first guided "
                                                       "group except the measurements named above. The longest wait for you: %d s; a typed answer waits until you give it.",
