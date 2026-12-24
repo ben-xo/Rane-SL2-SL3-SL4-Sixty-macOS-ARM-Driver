@@ -490,41 +490,50 @@ static int channel_arg(const char *arg) {
     return (end != arg && end && *end == 0 && n >= 1 && n <= 16) ? (int)n : -1;
 }
 
-/* "midi ...": show the model's MIDI settings, or change one. */
-static int midi_command(AudioObjectID dev, const SixtyModel *m, int argc, const char *argv[]) {
+/* A "midi" command line: true if it is one, with the field it sets (SIXTY_MIDI_FIELD_*) and its new value, or
+   field 0 to show the settings. */
+static bool midi_args(int argc, const char *argv[], uint32_t *field, int32_t *value) {
+    /* No setting named: show them. */
+    *field = 0;
+    *value = 0;
+    if (argc == 2) return true;
+    if (argc != 4) return false;
+    /* Which field, and its new value. */
+    const char *what = argv[2], *val = argv[3];
+    if (strcmp(what, "in") == 0 || strcmp(what, "out") == 0) {
+        *field = what[0] == 'i' ? SIXTY_MIDI_FIELD_IN_CHANNEL : SIXTY_MIDI_FIELD_OUT_CHANNEL;
+        *value = channel_arg(val);
+        return *value >= 0;
+    }
+    if (strcmp(what, "clock-send") == 0 || strcmp(what, "clock-receive") == 0) {
+        *field = what[6] == 's' ? SIXTY_MIDI_FIELD_CLOCK_SEND : SIXTY_MIDI_FIELD_CLOCK_RECEIVE;
+        *value = strcmp(val, "on") == 0 ? 1 : strcmp(val, "off") == 0 ? 0 : -1;
+        return *value >= 0;
+    }
+    return false;
+}
+
+/* "midi ...": show the model's MIDI settings (field 0), or change one. */
+static int midi_command(AudioObjectID dev, const SixtyModel *m, uint32_t field, int32_t value) {
     bool channels = m->offers & SIXTY_OFFERS_MIDI_CHANNELS, clock = m->offers & SIXTY_OFFERS_BEAT_CLOCK;
     SixtyMidiSettings ms;
     /* No setting named: show them. */
-    if (argc == 2) {
+    if (!field) {
         if (!channels && !clock) { printf("The %s has no MIDI settings.\n", model_title(m)); return 0; }
         if (!read_midi(dev, m, &ms)) { printf("The driver has no MIDI settings for the %s.\n", model_title(m)); return 1; }
         print_midi(dev, m);
         return 0;
     }
-    if (argc != 4) return usage();
-    /* Which field, and its new value. */
-    const char *what = argv[2], *val = argv[3];
-    uint32_t field;
-    int32_t value;
-    if (strcmp(what, "in") == 0 || strcmp(what, "out") == 0) {
-        /* Refused where the model table doesn't offer the channels: on the Sixty-Two, for one, the MIDI
-           keeps the channels the mixer sends on, whatever the setting (SixtyModels.h). */
-        if (!channels) {
-            printf("Refused: the %s has no MIDI channel setting%s.\n", model_title(m),
-                   m->midi_settings & SIXTY_MIDI_CHANNELS ? "" : ": its MIDI keeps the channels the mixer sends on");
-            return 1;
-        }
-        field = what[0] == 'i' ? SIXTY_MIDI_FIELD_IN_CHANNEL : SIXTY_MIDI_FIELD_OUT_CHANNEL;
-        value = channel_arg(val);
-        if (value < 0) return usage();
-    } else if (strcmp(what, "clock-send") == 0 || strcmp(what, "clock-receive") == 0) {
-        if (!clock) { printf("The %s has no beat-clock setting.\n", model_title(m)); return 1; }
-        field = what[6] == 's' ? SIXTY_MIDI_FIELD_CLOCK_SEND : SIXTY_MIDI_FIELD_CLOCK_RECEIVE;
-        if (strcmp(val, "on") == 0) value = 1;
-        else if (strcmp(val, "off") == 0) value = 0;
-        else return usage();
-    } else {
-        return usage();
+    /* Refused where the model table doesn't offer the setting: on the Sixty-Two, for one, the MIDI keeps the
+       channels the mixer sends on, whatever the setting (SixtyModels.h). */
+    if ((field & (SIXTY_MIDI_FIELD_IN_CHANNEL | SIXTY_MIDI_FIELD_OUT_CHANNEL)) && !channels) {
+        printf("Refused: the %s has no MIDI channel setting%s.\n", model_title(m),
+               m->midi_settings & SIXTY_MIDI_CHANNELS ? "" : ": its MIDI keeps the channels the mixer sends on");
+        return 1;
+    }
+    if ((field & (SIXTY_MIDI_FIELD_CLOCK_SEND | SIXTY_MIDI_FIELD_CLOCK_RECEIVE)) && !clock) {
+        printf("The %s has no beat-clock setting.\n", model_title(m));
+        return 1;
     }
     /* Set it, then show the settings as the driver now has them. */
     if (!write_midi(dev, m, field, value)) {
@@ -538,6 +547,7 @@ static int midi_command(AudioObjectID dev, const SixtyModel *m, int argc, const 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc >= 2 && (strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "-v") == 0)) {
+            if (argc > 2) return usage();
             printf("sixtypanel %s\n", SIXTY_VERSION);
             return 0;
         }
@@ -545,22 +555,31 @@ int main(int argc, const char *argv[]) {
             help(stdout);
             return 0;
         }
-        /* An unknown command is refused before anything is looked up. */
+        /* What was typed, checked whole before anything looks for a mixer, so wrong usage is 2 with or without
+           one: the command, then its arguments. "stream"'s pair is checked against the model's playback pairs once
+           the model is known. */
         const char *cmd = argc >= 2 ? argv[1] : "status";
-        if (strcmp(cmd, "status") && strcmp(cmd, "channels") && strcmp(cmd, "midi") && strcmp(cmd, "safety") && strcmp(cmd, "stream"))
-            return usage();
-        /* "stream [seconds] [pair]": both checked here too, so wrong usage is 2 with or without a mixer; the pair
-           against the model's playback pairs once the model is known. */
-        double secs = 10;
-        int pair = -1;
-        if (strcmp(cmd, "stream") == 0) {
-            if (argc > 4) return usage();
+        double secs = 10, safety_ms = 0;
+        int pair = -1, most = 2;
+        uint32_t midi_field = 0;
+        int32_t midi_value = 0;
+        if (strcmp(cmd, "midi") == 0) {
+            most = 4;
+            if (!midi_args(argc, argv, &midi_field, &midi_value)) return usage();
+        } else if (strcmp(cmd, "safety") == 0) {
+            most = 3;
+            if (argc >= 3 && (safety_ms = number(argv[2], 20)) < 0.5) return usage();
+        } else if (strcmp(cmd, "stream") == 0) {
+            most = 4;
             if (argc >= 3 && !(secs = number(argv[2], 3600))) return usage();
             if (argc >= 4) {
                 pair = (int)number(argv[3], STREAM_MAX_PAIRS) - 1;
                 if (pair < 0 || pair + 1 != atof(argv[3])) return usage();
             }
+        } else if (strcmp(cmd, "status") && strcmp(cmd, "channels")) {
+            return usage();
         }
+        if (argc > most) return usage();
         /* Find the driver's device; without it, say whether a mixer is attached at all. */
         const SixtyModel *model = NULL;
         AudioObjectID dev = sixh_find_device(&model);
@@ -577,13 +596,11 @@ int main(int argc, const char *argv[]) {
         }
         model = attached_model(dev, model);
         if (strcmp(cmd, "status") == 0) {
-            if (argc > 2) return usage();
             return print_status(dev, model) ? 0 : 1;
         } else if (strcmp(cmd, "channels") == 0) {
-            if (argc > 2) return usage();
             print_channels(model);
         } else if (strcmp(cmd, "midi") == 0) {
-            return midi_command(dev, model, argc, argv);
+            return midi_command(dev, model, midi_field, midi_value);
         } else if (strcmp(cmd, "stream") == 0) {
             if (pair >= model->nch_out / 2) {
                 fprintf(stderr, "sixtypanel: the %s has USB playback pairs 1 to %d, not %d.\n", model_title(model), model->nch_out / 2, pair + 1);
@@ -594,9 +611,8 @@ int main(int argc, const char *argv[]) {
             /* "safety [ms]": the input safety offset setting. The driver takes it only with nothing
                streaming, and sets the device up again with it (about half a second). */
             AudioObjectPropertyAddress a = { kSixtyPropInSafety, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
-            if (argc > 3) return usage();
-            if (argc == 3) {
-                int us = (int)lround(atof(argv[2]) * 1000.0);
+            if (safety_ms) {
+                int us = (int)lround(safety_ms * 1000.0);
                 CFNumberRef n = CFNumberCreate(NULL, kCFNumberIntType, &us);
                 OSStatus e = AudioObjectSetPropertyData(dev, &a, 0, NULL, sizeof n, &n);
                 CFRelease(n);

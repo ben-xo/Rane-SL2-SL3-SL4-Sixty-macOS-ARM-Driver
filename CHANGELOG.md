@@ -22,6 +22,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - `sixtypanel stream [seconds] [pair]`, as the SL drivers' panels have it: it plays silence, or a quiet tone (440 Hz, -30 dBFS) on one USB playback pair (1 is channels 1-2), and prints each input pair's peak every second by the model's names for them ("   1 s  inputs (dBFS):  Deck 1 In -20.0  ...  Record In silent"); it stops and says so if the mixer goes away (exit status 3). `sixtypanel --help` gives it and the exit statuses.
 
 ### Changed
+- `sixtypanel` checks the whole command line before it looks for a mixer, as the SL drivers' panels do: wrong usage exits 2 with or without a mixer attached (`status` or `channels` with a word after them, a `midi` setting it doesn't know, `--version` with anything after it), and `sixtypanel safety` takes 0.5 to 20 ms, as the driver does, giving the usage for any other value.
 - README.txt, LEEME.txt and the testing status no longer list firmware updates among what the driver leaves out on purpose.
 - The Sixty Control Panel shows its USB ports section only on a mixer with two USB ports: the Sixty-One's view no longer has a row for its one port.
 - A double-click install ends with the Sixty Control Panel open (`Install.command`, or the package opened in Installer); an install from the command line, or a managed one, opens nothing.
