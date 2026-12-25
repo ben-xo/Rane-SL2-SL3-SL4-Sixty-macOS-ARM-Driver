@@ -122,6 +122,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - The model rows (`RaneModel`, `plugin/RaneModel.h`, shared by the four Rane drivers) no longer have `thru_base` and `thru_stride`, as the shared Control Panel switches an SL box's decks through its driver's thru property, not a note of its own; `make controlpaneltest`'s facts check (`tools/controlpanel/driver-facts.m`) has no thru notes line, 13 facts, and the Sixty Control Panel's window is the same.
 - The test tools and the download's diagnostic take the mixers' facts that the model table holds (their USB IDs, rate, decks and switches, and that none reports a power supply) from `tools/facts.sh`, which `make facts` writes from `plugin/SixtyModels.h`, instead of keeping copies in `tools/device.sh` and hwtest's device block; `make factstest` (first in `make hosttests`) fails where the committed file isn't what `make facts` writes, the download carries it beside `tools/device.sh`, and `make package` no longer compares `tools/device.sh`'s USB IDs with the table, nor its `REPORTS_POWER` with the rows (check 23).
 - The test kit's tables for the SL 2 and SL 3 (`tools/kit/boxes/sl2.json`, `sl3.json`) list each box's alternate USB ID (`0x0014`, `0x0003`), as their drivers' model tables do, so the kit recognises either box at it.
+- `make format` lays out the Swift, to the settings in `.swift-format`; the C and Objective-C are still laid out by hand.
 
 ## [0.2.0] — 2026-12-17
 

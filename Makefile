@@ -183,6 +183,10 @@ package: hosttests
 	Installer/build-pkg.sh $(VERSION)
 	tools/check-package.sh build/$(PKG_FILE) $(VERSION)
 
+# format: lays out the Swift as .swift-format says, layout only (tools/format.sh); check-package's check 23 checks it.
+format:
+	tools/format.sh
+
 # the debug run-through package (docs/SIMULATOR.md): the same payload with the debug driver, which has the
 # simulated mixer, and sixtysim in /usr/local/bin; marked "DEBUG / SIMULATOR BUILD: not for testers"; into
 # build/sim/, its zip named Rane-Sixty-DEBUG-SIMULATOR-not-for-testers.zip. Never published. Then
@@ -459,4 +463,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: facts factstest uidtest hwtesttest togethertest lifecycletest hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
+.PHONY: format facts factstest uidtest hwtesttest togethertest lifecycletest hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
