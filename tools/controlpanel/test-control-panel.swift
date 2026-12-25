@@ -21,16 +21,16 @@ import SwiftUI
 /// it: its MIDI settings ('sixc'), which the driver keeps, not the mixer, and its meters ('sixm'). The app sends a Sixty-series
 /// mixer no commands, and no model reports a power supply (plugin/SixtyModels.h: reports_power).
 enum BoxStandin {
-    static var bootMode = false              // the mixer is in its firmware updater, as the driver's status says
+    static var bootMode = false   // the mixer is in its firmware updater, as the driver's status says
     static var streaming = true
     /// Rane's defaults (SIXTY_MIDI_SETTINGS_DEFAULT, which Swift doesn't import): channel 1 both ways, beat clock from the computer.
     static let ranes = SixtyMidiSettings(in_channel: 1, out_channel: 1, clock_send: 0, clock_receive: 1)
     static var midi: SixtyMidiSettings? = ranes   // the model's MIDI settings; nil: the driver has none
-    static var midiReads = 0                 // reads of them
+    static var midiReads = 0   // reads of them
     static var midiWrites: [SixtyMidiSettingsWrite] = []   // writes of them, each as sent
-    static var refuses = false               // the driver refuses a write of them
-    static var meters = false                // the driver serves the model's meters
-    static var meterCount: Int?              // ... as many as this; nil: one for each of its channels in and out
+    static var refuses = false   // the driver refuses a write of them
+    static var meters = false   // the driver serves the model's meters
+    static var meterCount: Int?   // ... as many as this; nil: one for each of its channels in and out
 
     /// The driver has no volume of its own: the mixers have their own faders and master level.
     static let volume = false
@@ -99,15 +99,22 @@ enum BoxTest {
         autoreleasepool {
             let shared = Driver.boxOnUSB
             /// The model in the USB registry (an index in boxModels); nil: none.
-            func onUSB(_ model: Int?) { Driver.boxOnUSB = { model.map { Boxes.current = $0; return true } ?? false } }
+            func onUSB(_ model: Int?) {
+                Driver.boxOnUSB = {
+                    model.map {
+                        Boxes.current = $0; return true
+                    } ?? false
+                }
+            }
             /// The model whose device the driver lists; nil: none.
             func listed(_ model: Int?) { if let model { Standin.model = model; Standin.attached = true } else { Standin.attached = false } }
             let one = boxModels.firstIndex { $0.productIDs[0] == 0x0011 }!, two = boxModels.firstIndex { $0.productIDs[0] == 0x0009 }!
             let four = boxModels.firstIndex { $0.productIDs[0] == 0x0017 }!
             // The input safety offset menu on a controller that reads input early, where the driver chooses 1.5 ms.
             let i = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 1500, earlyRead: 1, hubs: 0, dropouts: 0, lost: 0, lostAt: nil)
-            check("on any other controller", PanelView.safetyChoices(i).map { PanelView.ms($0) + PanelView.safetyNote($0, i) }.joined(separator: ", "),
-                  "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (default), 2 ms, 3 ms, 4 ms, 8 ms")
+            check(
+                "on any other controller", PanelView.safetyChoices(i).map { PanelView.ms($0) + PanelView.safetyNote($0, i) }.joined(separator: ", "),
+                "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (default), 2 ms, 3 ms, 4 ms, 8 ms")
             // The Sound Settings link: System Settings' Sound pane from macOS 13, System Preferences' on macOS 12.
             let pane: String
             if #available(macOS 13, *) { pane = "x-apple.systempreferences:com.apple.Sound-Settings.extension" } else { pane = "x-apple.systempreferences:com.apple.preference.sound" }
@@ -148,8 +155,9 @@ enum BoxTest {
                 listed(i)
                 _ = PanelModel()
                 let channels = Int(rane_model_at(i).pointee.nch_in) + Int(rane_model_at(i).pointee.nch_out)
-                check("the \(model.name)'s meters, and the driver's taken", "\(thisBox.meterChannels) \(Driver.meters(Standin.deviceID)?.count ?? 0)",
-                      "\(channels) \(channels)")
+                check(
+                    "the \(model.name)'s meters, and the driver's taken", "\(thisBox.meterChannels) \(Driver.meters(Standin.deviceID)?.count ?? 0)",
+                    "\(channels) \(channels)")
             }
             BoxStandin.meterCount = thisBox.meterChannels - 1
             check("  the driver's meters one short: refused", Driver.meters(Standin.deviceID).map { "taken, \($0.count)" } ?? "refused", "refused")
@@ -190,8 +198,9 @@ enum BoxTest {
             BoxStandin.midiWrites = []
             let reads = BoxStandin.midiReads
             panel.setMidi(SIXTY_MIDI_FIELD_CLOCK_SEND, 1)
-            check("beat clock to the computer switched on: the write", BoxStandin.midiWrites.map { String(format: "pid 0x%04x fields %u send %d", $0.model_pid, $0.fields, $0.s.clock_send) }.joined(separator: ", "),
-                  "pid 0x0017 fields \(SIXTY_MIDI_FIELD_CLOCK_SEND) send 1")
+            check(
+                "beat clock to the computer switched on: the write", BoxStandin.midiWrites.map { String(format: "pid 0x%04x fields %u send %d", $0.model_pid, $0.fields, $0.s.clock_send) }.joined(separator: ", "),
+                "pid 0x0017 fields \(SIXTY_MIDI_FIELD_CLOCK_SEND) send 1")
             check("  the settings read again and shown", "\(BoxStandin.midiReads - reads) \(own(panel))", "1 [1, 1, 1, 1]")
             check("  no notice", panel.notice ?? "no notice", "no notice")
             // A write the driver refuses: said, and the settings as the driver has them.

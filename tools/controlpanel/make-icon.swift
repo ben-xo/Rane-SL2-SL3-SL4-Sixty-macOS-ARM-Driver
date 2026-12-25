@@ -40,8 +40,9 @@ func drawIcon(_ ctx: CGContext) {
     ctx.saveGState()
     ctx.addPath(bodyPath)
     ctx.clip()
-    ctx.drawLinearGradient(gradient([rgb(0.96, 0.96, 0.97), rgb(0.78, 0.79, 0.82)]),
-                           start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
+    ctx.drawLinearGradient(
+        gradient([rgb(0.96, 0.96, 0.97), rgb(0.78, 0.79, 0.82)]),
+        start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
     ctx.restoreGState()
 
     // The mixer: a dark rounded case with a shadow, and a slightly lighter faceplate inside it.
@@ -56,8 +57,9 @@ func drawIcon(_ ctx: CGContext) {
     ctx.saveGState()
     ctx.addPath(roundedRect(plate, 30))
     ctx.clip()
-    ctx.drawLinearGradient(gradient([rgb(0.24, 0.24, 0.26), rgb(0.13, 0.13, 0.14)]),
-                           start: CGPoint(x: 512, y: plate.maxY), end: CGPoint(x: 512, y: plate.minY), options: [])
+    ctx.drawLinearGradient(
+        gradient([rgb(0.24, 0.24, 0.26), rgb(0.13, 0.13, 0.14)]),
+        start: CGPoint(x: 512, y: plate.maxY), end: CGPoint(x: 512, y: plate.minY), options: [])
     ctx.restoreGState()
     ctx.addPath(roundedRect(plate, 30))
     ctx.setStrokeColor(rgb(1, 1, 1, 0.14))
@@ -72,14 +74,17 @@ func drawIcon(_ ctx: CGContext) {
         ctx.saveGState()
         ctx.addEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
         ctx.clip()
-        ctx.drawLinearGradient(gradient([rgb(0.42, 0.42, 0.45), rgb(0.16, 0.16, 0.18)]),
-                               start: CGPoint(x: x - r, y: y + r), end: CGPoint(x: x + r, y: y - r), options: [])
+        ctx.drawLinearGradient(
+            gradient([rgb(0.42, 0.42, 0.45), rgb(0.16, 0.16, 0.18)]),
+            start: CGPoint(x: x - r, y: y + r), end: CGPoint(x: x + r, y: y - r), options: [])
         ctx.restoreGState()
         ctx.setStrokeColor(rgb(0.97, 0.97, 0.98))
         ctx.setLineWidth(6)
         ctx.setLineCap(.round)
-        ctx.strokeLineSegments(between: [CGPoint(x: x + 6 * sin(angle), y: y + 6 * cos(angle)),
-                                         CGPoint(x: x + (r - 5) * sin(angle), y: y + (r - 5) * cos(angle))])
+        ctx.strokeLineSegments(between: [
+            CGPoint(x: x + 6 * sin(angle), y: y + 6 * cos(angle)),
+            CGPoint(x: x + (r - 5) * sin(angle), y: y + (r - 5) * cos(angle)),
+        ])
     }
 
     // A fader: its slot, and a light cap with a dark line across it, centred on `at`.
@@ -87,8 +92,10 @@ func drawIcon(_ ctx: CGContext) {
         ctx.addPath(roundedRect(slot, min(slot.width, slot.height) / 2))
         ctx.setFillColor(rgb(0.03, 0.03, 0.03))
         ctx.fillPath()
-        let cap = vertical ? CGRect(x: at.x - 30, y: at.y - 18, width: 60, height: 36)
-                           : CGRect(x: at.x - 18, y: at.y - 30, width: 36, height: 60)
+        let cap =
+            vertical
+            ? CGRect(x: at.x - 30, y: at.y - 18, width: 60, height: 36)
+            : CGRect(x: at.x - 18, y: at.y - 30, width: 36, height: 60)
         ctx.saveGState()
         ctx.setShadow(offset: CGSize(width: 0, height: -4), blur: 8, color: rgb(0, 0, 0, 0.6))
         ctx.addPath(roundedRect(cap, 8))
@@ -145,9 +152,10 @@ func drawIcon(_ ctx: CGContext) {
 }
 
 func writePNG(pixels: Int, to url: URL) {
-    let ctx = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let ctx = CGContext(
+        data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.interpolationQuality = .high
     ctx.scaleBy(x: CGFloat(pixels) / 1024, y: CGFloat(pixels) / 1024)
     drawIcon(ctx)
@@ -160,9 +168,10 @@ func writePNG(pixels: Int, to url: URL) {
    icon 150 points square, 10 points in from the bottom-left corner. */
 func writeInstallerBackground(to url: URL) {
     let scale: CGFloat = 2, width = 620, height = 418, icon: CGFloat = 150, margin: CGFloat = 10
-    let ctx = CGContext(data: nil, width: width * 2, height: height * 2, bitsPerComponent: 8, bytesPerRow: 0,
-                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let ctx = CGContext(
+        data: nil, width: width * 2, height: height * 2, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.interpolationQuality = .high
     ctx.translateBy(x: margin * scale, y: margin * scale)
     ctx.scaleBy(x: icon * scale / 1024, y: icon * scale / 1024)

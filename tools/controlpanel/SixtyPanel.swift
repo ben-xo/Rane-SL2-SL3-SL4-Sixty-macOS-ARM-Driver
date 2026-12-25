@@ -43,7 +43,8 @@ enum Midi {
         var data: Unmanaged<CFData>?
         var size = UInt32(MemoryLayout<Unmanaged<CFData>?>.size)
         guard AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &data) == noErr,
-              let bytes = data?.takeRetainedValue() as Data?, bytes.count == MemoryLayout<SixtyMidiSettingsBlock>.size else { return [] }
+            let bytes = data?.takeRetainedValue() as Data?, bytes.count == MemoryLayout<SixtyMidiSettingsBlock>.size
+        else { return [] }
         var block = SixtyMidiSettingsBlock()
         _ = withUnsafeMutableBytes(of: &block) { bytes.copyBytes(to: $0) }
         guard Int(block.model_pid) == pid else { return [] }
@@ -116,20 +117,42 @@ extension PanelView {
         PanelSection {
             if let midi {
                 if Midi.offersChannels {
-                    Picker("Channel from the mixer", selection: Binding(get: { midi[Midi.outChannel] }, set: {
-                        model.setMidi(SIXTY_MIDI_FIELD_OUT_CHANNEL, $0) })) {
+                    Picker(
+                        "Channel from the mixer",
+                        selection: Binding(
+                            get: { midi[Midi.outChannel] },
+                            set: {
+                                model.setMidi(SIXTY_MIDI_FIELD_OUT_CHANNEL, $0)
+                            })
+                    ) {
                         ForEach(Midi.channelChoices(midi[Midi.outChannel]), id: \.self) { Text(Midi.channelName($0)).tag($0) }
                     }
-                    Picker("Channel to the mixer", selection: Binding(get: { midi[Midi.inChannel] }, set: {
-                        model.setMidi(SIXTY_MIDI_FIELD_IN_CHANNEL, $0) })) {
+                    Picker(
+                        "Channel to the mixer",
+                        selection: Binding(
+                            get: { midi[Midi.inChannel] },
+                            set: {
+                                model.setMidi(SIXTY_MIDI_FIELD_IN_CHANNEL, $0)
+                            })
+                    ) {
                         ForEach(Midi.channelChoices(midi[Midi.inChannel]), id: \.self) { Text(Midi.channelName($0)).tag($0) }
                     }
                 }
                 if Midi.offersBeatClock {
-                    SwitchRow("Beat clock to the computer", isOn: Binding(get: { midi[Midi.clockSend] != 0 }, set: {
-                        model.setMidi(SIXTY_MIDI_FIELD_CLOCK_SEND, $0 ? 1 : 0) }))
-                    SwitchRow("Beat clock from the computer", isOn: Binding(get: { midi[Midi.clockReceive] != 0 }, set: {
-                        model.setMidi(SIXTY_MIDI_FIELD_CLOCK_RECEIVE, $0 ? 1 : 0) }))
+                    SwitchRow(
+                        "Beat clock to the computer",
+                        isOn: Binding(
+                            get: { midi[Midi.clockSend] != 0 },
+                            set: {
+                                model.setMidi(SIXTY_MIDI_FIELD_CLOCK_SEND, $0 ? 1 : 0)
+                            }))
+                    SwitchRow(
+                        "Beat clock from the computer",
+                        isOn: Binding(
+                            get: { midi[Midi.clockReceive] != 0 },
+                            set: {
+                                model.setMidi(SIXTY_MIDI_FIELD_CLOCK_RECEIVE, $0 ? 1 : 0)
+                            }))
                 }
             } else {
                 // No settings from the driver: one row saying so, as the panel shows a value it doesn't know, so that the
