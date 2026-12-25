@@ -46,8 +46,6 @@ enum BoxStandin {
         withUnsafeMutableBytes(of: &p.serial) { $0.copyBytes(from: Array("RH.01.00".utf8)) }
         p.port_a = 1; p.in_safety_auto_us = 1500
     }
-    /// A command from the app: the panel sends a Sixty-series mixer none.
-    static func command(_ c: [UInt8]) -> [UInt8]? { fatalError("sent the mixer command \(c[0])") }
     /// The driver's own properties: the model's MIDI settings where it has them, and its meters, silent, where it serves them.
     static func property(_ s: AudioObjectPropertySelector) -> [UInt8]? {
         switch s {
