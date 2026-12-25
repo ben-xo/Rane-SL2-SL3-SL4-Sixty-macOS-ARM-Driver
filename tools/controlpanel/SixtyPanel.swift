@@ -11,6 +11,7 @@ import SwiftUI
 
 /// From the driver's model rows (plugin/SixtyModels.h, through SixtyPanel-Bridging.h), with the driver's own names, which
 /// tools/device.sh (APP_NAME, DRIVER_PATH) and the plug-in's Info.plist (its bundle ID) also hold, and the panel's wording.
+/// controlpaneltest compares the result with what the driver serves (driver-facts.m).
 let boxModels = (0..<rane_model_count()).map { i -> BoxModel in
     let row = rane_model_at(i).pointee
     let pid = Int(row.pid)

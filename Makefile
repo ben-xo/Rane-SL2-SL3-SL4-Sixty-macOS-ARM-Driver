@@ -197,7 +197,8 @@ controlpanel:
 	tools/controlpanel/build-app.sh
 
 # controlpaneltest: the control panel on the app's own source, with a stand-in driver and mixer in place of CoreAudio and
-# the USB registry (tools/controlpanel/test-control-panel.sh)
+# the USB registry, and its BoxModel against the driver (tools/controlpanel/driver-facts.m, built with its source),
+# device.sh and the plug-in (tools/controlpanel/test-control-panel.sh)
 controlpaneltest:
 	tools/controlpanel/test-control-panel.sh
 
@@ -397,10 +398,10 @@ dumpargstest:
 # each slice: the driver (release and debug), the MIDI driver, the Api frameworks (each model), sixtypanel,
 # SixtyPassthrough, sixtydump, sixtyflash, macos-calls, sixtyapitest, the latency tools, the kit, sixtysim, and the host
 # tests that build the driver's, the Api frameworks', the MIDI driver's or a tool's own source (faulttest release and
-# debug, and the flasher's and the dump tool's argument builds among them; the flasher's stand-in build, which
-# test-sixtyflash-standin.sh makes in a temporary tree, aside). A finding stops it (-analyzer-werror); a proven false
-# alarm is told so in the code, with its reason. A stand-in's leak must be found first, so a run that checks nothing
-# can't pass. check-package runs it (check 21).
+# debug, controlpaneltest's driver facts, and the flasher's and the dump tool's argument builds among them; the
+# flasher's stand-in build, which test-sixtyflash-standin.sh makes in a temporary tree, aside). A finding stops it
+# (-analyzer-werror); a proven false alarm is told so in the code, with its reason. A stand-in's leak must be found
+# first, so a run that checks nothing can't pass. check-package runs it (check 21).
 ANALYZE = $(CC) --analyze --analyzer-output text -Xanalyzer -analyzer-werror
 analyze1 = for a in arm64 x86_64; do $(ANALYZE) -arch $$a $(1) -o /dev/null || exit 1; done
 ANALYZE_KIT = $(CFLAGS) -Itools -Iplugin -Imidi -Itools/latency $(SIMDATA_INC)
@@ -433,6 +434,7 @@ analyze: $(SIMDATA_H) $(SCHEMA_H) $(KITBOXES_H)
 	@for m in $(APICORE_MODELS); do $(call analyze1,$(ANALYZE_TEST) -DSIXTY_API_MODEL=$$m tools/test-api-core.m); done
 	@$(call analyze1,$(MIDI_CFLAGS) tools/test-midi.c)
 	@$(call analyze1,-O2 $(WARN) -Iplugin tools/test-mix.c)
+	@$(call analyze1,$(CFLAGS) -Iplugin tools/controlpanel/driver-facts.m)
 	@echo "analyze: PASS"
 
 clean:
