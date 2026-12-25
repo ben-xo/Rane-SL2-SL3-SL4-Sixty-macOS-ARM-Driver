@@ -92,11 +92,11 @@ the pages, with the package's receipt ID; that the installer's background is the
 macOS 12.0, and the driver is a release build; that `sixtypanel` and `sixtydump` are in `/usr/local/bin`; that the
 zip holds the commands, the test kit and the diagnostic (`tools/kit/`, which run from the download); that neither the
 package nor the zip holds a firmware tool (`sixtyflash`, anything from `tools/firmware`) or a firmware image; that the
-installer's `en.lproj` and `es.lproj` hold the same files, each with the installer's title; that `tools/device.sh`'s USB
-IDs are `plugin/SixtyModels.h`'s, and that the diagnostic, which holds its facts itself, has the same ones as
-`tools/device.sh`; and that nothing in the package holds the simulated mixer (`docs/SIMULATOR.md`), that `sixtysim`
-isn't in it, and that no page says "DEBUG / SIMULATOR BUILD". The debug run-through package (`make package-sim`, in
-`build/sim/`) is never released or committed.
+installer's `en.lproj` and `es.lproj` hold the same files, each with the installer's title; that the zip's
+`tools/device.sh` and `tools/facts.sh` are the repository's (`make factstest`, which `make package` runs first, fails
+where `tools/facts.sh` isn't what `make facts` writes from `plugin/SixtyModels.h`); and that nothing in the package
+holds the simulated mixer (`docs/SIMULATOR.md`), that `sixtysim` isn't in it, and that no page says "DEBUG / SIMULATOR
+BUILD". The debug run-through package (`make package-sim`, in `build/sim/`) is never released or committed.
 
 <!-- } -->
 `STRICT=1` makes the shared-file check fail on a difference, whatever this Mac's setting

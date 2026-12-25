@@ -57,16 +57,18 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 B="$ROOT/tools/latency/bin"
-# The device's facts: its name, log subsystem, driver, panel, flasher and USB identity.
-[ -r "$ROOT/tools/device.sh" ] || { echo "not run: no tools/device.sh (the device's facts); run it from a checkout"; exit 2; }
+# The device's facts: its log subsystem, driver, panel and flasher (device.sh); its name, USB identity, rates, channels,
+# decks and switches (facts.sh, from its model table).
+[ -r "$ROOT/tools/device.sh" ] && [ -r "$ROOT/tools/facts.sh" ] || { echo "not run: no tools/device.sh or tools/facts.sh (the device's facts); run it from a checkout"; exit 2; }
 . "$ROOT/tools/device.sh"
+. "$ROOT/tools/facts.sh"
 . "$ROOT/tools/together.sh"          # where this run waits for other boxes' runs, if it isn't by itself
 . "$ROOT/tools/sections.sh"          # the sections, and the options that choose them
 PANEL="$ROOT/$PANEL_NAME"           # the status tool: "  <name> : <value>" lines (status, safety)
 
 # ============================================================================================================
-# The device: everything here is particular to the Sixty-series mixers, with its facts in tools/device.sh. The rest
-# of this file is the same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
+# The device: everything here is particular to the Sixty-series mixers, with its facts in tools/device.sh and
+# tools/facts.sh. The rest of this file is the same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
 # The attached model, from the panel's status ("  Model         : Sixty-Four (product ID 0x0017)"), read once here:
 # nothing with no mixer attached, and the tests stop before they need it.
 SIXTY_STATUS=$("$PANEL" status 2>/dev/null)
@@ -100,14 +102,11 @@ FW_NOT_RUNNING="not known"          # what the status gives for no running firmw
 FLASH_HINT="no firmware images installed (tools/firmware/sixty-firmware-install.sh)"   # why the flasher can't run without them
 FLASH_NOBOX='no Sixty-series mixer found'   # what the flasher's --check prints, in a line, when no mixer is attached
 FLASH_COMPARES=version              # what its --check compares: image (the box's whole firmware) or version
-RATES="48000"                       # the device's rates
-RATE_CONTROL=fixed                  # who sets the rate: host (the Mac, so hwtest sets each), box, or fixed
 RATE_SWITCH=""                      # where the box sets it: the control, as printed (none here)
 RATE_SWITCH_WHERE=""                # where that control is, for the prompt; "": none
 # The channels each way, the model's (plugin/SixtyModels.h, as the panel reports them): 0 with no mixer.
 NCH_IN=$(echo "$SIXTY_STATUS" | sed -nE 's/^  Channels *: ([0-9]+) in, [0-9]+ out$/\1/p'); NCH_IN=${NCH_IN:-0}
 NCH_OUT=$(echo "$SIXTY_STATUS" | sed -nE 's/^  Channels *: [0-9]+ in, ([0-9]+) out$/\1/p'); NCH_OUT=${NCH_OUT:-0}
-NDECKS_THRU=0                       # decks with analogue thru: none
 THRU_RE='^  Deck [0-9]+ Mode +: ANALOG THRU'   # a deck on analogue thru in the panel's status: never printed (no thru)
 USB_RE='^  Deck [0-9]+ Mode +: USB AUDIO'      # a deck on USB audio there: never printed
 VOLUME=no                           # the driver has an output volume and mute (volctl): no, the mixers have
@@ -116,7 +115,6 @@ PANEL_STREAM=yes                    # the panel has a stream command (the test k
                                     # peaks" plays its tone on USB playback LOOP_PAIR and reads it back on the input
                                     # pair LOOP_PAIR_IN (loop_describe)
 PAD_BYTE=float                      # the capture sample: 32-bit float, no pad byte
-SWITCHES_REPORTED=0                 # input switches the mixer reports: none
 SWITCH_POSITIONS=""                 # their positions, as the panel reports them
 # The loopback, through the mixer, not a cable: out on LOOP_OUT, the output the tests play into (SL_LOOP_OUT,
 # default LOOP_CH, Deck 1 Out L), back on LOOP_IN through the record bus (SL_LOOP_IN, default LOOP_IN_CH, Record In

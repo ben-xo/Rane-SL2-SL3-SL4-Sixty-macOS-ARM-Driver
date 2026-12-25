@@ -90,9 +90,10 @@
 #      four (docs/MAINTAINING.md): `git config rane.maintainer true` turns that on, and STRICT=1 or STRICT=0 (make
 #      package STRICT=1) decides for one run. A listed file that's missing or has lost its markers, a key not set, and
 #      a line of the list that is neither a comment, a keys line nor a whole entry, fail in both.
-#      Two more rules, also in both: no shared script sets a name tools/device.sh sets, in its device block or its
-#      body, so each fact has one name and one value; and tools/device.sh holds only comments and assignments of
-#      plain values, each using only names set above it, so sourcing it on a tester's Mac runs nothing. And
+#      Two more rules, also in both: no shared script sets a name tools/device.sh or tools/facts.sh sets, in its
+#      device block or its body (nor device.sh one of facts.sh's), so each fact has one name and one value; and
+#      tools/device.sh and tools/facts.sh hold only comments and assignments of plain values, each using only names
+#      set above it, so sourcing them on a tester's Mac runs nothing. And
 #      docs/TEST-DESIGN.md's table of a run's sections is the one tools/sections.sh prints.
 #  17. No file git tracks cites a source or doc file by line number: `file.m:<n>`, `file.md:<n>-<m>`, `#L<n>`,
 #      "`file.m`, line <n>", "lines <n>-<m> of `file.md`", "(:<n>)". Line numbers go stale when the file above them
@@ -120,9 +121,6 @@
 #      in: tools/device.sh is beside the scripts in the download). Each finding meant is told so at its line, with its
 #      reason. A stand-in's unquoted expansion must be found. With no shellcheck on this Mac it fails, saying how to
 #      install it.
-#  23. tools/device.sh's REPORTS_POWER (yes or "") agrees with the driver's model rows: yes where one sets reports_power
-#      true (in plugin/'s headers, by a .reports_power = true or a <name>_REPORTS_POWER true it takes), "" where none
-#      does. Validate's power step goes by it.
 # Prints PASS or FAIL for each check, and exits 1 if any failed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -140,8 +138,9 @@ VERSION_BUNDLES=("${DRIVER_PATH#/}" "$MIDI" "${APP_PATH#/}")
 KIT_SH=
 # The diagnostic, and the test kit beside it (a program: check_sixty checks it), which run from the download.
 ZIP_SCRIPTS=(tools/kit/sixtydiag.sh)
-# tools/device.sh: the install, uninstall and control panel commands and the diagnostic read it.
-ZIP_FILES=("${ZIP_SCRIPTS[@]}" tools/kit/sixtykit tools/device.sh)
+# tools/device.sh: the install, uninstall and control panel commands and the diagnostic read it; tools/facts.sh: the
+# diagnostic.
+ZIP_FILES=("${ZIP_SCRIPTS[@]}" tools/kit/sixtykit tools/device.sh tools/facts.sh)
 ZIP_TREES=()
 ES_COMMANDS=(Instalar:Install Desinstalar:Uninstall Panel-de-Control:Control-Panel Pruebas:Test-Kit)
 # What writes a mixer's flash or changes how it enumerates, as a pattern no line of ZIP_SCRIPTS may have: the commands
@@ -215,19 +214,7 @@ check_sixty() {
     done < <(find "$P" "$WORK/zip" -print0 2>/dev/null)
     if [ "$FAILS" = "$mark" ]; then pass "none of the kit, the control panel, sixtypanel and sixtydump says how far it has been tested; the zip's kit and diagnostic are version $VERSION, the kit both slices, macOS 12.0, signed; no firmware tool"; fi
 }
-# tools/device.sh's USB IDs against the driver's model table (plugin/SixtyModels.h: each model's product ID, then the one
-# it takes after 0x1a), which holds its own.
-check_facts() {
-    local mark=$FAILS h a ids="" all=""
-    while read -r h a; do
-        ids="$ids 7365 $((h))"; all="$all 7365 $((h))"
-        [ $((a)) = 0 ] || all="$all 7365 $((a))"
-    done < <(sed -nE 's/^ *\{ \.pid = (0x[0-9A-Fa-f]+), \.alt_pid = (0x[0-9A-Fa-f]+|0),.*/\1 \2/p' "$ROOT/plugin/SixtyModels.h")
-    [ "${ids# }" = "$USB_ID" ] || fail "tools/device.sh's USB_ID is '$USB_ID', and plugin/SixtyModels.h's models are '${ids# }'"
-    [ "${all# }" = "$USB_ID_ALL" ] || fail "tools/device.sh's USB_ID_ALL is '$USB_ID_ALL', and plugin/SixtyModels.h's models are '${all# }'"
-    if [ "$FAILS" = "$mark" ]; then pass "tools/device.sh's USB IDs are plugin/SixtyModels.h's"; fi
-}
-dev_checks() { DRV_BIN=$P$DRIVER_PATH/Contents/MacOS/$DRIVER; check_sim; check_sixty; check_facts; }
+dev_checks() { DRV_BIN=$P$DRIVER_PATH/Contents/MacOS/$DRIVER; check_sim; check_sixty; }
 # ============================================================================================================
 
 # What an option may change (dev_option): the zip checked by default, the driver's build (release or debug), and
@@ -432,7 +419,9 @@ check_tools_zip() {
         [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
     done
     if [ -d "$WORK/zip" ]; then
-        [ ! -f "$TOP/tools/device.sh" ] || cmp -s "$TOP/tools/device.sh" "$ROOT/tools/device.sh" || fail "the zip's tools/device.sh isn't the repository's"
+        for f in tools/device.sh tools/facts.sh; do
+            [ ! -f "$TOP/$f" ] || cmp -s "$TOP/$f" "$ROOT/$f" || fail "the zip's $f isn't the repository's"
+        done
         # The scripts an owner runs: their version stamped in, and nothing in them that writes firmware.
         for f in "${ZIP_SCRIPTS[@]}"; do
             [ -f "$TOP/$f" ] || { fail "the zip has no $ZIP_TOP/$f"; continue; }
@@ -969,20 +958,29 @@ shared_mode() {
 # A value is bare or in double quotes, of plain characters and $NAMEs: no $( or backquote, and no ; & | < > outside
 # quotes.
 DEVICE_LINE='^([[:space:]]*(#.*)?|[A-Z][A-Z0-9_]*=("([^"`$\]|\\\\|\$[A-Z][A-Z0-9_]*)*"|([A-Za-z0-9_./:,+-]|\$[A-Z][A-Z0-9_]*)*)([[:space:]]+#.*)?)$'
-# check_device_sh <file>: the assignments-only rule; every value also set with nothing but the names above it.
+# check_device_sh <file> <its name>: the assignments-only rule; every value also set with nothing but the names above it.
 check_device_sh() {
     local bad
     bad=$(grep -nvE "$DEVICE_LINE" "$1" | head -n 3 || true)
-    if [ -n "$bad" ]; then fail "tools/device.sh may hold only comments and NAME=value lines, and has: $bad"; return; fi
-    bad=$(env -i /bin/bash -uc '. "$1"' _ "$1" 2>&1) || fail "tools/device.sh uses a name it hasn't set yet: ${bad##*: line }"
+    if [ -n "$bad" ]; then fail "$2 may hold only comments and NAME=value lines, and has: $bad"; return; fi
+    bad=$(env -i /bin/bash -uc '. "$1"' _ "$1" 2>&1) || fail "$2 uses a name it hasn't set yet: ${bad##*: line }"
 }
 # sets_device_name <file> <names, joined with |>: the lines, with their numbers, that assign one of the names.
 sets_device_name() { grep -nE "(^|[[:space:];{(&|])($2)\+?=" "$1" | grep -vE '^[0-9]+:[[:space:]]*#' || true; }
 check_shared() {
-    local m=$ROOT/tools/shared.txt d=$ROOT/tools/device.sh mark=$FAILS nf=0 nk=0 path kind sum who names f got key blk mode changed="" facts=""
+    local m=$ROOT/tools/shared.txt d=$ROOT/tools/device.sh t=$ROOT/tools/facts.sh mark=$FAILS nf=0 nk=0 path kind sum who names f got key blk mode changed="" facts="" table=""
     if ! mode=$(shared_mode); then fail "check 16: $mode"; return; fi
     [ -f "$m" ] || { fail "no tools/shared.txt"; return; }
-    if [ -f "$d" ]; then check_device_sh "$d"; facts=$(sed -nE 's/^([A-Z][A-Z0-9_]*)=.*/\1/p' "$d" | paste -sd '|' -); fi
+    if [ -f "$d" ]; then check_device_sh "$d" tools/device.sh; facts=$(sed -nE 's/^([A-Z][A-Z0-9_]*)=.*/\1/p' "$d" | paste -sd '|' -); fi
+    # facts.sh's names: set nowhere else, device.sh included.
+    if [ -f "$t" ]; then
+        check_device_sh "$t" tools/facts.sh; table=$(sed -nE 's/^([A-Z][A-Z0-9_]*)=.*/\1/p' "$t" | paste -sd '|' -)
+        got=$(sets_device_name "$d" "$table" | head -n 3)
+        [ -z "$got" ] || fail "tools/device.sh sets a name that tools/facts.sh sets: $got"
+        facts="$facts${facts:+|}$table"
+    else
+        fail "no tools/facts.sh (make facts)"
+    fi
     # Each file line: <path> <kind> <md5> <drivers>, BOX in a path standing for the driver's slug.
     while read -r path kind sum who; do
         case $path in '' | '#'* | keys) continue ;; esac
@@ -999,7 +997,7 @@ check_shared() {
             whole:*.sh | body:*.sh | whole:*.command | body:*.command)
                 if [ -n "$facts" ] && [ "$f" != "$d" ]; then
                     got=$(sets_device_name "$f" "$facts" | head -n 3)
-                    [ -z "$got" ] || fail "${path//BOX/$SLUG} sets a name that tools/device.sh sets: $got"
+                    [ -z "$got" ] || fail "${path//BOX/$SLUG} sets a name that tools/device.sh or tools/facts.sh sets: $got"
                 fi ;;
         esac
         if ! got=$(shared_md5 "$kind" "$f"); then fail "tools/shared.txt: ${path//BOX/$SLUG}: $got"; continue; fi
@@ -1230,16 +1228,6 @@ check_shellcheck() {
     fi
 }
 check_shellcheck
-
-# 23. The power fact.
-check_power_fact() {
-    local hdr="" dev
-    ! grep -qE '\.reports_power *= *true|#define [A-Z0-9_]+_REPORTS_POWER +true' "$ROOT"/plugin/*.h || hdr=yes
-    dev=$(. "$ROOT/tools/device.sh"; printf '%s' "${REPORTS_POWER-unset}")
-    if [ "$dev" = "$hdr" ]; then pass "device.sh's REPORTS_POWER (${dev:-\"\"}) agrees with the model rows"
-    else fail "device.sh's REPORTS_POWER is ${dev:-\"\"}, but the model rows in plugin/ say ${hdr:-\"\"} (yes: one reports its power supply)"; fi
-}
-check_power_fact
 
 # The device's own checks.
 dev_checks

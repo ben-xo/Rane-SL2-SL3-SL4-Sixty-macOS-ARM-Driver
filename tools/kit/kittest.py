@@ -1419,7 +1419,7 @@ def main():
         diag = (ROOT / DIAG).read_text()
         parts = [diag[diag.index(a):diag.index("\n}\n", diag.index(a)) + 3] for a in ("syslog() {", "probe_host_log() {")]
         lines = [l for l in diag.splitlines() if re.match(r"(driver_lines|probe_log)\(\) \{ ", l)]
-        code = "\n".join([". tools/device.sh; SINCE=", parts[0].replace("/usr/bin/log show", "refuse")] + lines
+        code = "\n".join([". tools/device.sh; . tools/facts.sh; SINCE=", parts[0].replace("/usr/bin/log show", "refuse")] + lines
                           + [parts[1], "refuse() { echo 'Could not open the log' >&2; return 64; }", 'DRIVER_LINES=$(driver_lines); probe_log; probe_host_log'])
         out = subprocess.run(["/bin/bash", "-c", code], capture_output=True, text=True, cwd=ROOT).stdout
         check(out == "(the system log couldn't be read: Could not open the log)\n" * 2,
@@ -1699,7 +1699,8 @@ printf 'driver_device: yes (product ID 0x%04x)\\naudio_device:\\n  rate: 48000\\
         top = pathlib.Path(tmp) / "download"
         (top / "tools" / "kit").mkdir(parents=True)
         (top / "bin").mkdir()
-        (top / "tools" / "device.sh").write_text((ROOT / "tools" / "device.sh").read_text())
+        for f in ("device.sh", "facts.sh"):
+            (top / "tools" / f).write_text((ROOT / "tools" / f).read_text())
         at = diag.index("\nreport() {")
         (top / "tools" / "kit" / "sixtydiag.sh").write_text(diag[:at] + standins + diag[at:])
         for name, body in tools.items():
@@ -1760,7 +1761,7 @@ printf 'driver_device: yes (product ID 0x%04x)\\naudio_device:\\n  rate: 48000\\
     }
     got = {}
     for k, tree in planes.items():
-        code = "\n".join([". tools/device.sh", "usb_tree() { printf '%s' \"$TREE\"; }", fn, "probe_usb_path"])
+        code = "\n".join([". tools/device.sh", ". tools/facts.sh", "usb_tree() { printf '%s' \"$TREE\"; }", fn, "probe_usb_path"])
         got[k] = subprocess.run(["/bin/bash", "-c", code], capture_output=True, text=True, cwd=ROOT, env={**os.environ, "TREE": tree}).stdout
     want_now = ("mixer: 1cc5:0017, high speed (480 Mb/s), location ID 0x00120000\npath: through 1 hub, the mixer's side first\n"
                 "  hub 1: 05e3:0610, high speed (480 Mb/s), location ID 0x00100000\ncontroller: AppleT8142USBXHCI\n")

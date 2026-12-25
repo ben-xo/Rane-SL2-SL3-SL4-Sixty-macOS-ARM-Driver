@@ -58,7 +58,8 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
 | `tools/validate.sh` | A whole validation pass in one run (`make validate`): builds, installs, hwtest, one summary |
-| `tools/device.sh` | The device's facts, one name each (its CoreAudio name, log subsystem, tools, package), for the scripts that source it |
+| `tools/device.sh` | The device's facts, one name each (the latency tools' name for the mixer, its log subsystem, tools, package), for the scripts that source it |
+| `tools/facts.sh` | The facts the model table (`plugin/SixtyModels.h`) holds, for the same scripts: the mixers' USB IDs, rate, decks and switches. `make facts` writes it from the table; commit it with the table, as `make factstest` fails until it matches |
 | `tools/sixtyapitest.c` | An Api framework checked as Serato DJ Pro 2.5.5 calls it (`make apitest`) |
 | `tools/test-*.{m,c}` | Host-side tests that need no mixer; `make hosttests` runs them all, with the kit's, the control panel's and the flasher's, and `make package` runs it first |
 | `tools/kit/` | The community test kit, `sixtykit` (`make kit`): its steps, its safety gate on what it sends, the real backend and the simulation; `kittest.py` (`make kittest`), `ingest.py` for maintainers, and the results schema (`docs/COMMUNITY-TESTING.md`, `docs/KIT-RESULTS.md`) |

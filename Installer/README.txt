@@ -188,6 +188,9 @@ STAY UP TO DATE
 - tools/device.sh               -> The driver's names, which the
                                    install, uninstall and control-panel
                                    commands and the diagnostic read.
+- tools/facts.sh                -> The mixers' USB identities, from
+                                   the driver's table of models, which
+                                   the diagnostic reads.
 
 
 3. HOW TO INSTALL IT ON ANY MAC

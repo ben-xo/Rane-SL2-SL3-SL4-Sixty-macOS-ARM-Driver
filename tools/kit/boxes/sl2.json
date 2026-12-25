@@ -13,7 +13,9 @@
   },
   "usb": {
     "vendor": 7365,
-    "alternate_ids": [],
+    "alternate_ids": [
+      20
+    ],
     "updater_bcd": 0,
     "firmware": "bcdDevice",
     "serial_all": "SL2.01.00"

@@ -170,10 +170,11 @@ flash:
 # architectures, signatures, versions, Serato's kext version check, every script's syntax). Installs nothing.
 # hosttests: every test that needs no mixer and is safe with one attached (the driver's code on stand-ins and on the host,
 # the simulated mixer, the MIDI driver, the Api frameworks, the control panel, the kit, lifecycle.sh's run, the flasher's and
-# the dump tool's arguments), each ending PASS or FAIL. make package runs them first, so no package is built from a tree that fails one.
+# the dump tool's arguments), each ending PASS or FAIL; factstest first, as the scripts the others test read tools/facts.sh. make
+# package runs them first, so no package is built from a tree that fails one.
 # flashstandintest refuses while a Rane device is attached: then it says so, and check-package's last line names it
 # ("PASS (not run: ...)"), from build/hosttests-not-run.txt, which hosttests empties first.
-hosttests: hosttests-begin flashstandintest captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest paneltest lifecycletest hwtesttest uidtest
+hosttests: hosttests-begin factstest flashstandintest captest reporttest faulttest sixctest apisettest apicoretest miditest midipushtest kittest sixstest simtest mixtest flashargstest dumpargstest usbmatchtest controlpaneltest paneltest lifecycletest hwtesttest uidtest
 
 hosttests-begin:
 	@rm -f build/hosttests-not-run.txt
@@ -248,6 +249,23 @@ uidtest:
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Iplugin -Itools tools/test-model-uids.c -o build/test-model-uids
 	build/test-model-uids
+
+# facts: tools/facts.sh, the mixers' facts for the shell tools, written from the model table (plugin/SixtyModels.h, through
+# tools/facts.c). Run it after changing the table, and commit the file with it: factstest fails until then.
+facts:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Iplugin -Itools tools/facts.c -o build/facts
+	build/facts > tools/facts.sh
+
+# factstest: tools/facts.inc.c on stand-in tables (tools/test-facts.c), and the committed tools/facts.sh what make facts
+# writes from the table now
+factstest:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Iplugin -Itools tools/test-facts.c -o build/test-facts
+	build/test-facts 2> /dev/null
+	$(CC) $(CFLAGS) -Iplugin -Itools tools/facts.c -o build/facts
+	@build/facts > build/facts.sh && cmp -s build/facts.sh tools/facts.sh && echo "PASS  tools/facts.sh is what make facts writes from the table" || \
+	  { echo "FAIL  tools/facts.sh isn't what make facts writes from plugin/SixtyModels.h: run make facts, and commit tools/facts.sh"; exit 1; }
 
 # usbmatchtest: host-side checks of how the driver finds a mixer in the USB registry (tools/test-usb-match.m:
 # the driver's source against the USB devices this Mac has attached; nothing is opened)
@@ -441,4 +459,4 @@ clean:
 	rm -f SixtyDevice SixtyOneApi SixtyTwoApi SIXTY-EIGHTApi sixtyapitest sixtypanel sixtydump sixtyflash sixtykit sixtysim
 	rm -rf SixtyMidiDriver.plugin build "Sixty Control Panel.app" tools/latency/bin
 
-.PHONY: uidtest hwtesttest togethertest lifecycletest hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest
+.PHONY: facts factstest uidtest hwtesttest togethertest lifecycletest hosttests-begin analyze dumpargstest hosttests all plugin check-kernel-buffers check-txlists macos-calls install validate validate-together lifecycle runthrough paneltest captest reporttest faulttest controlpaneltest usbmatchtest miditest midipushtest sixctest apisettest apicoretest sixstest midi api apitest panel dump flash controlpanel latency hwtest package package-sim kit kittest sixtysim simtest mixtest clean flashargstest flashstandintest

@@ -202,6 +202,9 @@ En la carpeta de arriba:
                                     los comandos de instalar,
                                     desinstalar y panel de control, y el
                                     diagnóstico.
+- tools/facts.sh                 -> Las identidades USB de los
+                                    mezcladores, de la tabla de modelos
+                                    del driver, que lee el diagnóstico.
 
 
 3. CÓMO INSTALARLO EN CUALQUIER MAC

@@ -36,8 +36,10 @@ while [ $# -gt 0 ]; do
     shift
 done
 VERSION=$(tr -d '[:space:]' < VERSION)
-# The device's facts: the package's file and receipt, and the mixers' USB IDs.
+# The device's facts: the package's file and receipt (device.sh), and the mixers' USB IDs (facts.sh, from the model
+# table).
 . "$ROOT/tools/device.sh"
+. "$ROOT/tools/facts.sh"
 SIM_PKG="$ROOT/build/sim/$PKG_FILE"
 REL_PKG=${GIVEN:-$ROOT/build/$PKG_FILE}
 UNINSTALL="$ROOT/Installer/Uninstall.command"
