@@ -95,8 +95,6 @@ enum BoxTest {
     /// The CPU 100 meter ticks may take: the Sixty-One's 20 meters, in the whole window, take 25 to 28 ms on an Apple silicon
     /// Mac.
     static let cpuLimitMs = 60.0
-    /// The facts' thru line: no Sixty-series mixer has thru (plugin/SixtyModels.h: thru_pairs).
-    static var thruFact: String { "thru notes" + thisBox.decks.map { String(format: " 0x%02x", $0.thruNote) }.joined() }
 
     /// The Sixty's own checks, each on its own panel; then the stand-in as the shared checks expect it.
     @MainActor static func checks(_ check: Check) {

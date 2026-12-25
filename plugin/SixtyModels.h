@@ -50,7 +50,7 @@ static const double kSixtyRates[] = { SIXTY_RATE_48K };
    overload flag reported to the driver; and no model's firmware written by sixtyflash, so the flasher isn't proven on
    any. */
 #define SIXTY_ROW_COMMON .rates = kSixtyRates, .nrates = sizeof kSixtyRates / sizeof *kSixtyRates, \
-                         .rate_owner = SIXTY_RATE_OWNER, .thru_pairs = 0, .thru_base = 0, .thru_stride = 0, \
+                         .rate_owner = SIXTY_RATE_OWNER, .thru_pairs = 0, \
                          .phono_switches = 0, .reports_power = false, .overload_flags = 0, \
                          .flasher_proven = false
 

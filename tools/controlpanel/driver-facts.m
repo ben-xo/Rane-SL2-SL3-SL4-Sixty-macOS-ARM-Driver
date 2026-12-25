@@ -53,11 +53,8 @@ int main(void) {
     printf("alt products");
     if (m->alt_pid) printf(" 0x%04x", m->alt_pid);
     printf("\n");
-    // The decks with thru and their notes: none on any Sixty-series mixer (thru_pairs 0).
+    // The decks with thru: none on any Sixty-series mixer (thru_pairs 0).
     printf("decks %d\n", m->thru_pairs);
-    printf("thru notes");
-    for (int d = 0; d < m->thru_pairs; d++) printf(" 0x%02x", m->thru_base + d * m->thru_stride);
-    printf("\n");
     // The channels metered ('sixm': each input, then each output), as the driver serves them, and the rates.
     printf("meter channels %ld\n", device_data_length(kSixtyPropMeters) / (long)sizeof(Float32));
     static const Float64 rates[] = { RATES };
