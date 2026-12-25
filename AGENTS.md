@@ -53,7 +53,7 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 | `tools/SixtyApi.m` | The Api frameworks Serato DJ Pro 2.5.5 loads (`SixtyOneApi`, `SixtyTwoApi`, `SIXTY-EIGHTApi`), from one source; `tools/api-exports/` holds Rane's export lists, which `make api` checks |
 | `tools/SixtyPassthrough.{h,m}` | Shared client for the driver's HID passthrough (`sixh`) |
 | `tools/sixtypanel.m` | Command-line status and MIDI settings |
-| `tools/controlpanel/` | The Sixty Control Panel app (SwiftUI, macOS 12+), and the icon the installer's background is drawn from |
+| `tools/controlpanel/` | The Sixty Control Panel app (SwiftUI, macOS 12+): `RanePanel.swift`, the panel the Rane drivers share, with the Sixty's own part, `SixtyPanel.swift`; and the icon the installer's background is drawn from |
 | `tools/sixtydump.m`, `tools/firmware/` | Read-only status and flash-table dump (in the package), the firmware extractor and the flasher, `sixtyflash.m` over the ARM flasher flow it shares with the SL 4 driver (`armflash.inc.m`, `armflash.h`) (in the repository only: no firmware tool is in the package or the download, `PLAN.md` decision 5, check-package check 6) |
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |

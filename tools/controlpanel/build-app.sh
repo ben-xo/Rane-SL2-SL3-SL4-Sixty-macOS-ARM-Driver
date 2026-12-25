@@ -12,8 +12,8 @@ ROOT=$(cd "$HERE/../.." && pwd)
 # status layout and the model table (its bridging header). SOURCES: the app's Swift sources. EXEC: its binary,
 # Info.plist's CFBundleExecutable. FIRMWARE_FILES: what the app's firmware update runs, copied into its
 # Resources/Firmware; "": none (no firmware tool is in the package).
-STATUS_HEADER=tools/controlpanel/SixtyControlPanel-Bridging.h
-SOURCES=tools/controlpanel/SixtyControlPanel.swift
+STATUS_HEADER=tools/controlpanel/SixtyPanel-Bridging.h
+SOURCES="tools/controlpanel/RanePanel.swift tools/controlpanel/SixtyPanel.swift"
 EXEC=SixtyControlPanel
 FIRMWARE_FILES=""
 # ============================================================================================================

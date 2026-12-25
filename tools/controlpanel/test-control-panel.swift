@@ -16,7 +16,13 @@
 //   - the macOS 12 views (Legacy), which a newer Mac doesn't otherwise run: System Preferences' Sound pane, and a Sixty-Four's
 //     window drawn with their own layout;
 //   - why it shows no mixer, from the driver (its plug-in loaded, the device it lists, its status) and the USB registry; and the
-//     model it shows, from the device the driver lists, with its MIDI settings where the model has them.
+//     model it shows, from the device the driver lists, with its MIDI settings where the model has them;
+//   - each model's meters: as many as its channels in and out, and the driver's meters of that count taken; a model with more
+//     channels in place of one with fewer, the window open, and back;
+//   - the MIDI section: for each model, the settings its row offers (the beat clock's switches, or the channels' menus) while
+//     the driver has them, and its footer's sentence on where the inputs' signals are chosen with them or without; a setting changed writes the one field, for the model shown,
+//     and shows the settings read again; a write the driver refuses is said; the driver's notice of a change ('sixc') has
+//     them read again.
 
 import AppKit
 import Combine
@@ -27,14 +33,27 @@ import SwiftUI
 /// The stand-in driver, its device and the mixer on USB.
 enum Standin {
     static var loaded = true                 // the driver's plug-in loaded in coreaudiod
-    static var listed: BoxModel? = Driver.model(pid: 0x0017)   // the model whose device the driver lists; nil: none
-    static var onUSB: (model: BoxModel, bcd: Int)?   // the mixer in the USB registry; nil: as listed, running its firmware
+    static var listed: Int? = model(pid: 0x0017)   // the model (boxModels' index) whose device the driver lists; nil: none
+    static var onUSB: Int?                   // the model in the USB registry; nil: as listed
     static var bootMode = false              // the listed mixer is in its firmware updater, as the driver's status says
+    /// Rane's defaults (SIXTY_MIDI_SETTINGS_DEFAULT, which Swift doesn't import): channel 1 both ways, beat clock from the computer.
+    static let ranes = SixtyMidiSettings(in_channel: 1, out_channel: 1, clock_send: 0, clock_receive: 1)
+    static var midi: SixtyMidiSettings? = ranes   // the listed model's MIDI settings; nil: the driver has none
+    static var midiReads = 0                 // reads of them
+    static var midiWrites: [SixtyMidiSettingsWrite] = []   // writes of them, each as sent
+    static var refuses = false               // the driver refuses a write of them
+    static var meters = false                // the driver serves the listed model's meters
+    static var meterCount: Int?              // ... as many as this; nil: one for each of its channels in and out
+    static var listeners: [AudioObjectPropertySelector: AudioObjectPropertyListenerBlock] = [:]   // the app's, by property
     static var streaming = true
     static var firmware: (UInt32, UInt32) = (1, 11)
     static var dropouts: UInt64 = 0, lost: UInt32 = 0     // the input counts the status gives
     static let deviceID = AudioObjectID(77), streamID = AudioObjectID(6)
     static let service = io_service_t(0x5157)
+
+    /// The index in boxModels of the model with this product ID.
+    static func model(pid: Int) -> Int? { boxModels.firstIndex { $0.productIDs[0] == pid } }
+    static func row(_ i: Int) -> RaneModel { rane_model_at(i).pointee }
 
     static func give<T>(_ value: T, _ size: UnsafeMutablePointer<UInt32>, _ out: UnsafeMutableRawPointer) -> OSStatus {
         out.storeBytes(of: value, as: T.self); size.pointee = UInt32(MemoryLayout<T>.size); return noErr
@@ -44,9 +63,9 @@ enum Standin {
         return Unmanaged.passRetained(withUnsafeBytes(of: &v) { Data($0) } as CFData)
     }
     /// The driver's status for the listed mixer, on USB 2 high speed, directly, at 48 kHz.
-    static func status(_ m: BoxModel) -> RaneStatusPacket {
+    static func status(_ i: Int) -> RaneStatusPacket {
         var p = RaneStatusPacket()
-        p.model_pid = UInt32(m.pid)
+        p.model_pid = UInt32(row(i).pid)
         guard !bootMode else { p.boot_mode = 1; return p }
         p.connected = 1; p.streaming = streaming ? 1 : 0; p.sample_rate = 48000; p.box_rate = 48000
         (p.version_maj, p.version_min) = firmware
@@ -61,7 +80,7 @@ enum Standin {
         switch s {
         case kAudioHardwarePropertyTranslateUIDToDevice:
             let asked = q.map { $0.assumingMemoryBound(to: CFString.self).pointee as String }
-            return give(loaded && listed.map { Driver.deviceUIDPrefix + $0.uid } == asked ? deviceID : AudioObjectID(0), size, out)
+            return give(loaded && listed.map { boxModels[$0].deviceUID } == asked ? deviceID : AudioObjectID(0), size, out)
         case kAudioHardwarePropertyTranslateBundleIDToPlugIn: return give(AudioObjectID(loaded ? 5 : 0), size, out)
         // The device's latency, 24 frames, and its safety offset, 72: 2.0 ms each way. Its stream's, which has the same
         // selector, none.
@@ -69,13 +88,19 @@ enum Standin {
         case kAudioDevicePropertySafetyOffset: return give(UInt32(72), size, out)
         case kAudioDevicePropertyStreams: return give(streamID, size, out)
         case Driver.propStatus:
-            guard o == deviceID, let m = listed else { return kAudioHardwareBadObjectError }
-            return give(data(status(m)), size, out)
-        // The listed model's MIDI settings, Rane's defaults, for a model that has some.
-        case Driver.propMidiSettings:
-            guard o == deviceID, let m = listed, m.offersChannels || m.offersBeatClock else { return kAudioHardwareUnknownPropertyError }
-            return give(data(SixtyMidiSettingsBlock(model_pid: UInt32(m.pid), channel_sets: 0, clock_sets: 0, s: SixtyMidiSettings(in_channel: 1, out_channel: 1, clock_send: 0, clock_receive: 1))), size, out)
-        // No reports queued, and no meters.
+            guard o == deviceID, let i = listed else { return kAudioHardwareBadObjectError }
+            return give(data(status(i)), size, out)
+        // The listed model's MIDI settings, where the driver has them.
+        case Midi.property:
+            guard o == deviceID, let i = listed, let s = midi else { return kAudioHardwareUnknownPropertyError }
+            midiReads += 1
+            return give(data(SixtyMidiSettingsBlock(model_pid: UInt32(row(i).pid), channel_sets: 0, clock_sets: 0, s: s)), size, out)
+        // Its meters, silent.
+        case Driver.propMeters:
+            guard o == deviceID, let i = listed, meters else { return kAudioHardwareUnknownPropertyError }
+            let n = meterCount ?? Int(row(i).nch_in) + Int(row(i).nch_out)
+            return give(Unmanaged.passRetained(Data(count: n * MemoryLayout<Float32>.size) as CFData), size, out)
+        // No reports queued, no volume and no mute.
         default: return kAudioHardwareUnknownPropertyError
         }
     }
@@ -85,19 +110,42 @@ func AudioObjectGetPropertyData(_ o: AudioObjectID, _ a: UnsafePointer<AudioObje
                                 _ size: UnsafeMutablePointer<UInt32>, _ out: UnsafeMutableRawPointer) -> OSStatus {
     Standin.get(o, a.pointee.mSelector, q, size, out)
 }
-// The checks set nothing on the device.
+// The checks set only the MIDI settings, as the driver does: the fields a write names, for the model listed, unless it refuses.
+@discardableResult
 func AudioObjectSetPropertyData(_ o: AudioObjectID, _ a: UnsafePointer<AudioObjectPropertyAddress>, _ qs: UInt32, _ q: UnsafeRawPointer?,
-                                _ size: UInt32, _ value: UnsafeRawPointer) -> OSStatus { fatalError("set a property of the driver") }
+                                _ size: UInt32, _ value: UnsafeRawPointer) -> OSStatus {
+    guard a.pointee.mSelector == Midi.property else { fatalError("set a property of the driver other than the MIDI settings") }
+    let bytes = value.load(as: Unmanaged<CFData>.self).takeUnretainedValue() as Data
+    var w = SixtyMidiSettingsWrite()
+    guard bytes.count == MemoryLayout<SixtyMidiSettingsWrite>.size else { return kAudioHardwareBadPropertySizeError }
+    _ = withUnsafeMutableBytes(of: &w) { bytes.copyBytes(to: $0) }
+    Standin.midiWrites.append(w)
+    guard !Standin.refuses, let i = Standin.listed, w.model_pid == UInt32(Standin.row(i).pid), var s = Standin.midi else {
+        return kAudioHardwareIllegalOperationError
+    }
+    if w.fields & UInt32(SIXTY_MIDI_FIELD_IN_CHANNEL) != 0 { s.in_channel = w.s.in_channel }
+    if w.fields & UInt32(SIXTY_MIDI_FIELD_OUT_CHANNEL) != 0 { s.out_channel = w.s.out_channel }
+    if w.fields & UInt32(SIXTY_MIDI_FIELD_CLOCK_SEND) != 0 { s.clock_send = w.s.clock_send }
+    if w.fields & UInt32(SIXTY_MIDI_FIELD_CLOCK_RECEIVE) != 0 { s.clock_receive = w.s.clock_receive }
+    Standin.midi = s
+    return noErr
+}
+// The app's listeners, kept by property, so a check can call one as the HAL would.
+@discardableResult
+func AudioObjectAddPropertyListenerBlock(_ o: AudioObjectID, _ a: UnsafePointer<AudioObjectPropertyAddress>, _ q: DispatchQueue?,
+                                         _ b: @escaping AudioObjectPropertyListenerBlock) -> OSStatus {
+    Standin.listeners[a.pointee.mSelector] = b; return noErr
+}
+@discardableResult
+func AudioObjectRemovePropertyListenerBlock(_ o: AudioObjectID, _ a: UnsafePointer<AudioObjectPropertyAddress>, _ q: DispatchQueue?,
+                                            _ b: @escaping AudioObjectPropertyListenerBlock) -> OSStatus {
+    Standin.listeners[a.pointee.mSelector] = nil; return noErr
+}
 /// The USB registry: the stand-in mixer, by the vendor ID and its product ID or alternate one, never this Mac's own devices.
 func IOServiceGetMatchingService(_ mainPort: mach_port_t, _ matching: NSDictionary?) -> io_service_t {
-    guard let usb = Standin.onUSB ?? Standin.listed.map({ ($0, 0x0100) }), let match = matching as? [String: Any],
-          match["idVendor"] as? Int == Driver.vendorID, let pid = match["idProduct"] as? Int else { return 0 }
-    return pid == usb.model.pid || (usb.model.altPID != 0 && pid == usb.model.altPID) ? Standin.service : 0
-}
-func IORegistryEntryCreateCFProperty(_ entry: io_registry_entry_t, _ key: CFString?, _ allocator: CFAllocator?,
-                                     _ options: IOOptionBits) -> Unmanaged<CFTypeRef>? {
-    guard entry == Standin.service, key as String? == "bcdDevice" else { return nil }
-    return Unmanaged.passRetained((Standin.onUSB?.bcd ?? 0x0100) as CFNumber)
+    guard let usb = (Standin.onUSB ?? Standin.listed).map({ boxModels[$0] }), let match = matching as? [String: Any],
+          match["idVendor"] as? Int == usb.vendorID, let pid = match["idProduct"] as? Int else { return 0 }
+    return (usb.productIDs + usb.altProductIDs).contains(pid) ? Standin.service : 0
 }
 @discardableResult
 func IOObjectRelease(_ object: io_object_t) -> kern_return_t { KERN_SUCCESS }
@@ -128,10 +176,10 @@ enum ControlPanelTest {
         // What it warns of, for the Sixty-Four the stand-in driver lists, with the input health given in place of its status's.
         let m = PanelModel()
         func warned(safety: Int, auto: Int, early: UInt32, dropouts: UInt64 = 0, lost: Int = 0, at: Date? = nil) -> String {
-            guard case .connected(var mixer) = m.state else { return "no mixer" }
-            mixer.input = BoxState.InputHealth(safetyUs: safety, safetyAutoUs: auto, earlyRead: early, hubs: 0, dropouts: dropouts,
-                                                 lost: lost, lostAt: at)
-            return PanelView.warnings(mixer).joined(separator: " | ")
+            guard case .connected(var box) = m.state else { return "no mixer" }
+            box.input = BoxState.InputHealth(safetyUs: safety, safetyAutoUs: auto, earlyRead: early, hubs: 0, dropouts: dropouts,
+                                             lost: lost, lostAt: at)
+            return PanelView.warnings(box).joined(separator: " | ")
         }
         // The input safety offset against the early read. Where it doesn't work, under 8 ms; where it isn't possible (USB 2),
         // under the driver's own offset, a setting kept from an older version, say; at the driver's own, nothing.
@@ -260,12 +308,11 @@ enum ControlPanelTest {
         Legacy.views = false
         // With no device from the driver: why not, from whether its plug-in is loaded and what is on USB; with one, the model
         // its device's UID names, in its firmware updater if its status says so.
-        let two = Driver.model(pid: 0x0009)!
-        let states: [(String, Bool, BoxModel?, (BoxModel, Int)?, Bool, String)] = [
+        let two = Standin.model(pid: 0x0009)!
+        let states: [(String, Bool, Int?, Int?, Bool, String)] = [
             ("the driver not loaded, no mixer on USB", false, nil, nil, false, "driverMissing(none)"),
-            ("the driver not loaded, a Sixty-Two on USB", false, nil, (two, 0x0100), false, "driverMissing(Sixty-Two)"),
-            ("the driver loaded, a Sixty-Two on USB it doesn't list", true, nil, (two, 0x0100), false, "unlisted(Sixty-Two)"),
-            ("  in its firmware updater", true, nil, (two, 0x9900), false, "bootloader(Sixty-Two)"),
+            ("the driver not loaded, a Sixty-Two on USB", false, nil, two, false, "driverMissing(Sixty-Two)"),
+            ("the driver loaded, a Sixty-Two on USB it doesn't list", true, nil, two, false, "unlisted(Sixty-Two)"),
             ("the driver loaded, no mixer", true, nil, nil, false, "noBox"),
             ("a Sixty-Two listed, its status in the updater", true, two, nil, true, "bootloader(Sixty-Two)"),
         ]
@@ -276,27 +323,104 @@ enum ControlPanelTest {
         // Each model listed: shown as connected, with its MIDI settings where it has some (the Sixty-One's and Sixty-Eight's
         // channels, the Sixty-Two's and Sixty-Four's beat clock).
         (Standin.loaded, Standin.onUSB, Standin.bootMode) = (true, nil, false)
-        for model in Driver.models {
-            Standin.listed = model
+        for (i, model) in boxModels.enumerated() {
+            Standin.listed = i
             check("a \(model.name) listed", named(PanelModel().state), "connected(\(model.name), MIDI settings)")
         }
-        Standin.listed = Driver.model(pid: 0x0017)
+        // Each model's meters: one for each of its channels in and out, and the driver's meters of that count taken (a count
+        // the panel doesn't expect would leave every meter at rest), one short refused.
+        Standin.meters = true
+        for (i, model) in boxModels.enumerated() {
+            Standin.listed = i
+            _ = PanelModel()
+            let channels = Int(Standin.row(i).nch_in) + Int(Standin.row(i).nch_out)
+            check("the \(model.name)'s meters, and the driver's taken", "\(thisBox.meterChannels) \(Driver.meters(Standin.deviceID)?.count ?? 0)",
+                  "\(channels) \(channels)")
+        }
+        Standin.meterCount = thisBox.meterChannels - 1
+        check("  the driver's meters one short: refused", Driver.meters(Standin.deviceID).map { "taken, \($0.count)" } ?? "refused", "refused")
+        (Standin.meters, Standin.meterCount) = (false, nil)
+        // A model with more channels in place of one with fewer, the window open: every meter drawn, at rest until the meters'
+        // next read of the driver sizes them for the new model. (A panel's meters are sized for the model shown when it opens:
+        // the first panel here shows a Sixty-One, so the second opens with a Sixty-One's.)
+        Standin.listed = Standin.model(pid: 0x0011)
+        _ = PanelModel()
+        let open = PanelModel()
+        Standin.listed = Standin.model(pid: 0x0017)
+        open.refresh()
+        let window = laidOut(open)
+        check("a Sixty-Four in place of a Sixty-One, the window open: its meters drawn", "\(count(MeterBar.self, in: window))", "22")
+        Standin.listed = Standin.model(pid: 0x0011)
+        open.refresh(); window.layoutSubtreeIfNeeded()
+        check("  then the Sixty-One again: its meters drawn", "\(count(MeterBar.self, in: laidOut(open)))", "20")
+        // The MIDI section, for each model: its settings' rows while the driver has them (the window taller than with the one
+        // row that says it has none), the beat clock's two switches on a model that offers the beat clock and none on one that
+        // offers the channels (their menus), as its row says.
+        let offered: [Int: String] = [0x0011: "channels", 0x0009: "beat clock", 0x0017: "beat clock", 0x0004: "channels"]
+        for (i, model) in boxModels.enumerated() {
+            Standin.listed = i
+            Standin.midi = nil
+            let without = laidOut().fittingSize.height
+            Standin.midi = Standin.ranes
+            let view = laidOut()
+            let switches = count(NSSwitch.self, in: view)
+            let drawn = view.fittingSize.height > without ? (switches == 2 ? "beat clock" : switches == 0 ? "channels" : "\(switches) switches") : "no MIDI rows"
+            check("the \(model.name)'s MIDI section", drawn, offered[model.productIDs[0]] ?? "none")
+        }
+        // Its footer, with the settings and without: where the inputs' signals are chosen, always.
+        check("the MIDI section's footer with no settings from the driver", Midi.note(settings: false), "Which signal each input carries is chosen on the mixer.")
+        check("  and its end with them", String(Midi.note(settings: true).suffix(55)), "Which signal each input carries is chosen on the mixer.")
+        // A setting changed, on a Sixty-Four: the one field written, for the Sixty-Four, and the settings read again and shown.
+        Standin.listed = Standin.model(pid: 0x0017)
+        let four = PanelModel()
+        Standin.midiWrites = []
+        let reads = Standin.midiReads
+        four.setMidi(SIXTY_MIDI_FIELD_CLOCK_SEND, 1)
+        check("beat clock to the computer switched on: the write", Standin.midiWrites.map { String(format: "pid 0x%04x fields %u send %d", $0.model_pid, $0.fields, $0.s.clock_send) }.joined(separator: ", "),
+              "pid 0x0017 fields \(SIXTY_MIDI_FIELD_CLOCK_SEND) send 1")
+        check("  the settings read again and shown", "\(Standin.midiReads - reads) \(own(four))", "1 [1, 1, 1, 1]")
+        check("  no notice", four.notice ?? "no notice", "no notice")
+        // A write the driver refuses: said, and the settings as the driver has them.
+        Standin.refuses = true
+        four.setMidi(SIXTY_MIDI_FIELD_CLOCK_RECEIVE, 0)
+        check("a write the driver refuses: the notice", four.notice ?? "no notice", "The MIDI setting wasn't changed: the driver refused it.")
+        check("  the settings shown", own(four), "[1, 1, 1, 1]")
+        Standin.refuses = false
+        // A change by another client: the driver announces it ('sixc'), and the panel reads the settings again and shows them.
+        Standin.midi?.clock_receive = 0
+        let readsBefore = Standin.midiReads
+        check("the panel listens to the driver's notice of a change of the MIDI settings", Standin.listeners[Midi.property] == nil ? "no" : "yes", "yes")
+        var address = Driver.address(Midi.property)
+        Standin.listeners[Midi.property]?(1, &address)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        check("  on the notice: read again, and shown", "\(Standin.midiReads - readsBefore) \(own(four))", "1 [1, 1, 1, 0]")
+        Standin.midi = Standin.ranes
+        Standin.listed = Standin.model(pid: 0x0017)
         print("controlpaneltest: \(failed == 0 ? "PASS" : "FAIL")"); exit(failed == 0 ? 0 : 1)
     }
-    /// The state, as the checks name it: its case and its model.
-    static func named(_ state: PanelState) -> String {
+    /// The state, as the checks name it: its case and the model shown.
+    @MainActor static func named(_ state: PanelState) -> String {
         switch state {
-        case .driverMissing(let m): return "driverMissing(\(m?.name ?? "none"))"
+        case .driverMissing(let onUSB): return "driverMissing(\(onUSB ? thisBox.name : "none"))"
         case .noBox: return "noBox"
-        case .unlisted(let m): return "unlisted(\(m.name))"
-        case .bootloader(let m): return "bootloader(\(m.name))"
-        case .connected(let mixer): return "connected(\(mixer.model.name), \(mixer.midi == nil ? "no MIDI settings" : "MIDI settings"))"
+        case .unlisted: return "unlisted(\(thisBox.name))"
+        case .bootloader: return "bootloader(\(thisBox.name))"
+        case .connected(let box): return "connected(\(thisBox.name), \(box.own?.isEmpty == false ? "MIDI settings" : "no MIDI settings"))"
         }
     }
-    /// The window's content as the app shows the stand-in's mixer, laid out in a window that isn't shown. The model's own refresh
-    /// doesn't run meanwhile (no run loop), so it stays as its first.
-    @MainActor static func laidOut() -> NSView {
-        let model = PanelModel()
+    /// The MIDI settings a panel shows, as BoxState.own holds them; "none" with no mixer connected.
+    @MainActor static func own(_ m: PanelModel) -> String {
+        guard case .connected(let box) = m.state else { return "none" }
+        return box.own.map { "\($0)" } ?? "none"
+    }
+    /// How many views of a class are in a view's tree.
+    @MainActor static func count<T: NSView>(_ kind: T.Type, in view: NSView) -> Int {
+        (view is T ? 1 : 0) + view.subviews.reduce(0) { $0 + count(kind, in: $1) }
+    }
+    /// The window's content as the app shows the stand-in's mixer (in a new panel's first refresh, or a panel given), laid out in
+    /// a window that isn't shown. The panel's own refresh doesn't run meanwhile (no run loop), so it stays as it is.
+    @MainActor static func laidOut(_ panel: PanelModel? = nil) -> NSView {
+        let model = panel ?? PanelModel()
         let view = NSHostingView(rootView: PanelView(model: model).background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
         window.title = "Sixty Control Panel"; window.contentView = view; window.setContentSize(view.fittingSize); view.layoutSubtreeIfNeeded()
