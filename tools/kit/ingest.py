@@ -78,7 +78,8 @@ def measured_tag(cfg, issue):
     """The [measured] tag a fact from this run carries: the test configuration only."""
     hubs = cfg.get("hub_depth", 0)
     conn = "connected directly" if not hubs else f"through {hubs} hub{'s' if hubs != 1 else ''}"
-    parts = [cfg.get("model", "?"), f"firmware {cfg.get('firmware', '?')}", f"macOS {cfg.get('macos', '?')}",
+    model = cfg.get("model", "?") + (f" ({cfg['model_variant']})" if cfg.get("model_variant") else "")
+    parts = [model, f"firmware {cfg.get('firmware', '?')}", f"macOS {cfg.get('macos', '?')}",
              f"{cfg.get('arch', '?')} ({cfg.get('mac_model', '?')})", f"USB port {cfg.get('usb_port', '?')}, {conn}",
              f"driver {cfg.get('driver_version', '?')} {cfg.get('driver_build', '?')}", f"kit {cfg.get('kit_version', '?')}"]
     return "[measured: " + ", ".join(parts) + (f"; issue #{issue}" if issue else "") + "]"

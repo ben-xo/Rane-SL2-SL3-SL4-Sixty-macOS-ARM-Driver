@@ -71,6 +71,8 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
   refuses them all, and a replay even with `--allow-simulated`.
 - **`config`**: the test configuration a [measured] fact names (`docs/OPEN-QUESTIONS.md`):
   - `model` (as the tester named it: only the tester can say a Sixty-Two is a Z), `model_key`, `product_id`;
+  - `model_variant`: `a Sixty-Two Z or not: not known` when the tester didn't answer whether their mixer is a Z:
+    `model` is then `Sixty-Two`, and the run is a Sixty-Two's; absent otherwise. The drafted tag carries it;
   - `firmware` (`0x01`'s major.minor) and `firmware_build_stamp`; `firmware_mode`, running firmware or the
     updater, from bcdDevice; and `firmware_rane_last`, the firmware in Rane's last driver for the model
     (`plugin/SixtyModels.h`), to compare with. `0x01` is the mixers' one version query: the USB, DSP and FPGA

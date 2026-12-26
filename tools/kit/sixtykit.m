@@ -344,7 +344,21 @@ static NSString *results_folder(NSString *dir, const KitModelName *m, BOOL fresh
     return p;
 }
 
-static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, double level, BOOL fresh) {
+/* The model, where the product ID leaves two (a Sixty-Two or a Sixty-Two Z: the later one's table row has the question,
+   its ask): only the tester can say. With no answer it is the first, as for a no, and *variant says it isn't known. */
+static const KitModelName *which_model(id<KitBackend> be, const KitModelName *m, NSString **variant) {
+    const KitBox *box = m->box;
+    for (const KitModelName *o = m + 1; o < box->models + box->nModels; o++) {
+        if (o->pid != m->pid || !o->askEn) continue;
+        NSString *a = [be ask:@"start.z" text:kit_l(@(o->askEn), @(o->askEs)) kind:KitAskYesNo];
+        if ([a isEqual:@"y"]) { *variant = nil; return o; }
+        if (![a isEqual:@"n"]) *variant = [NSString stringWithFormat:@"a %s or not: not known", o->title];
+    }
+    return m;
+}
+
+/* variant: what the tester didn't say of the model (which_model), or nil: the results' config.model_variant. */
+static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *variant, NSString *dir, double level, BOOL fresh) {
     KitRun *k = [KitRun new];
     k.be = be;
     k.model = m;
@@ -354,6 +368,7 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *dir, doub
     BOOL resume = NO;
     k.outDir = results_folder(dir, m, fresh, be, &resume);
     if (resume && ![k load]) resume = NO;
+    k.config[@"model_variant"] = variant;   /* asked again in each session: this one's answer */
     printf("%s\n", kit_l([NSString stringWithFormat:@"Results: %@%@", k.outDir, resume ? @" (carrying on)" : @""],
                          [NSString stringWithFormat:@"Resultados: %@%@", k.outDir, resume ? @" (continuando)" : @""]).UTF8String);
     NSString *zip = kit_run_all(k);
@@ -458,7 +473,10 @@ int main(int argc, char **argv) {
         if (!kit_preflight(be, m->box, dir)) return 1;
         kit_prompts_for(m);
         kit_print_intro(m, driverSim != 0);
-        return run_kit(be, m, dir, level, fresh);
+        /* Which of two models it is, as a real run asks, only where the answers have one for it. */
+        NSString *variant = nil;
+        if (ans[@"start.z"]) m = which_model(be, m, &variant);
+        return run_kit(be, m, variant, dir, level, fresh);
     }
 
     /* A real run: say what it is, then find the mixer, asking the tester to connect it if it isn't; if it never comes
@@ -467,18 +485,14 @@ int main(int argc, char **argv) {
     printf("%s\n", kit_text(box, KT_WELCOME).UTF8String);
     id<KitBackend> be = kit_real_backend(box);
     NSString *dir = out ? @(out) : [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop"];
-    /* The model: from the product ID, but only the tester can say which of two with the same one it is (a Sixty-Two
-       or a Sixty-Two Z: its table's ask). */
+    /* The model, from the product ID; which of two with the same one, once the intro is printed (which_model). */
     const KitModelName *m = kit_model_for_pid(box, kit_preflight(be, box, dir));
     if (!m) return 1;
     /* What the tester will need, in the model's words (the Sixty-Two's are the Z's: --self-test checks it). */
     kit_prompts_for(m);
     kit_print_intro(m, [be simulatedMixer]);
-    for (const KitModelName *o = m + 1; o < box->models + box->nModels; o++) {
-        if (o->pid != m->pid || !o->askEn) continue;
-        NSString *a = [be ask:@"start.z" text:kit_l(@(o->askEn), @(o->askEs)) kind:KitAskYesNo];
-        if ([a isEqual:@"y"]) { m = o; break; }
-    }
-    return run_kit(be, m, dir, level, fresh);
+    NSString *variant = nil;
+    m = which_model(be, m, &variant);
+    return run_kit(be, m, variant, dir, level, fresh);
   }
 }

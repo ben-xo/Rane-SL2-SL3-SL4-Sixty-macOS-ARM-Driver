@@ -17,6 +17,7 @@
       "properties": {
         "model": { "enum": ["Sixty-One", "Sixty-Two", "Sixty-Two Z", "Sixty-Four", "Sixty-Eight", "SL 2", "SL 3", "SL 4"] },
         "model_key": { "enum": ["sixty-one", "sixty-two", "sixty-two-z", "sixty-four", "sixty-eight", "sl2", "sl3", "sl4"] },
+        "model_variant": { "type": "string" },
         "product_id": { "type": "string", "pattern": "^0x[0-9a-f]{4}$" },
         "firmware": { "type": "string" },
         "firmware_build_stamp": { "type": "string" },

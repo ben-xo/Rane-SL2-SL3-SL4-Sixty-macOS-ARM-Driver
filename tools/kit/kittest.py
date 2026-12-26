@@ -75,6 +75,8 @@
    that does come, are in the record, the first failing the check; an x in the middle leaves the answers so far and still puts
    everything back; with no second Mac, one prompt and no more; and why it wasn't run or was cut short, a "no" about the
    first Mac's track told from no answer about it.
+   Which model it is, where the product ID leaves two (check_which_model): a Sixty-Two whose tester doesn't say whether it
+   is a Z is recorded as a Sixty-Two with the Z not known, in the drafted tag too, and the run asks what a Sixty-Two's does.
    In the SL 4's run (check_box_answers): its Serato step and its changeover with no answer, one the kit can't read and
    a "no": only a "no" is recorded as one, and with no answer to any question the step is skipped.
    Then the paths that test less, each leaving one file to attach: a run whose driver never has a device for the
@@ -1109,6 +1111,32 @@ def check_box_numbering():
                   f"{tag} the record puts each answer on its pair: {v.get('decks_1_2_on')!r}; {line34!r}")
 
 
+def check_which_model():
+    """The kit's question whether a Sixty-Two is a Z, answered no, yes and not at all: the model the results give, and that
+    with no answer they say the Z isn't known, in the config and the tag ingest.py drafts, and the run goes on as for a no."""
+    schema = json.loads((ROOT / "tools" / "kit" / "results.schema.json").read_text())
+    validate = load("kitschema").validate
+    unknown, prompts = "a Sixty-Two Z or not: not known", {}
+    for name, answer, model, variant in (("no", "n", "sixty-two", None), ("no answer", None, "sixty-two", unknown), ("yes", "y", "sixty-two-z", None)):
+        tag = f"is it a Sixty-Two Z, {name}:"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = run_sim("sixty-two", {"start.z": answer}, tmp)
+            zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{model}")
+            if not check(r.returncode == 0 and zpath.exists(), f"{tag} the run finishes, its zip written"):
+                print(r.stdout[-2000:], r.stderr[-2000:])
+                continue
+            res = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))
+            cfg, lines = res["config"], r.stdout.splitlines()
+            prompts[name] = [prompt_key(lines, i) for i, line in enumerate(lines) if line.startswith(">>>")]
+            check(not validate(res, schema) and (cfg["model"], cfg["model_key"], cfg.get("model_variant")) == (MODEL_TITLE[model], model, variant),
+                  f"{tag} the results give a {cfg['model']}, {cfg.get('model_variant') or 'and nothing not known'}")
+            ing = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "kit" / "ingest.py"), "--allow-simulated", str(zpath)], capture_output=True, text=True)
+            want = f"[measured: {MODEL_TITLE[model]}" + (f" ({unknown})" if variant else "") + ", firmware"
+            check(ing.returncode == 0 and want in ing.stdout, f"{tag} the drafted tag starts {want!r}")
+    check(prompts.get("no") and prompts["no"][0] == "start.z" and prompts["no"] == prompts.get("no answer"),
+          f"is it a Sixty-Two Z: asked first, and with no answer the run asks what it does for a no ({len(prompts.get('no', []))} prompts)")
+
+
 def check_box_answers():
     """A yes or no question of the SL 4's Serato step and changeover with no answer, or one the kit can't read: the record
     says so, not what a "no" would; and with no question of the step answered, the step is skipped."""
@@ -1308,6 +1336,7 @@ def main():
     check_boxes(date)
     check_box_numbering()
     check_box_answers()
+    check_which_model()
     # 3c. FMT-03 with the driver's line: the simulation logs it at the first stream's stop (sim.nonfinite).
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"
