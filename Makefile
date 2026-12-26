@@ -100,7 +100,7 @@ miditest:
 	$(CC_BOTH) $(MIDI_CFLAGS) tools/test-midi.c -o build/test-midi
 	build/test-midi
 
-# the CoreMIDI driver plug-in (PLAN.md, section 6; docs/SIXTY-MIDI.md): SixtyMidiDriver.plugin in the
+# the CoreMIDI driver plug-in (docs/SIXTY-MIDI.md): SixtyMidiDriver.plugin in the
 # repository root, its version from VERSION, ad-hoc signed; then each slice must export the factory
 MIDI_SRC = midi/SixtyMidiDriver.c midi/transport_hal.c midi/hidi.c midi/ump.c
 midi:
@@ -129,7 +129,7 @@ midipushtest:
 install: plugin
 	sudo tools/install-sixty.sh
 
-# the Api frameworks Serato DJ Pro 2.5.5 loads (PLAN.md, section 5): tools/SixtyApi.m built once per
+# the Api frameworks Serato DJ Pro 2.5.5 loads (docs/SIXTY-AUDIO-ENGINE.md, section 8): tools/SixtyApi.m built once per
 # mixer, each with Rane's install name, into the repository root as SixtyOneApi, SixtyTwoApi and
 # SIXTY-EIGHTApi; each slice's exports are then checked against Rane's (tools/api-exports/)
 API_TEST_FLAGS = $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin

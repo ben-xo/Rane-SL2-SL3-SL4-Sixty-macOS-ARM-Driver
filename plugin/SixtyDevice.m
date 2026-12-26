@@ -25,7 +25,7 @@
  *     to the firmware tools.
  *
  * The mixers' facts come from Rane's drivers, Api frameworks and firmware and from Serato DJ Pro's
- * device descriptions, except those a mixer has shown (PLAN.md, "Measured so far"). The engine is the
+ * device descriptions, except those a mixer has shown (docs/SIXTY-MIXERS.md, "Measured so far"). The engine is the
  * Rane SL 4 driver's (docs/UPSTREAM.md), and a figure this file gives as measured was measured with it
  * on an SL box, not on a mixer, unless it names the mixer.
  */

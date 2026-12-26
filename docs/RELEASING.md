@@ -106,7 +106,7 @@ Go on only if the last line `make package` prints is `check-package: PASS`, with
 `the shared files (strict)`. Never pipe `make package` through
 `grep`, `tee` or `head`: the pipe hides its exit status (`docs/TEST-DESIGN.md`, goal 13).
 
-The zip holds no `tools/firmware` at all: no firmware tool or image is in the package or the download (`PLAN.md`, decision 5). <!-- per-device: the zip's firmware tools -->
+The zip holds no `tools/firmware` at all: no firmware tool or image is in the package or the download (`tools/firmware/README.md`, "Why it isn't in the package"). <!-- per-device: the zip's firmware tools -->
 Then copy the results over the committed installers and commit them on their own:
 
 <!-- per-device { -->

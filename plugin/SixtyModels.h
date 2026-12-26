@@ -2,7 +2,7 @@
 /*
  * SixtyModels.h — the Sixty-series mixers: one row per model in kRaneModels[] (the struct in plugin/RaneModel.h, which
  * says how the four Rane drivers' model tables work), with what tells the models apart, and the facts the four share
- * given once, as macros. Everything else the driver needs is the same on all four (PLAN.md, section 2). Each value is
+ * given once, as macros. Everything else the driver needs is the same on all four (docs/SIXTY-MIXERS.md). Each value is
  * [read] from the FX2 descriptors in the model's firmware and from Rane's kexts, unless it is marked otherwise;
  * docs/SIXTY-COMMANDS.md will give the details. The driver, the MIDI driver and the tools read the macros and the rows.
  */
@@ -45,10 +45,10 @@
 #define SIXTY_RATE_OWNER   RANE_RATE_FIXED
 static const double kSixtyRates[] = { SIXTY_RATE_48K };
 
-/* What every model has the same way, after each row's own facts: the rate above; no analogue thru, as the mixers
-   have none (PLAN.md, decision 6); its pairs named from its channel names; no LINE / PHONO switch, power supply or
-   overload flag reported to the driver; and no model's firmware written by sixtyflash, so the flasher isn't proven on
-   any. */
+/* What every model has the same way, after each row's own facts: the rate above; no analogue thru, as the mixers have
+   none (docs/SIXTY-MIXERS.md, "How they differ from the SL 4"); its pairs named from its channel names; no LINE /
+   PHONO switch, power supply or overload flag reported to the driver; and no model's firmware written by
+   sixtyflash, so the flasher isn't proven on any. */
 #define SIXTY_ROW_COMMON .rates = kSixtyRates, .nrates = sizeof kSixtyRates / sizeof *kSixtyRates, \
                          .rate_owner = SIXTY_RATE_OWNER, .thru_pairs = 0, \
                          .phono_switches = 0, .reports_power = false, .overload_flags = 0, \
@@ -67,7 +67,7 @@ static const double kSixtyRates[] = { SIXTY_RATE_48K };
      (docs/SIXTY-MIDI.md; SIXTY_MIDI_* below).
    offers: which of the MIDI settings sixtypanel and the control panel show for the model (SIXTY_OFFERS_* below): the
      ones that change its MIDI.
-   usb_ports: 1 (A only) or 2 (A and B, one FX2 each) [read: PLAN.md, section 2].
+   usb_ports: 1 (A only) or 2 (A and B, one FX2 each) [read: docs/SIXTY-MIXERS.md, "Two USB ports"].
    fw_maj, fw_min: the firmware in Rane's last driver for the model, 2.0.0b3: the newest Rane released [read:
      tools/firmware/README.md].
    init_midi: Serato DJ Pro 2.5.5's init_midi_string for the model: the MIDI it sends the mixer on every connect, whole
@@ -82,7 +82,7 @@ enum { SIXTY_MIDI_CHANNELS = 1, SIXTY_MIDI_BEAT_CLOCK = 2 };
 
 /* RaneModel.offers [read]:
    SIXTY_OFFERS_MIDI_CHANNELS: the MIDI channels, which Rane's Api framework for the model gets and sets
-   (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi: PLAN.md, section 5) and Rane's MIDI plug-in applies to the
+   (SixtyOneApi, SixtyTwoApi, SIXTY-EIGHTApi: docs/SIXTY-AUDIO-ENGINE.md, section 8) and Rane's MIDI plug-in applies to the
    model's MIDI (midi_settings above). Not offered on the Sixty-Two: SixtyTwoApi gets and sets its
    channels, but Rane's MIDI plug-in leaves them as the mixer sends them and has no MIDI off
    [read: SixtyTwoMidiDriver 0x5660; docs/SIXTY-MIDI.md, "Per model"], so a channel setting there would
@@ -93,17 +93,17 @@ enum { SIXTY_MIDI_CHANNELS = 1, SIXTY_MIDI_BEAT_CLOCK = 2 };
 enum { SIXTY_OFFERS_MIDI_CHANNELS = 1, SIXTY_OFFERS_BEAT_CLOCK = 2 };
 
 /* The channels [read: Rane's owner's manuals' USB tables; Serato DJ Pro's endpoint order agrees]: pair n of
-   Serato's endpoint list for the model is USB channels 2n-1 and 2n (PLAN.md, section 2). The names are Serato's,
-   not places and not the mixer's labels: which channel a playback pair reaches is set on the mixer, differently
-   per model [read: the manuals]. On the Sixty-One and Sixty-Eight a channel's selector picks the pair (the USB
-   symbol with 1 picks "Deck 1 Out", on either of the channels that offer it); on the Sixty-Two "Deck n Out"
-   plays on the nth channel at its USB A or USB B position, by the port; only on the Sixty-Four is "Deck n Out"
+   Serato's endpoint list for the model is USB channels 2n-1 and 2n (docs/SIXTY-MIXERS.md, "Channel order"). The names
+   are Serato's, not places and not the mixer's labels: which channel a playback pair reaches is set on the mixer,
+   differently per model [read: the manuals]. On the Sixty-One and Sixty-Eight a channel's selector picks the pair
+   (the USB symbol with 1 picks "Deck 1 Out", on either of the channels that offer it); on the Sixty-Two "Deck n
+   Out" plays on the nth channel at its USB A or USB B position, by the port; only on the Sixty-Four is "Deck n Out"
    tied to the nth channel from the left, labelled DECK 3, DECK 1, DECK 2, DECK 4. What a Deck or PGM record pair
    carries is chosen on the mixer or in Rane's control panel: on the Sixty-One and Sixty-Two "Deck 1 In" is input
-   PH/CD 1 or 2 before the selector, and the panel's DECK 1 channel is "PGM 1 In". Serato matches the names, so
-   they stay; no prompt or user-facing doc uses one for a physical channel (docs/SIXTY-AUDIO-ENGINE.md, "Channel
-   names are Serato's"). Serato's own deck numbers are a user setting and name no channel (PLAN.md, section 2,
-   "Which channel each USB pair reaches"). */
+   PH/CD 1 or 2 before the selector, and the panel's DECK 1 channel is "PGM 1 In". Serato matches the names, so they
+   stay; no prompt or user-facing doc uses one for a physical channel (docs/SIXTY-AUDIO-ENGINE.md, "Channel names
+   are Serato's"). Serato's own deck numbers are a user setting and name no channel (docs/SIXTY-MIXERS.md, "Which
+   channel each USB pair reaches"). */
 static const char *const kSixty2DeckOut[8] = {
     "Deck 1 Out L", "Deck 1 Out R", "Deck 2 Out L", "Deck 2 Out R",
     "Aux Out L", "Aux Out R", "USB Insert Out L", "USB Insert Out R"

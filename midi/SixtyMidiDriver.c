@@ -4,7 +4,7 @@
  * (SixtyMidiDriver.plugin, installed in /Library/Audio/MIDI Drivers; docs/SIXTY-MIDI.md).
  *
  * Every Sixty-series mixer sends its controls as MIDI, and Serato DJ Pro reads them as MIDI, even on
- * the mixers it also reaches through an Api framework (PLAN.md, section 6). Rane shipped a MIDI driver
+ * the mixers it also reaches through an Api framework (docs/SIXTY-MIDI.md). Rane shipped a MIDI driver
  * plug-in per mixer, x86_64 only, which MIDIServer on Apple silicon can't load. This one plug-in serves
  * all four models, arm64 and x86_64. For each mixer it presents what Rane's did [read: Rane's
  * <model>MidiDriver 2.0.0b3, CreateDevice, e.g. SixtyTwoMidiDriver 0x5090]:

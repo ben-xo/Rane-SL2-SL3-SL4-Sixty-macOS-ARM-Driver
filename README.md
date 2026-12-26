@@ -66,7 +66,7 @@ and so on) see each mixer as an ordinary CoreAudio and CoreMIDI device.
 - **Rane Sixty-Eight:** 10 outputs, 12 inputs.
 
 All at 48 kHz, 32-bit float. Which of the mixer's channels each USB pair reaches is set on the mixer
-([`PLAN.md`](PLAN.md), "Which channel each USB pair reaches").
+([`docs/SIXTY-MIXERS.md`](docs/SIXTY-MIXERS.md), "Which channel each USB pair reaches").
 
 On an older Mac with USB 2 only (no USB 3 ports, such as a 2010 MacBook Air), heavy background work can cause brief
 input dropouts, which Serato in REL hears as a dropout and a small slip. Close other apps while you play. The driver
@@ -81,7 +81,7 @@ Working on the code: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Documentation
 
-- [`PLAN.md`](PLAN.md): the mixers, the design, the phases, and the facts that still need a mixer.
+- [`docs/SIXTY-MIXERS.md`](docs/SIXTY-MIXERS.md): the mixers, by model, and what has been measured on them.
 - [`docs/SIMULATOR.md`](docs/SIMULATOR.md): the simulated mixer, a debug-build harness for developing without a
   mixer (never for testers).
 - [`docs/SIXTY-AUDIO-ENGINE.md`](docs/SIXTY-AUDIO-ENGINE.md), [`docs/SIXTY-MIDI.md`](docs/SIXTY-MIDI.md),
@@ -169,7 +169,7 @@ Traktor, Ableton Live, etc.) ven cada mezclador como un dispositivo CoreAudio y 
 - **Rane Sixty-Eight:** 10 salidas y 12 entradas.
 
 Todos a 48 kHz, en coma flotante de 32 bits. A qué canal del mezclador llega cada par USB se elige en el mezclador
-([`PLAN.md`](PLAN.md), "Which channel each USB pair reaches", en inglés).
+([`docs/SIXTY-MIXERS.md`](docs/SIXTY-MIXERS.md), "Which channel each USB pair reaches", en inglés).
 
 En un Mac antiguo con USB 2 solamente (sin puertos USB 3, como un MacBook Air de 2010), el trabajo pesado de fondo
 puede causar cortes breves en la entrada, que Serato en REL oye como un corte y un pequeño desfase. Cierra las demás

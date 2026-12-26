@@ -12,7 +12,7 @@
  * what is the Sixty-series mixers': the words its messages use, one row per model, and its passthrough.
  *
  * The mixers. The Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight are built on the SL 4's platform
- * (PLAN.md, section 1): an ARM7 with 512 KiB of flash, a USB controller (FX2) per USB port, and an
+ * (docs/SIXTY-MIXERS.md, "The platform is the SL 4's"): an ARM7 with 512 KiB of flash, a USB controller (FX2) per USB port, and an
  * FPGA. Their firmware is one image per model, in the format and with the update commands of the
  * SL 4's [read: the images in Rane's 2.0.0b3 Api frameworks; the Api's UpdateFirmware and the FX2's
  * HID dispatch, identical in all four]. Each model's image has seven sections [read]: the summary

@@ -9,7 +9,7 @@
  * at 0x72f6 is a jmp to _RH_open].
  *
  * Rane's frameworks (2.0.0b3) are the libraries Serato DJ Pro 2.5.5 and Rane's control panels, MIDI
- * drivers and settings services load to talk to these mixers (PLAN.md, section 5). Their RH_* code is
+ * drivers and settings services load to talk to these mixers (docs/SIXTY-AUDIO-ENGINE.md, section 8). Their RH_* code is
  * Rane's SL4Api's [read: the same classes, reports and HID commands]. These export the same functions,
  * with the same arguments, structures, results, return codes and callbacks as Rane's (compared with
  * their disassembly; make api checks the names against Rane's lists in tools/api-exports/), on top

@@ -31,9 +31,9 @@ SL_LOOP_OUT="Deck 1 Out L" SL_LOOP_IN="Record In L" tools/latency/restartcheck.s
 ## The mixers' rate and channels
 
 - **The rate is 48 kHz, always.** The mixers' clock is fixed, they have no rate command, and the driver
-  lists 48 kHz alone ([read]: `PLAN.md`, section 1). `setrate` only shows the rate, and checks that the
+  lists 48 kHz alone ([read]: `docs/SIXTY-MIXERS.md`, "How they differ from the SL 4"). `setrate` only shows the rate, and checks that the
   driver refuses another.
-- **The channels**, per model ([read] in Rane's owner's manuals' USB tables; Serato DJ Pro 2.5.5's endpoint order agrees: `PLAN.md`, section 2):
+- **The channels**, per model ([read] in Rane's owner's manuals' USB tables; Serato DJ Pro 2.5.5's endpoint order agrees: `docs/SIXTY-MIXERS.md`, "Channel order"):
 
   | | Out (to the mixer) | In (from the mixer) |
   |---|---|---|
@@ -42,7 +42,8 @@ SL_LOOP_OUT="Deck 1 Out L" SL_LOOP_IN="Record In L" tools/latency/restartcheck.s
 
   "Deck *n*", Serato's name for a pair of USB channels each way, is a name, not a place and not a label on the
   mixer, and not a Serato deck number either (those are the user's setting in Serato). Which channel a playback
-  pair reaches is set on the mixer, differently per model (`PLAN.md`, section 2, from Rane's owner's manuals):
+  pair reaches is set on the mixer, differently per model (`docs/SIXTY-MIXERS.md`, "Which channel each
+  USB pair reaches", from Rane's owner's manuals):
 
   | USB playback pair | Sixty-One | Sixty-Two | Sixty-Four | Sixty-Eight |
   |---|---|---|---|---|

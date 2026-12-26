@@ -10,8 +10,8 @@ you're working for says they're a maintainer of these drivers. Otherwise work in
 copy changes to another one or suggest it.
 
 <!-- per-device { -->
-- `PLAN.md` is the plan: the mixers, the architecture, the phases, the decisions, and the facts that still
-  need a mixer.
+- `docs/SIXTY-MIXERS.md` is what is known of the mixers themselves: what has been measured on them, the platform they
+  share with the SL 4, what tells the four apart, and which channel each USB pair reaches.
 - `docs/SIXTY-AUDIO-ENGINE.md` gives what the engine does differently from the SL 4's, and this driver's bug
   catalogue. The design the engines share is in the SL 4 driver's `docs/SL4-AUDIO-ENGINE.md`.
 - `docs/SIXTY-COMMANDS.md` is the mixers' HID protocol so far (the firmware and updater commands);
@@ -31,7 +31,7 @@ copy changes to another one or suggest it.
 - `docs/TEST-DESIGN.md` is the design goals for every test that needs a mixer or a person at one (hwtest, the
   latency tools, the test kit), the same word for word in the SL drivers. Check a test change against every goal.
 
-Read the plan and the engine doc before changing the driver. The driver shares its engine with the Rane SL 2,
+Read the mixers' doc and the engine doc before changing the driver. The driver shares its engine with the Rane SL 2,
 SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL2-Macos-ARM-Driver),
 [Rane-SL3-Macos-ARM-Driver](https://github.com/pepeleedj/Rane-SL3-Macos-ARM-Driver) and
 [Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)).
@@ -54,7 +54,7 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 | `tools/SixtyPassthrough.{h,m}` | Shared client for the driver's HID passthrough (`sixh`) |
 | `tools/sixtypanel.m` | Command-line status and MIDI settings |
 | `tools/controlpanel/` | The Sixty Control Panel app (SwiftUI, macOS 12+): `RanePanel.swift`, the panel the Rane drivers share, with the Sixty's own part, `SixtyPanel.swift`; and the icon the installer's background is drawn from |
-| `tools/sixtydump.m`, `tools/firmware/` | Read-only status and flash-table dump (in the package), the firmware extractor and the flasher, `sixtyflash.m` over the ARM flasher flow it shares with the SL 4 driver (`armflash.inc.m`, `armflash.h`) (in the repository only: no firmware tool is in the package or the download, `PLAN.md` decision 5, check-package check 6) |
+| `tools/sixtydump.m`, `tools/firmware/` | Read-only status and flash-table dump (in the package), the firmware extractor and the flasher, `sixtyflash.m` over the ARM flasher flow it shares with the SL 4 driver (`armflash.inc.m`, `armflash.h`) (in the repository only: no firmware tool is in the package or the download: `tools/firmware/README.md`, "Why it isn't in the package"; check-package check 6) |
 | `tools/latency/` | Loopback latency and glitch tests (`make latency`), with a README |
 | `tools/hwtest.sh` | The hardware tests in one run (`make hwtest`) |
 | `tools/validate.sh` | A whole validation pass in one run (`make validate`): builds, installs, hwtest, one summary |
@@ -135,9 +135,10 @@ section or page.
 - Rane's last Sixty-series drivers, 2.0.0b3 (`RaneSixtyOne_2.0.0b3.pkg`, `RaneSixtyTwo_2.0.0b3.pkg`,
   `RaneSixtyFour_2.0.0b3.pkg`, `RaneSixtyEight_2.0.0b3.pkg`): their Api frameworks, kexts, MIDI plug-ins and
   firmware. Serato DJ Pro 2.5.5 carries them among its resources (`tools/firmware/README.md`).
-- Serato DJ Pro 2.5.5: its descriptions of the mixers, and how it calls the Api frameworks (`PLAN.md`, section 5).
+- Serato DJ Pro 2.5.5: its descriptions of the mixers, and how it calls the Api frameworks
+  (`docs/SIXTY-AUDIO-ENGINE.md`, "How Serato calls them").
 - Rane's owner's manuals for the Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight: their USB tables and panel
-  labels (`PLAN.md`, "Channel order [read]").
+  labels (`docs/SIXTY-MIXERS.md`, "Channel order [read]").
 <!-- } -->
 - Apple's IOUSBHost documentation: <https://developer.apple.com/documentation/iousbhost>, and the framework's
   headers in the macOS SDK.
@@ -148,13 +149,14 @@ section or page.
 ## Facts about the hardware
 
 <!-- per-device { -->
-What has been measured on a mixer is in `PLAN.md`, "Measured so far", for the model and test configuration it was
-measured on. Everything else known about the mixers comes from Rane's drivers, Api frameworks and firmware, and
-Serato DJ Pro 2.5.5, and is marked [read] (from those binaries) or [inferred]. Treat a fact as unconfirmed for a
-model until it has been checked on one, and say in the docs when it has, with the test configuration.
+What has been measured on a mixer is in `docs/SIXTY-MIXERS.md`, "Measured so far", for the model and test
+configuration it was measured on. Everything else known about the mixers comes from Rane's drivers, Api frameworks
+and firmware, and Serato DJ Pro 2.5.5, and is marked [read] (from those binaries) or [inferred]. Treat a fact as
+unconfirmed for a model until it has been checked on one, and say in the docs when it has, with the test
+configuration.
 
-From Rane's binaries and Serato DJ Pro 2.5.5 (`PLAN.md` and the docs give the evidence for each, with
-addresses). What #8's Sixty-Four confirmed is in `PLAN.md`, "Measured so far".
+From Rane's binaries and Serato DJ Pro 2.5.5 (`docs/SIXTY-MIXERS.md` and the other docs give the evidence for each,
+with addresses):
 
 - **The platform is the SL 4's** [read]: an FX2 on each USB port, an ARM, an FPGA, and a TI floating-point DSP
   making the audio. The same USB interfaces and endpoints (isochronous `0x06` OUT, `0x82` IN with implicit
@@ -164,10 +166,11 @@ addresses). What #8's Sixty-Four confirmed is in `PLAN.md`, "Measured so far".
 - **Samples are 32-bit float, little-endian, ±1.0, both ways** [read: descriptors, Rane's kext]. 8 or 10
   channels to the mixer, 12 from it; at most 7 frames per microframe.
 - **48 kHz only** [read]: a fixed clock, no rate command, no rate methods in Rane's kexts.
-- **No thru**, and **no driver-side volume**: the mixers have their own faders and master level (`PLAN.md`,
-  decision 6).
+- **No thru**, and **no driver-side volume**: the mixers have their own faders and master level
+  (`docs/SIXTY-AUDIO-ENGINE.md`, "No driver-side volume").
 - **The channel order is [read]** in Rane's owner's manuals' USB tables, and Serato's endpoint order agrees; which
-  channel a USB pair reaches is set on the mixer, differently per model: `PLAN.md`, section 2.
+  channel a USB pair reaches is set on the mixer, differently per model: `docs/SIXTY-MIXERS.md`, "Which channel each USB
+  pair reaches".
 - **Capture isn't bit-exact** [read]: on every other frame the DSP copies bit 0 of channel 2k into channel
   2k+1 (`docs/SIXTY-AUDIO-ENGINE.md`, "Capture samples"). Compare captured samples allowing the lowest
   mantissa bit (`tools/latency/common.h`).

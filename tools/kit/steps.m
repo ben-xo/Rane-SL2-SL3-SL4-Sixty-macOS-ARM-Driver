@@ -1174,7 +1174,7 @@ static void step_out_pairs(KitRun *k) {
     [k part:@"CH-01" name:@"pairs" status:answered == npairs ? ANS : answered ? PAR : SKP value:v evidence:evs
       notes:@"the tester's answer for each output pair, and which inputs carried the tone meanwhile"];
     [k part:@"CH-02" name:@"deck_places" status:places.count ? ANS : SKP value:places evidence:evs
-      notes:@"with each channel's selector on the position the panel data gives for its own pair (out.setup), Deck n Out should show on the nth channel from the left [read: Rane's owner's manuals; PLAN.md, section 2]"];
+      notes:@"with each channel's selector on the position the panel data gives for its own pair (out.setup), Deck n Out should show on the nth channel from the left [read: Rane's owner's manuals; docs/SIXTY-MIXERS.md, 'Which channel each USB pair reaches']"];
 }
 
 static void step_aux_insert(KitRun *k) {
@@ -2054,8 +2054,8 @@ static void step_sl_box(KitRun *k) {
 static void step_serato_open(KitRun *k) {
     double t0 = [k.be now];
     /* Against a debug driver's simulated mixer, Serato can't find the mixer: it pairs one by the product string
-       and the USB device's idVendor and idProduct in the IORegistry (PLAN.md, "Pairing with the device
-       description" [read]), and the simulated mixer has no USB device (docs/SIMULATOR.md). So the Serato
+       and the USB device's idVendor and idProduct in the IORegistry (docs/SIXTY-MIDI.md, "What Serato DJ Pro
+       needs" [read]), and the simulated mixer has no USB device (docs/SIMULATOR.md). So the Serato
        steps aren't asked, and say why. */
     if (k.simulatedMixer) {
         for (NSString *q in @[ @"SERATO-01", @"HS-07", @"SERATO-03" ])

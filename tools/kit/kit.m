@@ -1113,7 +1113,7 @@ NSString *kit_mic_refused(KitRun *k) {
 /* ---- Serato DJ Pro's deck numbering ---- */
 
 /* With four decks, Serato DJ Pro numbers them as the user sets it, (a) 1-2 the leftmost pair of channels and 3-4 the
-   rightmost, or (b) 1-2 the centre pair and 3-4 the outer pair (PLAN.md, "Serato's deck numbers are a user setting"):
+   rightmost, or (b) 1-2 the centre pair and 3-4 the outer pair (docs/SIXTY-MIXERS.md, "Serato's deck numbers are a user setting"):
    its descriptions offer the setting (allow_channel_setup) for the four-deck boxes alone, the Sixty-Four,
    Sixty-Eight and SL 4 [read: Serato DJ Pro 2.5.5's device descriptions]. A tester's answers about Serato's decks are
    read through it, and a prompt names the channels by their place, never by a Serato deck number alone. */

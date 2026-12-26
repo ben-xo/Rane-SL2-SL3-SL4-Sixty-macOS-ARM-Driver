@@ -698,7 +698,7 @@ id<KitBackend> kit_sim_backend(const KitModelName *model, NSDictionary *answers,
 }
 
 NSDictionary *kit_sim_usb_entry(const RaneModel *sm, int port, BOOL streaming, NSString *serial) {
-    /* The interfaces the firmware's descriptors give [read: PLAN.md, section 1], the streaming ones at
+    /* The interfaces the firmware's descriptors give [read: docs/SIXTY-MIXERS.md, "The platform is the SL 4's"], the streaming ones at
        alternate setting 1 while streaming. */
     NSMutableArray *ifs = [NSMutableArray array];
     int classes[] = { 0xFF, 0xFF, 0xFF, 0x03 }, eps[] = { 0, 1, 1, 2 };

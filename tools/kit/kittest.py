@@ -1530,7 +1530,7 @@ def main():
         subprocess.run([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
                        capture_output=True, stdin=subprocess.DEVNULL, timeout=300)
         zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-four")
-        watched = [p for p in sorted((ROOT / "docs").glob("*.md")) + [ROOT / "plugin" / "SixtyModels.h", ROOT / "PLAN.md"]]
+        watched = [p for p in sorted((ROOT / "docs").glob("*.md")) + [ROOT / "plugin" / "SixtyModels.h"]]
         before = {p: p.read_bytes() for p in watched}
         ingest = [sys.executable, "-I", str(ROOT / "tools" / "kit" / "ingest.py")]
         refused = subprocess.run(ingest + [str(zpath)], capture_output=True, text=True)
