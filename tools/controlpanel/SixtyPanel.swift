@@ -10,7 +10,7 @@ import CoreAudio
 import SwiftUI
 
 /// From the driver's model rows (plugin/SixtyModels.h, through SixtyPanel-Bridging.h), with the driver's own names, which
-/// tools/device.sh (APP_NAME, DRIVER_PATH) and the plug-in's Info.plist (its bundle ID) also hold, and the panel's wording.
+/// tools/device.sh (APP_NAME, DRIVER_PATH, REPO) and the plug-in's Info.plist (its bundle ID) also hold, and the panel's wording.
 /// controlpaneltest compares the result with what the driver serves (driver-facts.m).
 let boxModels = (0..<rane_model_count()).map { i -> BoxModel in
     let row = rane_model_at(i).pointee
@@ -18,7 +18,8 @@ let boxModels = (0..<rane_model_count()).map { i -> BoxModel in
     return BoxModel(
         row, family: "Sixty",
         driverID: String(cString: kDriverID), pluginBundleID: "io.github.ben-xo.sixtydevice",
-        driverBundlePath: "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver", propertyPrefix: "six", vendorID: Int(SIXTY_VID),
+        driverBundlePath: "/Library/Audio/Plug-Ins/HAL/SixtyDevice.driver", propertyPrefix: "six",
+        projectPage: URL(string: "https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver")!, vendorID: Int(SIXTY_VID),
         // In its firmware updater the mixer runs no firmware: it passes no audio until its firmware is written again.
         loaderTitle: "The \(String(cString: row.title)) is in its firmware updater",
         loaderText: "The mixer started in its firmware updater and passes no audio until its firmware is written again.",

@@ -22,6 +22,7 @@ tested").
 - The hardware tests and the validation pass (`make hwtest ARGS="--loopback"`, `make validate`: `CONTRIBUTING.md`, section 6).
 - A mixer that restarts while streaming: its clients start again (`docs/SIXTY-AUDIO-ENGINE.md`, bug catalogue entry 35).
 - A connect, an unplug and replug, and a stream's start: no "was refused" line in the driver's log (bug catalogue entries 48 and 49).
+- The Control Panel's About box, on macOS 12 and on a newer one: the app's version, and its link opens the project's page.
 - Serato DJ Pro 2.5.5 with this driver's Api frameworks, on the Sixty-One, Sixty-Two and Sixty-Eight, and on every model `tools/lifecycle.sh`'s listen step (bug catalogue entry 47).
 - USB stalls of 100 and 150 ms during a stream leave no gap (`sixtydbg stall`, with a debug build; bug catalogue entries 20, 21 and 23).
 - A Mac with only USB 2 ports: streams start and stop with no dropout counted, and `sixtypanel safety 1.5` brings the warning of a low input safety offset (bug catalogue entries 16, 18, 19, 22, 23, 25 and 27).
