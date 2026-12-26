@@ -76,7 +76,6 @@ sections are the files in `plugin/engine/`, and `tools/shared.txt` lists every s
 | `Installer/Install.command` | `Installer/Instalar-Rane-SL4.command` | `v1.4.0` | — |
 | `Installer/Uninstall.command` | `Installer/Desinstalar-Rane-SL4.command` | `v1.4.0` | — |
 | `Installer/Control-Panel.command` | `Installer/Panel-Control-SL4.command` | `v1.4.0` | — |
-| `Installer/Español/LEEME.txt` | `Installer/LEEME-INSTRUCCIONES.txt` | `v1.4.0` | — |
 | `Installer/build-pkg.sh` | same | `v1.4.0` | — |
 | `docs/RELEASING.md` | same | `v1.4.0` | — |
 | `AGENTS.md`, `CLAUDE.md` | same | `v1.4.0` | — |
