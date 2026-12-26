@@ -9,7 +9,7 @@ Facts are marked:
   plug-ins are `<model>MidiDriver.plugin` (for example `SixtyTwoMidiDriver`); addresses are in their x86_64
   code. Serato's are VM addresses in its x86_64 binary.
 - **[measured]**: checked on a Mac or a mixer, with the report and its test configuration named. What has been
-  measured on a mixer is in `PLAN.md`, "Measured so far".
+  measured on a mixer is in `docs/SIXTY-MIXERS.md`, "Measured so far".
 - **[inferred]**: reasoned from what was read.
 
 ## What Serato DJ Pro needs [read]
@@ -21,10 +21,23 @@ Facts are marked:
   `SIXTY-EIGHT` → `Rane SIXTY-EIGHT`. A name already equal to a product string is used as it is.
 - **The mixer's description.** It looks the product string up as an IORegistry name (`IOServiceNameMatching`,
   `0x100b9aaf0`), reads `idVendor` and `idProduct` there, and picks the device description with that
-  `vendor_id` and `product_id` (`0x100301bf0`). The IORegistry entry is the USB device's own [inferred], so
-  this needs nothing from the driver beyond the name.
+  `vendor_id` and `product_id` (`0x100301bf0`, `0x100b9dc4c`). The IORegistry entry is the USB
+  device's own, named by the OS from its product string [inferred; measured on a Sixty-Four: #8], so this needs nothing
+  from the driver beyond the name.
 - **Input and output together.** It groups ports by the unique ID of the MIDI device that owns them
   (`0x100b9ac57`), so the source and the destination must belong to one driver-owned device.
+  Rane's plug-ins create exactly that, with manufacturer "Rane".
+
+### What travels over MIDI
+
+Serato reads every mixer's controls as MIDI, even on the Api models:
+
+- input source and thru state (CC 116/117 conditions in the descriptions);
+- fader and EQ positions;
+- BPM sysex;
+- the active USB port (Sixty-Eight).
+
+The rest of what travels is Hidi, `init_midi_string` and the Sixty-Four's handshake, each below.
 
 ## Rane's MIDI plug-ins [read]
 
@@ -104,7 +117,7 @@ Serato connects to the Sixty-Four by a MIDI handshake, not an Api framework (`MI
 - **It sends** a 26-byte sysex: `F0 00 20 7F 01 02 01 01`, a random byte, an 8-byte random challenge as 16
   nibbles, `F7` (built at `0x100178206`).
 - **It accepts** the first sysex that comes back while it waits, and compares 16 nibbles at data offset 9 with
-  an XXTEA encryption of the challenge under the description's 16-byte key (`0x1001762b6`, `0x100923864`).
+  an XXTEA encryption of the challenge under the description's 16-byte key, its `secret_key` (`0x1001762b6`, `0x100923864`).
 - **It resends** every 5 s or more, up to 12 times. After that the device stays unverified and its mapping isn't
   used.
 - **The mixer's firmware answers it.** The key and the XXTEA constant are in the Sixty-Four's ARM application and
@@ -126,7 +139,7 @@ It holds no key and computes nothing.
 `SixtyMidiDriver.plugin`: `make midi` builds it, arm64 and x86_64, into the repository root. It is a
 `MIDIDriverInterface` CFPlugIn for all four models, bundle `io.github.ben-xo.sixtymididriver`, factory
 `94691F7B-7D54-4012-A9C0-F1A116FAB470`, CoreMIDI's MIDI-driver type. Its place is `/Library/Audio/MIDI Drivers/`,
-where the installer (phase 5) puts it.
+where the installer puts it.
 
 | File | What it is |
 |---|---|
@@ -135,6 +148,17 @@ where the installer (phase 5) puts it.
 | `midi/hidi.h`, `midi/hidi.c` | Hidi to and from MIDI 1.0 bytes, per model (pure C) |
 | `midi/ump.h`, `midi/ump.c` | MIDI 1.0 to and from Universal MIDI Packets (pure C) |
 | `midi/Info.plist` | The bundle's `Info.plist` |
+
+### Why a driver plug-in
+
+The alternatives, and why each is out:
+
+- **Virtual endpoints from an agent** (`MIDISourceCreate`/`MIDIDestinationCreate`): rejected. The source and
+  destination would have no common device, so Serato's input/output pairing fails, and with it the Sixty-Four's
+  handshake [inferred from the pairing code].
+- **MIDIDriverKit:** rejected. It appears only in the newest DriverKit SDK, needs entitlements Apple grants, and
+  would fight the HAL plug-in for the USB interface [inferred].
+- **MIDI inside the HAL plug-in:** not possible. The AudioServerPlugIn API has no MIDI.
 
 ### Devices
 
@@ -214,10 +238,10 @@ can replace this file without touching the driver.
 **The sandbox.** MIDIServer runs driver plug-ins in its sandbox.
 - A probe plug-in in MIDIServer read the HAL's device list, device names and plug-in list. Its Mach lookups of
   `com.apple.audio.audiohald` and `com.apple.audio.coreaudiod` succeeded, and no sandbox denial was logged
-  [measured: a probe plug-in in MIDIServer, macOS 27.0.1, Apple silicon, no mixer].
+  [measured: a probe plug-in in MIDIServer, macOS 27.0.1, Apple silicon, no mixer]. MIDIServer loaded it ad-hoc
+  signed.
 - Custom device properties, `AudioObjectSetPropertyData` and property-change notifications there go over the
-  same channel, so they're expected to work [inferred]. With no mixer, no Sixty device is published to try them
-  on. That is the first thing to check with a mixer.
+  same channel, and work with a mixer's device published [measured: #8, SYS-01].
 
 **Push, not poll.** Serato's faders, jog wheels and crossfader ride on the mixer's `0x40` reports. A poll would
 add its period and its jitter to every move (the Api frameworks listen too: `tools/RaneApiCore.inc.m`). So the mixer's MIDI
@@ -257,8 +281,8 @@ They come on top of the figures above.
 
 ## Checked on a Mac
 
-Installed from the package on a Mac with no mixer [measured: the phase 6 package, macOS 27.0.1, Apple silicon,
-2026-12-03; `PLAN.md`, section 8, phase 4]:
+Installed from the package on a Mac with no mixer [measured: a package built before 0.1.0, macOS 27.0.1, Apple silicon,
+2026-12-03]:
 - MIDIServer loads `SixtyMidiDriver.plugin` from `/Library/Audio/MIDI Drivers` and takes interface version 3.
 - No sandbox denial is logged.
 - The plug-in stays loaded through a restart of coreaudiod.
@@ -266,7 +290,8 @@ Installed from the package on a Mac with no mixer [measured: the phase 6 package
 ## To check on a mixer
 
 With no mixer the driver publishes no device, so each of these needs one. What a run settled for one model is said
-here, and stays open for the others (`PLAN.md`, "Measured so far", has the results and the test configurations).
+here, and stays open for the others (`docs/SIXTY-MIXERS.md`, "Measured so far", has the results and the test
+configurations).
 
 **The driver's own paths:**
 - Its devices appear, go offline when the mixer goes, and keep their unique IDs across a restart of MIDIServer. On the
@@ -287,4 +312,5 @@ here, and stays open for the others (`PLAN.md`, "Measured so far", has the resul
   Sixty-Four doesn't [measured: #8]).
 - Whether the firmware joins a sysex cut across two Hidi messages, and how it sends one longer than 58 bytes
   (the Sixty-Four's longest was 26 bytes [measured: #8]).
-- How Serato picks the Sixty-Four's audio device (its description's `mac_audio_device_name` is empty).
+- How Serato picks the Sixty-Four's audio device (its description's `mac_audio_device_name` is empty) isn't
+  traced, though with this driver it plays through "Rane Sixty-Four" [measured: #8].

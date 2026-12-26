@@ -4,8 +4,8 @@ Everything for getting firmware onto a Rane Sixty-One, Sixty-Two (and Sixty-Two 
 Sixty-Eight.
 
 > **`sixtyflash` writes the mixer's flash.** It runs only as a step in a run plan Ben approves (`AGENTS.md`,
-> "Safety first"). None of these tools is in the installer package or the download (`PLAN.md`, decision 5): build them from
-> this repository (`make flash`).
+> "Safety first"). None of these tools is in the installer package or the download ("Why it isn't in the package",
+> below): build them from this repository (`make flash`).
 > The protocol and the image format come from the analysis of Rane's drivers, Api frameworks and firmware
 > (`docs/SIXTY-COMMANDS.md`, "Firmware images" and "Firmware update"). If an update stops part way, the
 > mixer should stay in its firmware updater, where `sixtyflash` can write it again; that recovery depends on
@@ -123,8 +123,8 @@ make flash dump
   `tools/firmware/test-sixtyflash-args.sh` (`make flashargstest`) checks these rules on a build that stops
   after parsing them, so it touches no device.
 
-`sixtyflash` is built in this repository (`make flash`) and is not in the package or the download (`PLAN.md`,
-decision 5); the package installs `sixtydump` in `/usr/local/bin`. `sixtyflash` reads the image from
+`sixtyflash` is built in this repository (`make flash`) and is not in the package or the download ("Why it
+isn't in the package", below); the package installs `sixtydump` in `/usr/local/bin`. `sixtyflash` reads the image from
 `/Library/Audio/Plug-Ins/HAL/SixtyDevice.firmware` (where `sixty-firmware-install.sh` puts it), or from
 `--firmware PATH` (the image, or a folder holding it). It needs no root. A running mixer is reached through
 this project's HAL driver, so the driver must be installed; stop any audio on the mixer and quit Serato
@@ -159,6 +159,16 @@ the writing paths, so it refuses while a Rane device is attached. `make hosttest
 a Rane device attached it says it wasn't run and why, and `check-package`'s last line names it,
 `check-package: PASS (not run: flashstandintest: ...)` (`not_run_here`, in `rane-attached.sh`). It keeps
 what it prints in `build/flashstandintest-<date>-<time>.txt`.
+
+## Why it isn't in the package
+
+`sixtyflash` and the rest of `tools/firmware` stay out of the package and the download (Ben, 2026-12-04).
+`tools/check-package.sh`, check 6, fails if any firmware tool is in either. `sixtyflash` stays in the repository, with
+every flasher safety check from the SL 4 and the SL 2 (its #38), and its tests (`make flashargstest`,
+`make flashstandintest`).
+
+Later comes a guided flasher test with a volunteer, supervised by a maintainer, under a run plan Ben approves
+(`docs/OPEN-QUESTIONS.md`, "FW: firmware queries and the update path").
 
 ## Files
 

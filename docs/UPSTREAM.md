@@ -5,7 +5,8 @@ For the maintainers (`docs/MAINTAINING.md`, section 5): a contributor changes th
 Most of this driver is ported from the Rane SL 4 driver,
 [pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver), whose engine is
 shared with the SL 2 and SL 3 drivers. This file records, for each ported file, the SL 4 file and commit it
-came from, so that a fix can be carried across in either direction (`PLAN.md`, section 7).
+came from, so that a fix can be carried across in either direction. A ported file keeps its
+`SPDX-License-Identifier: GPL-3.0-or-later` line; where it came from is recorded here, not in its comments.
 
 ## How a file is ported
 
@@ -41,10 +42,19 @@ the difference here. A fix made here goes back to the SL 4 through the same tabl
 | package ID `com.pepelee.ranesl4.driver` | `io.github.ben-xo.ranesixty.driver` |
 | installer files `RaneSL4-…`, `Rane-SL4-Installer-…`, `Instalar-Rane-SL4.command`, `Desinstalar-Rane-SL4.command`, `Panel-Control-SL4.command` | `RaneSixty-…`, `Rane-Sixty-Installer-…`, then the download layout's names: `Install.command`, `Uninstall.command`, `Control-Panel.command`, with Spanish twins in `Español/` (`docs/LOCALISATION.md`) |
 
+The bundle and package IDs are on the GitHub account this repository lives on (Ben, 2026-12-03). The log subsystem
+follows the SL drivers' `com.rane.slN`, and moves off `com.rane.*` only when theirs do.
+
 Rane's SL 4 names aren't renamed: its kext IDs, daemon labels, paths and file names stay in the port, and the
 commits that adapt the file replace them with Rane's names for the Sixty-series mixers. Prose naming the SL 4
 isn't renamed either: the commits that adapt a file make its comments describe the mixers, and keep the SL 4
 only as a cross-reference ("c.f. the SL 4, which …").
+
+### One build for the four drivers
+
+This repository is named for the universal build that all four drivers are to become (README.md, "Where it comes from").
+Each product keeps its own installer names there, because Serato looks for them. Until then the engine's shared sections
+are the files in `plugin/engine/`, and `tools/shared.txt` lists every shared file.
 
 ## Ported files
 
@@ -85,8 +95,8 @@ only as a cross-reference ("c.f. the SL 4, which …").
 | `Makefile` | `Makefile` | `v1.4.0` | the SL 4's targets, each with the file it builds: `plugin`, `check-txlists`, `install`, `api`, `panel`, `dump`, `flash`, `controlpanel`, `package`, `apitest`, `latency`, `hwtest`, `clean`. The rest are this repository's own |
 
 Not ported, because the mixers don't have what they test:
-- `tools/latency/volctl.c`, which sets the driver's output volume and mute: the driver has none (`PLAN.md`,
-  decision 6);
+- `tools/latency/volctl.c`, which sets the driver's output volume and mute: the driver has none
+  (`docs/SIXTY-AUDIO-ENGINE.md`, "No driver-side volume");
 - `tools/latency/ratetest.sh`, which times speech while someone flips the SL 4's 48/96 kHz switch: the mixers
   run at 48 kHz only.
 
@@ -519,4 +529,4 @@ engine doc for the shared design. Ported comments also refer to `docs/SIXTY-COMM
 which document has each part of the protocol: the MIDI and the Sixty-Four's handshake are in `docs/SIXTY-MIDI.md`.
 For anything else the mixers share with the SL 4, they mean the SL 4's `docs/SL4-COMMANDS.md` at the commit above.
 Facts about the mixers carry their evidence in the comment ([read], [measured] or [inferred]), with the details in
-`PLAN.md`. Comments that name the SL 4 compare the code with it.
+`docs/SIXTY-MIXERS.md` and the docs above. Comments that name the SL 4 compare the code with it.

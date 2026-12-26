@@ -9,22 +9,35 @@ facts) is in `docs/PLATFORM.md`. This doc gives only what differs, and this driv
 
 Facts are marked [read] (from Rane's drivers, Api frameworks or firmware, or Serato DJ Pro 2.5.5, with the binary
 and address), [measured] (with the report and its test configuration), [inferred] or [unknown]. What has been
-measured on a mixer is in `PLAN.md`, "Measured so far". Firmware addresses are in the images inside Rane's
+measured on a mixer is in `docs/SIXTY-MIXERS.md`, "Measured so far". Firmware addresses are in the images inside Rane's
 2.0.0b3 Api frameworks (for example `SIXTY-EIGHTApi`), in the section named.
 
 ## What differs
 
 | | Sixty-series | Why |
 |---|---|---|
-| Models | One driver for the Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight, one mixer at a time; the model comes from the product ID at attach (`plugin/SixtyModels.h`) | `PLAN.md`, section 3 |
+| Models | One driver for the Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight, one mixer at a time; the model comes from the product ID at attach (`plugin/SixtyModels.h`) | "One driver for the four models" below |
 | Samples | 32-bit float, little-endian, ±1.0 both ways: playback clamps and stores the float; capture takes it, with any non-finite sample made silence | [read] descriptors and Rane's kext; "Capture samples" below |
 | Channels and packets | 8 or 10 out, 12 in; at most 7 frames per microframe (224 or 280 bytes out, 336 in); named as Serato names them (below) | [read] descriptors |
 | Rate | 48 kHz only; no rate following | [read] clock descriptor, kexts |
 | Thru | none | the mixers have no thru |
-| Volume | none in the driver: the mixers have their own volume controls | Ben, 2026-12-03 |
+| Volume | none in the driver: the mixers have their own volume controls | "No driver-side volume" below |
 | Clock domain | `'RAN6'`, so a mixer and an SL box on one Mac aren't taken for one clock | bug catalogue entry 1 |
 | Early-read fill template | one constant signalling NaN, `0xFFA5A5A5`, in every 4-byte slot, compared byte by byte (c.f. the SL 2's `0xFF` low-byte mark) | "Capture samples" below; the comment at "Early read" in the code |
-| Unsolicited reports | `'sixq'` has listeners: the MIDI driver and the Api frameworks, told when reports arrive by the engine's `prop_notify` (shared with the SL drivers; it tells of `'sixs'` too, which the Api frameworks also listen to): one notification per burst, sent from a queue of its own, never the USB queue | the MIDI driver passes the mixer's controls on as they move (`PLAN.md`, section 6); the Api frameworks poll nothing (`tools/RaneApiCore.inc.m`) |
+| Unsolicited reports | `'sixq'` has listeners: the MIDI driver and the Api frameworks, told when reports arrive by the engine's `prop_notify` (shared with the SL drivers; it tells of `'sixs'` too, which the Api frameworks also listen to): one notification per burst, sent from a queue of its own, never the USB queue | the MIDI driver passes the mixer's controls on as they move (`docs/SIXTY-MIDI.md`, "Transport"); the Api frameworks poll nothing (`tools/RaneApiCore.inc.m`) |
+
+## One driver for the four models
+
+One HAL plug-in, `SixtyDevice.driver`, drives all four models (Ben, 2026-12-03). The engines differ only in the model
+table, `plugin/SixtyModels.h`: the product ID, the channel counts, the packet sizes and the names. The plug-in matches
+all four product IDs and takes the model from the one attached.
+
+**One mixer at a time.** The SL 4's engine keeps one box in global state (`g_dev`, `g_st`), and this one keeps that. Two
+mixers on one Mac, or both of a mixer's USB ports cabled to one Mac, are out of scope. That follows Ben's ruling for the
+SL 4 with two computers: such a setup is unlikely and brings no user benefit.
+
+**One package too** (Ben, 2026-12-03). It installs the three Api frameworks and the four stub kexts whichever mixer you
+own. Serato consults only the attached mixer's [inferred].
 
 ## Design
 
@@ -130,16 +143,147 @@ replay. The MIDI settings (`'sixc'`) are the Sixty's own, in `plugin/SixtyMidiSe
 ### 8. The Api frameworks (`tools/SixtyApi.m`)
 
 One source for the three frameworks, on the core that every Rane Api shares, `tools/RaneApiCore.inc.m`. What Serato DJ
-Pro 2.5.5 needs of them is in `PLAN.md`, section 5.
+Pro 2.5.5 needs of them, and what they export, follows.
+
+#### What Serato resolves [read]
+
+Serato 2.5.5 `dlopen`s each framework with `RTLD_NOW` and resolves every name with `dlsym` on that handle, never
+`RTLD_DEFAULT` (`0x1009f4ed2` onwards). If any symbol is missing, the class's load fails.
+
+- **Sixty-One:** `/Library/Frameworks/SixtyOneApi.framework/SixtyOneApi`, five symbols: `RH61_open`, `RH61_close`,
+  `RH61_driver_timer`, `RH61_get_usb_port_status`, `RH61_get_driver_version`.
+- **Sixty-Two:** `/Library/Frameworks/SixtyTwoApi.framework/SixtyTwoApi`, the same five as `RH62_*`.
+- **Sixty-Eight:** `/Library/Frameworks/SIXTY-EIGHTApi.framework/SIXTY-EIGHTApi`, seven symbols: `RH_open`, `RH_close`,
+  `RH_driver_timer`, `RH_get_usb_port_status`, `RH_send_bridge_packet`, `RH_set_bridgepacket_callback`,
+  `RH_set_usb_port_status_callback`.
+- **Sixty-Four:** none. Serato's `Rane64API` class checks only the kext's version.
+
+`RH6x_get_driver_version` is resolved but never called.
+
+#### How Serato calls them [read]
+
+- **Sixty-Eight:**
+  - `RH_open()` runs when the framework loads. It must return a handle even with no mixer attached, and Serato
+    keeps that handle for the session.
+  - The presence check opens and closes a second handle while the first stays open. So callbacks are per
+    handle, and the background thread is reference-counted.
+  - The port-status callback is registered, and later unregistered with NULL, so NULL must be accepted.
+  - The bridge callback is registered only after the challenge passes. The packets are Serato's changeover between two
+    computers (`docs/SIXTY-COMMANDS.md`, "Two computers on one mixer").
+- **Sixty-One, Sixty-Two:** every check opens a new handle, calls `driver_timer` or `get_usb_port_status` at once,
+  then closes it. So `open` must return a handle that is already connected.
+- **The challenge:**
+  - Serato passes 8 random bytes to `driver_timer` and compares the 8-byte reply with its own XXTEA result.
+  - The key is the one Serato uses for the SL 2 and SL 4.
+  - Rane's Api only forwards the challenge to the mixer as HID `0x37`, so the mixer's FX2 answers it.
+  - The SL 4 replacement already does this through the driver's passthrough, and it works with Serato on an
+    SL 4 [measured on the SL 4: its README's test results]. For the Sixties that is [inferred] until checked
+    on a mixer.
+- **The driver check:**
+  - Serato reads `CFBundleVersion` from the stub kext at the detection path. It parses each dotted part as hex
+    and requires at least `2.0.0b3`.
+  - For the Sixty-One and Sixty-Two, the check also needs the framework to load with all five symbols.
+  - The stub kexts carry Rane's 2.0.0b3 `Info.plist` as Rane shipped it, which passes. A version such as `2.0.1`
+    would read as older than `2.0.0b3`.
+  - Serato reads no framework `Info.plist`, bundle ID or code signature.
+
+#### What the replacements export
+
+Rane's frameworks export their prefixed set, plus the bare `RH_*` set (32 functions) that the prefixed functions
+call [read: `nm -gU`; each prefixed function is a tail call, e.g. `SixtyOneApi` `_RH61_open` at `0x72f6`]. The
+replacements match that. Rane's own export sets are larger than what Serato needs, and cheap to provide:
+
+- **`SixtyOneApi`:** 29 × `RH61_*`. Beyond the SL4Api: `send_control_change`, `get/set_midi_channels`,
+  `set_midi_ch_callback`. No bridge, no sample rate.
+- **`SixtyTwoApi`:** 34 × `RH62_*`. Beyond the SL4Api: the Sixty-One's, plus bridge (×2) and `get/set_midi_beat_clock`,
+  `set_midi_beat_clock_callback`.
+- **`SIXTY-EIGHTApi`:** the 32 bare `RH_*` are its whole set. Beyond the SL4Api: `set_control_point`,
+  `send_control_change`, MIDI channels (×3). No sample rate.
+
+The structs are Rane's `RHApi.h` [read]:
+- `RH_version_t` is 16 bytes, but `get_firmware_embedded_version` writes only `{major, minor}`;
+- `RH_usb_port_status_t` is two ints;
+- the Hidi and bridge structs are 59 bytes each (a length byte plus 58 for Hidi);
+- MIDI channels `{in, out}` and beat clock `{send, receive}` are 8 bytes each.
+
+In Rane's design the MIDI-channel and beat-clock settings are values held in the kext and broadcast to every client;
+they cause no USB traffic [read: kext user-client selectors 14/15, notifications `0xE0`/`0xE1`]. Here the HAL plug-in
+holds them, as it holds the SL 4's other settings [inferred design]: its custom property `'sixc'`, which keeps them in
+the plug-in's storage. Each model has its own settings, as each had its own kext, and a write changes only the fields
+it names, so two clients can't lose each other's change (Ben, 2026-12-03). The Api frameworks read and set it, and
+call each handle's callback for every set, even of the value already there, as Rane's do (Ben, 2026-12-03) [read:
+Rane's kexts notify every client of every set without comparing, e.g. SixtyTwo.10.9 0x6870 -> 0x687f, and their Api
+frameworks call every callback, SixtyTwoApi 0x5a8c]. The driver counts the sets per model and tells the HAL of each
+change (`prop_notify`), and each process, listening, reads the settings and calls a callback per set it counts since
+its last read, with the value read then. Serato DJ Pro 2.5.5 uses none of these calls [read: its dlsym sites for the
+three frameworks], so only this project's own clients see them.
+
+**One source, three products.** `tools/SixtyApi.m` holds the exports with Rane's names, types and return codes,
+the report dispatch, the MIDI settings and the per-model wrappers. It is built once per framework with the model and
+prefix as compile-time definitions. Beneath the exports it includes the Api core the four Rane drivers share,
+`tools/RaneApiCore.inc.m`: the handles, each with its callbacks, the driver's device and status, one HID command at a
+time, its events (IOKit's notifications for the mixer's USB device, and the driver's for its report queue, status and
+device list: nothing is polled) and the connect sequence (0x13, then 0x45); "gone" (`{0, 0}`) only when the USB
+device the clients were told of goes. Its hooks give the Sixty's own parts: a status counts as connected only for the
+framework's model (`STATUS_CONNECTED`), the connect reads the MIDI settings (`EXTRA_CONNECT`), and a listener on them
+moves with the core's (`EXTRA_LISTEN`), so their sets reach the callbacks as the driver tells of them.
+
+**The Sixty-Four's framework isn't built.** Rane's `SixtyFourApi` (`RH4_*`) is used only by Rane's own MIDI
+plug-in, control panel and settings service [read: `otool -L`]. The package removes all of those, and Serato
+never loads it.
+
+**Two frameworks with bare `RH_*` in one process are safe:**
+- Serato resolves by handle [read];
+- Rane itself shipped five frameworks with identical bare `RH_*` exports [read].
+
+The replacements keep:
+- all state in file-static variables, with internal calls direct;
+- no weak C++ symbols;
+- no Objective-C classes, or uniquely named ones;
+- a distinct log category and queue label per framework.
+
+## Stream start and the packets
+
+**Stream start** is the SL 4's:
+
+- `36 FF FF FF FF 01` at connect, which turns the mixer's reports on;
+- alternate setting 1 on interfaces 1 and 2;
+- no `0x37` from the driver;
+- no UAC `SET_CUR`.
+
+Rane's Sixty kexts do the same [read]. They also send `31 BB 80`, which has no effect: no Sixty firmware handles `0x31`
+[read: FX2 HID dispatch tables].
+
+**The packets**, by model [read: the endpoint descriptors]:
+
+| | Sixty-One, Sixty-Two | Sixty-Four, Sixty-Eight |
+|---|---|---|
+| Channels out, in | 8, 12 | 10, 12 |
+| Frame bytes out, in | 32, 48 | 40, 48 |
+| Largest packet out, in | 224, 336 | 280, 336 |
+
+- **At most 7 frames a packet**, both ways, on every model.
+- **The capture check:** a packet carries 5 to 7 whole 48-byte frames. The window is Rane's kext's (`DoInputCopy` takes
+  240–383 bytes) [read]. The pattern, 6 with the odd 5 or 7, is [inferred] from the SL 4, where it is [measured].
+- **The first millisecond of capture is discarded**, as on the SL 4: the FX2 queues two stale capture packets at
+  alternate setting 1 [read] ("Capture samples", below).
+- **The transaction lists** each hold 8 transactions of 28 bytes, 224 bytes in a 256-byte aligned `TxList`. A list's size
+  depends on the transaction count, not the packet size, so the SL 4's alignment, its asserts and `make check-txlists`
+  hold here unchanged.
+
+## No driver-side volume
+
+A device with its own physical volume control gets none from the driver, and every Sixty has faders and a master level
+(Ben, 2026-12-03). The SL 4 keeps its own output volume and mute, because it has no volume knob.
 
 ## Channel names are Serato's, not the panel's
 
-The device's channels keep Serato DJ Pro 2.5.5's endpoint names ("Deck 1 Out", "PGM 1 In", "Record In", "USB
-Insert Out"), because Serato finds the channels by them. They are not the mixer's labels, and two of them clash
-with the panel: on the Sixty-One and Sixty-Two, "Deck 1 In" (record pair 5-6) carries the input PH/CD 1 or 2,
-before the selector, while the panel's `DECK 1` channel, after its fader, is "PGM 1 In" (record pair 1-2)
-[read: Rane's Sixty-Two owner's manual, p. 12]; and "Deck n Out" reaches whichever channel's selector picks it
-(`PLAN.md`, section 2). So no prompt or user-facing doc names a control or a channel by an endpoint name: a
+The device's channels keep Serato DJ Pro 2.5.5's endpoint names ("Deck 1 Out", "PGM 1 In", "Record In", "USB Insert
+Out"), because Serato finds the channels by them. They are not the mixer's labels, and two of them clash with the
+panel: on the Sixty-One and Sixty-Two, "Deck 1 In" (record pair 5-6) carries the input PH/CD 1 or 2, before the
+selector, while the panel's `DECK 1` channel, after its fader, is "PGM 1 In" (record pair 1-2) [read: Rane's Sixty-Two
+owner's manual, p. 12]; and "Deck n Out" reaches whichever channel's selector picks it (`docs/SIXTY-MIXERS.md`, "Which
+channel each USB pair reaches"). So no prompt or user-facing doc names a control or a channel by an endpoint name: a
 channel is named by its place and its printed labels, a USB pair by its channel numbers ("the Mac's USB output
 channels 1-2"), and `make kittest` checks the kit's prompts for it.
 
@@ -172,8 +316,9 @@ checked.
     NaN or infinity on capture would take a fault inside the DSP's filters or effects: unlikely [inferred],
     but not ruled out. The driver turns any non-finite captured sample into silence (`cap_frame_to_float`), so
     none reaches a client.
-- **Firmware fills in the stream, and the fill template.** None can match the template's mark, `0xFFA5A5A5`,
-  which is a signalling NaN:
+- **Firmware fills in the stream, and the fill template.** The SL 4's template has a marker
+  byte, `0x81`, that can occur in a real negative float [inferred], so this one is a pattern no float sample can have. None of the
+  firmware's fills can match it, `0xFFA5A5A5`, which is a signalling NaN:
   - the FX2 zeroes its buffer memory once at start-up (Sixty-Eight FX2 `CODE:1BFC`, from `1790`) [read];
   - when the stream starts (alt 0 → 1) the FX2 commits two 288-byte packets (`CODE:141B`–`1477`) [read],
     holding zeros after power-up and earlier samples otherwise [inferred]. The engine discards the first

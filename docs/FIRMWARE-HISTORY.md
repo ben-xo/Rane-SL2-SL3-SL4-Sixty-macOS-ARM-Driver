@@ -192,16 +192,16 @@ Product ID `0004`.
   control panel's Update Firmware button. Neither mentions a separate firmware download.
 - **Serato DJ Pro 2.5.5:** never offers firmware itself. It resolves five functions in the Sixty-One's and the
   Sixty-Two's Api framework and seven in the Sixty-Eight's, none of them a firmware function, and for the
-  Sixty-Four it checks only the kext's version [read: `PLAN.md`, section 5]. It bundles the 2.0.0b3 packages,
-  whose panes offered the update.
+  Sixty-Four it checks only the kext's version [read: `docs/SIXTY-AUDIO-ENGINE.md`, "What Serato resolves"]. It
+  bundles the 2.0.0b3 packages, whose panes offered the update.
 - **This driver:** its package removes Rane's panes. The Sixty Control Panel shows the mixer's firmware in red
   when it is older than the best for the model, with the best beside it ("(latest: 1.11)" on a Sixty-Four), and
   `sixtypanel status` flags it the same way. For a mixer in its updater both say it passes no audio until its
-  firmware is written again. Neither has an update button. `sixtyflash` writes the best from the owner's own copy
-  of Rane's 2.0.0b3 package (`tools/firmware/README.md`). It stays in the repository, out of the package and the
-  download, and runs only as a step in a run plan Ben approves (`AGENTS.md`, "Safety first"). `PLAN.md`, decision 5,
-  plans a guided flasher test with a volunteer, supervised by a maintainer, under such a plan. The Api
-  frameworks report Rane's embedded version, so a client offers an update only where Rane's panel would, but
-  their update functions send nothing and return "not connected" (`tools/SixtyApi.m`,
-  `RH_set_update_firmware`).
+  firmware is written again. Neither has an update button. `sixtyflash` writes the best from the owner's own
+  copy of Rane's 2.0.0b3 package (`tools/firmware/README.md`). It stays in the repository, out of the package
+  and the download, and runs only as a step in a run plan Ben approves (`AGENTS.md`, "Safety first").
+  `tools/firmware/README.md`, "Why it isn't in the package", plans a guided flasher test with a volunteer,
+  supervised by a maintainer, under such a plan. The Api frameworks report Rane's embedded version, so a client
+  offers an update only where Rane's panel would, but their update functions send nothing and return "not
+  connected" (`tools/SixtyApi.m`, `RH_set_update_firmware`).
 <!-- } -->

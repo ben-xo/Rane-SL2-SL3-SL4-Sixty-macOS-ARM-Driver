@@ -139,7 +139,7 @@ either.
 - A maintainer reads each report and turns it into facts, recorded where the code or docs need them:
   - `docs/SIXTY-*.md`;
   - the channel names in `plugin/SixtyModels.h`;
-  - PLAN.md's section 9.
+  - `docs/SIXTY-MIXERS.md`, "Measured so far", and the question's row in `docs/OPEN-QUESTIONS.md`.
 - Each fact is tagged [measured], with the test configuration: the model, firmware, macOS, Apple silicon
   or Intel, the USB port and hub depth, and the driver build. Never the tester's name, handle, or
   anything about their setup beyond that. This is the rule the SL drivers already follow.
@@ -209,8 +209,10 @@ What it never collects:
 - Serato's library, crates, history or logs, or any other app's files.
 
 **Test builds** are GitHub **pre-releases** (`docs/RELEASING.md`). Their notes say, first, that it is a test
-build, and link to the test page. That `Uninstall.command` removes everything the package installed was checked on a Mac
-on 2026-12-03.
+build, and link to the test page. That `Uninstall.command` leaves the Mac as it was, was checked on a Mac
+with no mixer on 2026-12-03, with a package built before 0.1.0 [measured: macOS 27.0.1, Apple silicon]. The receipt
+listed exactly the payload, and the driver, the frameworks, the MIDI plug-in and the tools worked as far as they can
+without a mixer.
 
 **macOS blocks the first command a tester opens**, because the download isn't notarized. Unzipping a
 downloaded zip passes its quarantine to every file in it, and Gatekeeper rejects each command ("no usable
@@ -245,7 +247,7 @@ steps.
 ## 8. The test kit
 
 `sixtykit` (`tools/kit/`), run by double-clicking `Test-Kit.command` (in Spanish, `Español/Pruebas.command`) or from Terminal.
-What it has measured is in `PLAN.md`, "Measured so far", and what is left to test, by model, in `docs/TO-TEST.md`.
+What it has measured is in `docs/SIXTY-MIXERS.md`, "Measured so far", and what is left to test, by model, in `docs/TO-TEST.md`.
 
 **The test script, per model.** One page per model, in this order, so that each step needs only what the ones before
 it did. Every step says what it proves. The test kit runs these steps, with the questions of
@@ -261,7 +263,7 @@ steps that need the tester, grouped by where the tester is.
 3. **Audio out.** Faders down, headphones or monitors at a low level, each channel's selector on the
    position that plays from the Mac: it differs by model (on the Sixty-One and Sixty-Eight the selector picks
    the USB pair, on the Sixty-Two it is the port's letter, on the Sixty-Four each channel has its own pair:
-   `PLAN.md`, section 2). Play the test tone to each output pair in turn (`chtone`, or Audio MIDI Setup's
+   `docs/SIXTY-MIXERS.md`, "Which channel each USB pair reaches"). Play the test tone to each output pair in turn (`chtone`, or Audio MIDI Setup's
    "Configure Speakers"), and note which channel (by its place from the left, and its label as printed) or bus
    plays it. This proves playback, the float sample format, and the output channel order, which is
    [read] from Rane's manuals and seen on a mixer only on the Sixty-Four, from port A [measured: #8] (CH-01, CH-02).

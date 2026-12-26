@@ -4,7 +4,7 @@ A debug build of the driver can stand in for a Sixty-series mixer with **no USB 
 everything that uses it can be run on a Mac with no mixer: Audio MIDI Setup, the Sixty Control Panel and
 `sixtypanel`, the MIDI driver and CoreMIDI, the Api frameworks, the latency tools and the test kit. It is a
 permanent development harness, for the project's developers. It is never in a release, and nothing it shows is
-a test result.
+a test result. The project keeps it for good, because Ben may never own a Sixty-series mixer (Ben, 2026-12-03).
 
 **Nothing the simulator shows was measured on a mixer.** It answers from canned facts (below), many of them
 guesses; `sixtysim facts` lists which. What it can never show is listed under "What it can't show".
@@ -375,6 +375,6 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
 ## SL-family shape
 
 The simulator stands in at the HID boundary that the SL 2, SL 3 and SL 4 drivers share with this one: the same
-report layout, `hid_cmd`, `hid_report` and `unsol_push`, and the same IO entry points. In the unified build
-(`PLAN.md`, section 7) the same simulator could serve the SL boxes, with their own facts files. It isn't built for
-them now.
+report layout, `hid_cmd`, `hid_report` and `unsol_push`, and the same IO entry points. So in one
+repository for all four drivers (`docs/UPSTREAM.md`, "One build for the four drivers") the same simulator could serve the
+SL boxes, with facts files of their own. That isn't built.

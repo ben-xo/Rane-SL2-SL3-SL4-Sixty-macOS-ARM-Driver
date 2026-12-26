@@ -18,7 +18,9 @@ bridge packets), the firmware image format and Rane's update sequence. The rest 
   handshake;
 - `docs/SIXTY-AUDIO-ENGINE.md`: streaming (the samples, the channels and the packets), what the driver asks a mixer
   as it connects, and the reports a mixer sends by itself;
-- `PLAN.md`: what starts a stream (section 4, "Stream start") and the `0x37` challenge (section 5, "The challenge:").
+- the same doc: what starts a stream ("Stream start and the packets") and the `0x37` challenge ("How Serato calls
+  them", "The challenge:");
+- `docs/SIXTY-MIXERS.md`: the mixers themselves, by model, and what has been measured on them.
 
 What the mixers share with the SL 4 beyond that is in the SL 4 driver's `docs/SL4-COMMANDS.md`, at the commit
 `docs/UPSTREAM.md` records.
@@ -30,7 +32,7 @@ Each fact is marked:
   frameworks (x86_64 slices), their kexts, and the firmware image inside each framework. Where a fact was
   read in the SL 4's binaries and the Sixties' are the same code, both are said.
 - **[measured]**: checked on a mixer, for that model only. #8 was a Sixty-Four's run; its configuration is in
-  `PLAN.md`, "Measured so far".
+  `docs/SIXTY-MIXERS.md`, "Measured so far".
 - **[inferred]**: reasoning from what was read.
 
 ## Transport
