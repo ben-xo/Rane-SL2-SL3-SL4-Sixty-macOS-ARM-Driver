@@ -28,7 +28,8 @@ macOS 10.14 Mojave or 10.15 Catalina, depending on the mixer.
   Serato DJ Pro 2.5.5 loads.
 - **The Sixty Control Panel app** (macOS 12+) and `sixtypanel` in Terminal.
 - **No active kernel extensions** (.kext), so it does not need the Mac's security lowered (SIP /
-  Reduced Security).
+  Reduced Security). It installs one empty extension per mixer in /Library/Extensions, with no code,
+  because Serato DJ Pro 2.5.5 looks for it there.
 - **One installer** for all four mixers.
 - **A test kit for owners** and a diagnostic.
 
@@ -109,7 +110,8 @@ Your results help. Never test before a gig.
    tones and never touching its firmware. Every step can be skipped, and it can be stopped and run
    again to carry on.
 3. Open a [new issue][new-issue] (a free GitHub account is needed), choose your mixer's "test
-   report", fill it in, and drag in the zip the kit left on your Desktop.
+   report", fill it in, and drag in the zip the kit left on your Desktop. If the kit can't test the
+   mixer, it still leaves one file to attach, and its last lines say which.
 
 **`Diagnostic-Capture.command`** is for when something's wrong: no questions, one text file on your
 Desktop to attach to a [Bug report][new-issue]. It works before installing too.
@@ -155,7 +157,8 @@ mezclador.
   carga Serato DJ Pro 2.5.5.
 - **La app Sixty Control Panel** (macOS 12+) y `sixtypanel` en Terminal.
 - **Sin extensiones de kernel activas** (.kext), por lo que no requiere desactivar la seguridad del
-  Mac (SIP / Reduced Security).
+  Mac (SIP / Reduced Security). En /Library/Extensions instala una extensión vacía por mezclador,
+  sin código, porque Serato DJ Pro 2.5.5 la busca ahí.
 - **Un solo instalador** para los cuatro mezcladores.
 - **Un kit de pruebas para los dueños** y un diagnóstico.
 
@@ -243,7 +246,9 @@ Tus resultados ayudan. Nunca pruebes antes de una actuación.
    sin tocar nunca su firmware. Cada paso se puede saltar, y se puede parar y volver a ejecutar para
    seguir.
 3. Abre un [issue nuevo][new-issue] (hace falta una cuenta gratuita de GitHub), elige el "test
-   report" de tu mezclador, rellénalo y arrastra el zip que el kit dejó en tu Escritorio.
+   report" de tu mezclador, rellénalo y arrastra el zip que el kit dejó en tu Escritorio. Si el kit
+   no puede probar el mezclador, deja igualmente un archivo para adjuntar, y sus últimas líneas
+   dicen cuál.
 
 **`Diagnostic-Capture.command`** es para cuando algo falla: sin preguntas, un archivo de texto en el
 Escritorio para adjuntar a un ["Bug report"][new-issue]. También funciona antes de instalar.
