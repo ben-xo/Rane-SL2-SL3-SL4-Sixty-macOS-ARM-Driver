@@ -191,14 +191,15 @@ USB channels 2*n*−1 and 2*n*:
 
 Rane's owner's manuals give the same order in their USB tables [read: Rane's Sixty-One owner's manual, p. 12; Rane's
 Sixty-Two owner's manual, p. 12; Rane's Sixty-Four owner's manual, p. 23; Rane's Sixty-Eight owner's manual, p. 20].
-Which signal a Deck or PGM input carries is chosen on the mixer or in Rane's control panel ("Which channel each USB
-pair reaches", below).
+Which signal a Deck or PGM input carries is chosen on the mixer or in Rane's control panel, by model ("Which channel
+each USB pair reaches", below).
 
 ### Which channel each USB pair reaches
 
 "Deck *n*", "PGM *n*", "Aux", "USB Insert" and "Record" are Serato's names for pairs of USB channels. They are
-names, not places, and not the mixer's labels: which channel a playback pair reaches, and what a record pair
-carries, is set on the mixer, and differently on each model [read: Rane's owner's manuals, the pages given]:
+names, not places, and not the mixer's labels. Which channel a playback pair reaches is set on the mixer, and
+differently on each model; where what a record pair carries is set is given under each mixer, and on the Sixty-One and
+Sixty-Eight it isn't on the mixer [read: Rane's owner's manuals, the pages given]:
 
 **The Sixty-One** (its manual's pages):
 
@@ -211,7 +212,7 @@ carries, is set on the mixer, and differently on each model [read: Rane's owner'
   (pp. 12, 16-18).
 - Record 9-10 is the FlexFX bus's USB insert send; 11-12 ("Record In") is the main mix or the mic
   (pp. 12, 16-18).
-- Rane's control panel alone sets the record pairs' choices (pp. 12, 16-18).
+- Rane's control panel alone sets the record pairs' choices (pp. 12, 16-18), and this driver has no such setting.
 
 **The Sixty-Two** (its manual's pages):
 
@@ -219,8 +220,12 @@ carries, is set on the mixer, and differently on each model [read: Rane's owner'
   USB symbol and `A` from the computer on `USB A`, or `B` from the one on `USB B`. The position also sends the
   channel's MIDI to that port (pp. 12-13).
 - Playback 5-6 is the USB `AUX` section, both ports summed; 7-8 is the FlexFX insert return (pp. 12, 15, 18).
-- The record pairs are as the Sixty-One's. The PH/CD choice for 5-6 and 7-8 is also in each channel's `SHIFT` and `CUE`
-  menu, and the main mix or mic one in the mic's options menu (pp. 12, 22-23).
+- Record 1-2 ("PGM 1 In") is `DECK 1` after its fader and the crossfader; 3-4 is `DECK 2`'s (p. 12).
+- Record 5-6 ("Deck 1 In") is input PH/CD 1 or 2, before the selector; 7-8 ("Deck 2 In") is PH/CD 3 or 4 (p. 12).
+  Which one is set in each channel's `SHIFT` and `CUE` menu on the mixer, or in Rane's control panel (pp. 22-23).
+- Record 9-10 is the FlexFX bus's USB insert send (p. 12).
+- Record 11-12 ("Record In") is the main mix or the mic, set in the mic's options menu on the mixer, or in Rane's
+  control panel (pp. 12, 22-23).
 
 **The Sixty-Four** (its manual's pages):
 
@@ -246,9 +251,9 @@ carries, is set on the mixer, and differently on each model [read: Rane's owner'
   the USB symbol with `1` (1-2) and `2` (3-4). 5-6 and 7-8 play likewise on `PGM 3` or `PGM 4`, at the USB symbol with
   `3` or `4` (pp. 10, 12, 20).
 - Playback 9-10 is the FlexFX insert return, `5 INSERT` (pp. 16, 20).
-- Record 1-2 to 7-8 are `PGM 1` to `PGM 4` in turn: PH/CD *n*, PGM *n* POST or AUX *n*, as Rane's control panel sets it
-  (pp. 20, 22).
+- Record 1-2 to 7-8 are `PGM 1` to `PGM 4` in turn: PH/CD *n*, PGM *n* POST or AUX *n* (pp. 20, 22).
 - Record 9-10 is the FlexFX insert send; 11-12 is the main mix, MIC 1 or MIC 2 (pp. 20, 22).
+- Rane's control panel alone sets the record pairs' choices (pp. 20, 22), and this driver has no such setting.
 
 So only on the Sixty-Two and the Sixty-Four is a playback pair tied to one channel, and there the position to
 pick depends on the port. On the Sixty-One and the Sixty-Eight the channel's selector picks the pair. The test

@@ -79,8 +79,8 @@ enum Midi {
     static func channelName(_ channel: Int) -> String {
         channel == 0 ? "Off" : "\(channel)"
     }
-    /// What the model's settings do to its MIDI (docs/SIXTY-MIDI.md, "Per model"), where they are shown; then, always, where
-    /// the inputs' signals are chosen.
+    /// What the model's settings do to its MIDI (docs/SIXTY-MIDI.md, "Per model"), where they are shown; then where the
+    /// inputs' signals are chosen, on a model whose own menus choose them (sixty_inputs_set_on_mixer); "" if neither.
     static func note(settings: Bool) -> String {
         var note = ""
         if settings && offersChannels {
@@ -90,7 +90,10 @@ enum Midi {
             note += "Beat clock (MIDI clock, start, stop and continue) passes only the ways switched on. "
         }
         if settings { note += "The settings are kept by the driver, one set for each model. " }
-        return note + "Which signal each input carries is chosen on the mixer."
+        if sixty_inputs_set_on_mixer(rane_model_at(Boxes.current)) {
+            note += "Which signal each input carries is chosen on the mixer."
+        }
+        return note.trimmingCharacters(in: .whitespaces)
     }
 }
 
@@ -110,7 +113,7 @@ extension PanelView {
     /// The Sixty's own section: the MIDI settings the model has, its channels, its beat clock, or both, each set by a menu
     /// or a switch that changes one field. The table offers only the settings that change the model's MIDI: no channels on
     /// the Sixty-Two, whose MIDI keeps the channels the mixer sends on (plugin/SixtyModels.h). Its footer says where the
-    /// inputs' signals are chosen, also while the driver has no settings for the model.
+    /// inputs' signals are chosen, on a model whose menus choose them, also while the driver has no settings for the model.
     @ViewBuilder
     func boxSections(_ box: BoxState) -> some View {
         let midi = box.own.flatMap { $0.count == 4 && (Midi.offersChannels || Midi.offersBeatClock) ? $0 : nil }
@@ -162,8 +165,8 @@ extension PanelView {
         } header: {
             Text("MIDI")
         } footer: {
-            Text(Midi.note(settings: midi != nil))
-                .foregroundStyle(.secondary)
+            let note = Midi.note(settings: midi != nil)
+            if !note.isEmpty { Text(note).foregroundStyle(.secondary) }
         }
     }
 }

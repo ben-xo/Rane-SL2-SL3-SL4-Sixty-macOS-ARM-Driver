@@ -189,9 +189,17 @@ enum BoxTest {
                 let drawn = view.fittingSize.height > without ? (switches == 2 ? "beat clock" : switches == 0 ? "channels" : "\(switches) switches") : "no MIDI rows"
                 check("the \(model.name)'s MIDI section", drawn, offered[model.productIDs[0]] ?? "none")
             }
-            // Its footer, with the settings and without: where the inputs' signals are chosen, always.
-            check("the MIDI section's footer with no settings from the driver", Midi.note(settings: false), "Which signal each input carries is chosen on the mixer.")
-            check("  and its end with them", String(Midi.note(settings: true).suffix(55)), "Which signal each input carries is chosen on the mixer.")
+            // Its footer, with the settings and without: where the inputs' signals are chosen, on the Sixty-Two and Sixty-Four,
+            // whose own menus choose them; not a word of it on the others, where only Rane's control panel does.
+            let chosen = "Which signal each input carries is chosen on the mixer."
+            for (i, model) in boxModels.enumerated() {
+                listed(i)
+                _ = PanelModel()
+                let onMixer = [0x0009, 0x0017].contains(model.productIDs[0])
+                check("the \(model.name)'s MIDI footer with no settings from the driver", Midi.note(settings: false), onMixer ? chosen : "")
+                let end = Midi.note(settings: true)
+                check("  and its end with them", String(end.suffix(onMixer ? chosen.count : 43)), onMixer ? chosen : "kept by the driver, one set for each model.")
+            }
             // A setting changed, on a Sixty-Four: the one field written, for the Sixty-Four, and the settings read again and shown.
             listed(four)
             let panel = PanelModel()

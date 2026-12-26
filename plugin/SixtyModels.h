@@ -96,14 +96,14 @@ enum { SIXTY_OFFERS_MIDI_CHANNELS = 1, SIXTY_OFFERS_BEAT_CLOCK = 2 };
    Serato's endpoint list for the model is USB channels 2n-1 and 2n (docs/SIXTY-MIXERS.md, "Channel order"). The names
    are Serato's, not places and not the mixer's labels: which channel a playback pair reaches is set on the mixer,
    differently per model [read: the manuals]. On the Sixty-One and Sixty-Eight a channel's selector picks the pair
-   (the USB symbol with 1 picks "Deck 1 Out", on either of the channels that offer it); on the Sixty-Two "Deck n
-   Out" plays on the nth channel at its USB A or USB B position, by the port; only on the Sixty-Four is "Deck n Out"
-   tied to the nth channel from the left, labelled DECK 3, DECK 1, DECK 2, DECK 4. What a Deck or PGM record pair
-   carries is chosen on the mixer or in Rane's control panel: on the Sixty-One and Sixty-Two "Deck 1 In" is input
-   PH/CD 1 or 2 before the selector, and the panel's DECK 1 channel is "PGM 1 In". Serato matches the names, so they
-   stay; no prompt or user-facing doc uses one for a physical channel (docs/SIXTY-AUDIO-ENGINE.md, "Channel names
-   are Serato's"). Serato's own deck numbers are a user setting and name no channel (docs/SIXTY-MIXERS.md, "Which
-   channel each USB pair reaches"). */
+   (the USB symbol with 1 picks "Deck 1 Out", on either of the channels that offer it); on the Sixty-Two and
+   Sixty-Four "Deck n Out" plays on one channel only, at its position for the port: the nth from the left, labelled
+   DECK 1 and DECK 2 on the Sixty-Two, and DECK 3, DECK 1, DECK 2, DECK 4 on the Sixty-Four. What a Deck or PGM record
+   pair carries is chosen in the mixer's menus or in Rane's control panel (sixty_inputs_set_on_mixer, below): on the
+   Sixty-One and Sixty-Two "Deck 1 In" is input PH/CD 1 or 2 before the selector, and the panel's DECK 1 channel is
+   "PGM 1 In". Serato matches the names, so they stay; no prompt or user-facing doc uses one for a physical channel
+   (docs/SIXTY-AUDIO-ENGINE.md, "Channel names are Serato's"). Serato's own deck numbers are a user setting and name no
+   channel (docs/SIXTY-MIXERS.md, "Which channel each USB pair reaches"). */
 static const char *const kSixty2DeckOut[8] = {
     "Deck 1 Out L", "Deck 1 Out R", "Deck 2 Out L", "Deck 2 Out R",
     "Aux Out L", "Aux Out R", "USB Insert Out L", "USB Insert Out R"
@@ -174,5 +174,10 @@ static inline const RaneModel *sixty_model_for_pid(int pid) {
         if (kRaneModels[i].pid == pid) return &kRaneModels[i];
     return NULL;
 }
+
+/* Whether the mixer's own menus choose which signal its inputs (the record pairs) carry: the Sixty-Two's and
+   Sixty-Four's do; on the Sixty-One and Sixty-Eight only Rane's control panel sets it, and this driver has no such setting
+   [read: Rane's owner's manuals; docs/SIXTY-MIXERS.md, "Which channel each USB pair reaches"]. */
+static inline bool sixty_inputs_set_on_mixer(const RaneModel *m) { return m->pid == 0x0009 || m->pid == 0x0017; }
 
 #endif
