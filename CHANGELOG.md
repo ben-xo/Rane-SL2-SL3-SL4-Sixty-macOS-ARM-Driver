@@ -18,6 +18,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 
 ### Added
 - `sixtyflash` and `sixtydump` answer `--version`, and `sixtydump --help` gives each option and the exit statuses, both without looking for a mixer; `sixtydump` names what is wrong with its arguments (an unknown option, or `--image` or `--save-table` without a file).
+- `CREDITS.md` names the project's contributors and testers. The README links to it, the installer's last page thanks them by name, and the test report forms say that whoever sends one is added unless they'd rather not be.
 - The Sixty Control Panel's About box shows the app's version and links to the project's page on GitHub.
 - The Sixty Control Panel says when the Mac missed input from the mixer, how often since it was connected and when last, with what to try. It says it instead of the input dropouts each loss also causes, as a longer input safety offset doesn't help. `sixtypanel status` shows it ("Input Lost"), the status carries it (`in_lost`, `in_lost_at`), and the test kit records it with the input dropouts of its 30 s glitch test (LAT-02).
 - `sixtypanel stream [seconds] [pair]`, as the SL drivers' panels have it: it plays silence, or a quiet tone (440 Hz, -30 dBFS) on one USB playback pair (1 is channels 1-2), and prints each input pair's peak every second by the model's names for them ("   1 s  inputs (dBFS):  Deck 1 In -20.0  ...  Record In silent"); it stops and says so if the mixer goes away (exit status 3). `sixtypanel --help` gives it and the exit statuses.

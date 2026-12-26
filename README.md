@@ -281,6 +281,7 @@ Para trabajar en el código: [CONTRIBUTING.md][contributing] (en inglés).
 - The SL drivers this project builds on: original idea and project by **pepelee (PPLEE)**
   ([@pepeleedj][pepelee]), with the audio engine and CoreAudio architecture by **Ben XO**
   ([@ben-xo][benxo-github]; Instagram [@benxo][benxo]).
+- Contributors and testers: [CREDITS.md][credits].
 - Licence: [GPL-3.0-or-later][license], as the SL drivers.
 - Rane, Serato and the mixers' names are their owners' trademarks. This project is not affiliated
   with Rane or Serato, and it contains no Rane firmware or software.
@@ -290,6 +291,7 @@ En español:
 - Los drivers SL en los que se basa este proyecto: idea y proyecto original de **pepelee (PPLEE)**
   ([@pepeleedj][pepelee]), con el motor de audio y la arquitectura CoreAudio de **Ben XO**
   ([@ben-xo][benxo-github]; Instagram [@benxo][benxo]).
+- Colaboradores y testers: [CREDITS.md][credits].
 - Licencia: [GPL-3.0-or-later][license], como los drivers SL.
 - Rane, Serato y los nombres de los mezcladores son marcas de sus dueños. Este proyecto no está
   afiliado a Rane ni a Serato, y no contiene firmware ni software de Rane.
@@ -305,6 +307,7 @@ En español:
 [new-issue]: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose
 [issues]: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues
 [contributing]: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/CONTRIBUTING.md
+[credits]: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/CREDITS.md
 [pepelee]: https://www.instagram.com/pepeleedj/
 [benxo-github]: https://github.com/ben-xo
 [benxo]: https://www.instagram.com/benxo/

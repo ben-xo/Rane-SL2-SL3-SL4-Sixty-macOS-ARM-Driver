@@ -170,7 +170,8 @@ either.
 - Each fact is tagged [measured], with the test configuration: the model, firmware, macOS, Apple silicon
   or Intel, the USB port and hub depth, and the driver build. Never the tester's name, handle, or
   anything about their setup beyond that. This is the rule the SL drivers already follow.
-- Each change cites the issue number. Testers are credited by GitHub handle only if they ask to be.
+- Each change cites the issue number. Testers are credited by GitHub name in
+  `CREDITS.md`, unless they say they'd rather not be (`docs/MAINTAINING.md`, section 9).
 - `tools/kit/ingest.py` reads a results zip and lists each answer with its "Used in" places and a draft of
   its tag (section 8); the maintainer makes each change by hand.
 - The firmware each report's mixer runs goes in `docs/TESTING-STATUS.md`, "Firmware seen in test reports".
@@ -186,8 +187,10 @@ the whole script) as pass / fail / didn't try, and asks for:
   instead, or it didn't end);
 - one file, required: the one the kit's last lines named, its results zip (which holds the diagnostic) or, if it
   couldn't test the mixer, the diagnostic it saved (section 8); with a box ticked to say they have read it, and
-  another, required, to say the results are from a real mixer, not the simulator (`docs/SIMULATOR.md`);
-- whether the tester wants to be credited by GitHub handle.
+  another, required, to say the results are from a real mixer, not the simulator (`docs/SIMULATOR.md`).
+
+Each form starts by saying that the tester's GitHub name goes in the project's credits, unless they say in the report
+that they'd rather not be listed.
 
 Each form gives its issue labels. GitHub leaves off, without saying so, a label that doesn't exist in the repository
 [read: GitHub's issue template docs], so a new form's labels are made there first.
@@ -271,7 +274,8 @@ button but "Abrir igualmente". `README.md` ("Install", step 3, and "Instalar") a
 4. **Debug builds:** always the release build and the diagnostic; a debug build only when a maintainer asks
    for one. The kit never asks, so the questions that need one stay open.
 5. **First version:** the first pre-release is `0.1.0`.
-6. **Credits:** by GitHub handle, only on request (the forms have a box for it).
+6. **Credits** (a later decision): by GitHub name, in `CREDITS.md`, unless the tester says they'd rather not be listed
+   (the forms say so).
 
 ## 8. The test kit
 
