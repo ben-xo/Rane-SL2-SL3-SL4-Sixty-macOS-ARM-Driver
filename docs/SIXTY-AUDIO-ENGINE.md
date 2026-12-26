@@ -7,79 +7,6 @@ design they share: the deep-scheduled late-write playback, the early-read captur
 page-aligned transaction lists. What macOS does with any box (the HAL's timeline, completion latency, the platform
 facts) is in `docs/PLATFORM.md`. This doc gives only what differs, and this driver's own bug catalogue.
 
-The engine's sections that are the same in the four Rane drivers are files in `plugin/engine/`, which
-`plugin/SixtyDevice.m` includes where each belongs (`tools/shared.txt` lists them):
-
-- `capture-progress.inc.m`: the capture completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`);
-- `clock.inc.m`: the timeline clock (`clk_*`);
-- `clock-track.inc.m`: following the mixer's clock (`clk_first_capture`, `clk_track`);
-- `frame-clock.inc.m`: the USB frame clock (`dp_ref_*`);
-- `hid-rules.inc.m`: how the driver reads the HID IN pipe: a refusal is 0xFD to 0xFF (`reply_refused`); the awaited
-  reply is its command or a refusal with its tag, or a rejection while an EEPROM write (0x02) is awaited
-  (`reply_is_awaited`; the mixers have no EEPROM write, so only a client's 0x02); and a report that isn't is the
-  mixer's own when its tag bytes [1..3] are 1C C5 00 or zero (`report_is_boxs`), else a reply that came too late;
-- `hw-status.inc.m`: what the driver reads from a mixer it has just opened: the version first (`hw_read_version`:
-  0x01), then `refresh_hw_status`: the USB link (0x0a), the serial string, the USB ports (0x45: `port_a` this Mac's,
-  1 = A or 2 = B; `port_b` the other computer's, or 0), and the reports turned on (0x36, `reports_on`), followed in
-  the driver by the Sixty's own part of it (`box_read_state`: nothing, as the driver asks a mixer for no state dump,
-  `STATE_BY_DUMP 0`); whether the version is a loader's is the box table's (`version_is_loader`: never); and the
-  other USB port's reports, which `hid_report` hands to `port_report`: a computer there going (0x46) or coming (0x49,
-  [5] its port's index) sets `port_b`, and a packet from it (0x43) is passed on, each to clients;
-  `other_computer_here` asks whether one is there, and `other_computer_left`, called when it goes, does nothing here
-  (c.f. the SL 4, which then puts its decks back on thru);
-- `lifecycle.inc.m`: the mixer arriving and leaving, the settle check after connecting and after a wake, and setting
-  the device up again for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`,
-  `on_power`, `relist_device`), and watching for it (`start_hotplug_monitor`, `start_power_monitor`, and the start's
-  device log, `usb_log_visible`, which ends ", in its loader" for a mixer in its firmware updater), followed in the driver by the Sixty's own part of it (`box_arrivals_held`,
-  `box_before_open`, `box_connected`, `box_leaving`, `box_left`, and `settle_box`, which turns the reports on again and
-  then asks who is on the USB ports, `ports_ask`). A removal knows the device the driver has open by its registry entry
-  ID (`g_dev_regid`, set when the device is opened and cleared when it closes), which a terminated service still has,
-  so it needs no lock. A box attached but not running its firmware is one state in the shared code: listed in boot
-  mode, never routed, settle-checked or streamed from. It is recognised from USB before the box is opened (`svc_kind`
-  answers `SVC_LOADER`), or from its version once it is open (`g_loader_open`, for a box whose loader enumerates like
-  its firmware). A Sixty-series mixer has only the first: its firmware updater (bcdDevice 0x9900) is never opened, so
-  `g_loader_open` stays false;
-- `models.inc.m`: the box table, a row per model (`BoxModel`: the product ID and name, the loader's and the firmware's
-  bcdDevice, the loader's log line), and what the driver works out from a USB device with it: which model it is
-  (`svc_model`), what it is to the driver (`svc_kind`), the log's name for it (`svc_name`, `note_other_device`,
-  `note_bootloader_device`), the USB matching (`usb_match_pid`: -1, every USB device, as the four models' product IDs
-  can't share one matching dictionary), whether the open box runs a loader (`version_is_loader`), and the model driven
-  (`box_model`, `box_adopt`). The rows are `plugin/SixtyModels.h`'s, in its order: each takes that row's product ID and
-  name and points at the row itself (`MODEL_EXTRA`: `rane`), which holds every other fact; the firmware updater is
-  bcdDevice 0x9900 and the firmware 0x0100. `sixty_model()` is the driven row's `rane`, and the status gives its
-  product ID and channel counts as it is read;
-- `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`);
-- `rate.inc.m`: the device's sample rate and the box's, made to agree, under one of three modes. The mixers have one
-  rate and no command for it (`RATE_FIXED 1`): nothing writes `g_sr` (const, 48 kHz), so the hot paths read a
-  constant; `rate_at_connect`, `rate_at_stream_start` and the settle check's `rate_reconcile` do nothing, so nothing is
-  sent to the mixer and nothing opens it; `request_sample_rate` takes 48 kHz and refuses any other rate, with a log
-  line; and `config_change`, the HAL's configuration change, takes only the debug build's safety-offset trial, which
-  `relist_other_way` asks for when `dbg_cfg_safety` is set (0xF2 on the SL drivers; no debug command sets it here, so a
-  new input safety offset always takes the device out of the list);
-- `usb-close.inc.m`: closing the mixer and telling the HAL the device list changed (`usb_release_hid` to
-  `notify_device_list_changed`), the search for the mixer to open (`find_box_service`: the first device `svc_kind`
-  calls the mixer running its firmware), and the one USB matching the hot-plug notifications, the scan of what is
-  attached, that search and the rescans use (`usb_matching`), followed in the driver by the Sixty's own
-  part of it (`box_stand_in`). A mixer running its firmware is
-  listed (in the plug-in's device list, owned objects and UID lookup) once its first open has settled: once
-  `connect_box` has opened it, or tried every time and failed (it is still listed, and its status says it isn't
-  connected), so the HAL sets the device up with what the open learnt, such as the controller's input safety offset;
-  `hal_sync` tells the HAL whenever the listing differs from what it was last told (`g_hal_listed`, noted in
-  `notify_device_list_changed`). A mixer in its firmware updater is listed from its arrival, and the simulator while it
-  stands in for a mixer. The driver tells the HAL of new reports (`'sixq'`), of the mixer opening or closing or its
-  boot mode changing (`'sixs'`), and of a client's change to the MIDI settings (`'sixc'`, the driver's settings
-  property: `PROP_SETTINGS`, `PROP_NOTIFY_SETTINGS`) only while `g_hal_listed` (`prop_notify`); changes made before
-  the HAL is told share one call, so a `'sixc'` listener reads the block's set counts to see each write.
-
-The status (`'sixs'`) is the four drivers' one packet too, `RaneStatusPacket` (`plugin/RaneStatus.h`): the fields
-every driver has where the SL 2's are, then, from byte 136, the shared layout's mark (`status_layout`,
-`RANE_STATUS_LAYOUT`), the box's own rate (`box_rate`: 48000, the mixers' only one), the model's product ID
-(`model_pid`), whether the simulator stands in (`simulated`), and the USB registry entry ID of the device the driver
-has open (`dev_regid`, 0 for none). A client reads those only in a packet that long with that mark (the MIDI driver
-checks both). On the mixers `phono`, `thru`, `ext_power` and `overload` stay 0, and the model's channel counts come
-from the model table (`plugin/SixtyModels.h`); `simulated` is `RANE_SIMULATED`, or `RANE_SIMULATED_REPLAY` for a
-replay. The MIDI settings (`'sixc'`) are the Sixty's own, in `plugin/SixtyMidiSettings.h`.
-
 Facts are marked [read] (from Rane's drivers, Api frameworks or firmware, or Serato DJ Pro 2.5.5, with the binary
 and address), [measured] (with the report and its test configuration), [inferred] or [unknown]. What has been
 measured on a mixer is in `PLAN.md`, "Measured so far". Firmware addresses are in the images inside Rane's
@@ -98,6 +25,112 @@ measured on a mixer is in `PLAN.md`, "Measured so far". Firmware addresses are i
 | Clock domain | `'RAN6'`, so a mixer and an SL box on one Mac aren't taken for one clock | bug catalogue entry 1 |
 | Early-read fill template | one constant signalling NaN, `0xFFA5A5A5`, in every 4-byte slot, compared byte by byte (c.f. the SL 2's `0xFF` low-byte mark) | "Capture samples" below; the comment at "Early read" in the code |
 | Unsolicited reports | `'sixq'` has listeners: the MIDI driver and the Api frameworks, told when reports arrive by the engine's `prop_notify` (shared with the SL drivers; it tells of `'sixs'` too, which the Api frameworks also listen to): one notification per burst, sent from a queue of its own, never the USB queue | the MIDI driver passes the mixer's controls on as they move (`PLAN.md`, section 6); the Api frameworks poll nothing (`tools/RaneApiCore.inc.m`) |
+
+## Design
+
+The engine's sections that are the same in the four Rane drivers are files in `plugin/engine/`, which
+`plugin/SixtyDevice.m` includes where each belongs (`tools/shared.txt` lists them). Each is under its section below,
+numbered as in the other drivers' engine docs. How the shared design works, and why, is in the SL 4's engine doc and,
+for what the SL 4 has unchanged, the SL 2's.
+
+### 1. Timeline clock (`clk_*`)
+
+- `clock.inc.m`: the timeline clock (`clk_*`).
+- `clock-track.inc.m`: following the mixer's clock (`clk_first_capture`, `clk_track`).
+
+### 2. Capture
+
+- `capture-progress.inc.m`: the capture completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`).
+
+The samples are in "Capture samples", below.
+
+### 3. Playback: deep schedule with late writes (`dp_*`)
+
+- `frame-clock.inc.m`: the USB frame clock (`dp_ref_*`).
+- `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`).
+
+### 4. Reported properties
+
+The latency figures are the SL 4's; `docs/OPEN-QUESTIONS.md`, LAT-01, has the round trip measured on a mixer. The
+channels' names are in "Channel names are Serato's, not the panel's", below.
+
+### 5. Sample-rate changes
+
+- `rate.inc.m`: the device's sample rate and the box's, made to agree, under one of three modes. The mixers have one
+  rate and no command for it (`RATE_FIXED 1`): nothing writes `g_sr` (const, 48 kHz), so the hot paths read a
+  constant; `rate_at_connect`, `rate_at_stream_start` and the settle check's `rate_reconcile` do nothing, so nothing is
+  sent to the mixer and nothing opens it; `request_sample_rate` takes 48 kHz and refuses any other rate, with a log
+  line; and `config_change`, the HAL's configuration change, takes only the debug build's safety-offset trial, which
+  `relist_other_way` asks for when `dbg_cfg_safety` is set (0xF2 on the SL drivers; no debug command sets it here, so a
+  new input safety offset always takes the device out of the list).
+
+### 6. Connect, disconnect and status
+
+- `models.inc.m`: the box table, a row per model (`BoxModel`: the product ID and name, the loader's and the firmware's
+  bcdDevice, the loader's log line), and what the driver works out from a USB device with it: which model it is
+  (`svc_model`), what it is to the driver (`svc_kind`), the log's name for it (`svc_name`, `note_other_device`,
+  `note_bootloader_device`), the USB matching (`usb_match_pid`: -1, every USB device, as the four models' product IDs
+  can't share one matching dictionary), whether the open box runs a loader (`version_is_loader`), and the model driven
+  (`box_model`, `box_adopt`). The rows are `plugin/SixtyModels.h`'s, in its order: each takes that row's product ID and
+  name and points at the row itself (`MODEL_EXTRA`: `rane`), which holds every other fact; the firmware updater is
+  bcdDevice 0x9900 and the firmware 0x0100. `sixty_model()` is the driven row's `rane`, and the status gives its
+  product ID and channel counts as it is read.
+- `hw-status.inc.m`: what the driver reads from a mixer it has just opened: the version first (`hw_read_version`:
+  0x01), then `refresh_hw_status`: the USB link (0x0a), the serial string, the USB ports (0x45: `port_a` this Mac's,
+  1 = A or 2 = B; `port_b` the other computer's, or 0), and the reports turned on (0x36, `reports_on`), followed in
+  the driver by the Sixty's own part of it (`box_read_state`: nothing, as the driver asks a mixer for no state dump,
+  `STATE_BY_DUMP 0`); whether the version is a loader's is the box table's (`version_is_loader`: never); and the
+  other USB port's reports, which `hid_report` hands to `port_report`: a computer there going (0x46) or coming (0x49,
+  [5] its port's index) sets `port_b`, and a packet from it (0x43) is passed on, each to clients;
+  `other_computer_here` asks whether one is there, and `other_computer_left`, called when it goes, does nothing here
+  (c.f. the SL 4, which then puts its decks back on thru).
+- `lifecycle.inc.m`: the mixer arriving and leaving, the settle check after connecting and after a wake, and setting
+  the device up again for a new input safety offset (`connect_box`, `on_usb_added`, `on_usb_removed`, `settle_check`,
+  `on_power`, `relist_device`), and watching for it (`start_hotplug_monitor`, `start_power_monitor`, and the start's
+  device log, `usb_log_visible`, which ends ", in its loader" for a mixer in its firmware updater), followed in the driver by the Sixty's own part of it (`box_arrivals_held`,
+  `box_before_open`, `box_connected`, `box_leaving`, `box_left`, and `settle_box`, which turns the reports on again and
+  then asks who is on the USB ports, `ports_ask`). A removal knows the device the driver has open by its registry entry
+  ID (`g_dev_regid`, set when the device is opened and cleared when it closes), which a terminated service still has,
+  so it needs no lock. A box attached but not running its firmware is one state in the shared code: listed in boot
+  mode, never routed, settle-checked or streamed from. It is recognised from USB before the box is opened (`svc_kind`
+  answers `SVC_LOADER`), or from its version once it is open (`g_loader_open`, for a box whose loader enumerates like
+  its firmware). A Sixty-series mixer has only the first: its firmware updater (bcdDevice 0x9900) is never opened, so
+  `g_loader_open` stays false.
+- `usb-close.inc.m`: closing the mixer and telling the HAL the device list changed (`usb_release_hid` to
+  `notify_device_list_changed`), the search for the mixer to open (`find_box_service`: the first device `svc_kind`
+  calls the mixer running its firmware), and the one USB matching the hot-plug notifications, the scan of what is
+  attached, that search and the rescans use (`usb_matching`), followed in the driver by the Sixty's own
+  part of it (`box_stand_in`). A mixer running its firmware is
+  listed (in the plug-in's device list, owned objects and UID lookup) once its first open has settled: once
+  `connect_box` has opened it, or tried every time and failed (it is still listed, and its status says it isn't
+  connected), so the HAL sets the device up with what the open learnt, such as the controller's input safety offset;
+  `hal_sync` tells the HAL whenever the listing differs from what it was last told (`g_hal_listed`, noted in
+  `notify_device_list_changed`). A mixer in its firmware updater is listed from its arrival, and the simulator while it
+  stands in for a mixer. The driver tells the HAL of new reports (`'sixq'`), of the mixer opening or closing or its
+  boot mode changing (`'sixs'`), and of a client's change to the MIDI settings (`'sixc'`, the driver's settings
+  property: `PROP_SETTINGS`, `PROP_NOTIFY_SETTINGS`) only while `g_hal_listed` (`prop_notify`); changes made before
+  the HAL is told share one call, so a `'sixc'` listener reads the block's set counts to see each write.
+
+### 7. The HID path for clients (`sixh`, `sixs`, `sixq`, `sixm`, `sixi`, `sixc`)
+
+- `hid-rules.inc.m`: how the driver reads the HID IN pipe: a refusal is 0xFD to 0xFF (`reply_refused`); the awaited
+  reply is its command or a refusal with its tag, or a rejection while an EEPROM write (0x02) is awaited
+  (`reply_is_awaited`; the mixers have no EEPROM write, so only a client's 0x02); and a report that isn't is the
+  mixer's own when its tag bytes [1..3] are 1C C5 00 or zero (`report_is_boxs`), else a reply that came too late.
+
+The status (`'sixs'`) is the four drivers' one packet, `RaneStatusPacket` (`plugin/RaneStatus.h`): the fields
+every driver has where the SL 2's are, then, from byte 136, the shared layout's mark (`status_layout`,
+`RANE_STATUS_LAYOUT`), the box's own rate (`box_rate`: 48000, the mixers' only one), the model's product ID
+(`model_pid`), whether the simulator stands in (`simulated`), and the USB registry entry ID of the device the driver
+has open (`dev_regid`, 0 for none). A client reads those only in a packet that long with that mark (the MIDI driver
+checks both). On the mixers `phono`, `thru`, `ext_power` and `overload` stay 0, and the model's channel counts come
+from the model table (`plugin/SixtyModels.h`); `simulated` is `RANE_SIMULATED`, or `RANE_SIMULATED_REPLAY` for a
+replay. The MIDI settings (`'sixc'`) are the Sixty's own, in `plugin/SixtyMidiSettings.h`.
+
+### 8. The Api frameworks (`tools/SixtyApi.m`)
+
+One source for the three frameworks, on the core that every Rane Api shares, `tools/RaneApiCore.inc.m`. What Serato DJ
+Pro 2.5.5 needs of them is in `PLAN.md`, section 5.
 
 ## Channel names are Serato's, not the panel's
 
