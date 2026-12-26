@@ -423,34 +423,23 @@ Which tests each kind of change needs:
   monitor, moving the mixer's controls.
 - Client changes: `sixtyapitest 61|62|68` (both slices: `arch -x86_64` for the one Serato loads), and Serato DJ
   Pro 2.5.5 where possible, which loads the model's Api framework (or, for the Sixty-Four, connects over MIDI).
-- **Physical test steps respect the tester's time** (review lens 36; `docs/TEST-DESIGN.md`). Run every automatic
-  part first, and call the person only when the physical part begins. There is no up-front list and no Enter
-  gate: the first physical step's own wait is the gate (`HWTEST_GATE_WAIT`, `SIXTYKIT_GATE_WAIT`, 900 s), and
-  if nobody does it, every step for the person is skipped, not failed, with that reason. Nothing that needs a
-  person to move waits less than 300 s; a typed answer waits without limit. A step nobody does is SKIP, not
-  FAIL; an unplug or a replug is seen in the USB registry, without the driver, so only what the driver does
-  with it can fail. `make hwtest` and the test kit work this way (`docs/COMMUNITY-TESTING.md`, section 8).
-- **Every control, switch and port a prompt names is named by the text printed on the mixer** (review lens 36,
-  Ben, 2026-12-03), from Rane's manuals, never by this project's own names or Serato's endpoint names: the
-  test kit builds its prompts from the panel data in `tools/sim/simdata.json`, each label with its page, and a
-  label no drawing shows is given as the manual names it, marked unconfirmed, "(labelled 'PHONES'?)", and the
-  tester's reading of it is recorded (`docs/OPEN-QUESTIONS.md`, PANEL).
-- **The shared prompt format** (`docs/TEST-DESIGN.md`, goals 5 and 6), the same in the test kit and every
-  `hwtest` of the four drivers, as the SL 2's reference (its `190876d`) gives it. Every instruction that waits
-  on a person is two lines from one printf, each newline-terminated and flushed at once, before the tool
-  blocks on input or on a condition: the instruction first, then what it waits for and its step id:
-
-  ```text
-  >>> Unplug the SIXTY-EIGHT's USB cable.
-      (waits up to 300 s for the change; phys.replug.idle.unplug)
-  ```
-
-  The test kit's typed answers end their instruction with the keys to press, and their second line is
-  `    (waits for your answer; <id>)`. `<id>` is the step's stable key (`[a-z0-9._-]+`). The instruction is in
-  the tester's language (English or Spanish, `docs/LOCALISATION.md`); the second line is never translated,
-  so one pattern finds every prompt in any language. Nothing else starts a line with `>>>`.
-  `tools/check-package.sh` (check 11) checks hwtest's prompts, and `make kittest` the kit's, in every
-  simulated model's run; each check is first seen to fail on broken copies.
+- **A step that needs a person, and its prompt, follow `docs/TEST-DESIGN.md`**: goals 2, 3 and 7 for the person's time,
+  5 and 6 for the prompt (review lens 36). `make hwtest` and the test kit work this way (`docs/COMMUNITY-TESTING.md`,
+  section 8). Beyond those goals, here:
+  - The first physical step waits 900 s (`HWTEST_GATE_WAIT`, `SIXTYKIT_GATE_WAIT`), and a typed answer waits without
+    limit. An unplug or a replug is seen in the USB registry, without the driver, so only what the driver does with it
+    can fail.
+  - The printed text that names a control, switch or port comes from Rane's manuals, never from this project's own names
+    or Serato's endpoint names (Ben, 2026-12-03): the test kit builds its prompts from the panel data in
+    `tools/sim/simdata.json`, each label with its page, and a label no drawing shows is given as the manual names it,
+    marked unconfirmed, "(labelled 'PHONES'?)", and the tester's reading of it is recorded (`docs/OPEN-QUESTIONS.md`,
+    PANEL).
+  - A prompt's two lines come from one printf, before the tool blocks on input or on a condition. `<id>` is the step's
+    stable key (`[a-z0-9._-]+`). The instruction is in the tester's language (English or Spanish,
+    `docs/LOCALISATION.md`), and as the second line is never translated, one pattern finds every prompt in any language.
+    Nothing else starts a line with `>>>`.
+  - `tools/check-package.sh` (check 11) checks hwtest's prompts, and `make kittest` the kit's, in every simulated
+    model's run; each check is first seen to fail on broken copies.
 <!-- } -->
 - **Ask for a box run only when it proves something, and say what:** what changed since the last passing run,
   and what this run shows. Don't test again what a change can't affect, and don't test a build nobody is
