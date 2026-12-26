@@ -131,7 +131,7 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
 - **`steps`**: every step, in the order a run takes them (`docs/COMMUNITY-TESTING.md`, section 8), `done`,
   `failed`, `not-run` (also a step skipped because nobody was at the mixer or the driver had no device for it, and
   every step after a safety stop but the diagnostic) or `not-applicable` (to the model), and
-  how long it took. `section` is its section of the test script (`docs/COMMUNITY-TESTING.md`, section 1).
+  how long it took. `section` is its section of the test script (`docs/COMMUNITY-TESTING.md`, section 8).
 - **`files`**: every file in the folder, as the zip holds them.
 - **`run_seconds`**: the whole run, from its start to its results, a break between sessions included (a run
   carried on after a safety stop). **`at_box_seconds`**: the steps for the tester (the guided steps of "1. At
