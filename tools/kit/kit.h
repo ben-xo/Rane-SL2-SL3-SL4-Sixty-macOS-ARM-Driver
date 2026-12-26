@@ -75,7 +75,7 @@ const KitModelName *kit_model_for_pid(const KitBox *b, uint16_t pid);
 NSString *kit_models_text(const KitBox *b, KitModels m);
 
 /* ---- The mixer's own words (labels.m): every control a prompt names, by the text printed on the model's panel
-   (tools/sim/simdata.json's panel; review lens 36) ---- */
+   (tools/sim/simdata.json's panel; docs/TEST-DESIGN.md, goal 5) ---- */
 
 /* A prompt's template with each {placeholder} filled for the model (labels.m lists them): ch is the channel a {ch...}
    means (1 = the leftmost), port the USB port this Mac is on (1 = A, 2 = B, 0 = not known); es the language. */
@@ -131,7 +131,7 @@ typedef enum {
 } KitAskKind;
 
 /* How long a prompt that waits on a condition gives the tester: at least KIT_WAIT_PERSON for anything a person
-   walks over to do, at the mixer or the Mac (review lens 36); KIT_WAIT_FETCH for an optional step that may
+   walks over to do, at the mixer or the Mac (docs/TEST-DESIGN.md, goal 7); KIT_WAIT_FETCH for an optional step that may
    mean fetching another device (a hub, a second computer or mixer, an SL box). A typed answer waits without
    limit. */
 #define KIT_WAIT_PERSON 300.0
@@ -419,8 +419,9 @@ void kit_say_no_answer(double limit);
 - (void)reopenMidi;
 @end
 
-/* Every program the kit starts, in either backend or in kit.m, goes through here (review lens 40: no flasher runs,
-   in any form): it is recorded first, before it starts, in the results' captures/programs.txt (its path, its
+/* Every program the kit starts, in either backend or in kit.m, goes through here (AGENTS.md, "Safety first": no
+   flasher runs, in any form):
+   it is recorded first, before it starts, in the results' captures/programs.txt (its path, its
    arguments as a JSON array, scrubbed), which make kittest reads; then run, in cwd (nil: the kit's). Returns
    what it printed, or nil if it couldn't start or exited non-zero. */
 NSString *kit_run_program(NSString *path, NSArray<NSString *> *args, NSString *cwd);
@@ -449,7 +450,7 @@ typedef struct {
     KitModels models;    /* the models it applies to */
     const char *reason;  /* why it isn't asked (unsafe and none, and special with no step) */
 } KitQuestion;
-/* The phases of a run, in the order they run (review lens 36: every automatic part first, then the tester's
+/* The phases of a run, in the order they run (docs/TEST-DESIGN.md, goal 2: every automatic part first, then the tester's
    steps, grouped by where the tester is). No gate: each guided group's first prompt is its gate. */
 typedef enum {
     KitPhaseStart,       /* at the Mac, as the run starts: nothing else may use the box */

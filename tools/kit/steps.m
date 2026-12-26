@@ -2254,7 +2254,7 @@ static void step_reinstall(KitRun *k) {
 
 /* FMT-03 from the driver's log, over every capture stream of the run. The driver checks in every build that the
    mixer's capture samples are finite, and at each stream's stop, only if any weren't, logs one error line
-   (review lens 39; cap_log_assumptions in plugin/SixtyDevice.m):
+   (cap_log_assumptions in plugin/SixtyDevice.m):
        capture: assumption broken: <n> of <m> samples were NaN or infinite (replaced with silence)
    Every stream captures [read: the driver streams both ways at once], so each such line gives a stream's n and m,
    and no line across the run's streams means none had a non-finite sample. The log covers the run when it shows a

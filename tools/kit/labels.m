@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * labels.m — the kit's prompts in the mixer's own words (review lens 36: a tester is told every control by the text
- * printed on the mixer). Each prompt is a template; each {placeholder} in it becomes a control as the panel data
+ * labels.m — the kit's prompts in the mixer's own words (docs/TEST-DESIGN.md, goal 5: a tester is told every
+ * control by the text printed on the mixer). Each prompt is a template; each {placeholder} in it becomes a control as the panel data
  * gives it (tools/sim/simdata.json's panel, read through simdata.h): its printed label, quoted exactly and never
  * translated, with what tells it apart (its channel by place and label, the section it is in, what is printed beside
  * an unlabelled one). So a correction to a label is one edit in the data, and kittest checks every quoted label a

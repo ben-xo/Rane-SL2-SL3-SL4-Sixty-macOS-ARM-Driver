@@ -431,7 +431,7 @@ Which tests each kind of change needs:
 - Client changes: `sixtyapitest 61|62|68` (both slices: `arch -x86_64` for the one Serato loads), and Serato DJ
   Pro 2.5.5 where possible, which loads the model's Api framework (or, for the Sixty-Four, connects over MIDI).
 - **A step that needs a person, and its prompt, follow `docs/TEST-DESIGN.md`**: goals 2, 3 and 7 for the person's time,
-  5 and 6 for the prompt (review lens 36). `make hwtest` and the test kit work this way (`docs/COMMUNITY-TESTING.md`,
+  5 and 6 for the prompt. `make hwtest` and the test kit work this way (`docs/COMMUNITY-TESTING.md`,
   section 8). Beyond those goals, here:
   - The first physical step waits 900 s (`HWTEST_GATE_WAIT`, `SIXTYKIT_GATE_WAIT`), and a typed answer waits without
     limit. An unplug or a replug is seen in the USB registry, without the driver, so only what the driver does with it

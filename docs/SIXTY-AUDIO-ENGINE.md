@@ -724,8 +724,8 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    first open has settled (`g_box_settled`): when `connect_box` opened it, or after its last try. `hal_sync` tells the HAL
    whenever the listing differs from what it was last told (`g_hal_listed`, noted in `notify_device_list_changed` before the HAL
    is told; the `device_list_changing` hook, which did nothing on the Sixty, goes). A mixer in its firmware updater is listed at
-   arrival, and the simulator while it stands in for a mixer (`box_stand_in`), as before. Ben's decision 2 of the lifecycle
-   design (12-23, C3). Test: `make faulttest`: a try that fails with one left tells the HAL nothing and lists nothing; the next,
+   arrival, and the simulator while it stands in for a mixer (`box_stand_in`), as before.
+   Test: `make faulttest`: a try that fails with one left tells the HAL nothing and lists nothing; the next,
    which opens the mixer, lists it and tells the HAL once; a last try that fails lists it once too (on the code before, no
    notification: the arrival sent it); `make simtest` and `make sixstest` see the simulator's device listed. From the SL 2's
    `e80323b` (its entry 114). Not yet shown on a Sixty-series mixer.
@@ -735,7 +735,8 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    then, and [inferred: as for its IsAlive, `notify_device_list_changed`] logs "the object is not valid" for it. Cause:
    `unsol_notify` sent whenever a report was queued. Fix: it sends only while the HAL has been told the device is listed
    (`g_hal_listed`, shared since entry 33). No client listens to the device then, and the MIDI driver drops what was queued
-   before it takes the device, so no MIDI is lost. The Sixty's part of the lifecycle design's C10. Test: `make faulttest`: a
+   before it takes the device, so no MIDI is lost. Found by the four drivers' lifecycle comparison.
+   Test: `make faulttest`: a
    report before the device is added, and one while it is set up again, tell the HAL nothing; one once it is listed, and once
    it is back, tell it once each (on the code before, once each time); `make midipushtest` (the push's latency, with the device
    listed) PASS. Not yet shown on a Sixty-series mixer.
@@ -748,7 +749,7 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    while a device is open (`g_dev_regid`) sends nothing and waits; the old device's removal opens the new one as a new
    connection (`connection_begin`, which the arrival uses too: the early read and the input losses judged afresh, and a new
    `g_conn_gen`) and, if clients were streaming, sets the device up again (`relist_device`), so the HAL tells them and they
-   start again. Ben's decision 4 of the lifecycle design (12-23, C8). Test: `make faulttest`: with a stand-in mixer open, a new
+   start again. Test: `make faulttest`: with a stand-in mixer open, a new
    device's arrival sends nothing and starts no connection (on the code before, it started one); the stand-in's services now
    read as a Sixty-Four running its firmware. The removal's half needs a device still attached, which the stand-in can't
    report: on a mixer, restart it while streaming (`docs/TO-TEST.md`). From the SL 2's `8ae8028` (its entry 115). Not yet shown on a Sixty-series
@@ -759,7 +760,8 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    it needed until the next idle second. Cause: `g_hal_safety_us`, the offset the HAL last read, was kept across the device
    leaving the list. Fix: `notify_device_list_changed` forgets it (-1: not read) when it tells the HAL the device has left the
    list (shared, in `plugin/engine/usb-close.inc.m`); the HAL reads it again when it sets the device up. The simulator going
-   off forgets it too. Lifecycle design C11. Test: `make faulttest`: after an unplug the offset read is forgotten, and the
+   off forgets it too. Found by the four drivers' lifecycle comparison (the same code in all four).
+   Test: `make faulttest`: after an unplug the offset read is forgotten, and the
    relist check after it does nothing (on the code before, the old read was kept). From the SL 2's `2416423` (its entry 116).
    Not yet shown on a Sixty-series mixer.
 37. **A mixer arriving with its firmware cleared boot mode while another, in its firmware updater, was still attached.** Symptom:
@@ -769,7 +771,8 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    boot mode as it is (shared, in `plugin/engine/lifecycle.inc.m`); each removal works it out again from what is still
    attached (`scan_attached`). The status then says boot mode whichever of the two arrived first, as it already did when the
    updater's arrived second, and the MIDI driver, which takes no mixer in boot mode, waits for the updater's to go either way.
-   Lifecycle design C9. Test: `make faulttest`: with boot mode on, a mixer with firmware arriving leaves it on (on the code
+   Found by the four drivers' lifecycle comparison (the same code in all four). Test: `make faulttest`: with boot
+   mode on, a mixer with firmware arriving leaves it on (on the code
    before, FAIL). From the SL 2's `bdf3f11` (its entry 117). Not yet shown on a Sixty-series mixer.
 38. **A mixer of the model in use with an unexpected bcdDevice was listed as a mixer that never opened.** Symptom: [read; no
    case seen on a mixer] a mixer of the model in use with a bcdDevice other than 0x0100 (its firmware) or 0x9900 (its
@@ -780,7 +783,8 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    or none, `SVC_UNKNOWN`, a kind of its own, left alone and logged at its arrival; another model of the table is another
    model, as before; a device that isn't in the model table (an SL box or any other Rane device beside the mixer, which
    the Sixty's class-only matching also delivers) is `SVC_NONE`, left alone and not logged. The arrival, the scan and the
-   open (`find_box_service`, now shared, in `plugin/engine/usb-close.inc.m`) all use it. Lifecycle design C2. Test: `make
+   open (`find_box_service`, now shared, in `plugin/engine/usb-close.inc.m`) all use it.
+   Found by the four drivers' lifecycle comparison (the SL 2's, the SL 4's and the Sixty-series'). Test: `make
    faulttest`: 0x0100 is the firmware, 0x9900 the updater, 0x1234 and none are `SVC_UNKNOWN`, a Sixty-Eight is another
    model and an SL 2 (1cc5:0013) is nothing; an arrival of a mixer with 0x1234 is logged once and left alone (on the code
    before, it was listed), and an SL 2's is left alone and not logged (with the shared arrival's first form, which logged

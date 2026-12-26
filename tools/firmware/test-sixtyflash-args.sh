@@ -1,7 +1,7 @@
 #!/bin/bash
 # test-sixtyflash-args.sh: sixtyflash's argument rules, tested on a build that stops once the arguments are
 # parsed (-DARMFLASH_ARGS_ONLY), so no image is read and no device is looked for: safe with a mixer or any
-# other box attached (review lens 40). Run by `make flashargstest`.
+# other box attached (docs/TEST-DESIGN.md, goal 4). Run by `make flashargstest`.
 # - No action, two actions, --force with anything but --update, --yes with --check or --backup-only, an
 #   IMAGE without --check, and unknown arguments: a usage error (exit 2) that names the actions, before
 #   anything else.

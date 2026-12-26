@@ -19,7 +19,7 @@
  *     short (Early read in plugin/SixtyDevice.m: [inferred impossible] from the mixer);
  *   - non-finite samples are counted (g_cap_nonfinite of g_cap_samples, as cap_complete adds them up), and at
  *     stream stop exactly one error line gives the counts in the drivers' shared template; a stream of finite
- *     samples only logs nothing (review lens 39).
+ *     samples only logs nothing.
  * The two converters it checks, cap_frame_to_float and cap_frame_to_float_live, are the only way bytes
  * from the mixer reach the input ring; everything else written there is silence (cap_fill_silence), and
  * ReadInput hands the HAL silence for any position the ring doesn't hold.

@@ -6,8 +6,9 @@
    and no step. So a question added to the document and not to the kit fails here. Every label of the panel
    data (tools/sim/simdata.json) that no drawing shows ("?") names a PANEL question of the document, which a
    step asks; and each model's run asks the tester to read each of its own (panel.<id>).
-2. sixtykit --self-test: its safety gate. And review lens 40, no flasher runs: in the kit's sources (tools/kit/*.m,
-   *.h), sixtyflash is named only on the installed-payload presence list's line, in that list; the diagnostic names
+2. sixtykit --self-test: its safety gate. And no flasher runs (AGENTS.md, "Safety first"): in the kit's sources
+   (tools/kit/*.m, *.h),
+   sixtyflash is named only on the installed-payload presence list's line, in that list; the diagnostic names
    no flasher at all (neither sixtyflash nor $FLASHER), and globs the installed tools ("$TOOLS/$SLUG"*) only in its
    presence loop, whose next line only tests that each exists; programs start only in kit_run_program, which
    records each; sixtydump runs only with read-only arguments (--save-table only to a temp dir). The check is
@@ -28,7 +29,7 @@
    - nothing private: no home path, user name, host name, the Mac's serial, the simulated mixer's own
      serial or the MIDI device's unique ID;
    - every program it started (captures/programs.txt, recorded before each started) is there, the zip last, and
-     none is or names a flasher (review lens 40);
+     none is or names a flasher (AGENTS.md, "Safety first");
    - everything the kit sent (captures/sent.txt) is, by this file's own reading, what the kit may send:
      the queries 0x01, 0x0a, 0x13, 0x45 alone, and the model's init_midi_string, its messages, the halves
      of F0 17 04 F7, and on the Sixty-Four the handshake request's format.
@@ -40,7 +41,7 @@
      Serato's endpoint names ("Deck 1 Out", "PGM 1 In", "Record In", "USB Insert", "Aux Out"), nor by a Serato
      deck number ("Deck 3"): those name the Mac's channels, not the mixer's (docs/SIXTY-AUDIO-ENGINE.md,
      "Channel names are Serato's"), and a channel is named by its place and its printed labels.
-   - every control it names comes from the panel data (tools/sim/simdata.json, review lens 36): each quoted
+   - every control it names comes from the panel data (tools/sim/simdata.json; docs/TEST-DESIGN.md, goal 5): each quoted
      label ('DECK 1', 'SOURCE', the '1' after the USB symbol) is one the model's panel data prints; a word in
      capitals outside quotes is one of the few that aren't labels (USB, MIDI, BPM...); a label no drawing shows
      comes asked, "(labelled 'FLEXFX MIX LEVEL'?)"; no placeholder is left unfilled; and none of this project's
@@ -583,7 +584,7 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
     return res
 
 
-# Review lens 40, for what testers run: no flasher, in any form, not even its read-only --check. The kit and
+# AGENTS.md, "Safety first", for what testers run: no flasher, in any form, not even its read-only --check. The kit and
 # the diagnostic never run sixtyflash, and run sixtydump only on its read-only paths.
 # The only lines of theirs that may name sixtyflash: the installed-payload presence lists, which test that each
 # file exists, each with the line that shows it is one (the function it is in, or the loop body after it).
@@ -633,7 +634,7 @@ def dump_args_problems(where, args):
 
 
 def flasher_static(sources):
-    """Problems with what the sources run, by lens 40 (the docstring above FLASH_PRESENCE)."""
+    """Problems with what the sources run, against "no flasher runs" (the comment above FLASH_PRESENCE)."""
     bad = []
     for path, text in sources.items():
         lines = text.splitlines()
@@ -678,7 +679,7 @@ def flasher_static(sources):
 
 
 def flasher_record(lines):
-    """Problems in a run's record of the programs it started (captures/programs.txt), by lens 40: none is a flasher, or
+    """Problems in a run's record of the programs it started (captures/programs.txt): none is a flasher, or
     names one; sixtydump only with read-only arguments."""
     bad = []
     for line in lines:
@@ -697,10 +698,10 @@ def flasher_record(lines):
 
 
 def check_no_flasher():
-    """Lens 40, statically, each check first seen to fail on a broken copy of the sources."""
+    """No flasher runs, statically, each check first seen to fail on a broken copy of the sources."""
     src = flasher_sources()
     problems = flasher_static(src)
-    check(not problems, "lens 40: the kit names sixtyflash only in its presence list, the diagnostic names no flasher and globs "
+    check(not problems, "no flasher runs: the kit names sixtyflash only in its presence list, the diagnostic names no flasher and globs "
           "the installed tools only to test they exist, programs start only through kit_run_program, and sixtydump runs read-only"
           + (f" (not: {problems[:3]})" if problems else ""))
     real, diag = "tools/kit/backend_real.m", DIAG
@@ -720,22 +721,22 @@ def check_no_flasher():
     missed = [what for what, (path, text) in broken.items() if text == src[path] or not flasher_static({**src, path: text})]
     fine = {**src, diag: src[diag].replace('"$TOOLS/sixtydump" 2>&1', '"$TOOLS/sixtydump" --save-table "$TMPDIR/t.bin" 2>&1')}
     check(not missed and not flasher_static(fine) and DIAG_PRESENCE[0] in src[diag],
-          f"lens 40: the static check fails on each of {len(broken)} broken copies, and passes sixtydump --save-table to a temp dir"
+          f"no flasher runs: the static check fails on each of {len(broken)} broken copies, and passes sixtydump --save-table to a temp dir"
           + (f" (missed: {missed})" if missed else ""))
     crafted = ["t=1.0 /usr/local/bin/sixtyflash []", 't=1.0 /usr/bin/arch ["-x86_64","/usr/local/bin/sixtyflash","--check"]',
                't=1.0 /usr/local/bin/sixtydump ["--save-table","/Users/x/t.bin"]']
     caught = [c for c in crafted if flasher_record([c])]
     check(len(caught) == len(crafted) and not flasher_record(['t=1.0 /usr/bin/zip ["-qrX","a.zip","a"]']),
-          f"lens 40: the run-time check fails on each of {len(crafted)} crafted records of a flasher or a sixtydump write, and passes zip")
+          f"no flasher runs: the run-time check fails on each of {len(crafted)} crafted records of a flasher or a sixtydump write, and passes zip")
 
 
 def check_programs(tag, z, top):
-    """Lens 40 at run time: the run's record of the programs it started, which ends with the zip."""
+    """No flasher runs, at run time: the run's record of the programs it started, which ends with the zip."""
     lines = z.read(f"{top}/captures/programs.txt").decode().splitlines()
     ran = [line for line in lines if line.startswith("t=")]
     problems = flasher_record(lines)
     check(ran and ran[-1].split()[1] == "/usr/bin/zip" and not problems,
-          f"{tag} lens 40: the programs it started are recorded ({', '.join(sorted({line.split()[1] for line in ran}))}), "
+          f"{tag} no flasher runs: the programs it started are recorded ({', '.join(sorted({line.split()[1] for line in ran}))}), "
           "and none is or names a flasher" + (f" (not: {problems[:3]})" if problems else ""))
 
 

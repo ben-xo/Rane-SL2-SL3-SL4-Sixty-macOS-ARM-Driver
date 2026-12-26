@@ -355,7 +355,7 @@ we're prepared to risk.
   step that answers it, placed where it belongs in the test script's order (the "Kit step" column there names
   it). Every `unsafe:` and `none:` question is recorded "not asked", with the reason, and stays open.
 
-**How it runs** (review lens 36; `docs/TEST-DESIGN.md`: physical test steps respect the tester's time).
+**How it runs** (`docs/TEST-DESIGN.md`, goals 2, 3 and 7: physical test steps respect the tester's time).
 - **What to expect, what you need, what to do; no list.** The kit says first what to expect: its time, from
   the steps' times for the model as `sixtykit --plan` adds them up, on the model the run timed (on any other,
   the timed model's time, with the model named), the automatic checks first, the last
@@ -403,7 +403,7 @@ we're prepared to risk.
   diagnostic, taken with the driver still installed and saved in the results (`diagnostic.txt`), so an issue
   needs only the zip; and an optional uninstall.
 - A guided step asks one short thing at a time, and **names every control by the text printed on the mixer**
-  (review lens 36), quoted exactly and never translated: "move the fader labelled 'DECK 1' (for the second
+  (`docs/TEST-DESIGN.md`, goal 5), quoted exactly and never translated: "move the fader labelled 'DECK 1' (for the second
   channel from the left) all the way up and down" on a Sixty-Four, "press the button labelled 'FLEXFX' of the
   leftmost channel (labelled 'PGM 1' under its fader)" on a Sixty-Eight, "a quiet tone is playing on the Mac's
   USB output channels 3-4: which of the mixer's channels shows it on its meter? (its place from the left and
@@ -465,7 +465,7 @@ reads `summary.txt` before attaching the zip to the model's issue form.
   `init_midi_string` (whole, a message at a time, or the state request cut in two) and, on the Sixty-Four,
   the handshake request's format with a random challenge. It never sends a ⚠ command, a firmware write,
   `0x37`, `0x42`, `0x4A`, a lamp note, beat clock or any message of unknown effect, and never runs
-  `sixtyflash` (review lens 40): every program it starts goes through one function, which records it first
+  `sixtyflash` (`AGENTS.md`, "Safety first"): every program it starts goes through one function, which records it first
   (`captures/programs.txt`), and `make kittest` checks the kit's sources and that record (section 8, "For
   maintainers");
 - the handshake's answers are kept for a maintainer to check offline: the kit holds no key and checks
@@ -535,7 +535,8 @@ and the endpoints' own descriptors (USB-01).
     the package.
 - `make kittest` runs the diagnostic whole for each model, with stand-ins for the USB registry, the system log, the
   processes and the tools, and checks its sections and its scrubbing (`tools/kit/kittest.py`, its section 5).
-- `make kittest` also holds the kit and the diagnostic to review lens 40, no flasher runs: in the kit's sources,
+- `make kittest` also checks that the kit and the diagnostic never run a flasher (`AGENTS.md`, "Safety first"):
+  in the kit's sources,
   `sixtyflash` is named only on the installed-payload presence list's line; the diagnostic names no flasher, and
   globs the installed tools only in its presence loop, which tests that each exists; programs start only through
   the kit's one recording function, and `sixtydump` takes only read-only arguments; in each simulated run's

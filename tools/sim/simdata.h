@@ -4,7 +4,7 @@
  * read the same way by the debug driver's simulator (plugin/SixtySim.m), sixtysim (tools/sim/sixtysim.m) and
  * the test kit's simulation (tools/kit/backend_sim.m): the controls a model has, and what each sends. The test
  * kit's prompts and sixtysim also read the panel from it: the text printed on each model's panel, by which a
- * tester is told each control (review lens 36).
+ * tester is told each control (docs/TEST-DESIGN.md, goal 5).
  *
  * A control whose name holds {n} is one per channel of the mixer, n = 1 for the leftmost: "fader{n}" gives
  * fader1 (the leftmost channel's fader) to fader4. A model has as many channels as "Deck n Out" output pairs
