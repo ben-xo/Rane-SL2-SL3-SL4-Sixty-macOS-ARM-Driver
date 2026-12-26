@@ -20,6 +20,10 @@ tested").
 - A mixer of another model replacing one that streams (SYS-06; the kit's `phys.swap_models`).
 - A Sixty and an SL box on one Mac, each its own clock domain (SYS-07; the kit's `phys.sl_box`).
 - The hardware tests and the validation pass (`make hwtest ARGS="--loopback"`, `make validate`: `CONTRIBUTING.md`, section 6).
+- A mixer that restarts while streaming: its clients start again (`docs/SIXTY-AUDIO-ENGINE.md`, bug catalogue entry 35).
+- Serato DJ Pro 2.5.5 with this driver's Api frameworks, on the Sixty-One, Sixty-Two and Sixty-Eight, and on every model `tools/lifecycle.sh`'s listen step (bug catalogue entry 47).
+- USB stalls of 100 and 150 ms during a stream leave no gap (`sixtydbg stall`, with a debug build; bug catalogue entries 20, 21 and 23).
+- A Mac with only USB 2 ports: streams start and stop with no dropout counted, and `sixtypanel safety 1.5` brings the warning of a low input safety offset (bug catalogue entries 16, 18, 19, 22, 23, 25 and 27).
 - The latency tools' stop when the device goes away or its rate changes (`tools/latency/README.md`, "Tools", `run.h`).
 - `sixtyflash` on a mixer, in a run plan Ben approves: an update, and recovery from an interrupted one (FW-03 to FW-06), and `--leave-updater` (FW-07) (`docs/OPEN-QUESTIONS.md`, "Later: a guided flasher test with a volunteer").
 

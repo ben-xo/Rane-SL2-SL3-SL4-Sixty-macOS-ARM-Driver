@@ -751,7 +751,7 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    start again. Ben's decision 4 of the lifecycle design (12-23, C8). Test: `make faulttest`: with a stand-in mixer open, a new
    device's arrival sends nothing and starts no connection (on the code before, it started one); the stand-in's services now
    read as a Sixty-Four running its firmware. The removal's half needs a device still attached, which the stand-in can't
-   report: on a mixer, restart it while streaming. From the SL 2's `8ae8028` (its entry 115). Not yet shown on a Sixty-series
+   report: on a mixer, restart it while streaming (`docs/TO-TEST.md`). From the SL 2's `8ae8028` (its entry 115). Not yet shown on a Sixty-series
    mixer.
 36. **After a replug, the offset the HAL had read for the previous setup was compared with the new one's.** Symptom: [inferred; no
    case seen on a mixer] after the mixer moved between a USB 2 and a USB 3 port, the relist check after its open could find the
@@ -927,4 +927,5 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     was queued; `0x45` asked again, and `{0, 0}` after 10; a handle closed in the `{0, 0}` callback from IOKit doesn't
     deadlock; nothing asked with no handle open. `make apisettest`: the MIDI settings' sets through `'sixc'`
     notifications, and none passed on from a device-list change. From the SL 2's `5c678bc` (its entry 136), with
-    `fe9f53b` (`EXTRA_LISTEN`) and `d845080` (its test). Not yet shown on a Sixty-series mixer or with Serato.
+    `fe9f53b` (`EXTRA_LISTEN`) and `d845080` (its test). Not yet shown on a Sixty-series mixer or with
+    Serato (`docs/TO-TEST.md`).
