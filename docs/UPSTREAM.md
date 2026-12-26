@@ -509,10 +509,11 @@ Changes to the ported panel, latency tools and hwtest that aren't about the Sixt
   - from the `9fc4aff` port: `HWTEST_WAIT` defaults to 300 s; and `tools/check-package.sh` check 11 runs
     `act` alone and checks hwtest's prompts (the format, stable ids, no wait under 300 s). (`act` printing
     its hint line itself came back to the SL 4 in `43677fc`.)
-## Until the Sixty-series docs are written
+## Where ported comments point
 
 `docs/SIXTY-AUDIO-ENGINE.md` gives what this engine does differently from the SL 4's, and points to the SL 4's
-engine doc for the shared design. Ported comments also refer to `docs/SIXTY-COMMANDS.md`, which so far
-covers the firmware and updater commands and the firmware images; for the rest, the SL 4's
-`docs/SL4-COMMANDS.md` at the commit above is what they mean, for what the mixers share with the SL 4. Facts about the mixers carry their evidence in the comment
-([read] or [inferred]), with the details in `PLAN.md`. Comments that name the SL 4 compare the code with it.
+engine doc for the shared design. Ported comments also refer to `docs/SIXTY-COMMANDS.md`, whose introduction says
+which document has each part of the protocol: the MIDI and the Sixty-Four's handshake are in `docs/SIXTY-MIDI.md`.
+For anything else the mixers share with the SL 4, they mean the SL 4's `docs/SL4-COMMANDS.md` at the commit above.
+Facts about the mixers carry their evidence in the comment ([read], [measured] or [inferred]), with the details in
+`PLAN.md`. Comments that name the SL 4 compare the code with it.

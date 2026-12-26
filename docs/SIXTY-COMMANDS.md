@@ -11,11 +11,17 @@
 > project sends `0x1a` or `0x1b`. `0x15` only reads the summary table, in the updater; `sixtyflash` and
 > `sixtydump` send it. `sixtyflash` runs only as a step in a run plan Ben approves (`AGENTS.md`, "Safety first").
 
-This document is started with what the firmware tools need: the commands they send, the firmware image
-format and Rane's update sequence. The rest of the protocol (Hidi, the unsolicited reports, the USB
-ports, the `0x37` challenge, streaming) follows with later work; until then the SL 4's
-`docs/SL4-COMMANDS.md` at the commit `docs/UPSTREAM.md` records is the reference for what the mixers share
-with it, and `PLAN.md` gives what differs.
+This document gives the commands the firmware tools send, two computers on one mixer (the USB ports and the
+bridge packets), the firmware image format and Rane's update sequence. The rest of the protocol is in:
+
+- `docs/SIXTY-MIDI.md`: the mixers' MIDI, which travels as Hidi messages (`0x40`, `0x41`), and the Sixty-Four's
+  handshake;
+- `docs/SIXTY-AUDIO-ENGINE.md`: streaming (the samples, the channels and the packets), what the driver asks a mixer
+  as it connects, and the reports a mixer sends by itself;
+- `PLAN.md`: what starts a stream (section 4, "Stream start") and the `0x37` challenge (section 5, "The challenge:").
+
+What the mixers share with the SL 4 beyond that is in the SL 4 driver's `docs/SL4-COMMANDS.md`, at the commit
+`docs/UPSTREAM.md` records.
 
 Each fact is marked:
 
