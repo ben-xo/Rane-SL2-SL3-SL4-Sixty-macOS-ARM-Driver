@@ -13,7 +13,8 @@ tested").
 
 - macOS 12 to 15, and an Intel Mac: the driver has had the fixes the Rane SL 2 driver's testers use there since 0.2.0 (the test kit on such a Mac; its results record the macOS and the processor).
 - Playing with timecode (DVS) in Serato DJ Pro 2.5.5 (SERATO-02; the kit's `serato.dvs`).
-- A second computer on the mixer's other USB port at the same time, on the Sixty-Two, Sixty-Four and Sixty-Eight (PORT-03 to PORT-05, SERATO-08; the kit's `phys.other_computer`, `phys.two_macs` and `phys.changeover`).
+- A second computer on the mixer's other USB port at the same time, on the Sixty-Two, Sixty-Four and Sixty-Eight (PORT-03 to PORT-05; the kit's `phys.other_computer` and `phys.two_macs`).
+- Two DJs changing over by a channel's source knob, on the Sixty-Two and Sixty-Four (SERATO-08; the kit's `phys.changeover`).
 - Playback under load (PLAY-01: `tools/latency/dptest.sh`, with a debug build).
 - The MIDI device keeps its unique ID across a restart of MIDIServer, with `MIDIDeviceNewEntity` (SYS-02).
 - A mixer of another model replacing one that streams (SYS-06; the kit's `phys.swap_models`).

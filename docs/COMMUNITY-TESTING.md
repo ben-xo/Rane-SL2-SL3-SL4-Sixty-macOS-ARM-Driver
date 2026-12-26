@@ -30,7 +30,7 @@ needs nobody, then the steps for you.
 | 5 | Is the sound clean all the way through the mixer and back, and how long does that take? | It finds clicks and gaps, and measures the latency | everyone (no cable, only the mixer's settings) |
 | 6 | Does the mixer come back after the Mac sleeps, and after you unplug it? | It should come back by itself each time | everyone |
 | 7 | Does Serato DJ Pro 2.5.5 find the mixer without offering Rane's driver, and do timecode and the mixer's controls work? On the Sixty-Four, does Serato accept the mixer within a minute? | Serato connects to each model in its own way | Serato DJ Pro 2.5.5 users |
-| 7 | Can two DJs change over on one mixer, each with a Mac? | That's what the second USB port is for | two Macs, and a mixer with two USB ports |
+| 7 | On a Sixty-Two or Sixty-Four, can two DJs change over on one mixer, each with a Mac? On a Sixty-Eight, do you hear both Macs? | That's what the second USB port is for | two Macs, and one of those mixers |
 | 8 | Does uninstalling take everything away again? | You should be able to go back | everyone (optional) |
 
 What we don't ask of testers, and why:
@@ -281,8 +281,9 @@ steps that need the tester, grouped by where the tester is.
      numbering the tester uses.
    - The mixer's controls work (its `FLEXFX` buttons, cue, the FlexFX bus's USB insert).
    - On the Sixty-Four, Serato accepts the mixer within a minute (its MIDI handshake).
-   - With two Macs only: on the Sixty-Two and Sixty-Four, two DJs changing over by a channel's source knob (SERATO-08).
-     The kit's step runs on the first DJ's Mac, after the other steps at the mixer, and is optional.
+   - With two Macs only: which Mac is heard (PORT-05, on the Sixty-Two, Sixty-Four and Sixty-Eight); and on the
+     Sixty-Two and Sixty-Four, two DJs changing over by a channel's source knob (SERATO-08), which isn't asked on the
+     Sixty-Eight. The kit's steps run on the first DJ's Mac, after the other steps at the mixer, and are optional.
 
    This proves the Api frameworks, the stub kexts, the MIDI mappings, and the handshake.
 8. **Uninstall.** The diagnostic then reports that nothing of the driver is installed. This proves a

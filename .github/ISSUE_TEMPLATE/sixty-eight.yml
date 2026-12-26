@@ -104,7 +104,7 @@ body:
   - type: dropdown
     id: step-ab
     attributes:
-      label: "7. With two Macs only: the USB A/B changeover"
+      label: "7. With two Macs only, one on each USB port: you hear both"
       options:
         - Pass
         - Fail
