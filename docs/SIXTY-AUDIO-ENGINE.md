@@ -687,10 +687,9 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    queued and no status read: every command failed, and the MIDI driver never took the mixer, until it was unplugged. Cause:
    `usb_ensure_hid_do` took the mixer for open when the device, the HID interface and both pipes were there; the buffers, the
    read and the status come after the pipes. Fix: the mixer is open only once the open has got to the end (`g_hw_connected`);
-   an open that failed part way is finished by the next call, which keeps what it has and does the rest. The simulator opens
-   nothing, as before. Test: `make faulttest`: the stand-in's first buffer allocation fails (nil); the open fails with its
-   pipes there and no input buffer, and the next allocates both, queues the read and marks the mixer connected (on the code
-   before, FAIL). From the SL 2's `a88a09f` (its entry 111). Not yet shown on a Sixty-series mixer.
+   an open that failed part way is undone, and the next starts from scratch (entry 48). The simulator opens nothing, as
+   before. Test: `make faulttest`: each of the stand-in's two buffer allocations fails in turn (nil); the open fails, and the
+   next allocates both, queues the read and marks the mixer connected. From the SL 2's `a88a09f` (its entry 111). Not yet shown on a Sixty-series mixer.
 31. **Retries and settle checks ran against whichever mixer was attached by then, and a settle check could open one.** Symptom:
    [read; no case seen on a mixer] after an unplug and a replug within 2 s, the first connection's settle check ran against the
    second, and its retries, if it was still retrying, ran beside the second's. A settle check on a mixer that wasn't open (after
@@ -782,7 +781,8 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    table and the bcdDevice: the model in use at 0x0100 is the firmware, at 0x9900 the updater, and at any other bcdDevice,
    or none, `SVC_UNKNOWN`, a kind of its own, left alone and logged at its arrival; another model of the table is another
    model, as before; a device that isn't in the model table (an SL box or any other Rane device beside the mixer, which
-   the Sixty's class-only matching also delivers) is `SVC_NONE`, left alone and not logged. The arrival, the scan and the
+   the Sixty's class-only matching also delivers) is `SVC_NONE`, left alone and not logged. The bcdDevice isn't read again:
+   macOS publishes it before it announces the mixer (`docs/PLATFORM.md`). The arrival, the scan and the
    open (`find_box_service`, now shared, in `plugin/engine/usb-close.inc.m`) all use it.
    Found by the four drivers' lifecycle comparison (the SL 2's, the SL 4's and the Sixty-series'). Test: `make
    faulttest`: 0x0100 is the firmware, 0x9900 the updater, 0x1234 and none are `SVC_UNKNOWN`, a Sixty-Eight is another
@@ -933,3 +933,21 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     notifications, and none passed on from a device-list change. From the SL 2's `5c678bc` (its entry 136), with
     `fe9f53b` (`EXTRA_LISTEN`) and `d845080` (its test). Not yet shown on a Sixty-series mixer or with
     Serato (`docs/TO-TEST.md`).
+48. **A USB call refused as the mixer was opened was ignored, and the mixer taken for open.** Symptom: [read; no case seen on
+    a mixer] a refused halt clear or first read was passed over: the open went on, no reply could arrive, and the mixer
+    counted as connected with no version or status, and no MIDI. A refused configuration or pipe ended the open with no line
+    in the log. And after a refused try at taking the HID interface back from another driver, the driver didn't try again
+    until a replug. Cause: the results of `configureWithValue:` and `clearStallWithError:` weren't read; a refused first
+    read was left to the retry that serves an open mixer, 100 ms later; and `g_hid_reconfigured` was set before the
+    configuration was. An open that failed kept its HID interface for the next try, which can't work on an interface that
+    has gone (setting the configuration again ends the interfaces open on it). Fix: a refused step ends the open, with a
+    line in the log saying which. Once the HID interface is open, `usb_ensure_hid` then undoes it all (`usb_release_hid`),
+    and the next try, 100 ms later at connect, starts from scratch. While that interface is still to come, the device is
+    kept. A read refused later, on an open mixer, is still tried again. Every model accepts a halt clear on both HID
+    endpoints, so checking the result refuses no working mixer [read: the FX2 code in each model's 2.0.0b3 firmware, its
+    newest: the handler, at `CODE:1022` in the Sixty-One's and Sixty-Two's, `102E` in the Sixty-Four's and `104C` in the
+    Sixty-Eight's, clears the endpoint's stall bit for `0x01` and `0x81`, resets its data toggle and acknowledges]; a
+    mixer in its firmware updater is never opened. Test: `make faulttest`, where the stand-in now refuses calls as well as
+    throwing: each pipe, halt clear and buffer and the first read refused in turn; a refused configuration, then a HID
+    interface that appears late; and an interface held by another driver with the configuration refused (each fails on the
+    code before). Found by DJTTN, in a patch for the SL 4 driver. From the SL 2's `a57244d` (its entry 138).

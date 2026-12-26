@@ -621,11 +621,10 @@ static void hid_read_later(IOUSBHostPipe *pipe, int ms) {
         if (g_hpipe_in == pipe) hid_read();
     });
 }
-static void hid_read(void) {
-    if (!g_hpipe_in || !g_hbuf_in) return;
+/* Queue one read; false, and *err, if it is refused. */
+static bool hid_read_queue(NSError **err) {
     IOUSBHostPipe *pipe = g_hpipe_in;
-    NSError *e = nil;
-    BOOL queued = [pipe enqueueIORequestWithData:g_hbuf_in completionTimeout:0 error:&e completionHandler:^(IOReturn s, NSUInteger n) {
+    return [pipe enqueueIORequestWithData:g_hbuf_in completionTimeout:0 error:err completionHandler:^(IOReturn s, NSUInteger n) {
         /* Nothing more for a pipe that was aborted or released (the mixer is closing): g_hbuf_in is then gone, or the next
            connection's. Checked before anything is read, as a pipe whose abort threw (usb_fault) can still complete a read. */
         if (s == kIOReturnAborted || g_hpipe_in != pipe) return;
@@ -659,13 +658,16 @@ static void hid_read(void) {
         [pipe clearStallWithError:nil];
         hid_read_later(pipe, 10);
     }];
-    /* Not queued: try again shortly, rather than leave the box's replies and reports unread. */
-    if (!queued) {
-        if (g_hid_read_err != kIOReturnNotReady)
-            LOG("HID read could not be queued (%{public}@): trying again", e.localizedDescription);
-        g_hid_read_err = kIOReturnNotReady;   /* marks "not queued", so a lasting refusal logs once */
-        hid_read_later(pipe, 100);
-    }
+}
+/* Queue the next read of an open box. Refused: try again shortly, rather than leave the box's replies and reports
+   unread. (The first read is the open's: refused, the open fails.) */
+static void hid_read(void) {
+    NSError *e = nil;
+    if (!g_hpipe_in || !g_hbuf_in || hid_read_queue(&e)) return;
+    if (g_hid_read_err != kIOReturnNotReady)
+        LOG("HID read could not be queued (%{public}@): trying again", e.localizedDescription);
+    g_hid_read_err = kIOReturnNotReady;   /* marks "not queued", so a lasting refusal logs once */
+    hid_read_later(g_hpipe_in, 100);
 }
 
 /* Send a command and wait up to 150 ms for its reply (the box's main processor takes a few ms per
@@ -1857,16 +1859,24 @@ static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString *
     return found;
 }
 
+/* Select the open device's configuration, its interfaces not offered to other drivers. */
+static bool usb_configure(NSUInteger value) {
+    NSError *e = nil;
+    if ([g_dev configureWithValue:value matchInterfaces:NO error:&e]) return true;
+    LOG("USB configuration %lu was refused: %{public}@", (unsigned long)value, e.localizedFailureReason ?: e.localizedDescription);
+    return false;
+}
+
 /* Open the box's HID side (device, HID interface, its two pipes), if not already open. The device
    is opened once and kept: if its HID interface isn't registered yet (interfaces appear
-   asynchronously after the device is configured), a later call only looks for it again. */
+   asynchronously after the device is configured), a later call only looks for it again. Once that interface is
+   open, a step that fails ends the open and undoes it (usb_ensure_hid), and a later call starts from scratch. */
 static bool usb_ensure_hid_do(void) {
 #if ENGINE_DEBUG
     /* The simulator has no USB device to open: its commands go to sim_hid_cmd. */
     if (sim_on()) return true;
 #endif
-    /* Open only once it has got to the end (g_hw_connected): an open that failed part way, after the pipes say, is
-       finished by the next call, not taken for open. */
+    /* Open only once it has got to the end (g_hw_connected). */
     if (atomic_load(&g_hw_connected)) return true;
     NSError *e = nil;
     /* The USB queue and hid_cmd's reply semaphore, created once and kept. */
@@ -1901,22 +1911,21 @@ static bool usb_ensure_hid_do(void) {
        interface is HID-class, so macOS's HID driver would take it otherwise, whenever it got there
        before the driver (after a userspace reboot with the box attached, matching runs again before
        coreaudiod is back). */
-    if (!g_dev.configurationDescriptor) [g_dev configureWithValue:1 matchInterfaces:NO error:&e];
+    if (!g_dev.configurationDescriptor && !usb_configure(1)) return false;
 
     /* The HID interface. If another driver holds it (the box was configured with its interfaces
        offered for matching, as when the box was configured by something else), set the configuration
-       again, once per device opened: that terminates the interfaces and their drivers, and the new
-       ones aren't offered to anyone. */
+       again, once per device opened (a refused try doesn't count): that terminates the interfaces and
+       their drivers, and the new ones aren't offered to anyone. */
     if (!g_hid) {
         bool there = false;
         NSString *holder = nil;
         g_hid = usb_open_interface(IF_HID, &there, &holder, &e);
         if (!g_hid && holder && !g_hid_reconfigured) {
-            g_hid_reconfigured = true;
             LOG("The mixer's HID interface is held by %{public}@ (%{public}@): setting the mixer's configuration again",
                 holder, e.localizedFailureReason ?: e.localizedDescription);
-            [g_dev configureWithValue:0 matchInterfaces:NO error:&e];
-            [g_dev configureWithValue:1 matchInterfaces:NO error:&e];
+            if (!usb_configure(0) || !usb_configure(1)) return false;
+            g_hid_reconfigured = true;
             g_hid = usb_open_interface(IF_HID, &there, &holder, &e);
         }
         if (!g_hid && there)
@@ -1927,14 +1936,16 @@ static bool usb_ensure_hid_do(void) {
     /* Its pipes; start reading the box's reports and replies, then read its status. */
     g_hpipe_out = [g_hid copyPipeWithAddress:EP_HID_OUT error:&e];
     g_hpipe_in  = [g_hid copyPipeWithAddress:EP_HID_IN error:&e];
-    if (!g_hpipe_out || !g_hpipe_in) return false;
+    if (!g_hpipe_out || !g_hpipe_in) { LOG("HID: a pipe was refused: %{public}@", e); return false; }
     /* Clear both endpoints' halt, which resets their data toggles at both ends. Another host-side
        client (macOS's HID driver, which may have held the interface) can leave the box's toggle at
        DATA1 against a new pipe's DATA0: the box then takes every command for a repeat, acknowledges
        and drops it, and never replies. */
-    [g_hpipe_out clearStallWithError:nil];
-    [g_hpipe_in clearStallWithError:nil];
-    /* Their buffers, then the read kept queued. */
+    if (![g_hpipe_out clearStallWithError:&e] || ![g_hpipe_in clearStallWithError:&e]) {
+        LOG("HID: clearing an endpoint's halt was refused: %{public}@", e);
+        return false;
+    }
+    /* Their buffers, then the read kept queued. Without that read no reply would arrive, not even the mixer's version. */
     g_hbuf_in  = [g_hid ioDataWithCapacity:HID_REPORT_LEN error:&e];
     NSMutableData *out = [g_hid ioDataWithCapacity:HID_REPORT_LEN error:&e];
     if (!g_hbuf_in || !out) { LOG("HID: buffer allocation failed: %{public}@", e); return false; }
@@ -1942,7 +1953,7 @@ static bool usb_ensure_hid_do(void) {
     g_hbuf_out = out;
     pthread_mutex_unlock(&g_hout_mtx);
     memset(g_unknown_reports, 0, sizeof g_unknown_reports);   /* no read is queued on the new pipe yet */
-    hid_read();
+    if (!hid_read_queue(&e)) { LOG("HID: the first read was refused: %{public}@", e); return false; }
     /* The version first, then the rest of the status. */
     hw_read_version();
     refresh_hw_status();
@@ -1971,10 +1982,17 @@ static bool usb_guard(const char *what, dispatch_block_t work) {
     }
 }
 static void usb_fault(void);
+static void usb_release_hid(void);
 
 static bool usb_ensure_hid(void) {
     __block bool ok = false;
-    if (usb_guard("opening the mixer", ^{ ok = usb_ensure_hid_do(); })) return ok;
+    /* An open that failed with the HID interface open is undone, so the next starts from scratch: an interface whose
+       device was configured again under it is dead, and would refuse every try. (Without that interface yet, the device
+       is kept for the next.) */
+    if (usb_guard("opening the mixer", ^{
+        ok = usb_ensure_hid_do();
+        if (!ok && g_hid) usb_release_hid();
+    })) return ok;
     usb_fault();
     return false;
 }
