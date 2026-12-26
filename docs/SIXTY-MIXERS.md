@@ -205,9 +205,11 @@ carries, is set on the mixer, and differently on each model [read: Rane's owner'
   position marked with the USB symbol and `1` picks 1-2, with `2` picks 3-4, on `DECK 1` or `DECK 2` (pp. 12-13).
 - Playback 5-6 ("Aux Out") is the section headed by the USB symbol and `AUX`; 7-8 ("USB Insert Out") is the return of
   the FlexFX bus's USB insert (pp. 12, 14, 16).
-- Record 1-2 ("PGM 1 In") is `DECK 1` after its fader and the crossfader; 3-4 is `DECK 2`'s.
-- Record 5-6 ("Deck 1 In") is input PH/CD 1 or 2, before the selector; 7-8 ("Deck 2 In") is PH/CD 3 or 4.
-- Record 9-10 is the FlexFX bus's USB insert send; 11-12 ("Record In") is the main mix or the mic.
+- Record 1-2 ("PGM 1 In") is `DECK 1` after its fader and the crossfader; 3-4 is `DECK 2`'s (pp. 12, 16-18).
+- Record 5-6 ("Deck 1 In") is input PH/CD 1 or 2, before the selector; 7-8 ("Deck 2 In") is PH/CD 3 or 4
+  (pp. 12, 16-18).
+- Record 9-10 is the FlexFX bus's USB insert send; 11-12 ("Record In") is the main mix or the mic
+  (pp. 12, 16-18).
 - Rane's control panel alone sets the record pairs' choices (pp. 12, 16-18).
 
 **The Sixty-Two** (its manual's pages):

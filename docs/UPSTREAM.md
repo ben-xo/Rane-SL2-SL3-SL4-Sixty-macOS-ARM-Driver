@@ -52,9 +52,12 @@ only as a cross-reference ("c.f. the SL 4, which …").
 
 ### One build for the four drivers
 
-This repository is named for the universal build that all four drivers are to become (README.md, "Where it comes from").
-Each product keeps its own installer names there, because Serato looks for them. Until then the engine's shared sections
-are the files in `plugin/engine/`, and `tools/shared.txt` lists every shared file.
+This repository is named for the universal build that all four drivers are to become (README.md, "Where it comes
+from"). It would be one repository that builds each product (`make DEVICE=sl2|sl3|sl4|sixty`); the fallback is a
+shared repository that each driver's own pulls in as a subtree. Each product keeps its own installer names, because
+Serato looks for them. This driver was ported from the SL 4's single file, to follow the SL drivers as they split
+their engines into shared and per-device parts (Ben, 2026-12-03). Until there is one build, the engine's shared
+sections are the files in `plugin/engine/`, and `tools/shared.txt` lists every shared file.
 
 ## Ported files
 

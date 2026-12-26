@@ -106,7 +106,7 @@ them for its clients, but its MIDI keeps the channels the mixer sends on whateve
 | Sixty-One | the three sysex only |
 | Sixty-Four | `B0 2E 7F`, `F0 17 04 F7` |
 
-`F0 17 04 F7` asks the mixer for every control's state (Rane's `RH_SYSEX_COMMAND_GET_ALL`). The other three mean
+`F0 17 04 F7` asks the mixer for every control's state (Rane's `RH_SYSEX_COMMAND_GET_ALL`), as on the SL 4. The other three mean
 something to the firmware alone; what they do needs a mixer to find out. The driver passes them through as they
 are, in one Hidi message.
 

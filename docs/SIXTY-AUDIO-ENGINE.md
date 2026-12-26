@@ -30,7 +30,7 @@ measured on a mixer is in `docs/SIXTY-MIXERS.md`, "Measured so far". Firmware ad
 
 One HAL plug-in, `SixtyDevice.driver`, drives all four models (Ben, 2026-12-03). The engines differ only in the model
 table, `plugin/SixtyModels.h`: the product ID, the channel counts, the packet sizes and the names. The plug-in matches
-all four product IDs and takes the model from the one attached.
+all four product IDs and takes the model from the one attached [inferred].
 
 **One mixer at a time.** The SL 4's engine keeps one box in global state (`g_dev`, `g_st`), and this one keeps that. Two
 mixers on one Mac, or both of a mixer's USB ports cabled to one Mac, are out of scope. That follows Ben's ruling for the
@@ -228,7 +228,7 @@ device the clients were told of goes. Its hooks give the Sixty's own parts: a st
 framework's model (`STATUS_CONNECTED`), the connect reads the MIDI settings (`EXTRA_CONNECT`), and a listener on them
 moves with the core's (`EXTRA_LISTEN`), so their sets reach the callbacks as the driver tells of them.
 
-**The Sixty-Four's framework isn't built.** Rane's `SixtyFourApi` (`RH4_*`) is used only by Rane's own MIDI
+**The Sixty-Four's framework isn't built** (Ben, 2026-12-03). Rane's `SixtyFourApi` (`RH4_*`) is used only by Rane's own MIDI
 plug-in, control panel and settings service [read: `otool -L`]. The package removes all of those, and Serato
 never loads it.
 
@@ -317,7 +317,8 @@ checked.
     but not ruled out. The driver turns any non-finite captured sample into silence (`cap_frame_to_float`), so
     none reaches a client.
 - **Firmware fills in the stream, and the fill template.** The SL 4's template has a marker
-  byte, `0x81`, that can occur in a real negative float [inferred], so this one is a pattern no float sample can have. None of the
+  byte, `0x81`, that can occur in a real negative float [inferred], so this one is a pattern no finite float
+  sample can have. None of the
   firmware's fills can match it, `0xFFA5A5A5`, which is a signalling NaN:
   - the FX2 zeroes its buffer memory once at start-up (Sixty-Eight FX2 `CODE:1BFC`, from `1790`) [read];
   - when the stream starts (alt 0 → 1) the FX2 commits two 288-byte packets (`CODE:141B`–`1477`) [read],
