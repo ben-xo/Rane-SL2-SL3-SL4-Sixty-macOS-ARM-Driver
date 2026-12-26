@@ -384,7 +384,7 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
 6. **A stop can find all 192 transfers still queued after the second abort.** Open: what the driver logs to tell
    the two causes apart. Symptom: a debug build's "DBG stop: 192 transfer(s) queued and not completed after the
    second abort", every transfer of the stream (64 capture, 128 playback). Not seen on a Sixty-series mixer: none
-   has run dptest, or any test, on one. Seen on the SL 3, whose stop path is the same and has the same counts:
+   has run dptest. Seen on the SL 3, whose stop path is the same and has the same counts:
    once, at the end of dptest's loaded stream at 44.1 kHz; 1 of 212 stops in the SL 3's validation run, and 1 of
    about 1,100 across the SL 2's, SL 3's and SL 4's runs. The next stop counted 0, so the transfers did complete,
    later [measured: the SL 3's driver logs]. Cause, not yet known; two candidates: the kernel delivered the

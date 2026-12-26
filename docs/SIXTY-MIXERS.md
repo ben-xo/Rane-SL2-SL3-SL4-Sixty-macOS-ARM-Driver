@@ -98,7 +98,8 @@ The evidence for each, all [read]:
   - Interface 1 is isochronous asynchronous OUT on EP `0x06`.
   - Interface 2 is isochronous IN on EP `0x82`, with implicit feedback.
   - Interface 3 is HID on EP `0x81` IN / `0x01` OUT, with 64-byte reports.
-  - All are vendor class `0xFF` with UAC2-shaped class descriptors.
+  - Interfaces 0, 1 and 2 are vendor class `0xFF`, with UAC2-shaped class descriptors; interface 3 is HID
+    class `0x03`.
   - This is the same as the SL 4 (the FX2 descriptors inside each firmware image).
 - **HID opcodes:** the same, where Rane's code uses them:
   - `0x01` firmware version, `0x13` is-boot-device, `0x36` enable reports, `0x37` the driver-timer challenge;

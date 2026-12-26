@@ -90,8 +90,9 @@ The Sixty-Two, Sixty-Four and Sixty-Eight each take two computers, one on each U
 | The mixer's controls | sent to both computers; `F0 17 52 <port> F7` says which one they are for (the CONTROL POINT button) | they follow each deck's knob |
 | How Serato knows | the packets, and that message | the knob's position, CC 116 to 119; which port it is on, from the Api (Sixty-Two) or CC 53 (Sixty-Four) |
 
-[read: the manuals; Serato DJ Pro 2.5.5's device descriptions; the mixers' main firmware.] A Sixty-Four has sent CC 116 to
-119 at every position, and CC 53 = 32 on port A [measured: #8].
+[read: the manuals; Serato DJ Pro 2.5.5's device descriptions; the mixers' main firmware.] A Sixty-Four sent CC 116 to 119
+as its selectors turned, with values from 1 to 4 (1 on port A's USB position, 2 on `PH/CD`), and CC 53 = 32 on port A
+[measured: #8].
 
 **Bridge packets.** `0x42` carries 59 bytes, `[5..63]`, to the other port's computer, which gets them as a `0x43` report. The
 firmware delivers one only if that computer has its reports on (`0x36`), and refuses it (`0xFE`) when four are waiting. With
