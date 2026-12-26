@@ -6,6 +6,7 @@ body:
     attributes:
       value: |
         For test results with a mixer, use the form for your model. The test page: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/docs/COMMUNITY-TESTING.md
+        We add your GitHub name to the project's credits: https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/CREDITS.md. If you'd rather not be listed, say so in this report.
   - type: textarea
     id: what
     attributes:
