@@ -4,7 +4,8 @@ The driver's engine (`plugin/SixtyDevice.m`) is the Rane SL 4 driver's, adapted 
 (`docs/UPSTREAM.md`). The SL 4's engine doc, `docs/SL4-AUDIO-ENGINE.md` in
 [pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver), describes the
 design they share: the deep-scheduled late-write playback, the early-read capture, the clock and the
-page-aligned transaction lists. This doc gives only what differs, and this driver's own bug catalogue.
+page-aligned transaction lists. What macOS does with any box (the HAL's timeline, completion latency, the platform
+facts) is in `docs/PLATFORM.md`. This doc gives only what differs, and this driver's own bug catalogue.
 
 The engine's sections that are the same in the four Rane drivers are files in `plugin/engine/`, which
 `plugin/SixtyDevice.m` includes where each belongs (`tools/shared.txt` lists them):
@@ -210,8 +211,8 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    later [measured: the SL 3's driver logs]. Cause, not yet known; two candidates: the kernel delivered the
    aborted transfers' completions to the USB queue late, after the release block had run, as completion delivery
    stalls for 5–30 ms whatever the priority (`AGENTS.md`, "Platform lessons"). Of that range, 5–11 ms about once a
-   minute was measured on the SL drivers (the SL 4 driver's `docs/SL4-AUDIO-ENGINE.md`, "Platform facts worth
-   knowing"), and up to 30 ms under load is other projects' report; the SL 3's stop came under dptest's load. The
+   minute was measured on an SL 2 (`docs/PLATFORM.md`, "Completion latency"), and up to 30 ms under load is other
+   projects' report; the SL 3's stop came under dptest's load. The
    more likely, as the next stop counted 0 [inferred]. Or an abort returned early without aborting, which can't be
    ruled out, as both aborts passed `error:nil` and a refused abort went unseen. Diagnostics, no change to
    behaviour: every build logs an abort that returns NO, with its error ("Stop: the capture pipe's first abort

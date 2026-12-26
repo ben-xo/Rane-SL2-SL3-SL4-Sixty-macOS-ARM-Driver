@@ -186,8 +186,7 @@ addresses). What #8's Sixty-Four confirmed is in `PLAN.md`, "Measured so far".
 
 ## Platform lessons (CoreAudio HAL and IOUSBHost)
 
-The full list is under "Platform facts worth knowing" in the SL 4 driver's `docs/SL4-AUDIO-ENGINE.md`. The ones that shape <!-- per-device: engine doc -->
-the design:
+The full list is in `docs/PLATFORM.md`. The ones that shape the design:
 
 - **Real-time completion handling is not available from user space**, and USB completion delivery stalls
   for 5–30 ms regardless of priority. Never design so that audio depends on a completion arriving on
