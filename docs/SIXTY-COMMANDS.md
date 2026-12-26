@@ -56,7 +56,7 @@ Which opcodes each model's FX2 firmware handles [read: the FX2 HID dispatch tabl
 | Model | Opcodes |
 |---|---|
 | Sixty-One | `00 01 06 0A 13 14 15 16 17 1A 1B 36 37 41 42 45` |
-| Sixty-Two | the Sixty-One's |
+| Sixty-Two | `00 01 06 0A 13 14 15 16 17 1A 1B 36 37 41 42 45` |
 | Sixty-Four | `00 01 06 0A 13 14 15 16 17 36 37 41 42 45`: **no `1A` or `1B`** |
 | Sixty-Eight | `00 01 06 0A 13 14 15 16 17 1A 1B 36 37 41 42 44 45` |
 
@@ -83,21 +83,25 @@ functions [read].
 The Sixty-Two, Sixty-Four and Sixty-Eight each take two computers, one on each USB port, and both can play at once
 [read: Rane's owner's manuals]. How two DJs share one differs by model. None of it has been tried on a mixer.
 
-| | Sixty-Eight | Sixty-Two, Sixty-Four |
-|---|---|---|
-| Playback | both computers' added together, pair by pair | each deck's source knob picks the computer on port A or B |
-| Who keeps the DJs apart | Serato, with the packets below | the mixer |
-| The mixer's controls | sent to both computers; `F0 17 52 <port> F7` says which one they are for (the CONTROL POINT button) | they follow each deck's knob |
-| How Serato knows | the packets, and that message | the knob's position, CC 116 to 119; which port it is on, from the Api (Sixty-Two) or CC 53 (Sixty-Four) |
+| | Sixty-Eight | Sixty-Two | Sixty-Four |
+|---|---|---|---|
+| Playback | both computers' added together, pair by pair | each deck's source knob picks the computer on port A or B | each deck's source knob picks the computer on port A or B |
+| Who keeps the DJs apart | Serato, with the packets below | the mixer | the mixer |
+| The mixer's controls | sent to both computers; `F0 17 52 <port> F7` says which one they are for (the CONTROL POINT button) | they follow each deck's knob | they follow each deck's knob |
+| How Serato knows | the packets, and that message | the knob's position, CC 116 and 117; which port it is on, from the Api | the knob's position, CC 116 to 119; which port it is on, from CC 53 |
 
 [read: the manuals; Serato DJ Pro 2.5.5's device descriptions; the mixers' main firmware.] A Sixty-Four sent CC 116 to 119
 as its selectors turned, with values from 1 to 4 (1 on port A's USB position, 2 on `PH/CD`), and CC 53 = 32 on port A
 [measured: #8].
 
-**Bridge packets.** `0x42` carries 59 bytes, `[5..63]`, to the other port's computer, which gets them as a `0x43` report. The
-firmware delivers one only if that computer has its reports on (`0x36`), and refuses it (`0xFE`) when four are waiting. With
-nobody on the other port the Sixty-Two refuses it too; the Sixty-Eight takes it and drops it. The Sixty-Four has no `0x42`
-[read: the main firmware; what the USB chip does first isn't read].
+**Bridge packets.** `0x42` carries 59 bytes, `[5..63]`, to the other port's computer, which gets them as a `0x43`
+report. The firmware delivers one only if that computer has its reports on (`0x36`), and refuses it (`0xFE`) when four
+are waiting. By mixer [read: the main firmware; what the USB chip does first isn't read]:
+
+- **The Sixty-Two**, with nobody on the other port, refuses it too.
+- **The Sixty-Eight**, with nobody on the other port, takes it and drops it.
+- **The Sixty-Four**'s main firmware has no `0x42`, though its USB chip lists the opcode ("Commands on the firmware
+  path", above).
 
 **Serato's changeover** (`CUserIOSwapOverControl`) is on for the Sixty-Eight and the SL 4 only (`provides_swap_over` in their
 descriptions). It runs on three packets, the rest of the 59 bytes zero [read: Serato DJ Pro 2.5.5, `0x1003bc0ec` and
@@ -147,19 +151,41 @@ The images in Rane's 2.0.0b3 drivers [read: the extractor's output]:
 | Sixty-Four | `02 1C C5 00 17 01 00` | 1.11 | 0x4F740 | `48193a1b…b330c6c8` |
 | Sixty-Eight | `02 1C C5 00 04 01 00` | 1.40 | 0x3D240 | `f2df3664…fc8d1b59` |
 
-The full hashes are in `tools/firmware/sixtyflash.m` and the extractor. Every image has seven sections
-[read: each image's summary table]. The Sixty-One's, Sixty-Two's and Sixty-Eight's are at the same addresses;
-the Sixty-Four's sections 3 and 4 are at other addresses, and its DSP image is section 4, not 3:
+The full hashes are in `tools/firmware/sixtyflash.m` and the extractor. Every image has seven sections, at these flash
+addresses and of these sizes in bytes [read: each image's summary table]. The Sixty-One's, Sixty-Two's and
+Sixty-Eight's are at the same addresses; the Sixty-Four's sections 3 and 4 are at other addresses, and its DSP image
+is section 4, not 3:
 
-| # | Flash | Contents |
-|---|---|---|
-| 0 | `0x04000`, `0x100` bytes | the summary table |
-| 1 | `0x05000`, `0x3000` bytes | ARM code that opens the same way on every model, its bytes different by model [read]: a copy of the boot program [inferred: the SL 4's section at this address, the same length] |
-| 2 | `0x08000` | the ARM application (`0xB000` to `0x1DA00` bytes by model) |
-| 3 | `0x38000` (`0x30000` on the Sixty-Four) | the DSP's image, a TI AIS boot script for its TMS320C672x: it starts with the AIS magic word, `0xB200` to `0x11900` bytes by model (`docs/SIXTY-AUDIO-ENGINE.md`, "Capture samples") [read]; on the Sixty-Four, `0x9B00` bytes: a program for a Cortex-M microcontroller of the mixer's own, linked to run from that part's own flash [read: its vector table], its stack in the on-chip RAM NXP's LPC17xx parts have [inferred: the memory map] |
-| 4 | `0x60000` (`0x50000` on the Sixty-Four) | `0x3A00` to `0x5900` bytes: a program [read: ARM code; on the Sixty-Eight, ARM7 code with exception vectors of its own, linked to run from address 0, so for a processor of its own]; each model's ARM application refers to this section's address [read]; which processor runs the Sixty-One's and Sixty-Two's [unknown], c.f. the Sixty-Four's section 3; on the Sixty-Four, the DSP's image, `0x12300` bytes [read] |
-| 5 | `0x68000` | the FPGA bitstream: `0x11C00` bytes with the Xilinx sync word on the Sixty-Two, Sixty-Four and Sixty-Eight [read]; the Sixty-One's (`0xD600` bytes) is a Xilinx bitstream too, in the 16-bit configuration packet format [read: its packet headers], for a smaller part [inferred: its size; the Spartan-3A or Spartan-6 family]; only part of the sync word is there, so a search for the whole word misses it [read] |
-| 6 | `0x7A000`, `0x1C00` bytes | the FX2 firmware, ending at `0x7BC00` |
+| # | Sixty-One | Sixty-Two | Sixty-Four | Sixty-Eight |
+|---|---|---|---|---|
+| 0 | `0x04000`: `0x100` | `0x04000`: `0x100` | `0x04000`: `0x100` | `0x04000`: `0x100` |
+| 1 | `0x05000`: `0x3000` | `0x05000`: `0x3000` | `0x05000`: `0x3000` | `0x05000`: `0x3000` |
+| 2 | `0x08000`: `0xB000` | `0x08000`: `0x1DA00` | `0x08000`: `0x1D000` | `0x08000`: `0x11200` |
+| 3 | `0x38000`: `0xB200` | `0x38000`: `0x11900` | `0x30000`: `0x9B00` | `0x38000`: `0x10700` |
+| 4 | `0x60000`: `0x3A00` | `0x60000`: `0x5900` | `0x50000`: `0x12300` | `0x60000`: `0x5000` |
+| 5 | `0x68000`: `0xD600` | `0x68000`: `0x11C00` | `0x68000`: `0x11C00` | `0x68000`: `0x11C00` |
+| 6 | `0x7A000`: `0x1C00` | `0x7A000`: `0x1C00` | `0x7A000`: `0x1C00` | `0x7A000`: `0x1C00` |
+
+What each holds:
+
+- **Section 0:** the summary table.
+- **Section 1:** ARM code that opens the same way on every model, its bytes different by model [read]: a copy of the boot
+  program [inferred: the SL 4's section at this address, the same length].
+- **Section 2:** the ARM application. Each model's refers to its section 4's address [read].
+- **The DSP's image** (section 3; section 4 on the Sixty-Four): a TI AIS boot script for its TMS320C672x, which starts
+  with the AIS magic word (`docs/SIXTY-AUDIO-ENGINE.md`, "Capture samples") [read].
+- **The other program** (section 4; section 3 on the Sixty-Four):
+  - the Sixty-One's and Sixty-Two's: ARM code [read]; which processor runs it is [unknown];
+  - the Sixty-Eight's: ARM7 code with exception vectors of its own, linked to run from address 0, so for a processor of
+    its own [read];
+  - the Sixty-Four's: a program for a Cortex-M microcontroller of the mixer's own, linked to run from that part's own
+    flash [read: its vector table], its stack in the on-chip RAM NXP's LPC17xx parts have [inferred: the memory map].
+- **Section 5:** the FPGA bitstream.
+  - The Sixty-Two's, Sixty-Four's and Sixty-Eight's have the Xilinx sync word [read].
+  - The Sixty-One's is a Xilinx bitstream too, in the 16-bit configuration packet format [read: its packet headers],
+    for a smaller part [inferred: its size; the Spartan-3A or Spartan-6 family]; only part of the sync word is there,
+    so a search for the whole word misses it [read].
+- **Section 6:** the FX2 firmware, ending at `0x7BC00`.
 
 c.f. the SL 4's five sections. All lie within 0x4000–0x7CFFF, the flash the updater writes on the SL 4's
 ARM [inferred: the same ARM].

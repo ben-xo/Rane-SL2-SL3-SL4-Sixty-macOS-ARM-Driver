@@ -88,10 +88,10 @@ ways and beat clock {send 0, receive 1}. Here the HAL plug-in keeps them per mod
 mapping]: the Sixty-One 1; the Sixty-Two 1 and 3–6; the Sixty-Four 1–4; the Sixty-Eight 1 both ways and 2 from
 the mixer only, where its four channels' FLEXFX buttons are notes 80, 82, 84 and 86. With Rane's default settings the
 Sixty-Eight's channel-2 notes reach Serato on 2 and the rest on 1, as Serato maps them. So the Sixty-Eight
-sends its FlexFX buttons on channel 2, and both mixers send their other controls on a channel other than 2,
-most likely 1, the channel the Sixty-Two's and Sixty-Four's mixer controls arrive on unchanged [inferred].
-With the out channel set to anything but 1, Serato's mappings for those two mixers match only the FlexFX
-notes, with Rane's plug-ins as with this driver.
+sends its FlexFX buttons on channel 2, and the Sixty-One and Sixty-Eight send their other controls on a channel other
+than 2, most likely 1, the channel the Sixty-Two's and Sixty-Four's mixer controls arrive on unchanged [inferred].
+With the out channel set to anything but 1, Serato's mappings match only the Sixty-Eight's FlexFX notes, and none of the
+Sixty-One's controls, with Rane's plug-ins as with this driver.
 
 `sixtypanel` and the Sixty Control Panel show only the settings that change the model's MIDI (the model
 table's `offers`, `plugin/SixtyModels.h`): the channels on the Sixty-One and Sixty-Eight, the beat clock on the

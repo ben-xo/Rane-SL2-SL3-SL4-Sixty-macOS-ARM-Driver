@@ -18,7 +18,7 @@ measured on a mixer is in `docs/SIXTY-MIXERS.md`, "Measured so far". Firmware ad
 |---|---|---|
 | Models | One driver for the Sixty-One, Sixty-Two, Sixty-Four and Sixty-Eight, one mixer at a time; the model comes from the product ID at attach (`plugin/SixtyModels.h`) | "One driver for the four models" below |
 | Samples | 32-bit float, little-endian, ±1.0 both ways: playback clamps and stores the float; capture takes it, with any non-finite sample made silence | [read] descriptors and Rane's kext; "Capture samples" below |
-| Channels and packets | 8 or 10 out, 12 in; at most 7 frames per microframe (224 or 280 bytes out, 336 in); named as Serato names them (below) | [read] descriptors |
+| Channels and packets | 8 out on the Sixty-One and Sixty-Two, 10 on the Sixty-Four and Sixty-Eight; 12 in on all four; at most 7 frames per microframe (224 bytes out for 8 channels, 280 for 10; 336 in); named as Serato names them (below) | [read] descriptors |
 | Rate | 48 kHz only; no rate following | [read] clock descriptor, kexts |
 | Thru | none | the mixers have no thru |
 | Volume | none in the driver: the mixers have their own volume controls | "No driver-side volume" below |
@@ -64,8 +64,17 @@ The samples are in "Capture samples", below.
 
 ### 4. Reported properties
 
-The latency figures are the SL 4's; `docs/OPEN-QUESTIONS.md`, LAT-01, has the round trip measured on a mixer. The
-channels' names are in "Channel names are Serato's, not the panel's", below.
+At 48 kHz the driver reports:
+
+- **Input:** a safety offset of 1.5 ms (72 frames; 6 ms on a USB 2 controller, where input can't be read early), and 32
+  frames of device latency.
+- **Output:** a safety offset of 2 ms (96 frames), 74 frames of device latency (1.5 ms, and the two-sample playback
+  reserve), and 0.6 ms (29 frames) of stream latency.
+
+The input's 32 frames and the output stream's 0.6 ms are the SL 4's figures [measured: an SL 4, jack to jack]. On a
+Sixty-Four the round trip through the mixer was 7.646 ms at a 32-frame buffer to 27.646 ms at 512, 2.8 ms of it not in
+the HAL's timestamps, against the 2.81 ms these latencies add up to [measured: #8] (`docs/OPEN-QUESTIONS.md`, LAT-01).
+The channels' names are in "Channel names are Serato's, not the panel's", below.
 
 ### 5. Sample-rate changes
 
@@ -166,7 +175,7 @@ Serato 2.5.5 `dlopen`s each framework with `RTLD_NOW` and resolves every name wi
   - `RH_open()` runs when the framework loads. It must return a handle even with no mixer attached, and Serato
     keeps that handle for the session.
   - The presence check opens and closes a second handle while the first stays open. So callbacks are per
-    handle, and the background thread is reference-counted.
+    handle, and opening and closing the second one mustn't disturb the first.
   - The port-status callback is registered, and later unregistered with NULL, so NULL must be accepted.
   - The bridge callback is registered only after the challenge passes. The packets are Serato's changeover between two
     computers (`docs/SIXTY-COMMANDS.md`, "Two computers on one mixer").
@@ -195,7 +204,8 @@ replacements match that. Rane's own export sets are larger than what Serato need
 
 - **`SixtyOneApi`:** 29 × `RH61_*`. Beyond the SL4Api: `send_control_change`, `get/set_midi_channels`,
   `set_midi_ch_callback`. No bridge, no sample rate.
-- **`SixtyTwoApi`:** 34 × `RH62_*`. Beyond the SL4Api: the Sixty-One's, plus bridge (×2) and `get/set_midi_beat_clock`,
+- **`SixtyTwoApi`:** 34 × `RH62_*`. Beyond the SL4Api: `send_control_change`, `get/set_midi_channels`,
+  `set_midi_ch_callback`, as the Sixty-One's; bridge (×2); and `get/set_midi_beat_clock`,
   `set_midi_beat_clock_callback`.
 - **`SIXTY-EIGHTApi`:** the 32 bare `RH_*` are its whole set. Beyond the SL4Api: `set_control_point`,
   `send_control_change`, MIDI channels (×3). No sample rate.
@@ -282,8 +292,9 @@ The device's channels keep Serato DJ Pro 2.5.5's endpoint names ("Deck 1 Out", "
 Out"), because Serato finds the channels by them. They are not the mixer's labels, and two of them clash with the
 panel: on the Sixty-One and Sixty-Two, "Deck 1 In" (record pair 5-6) carries the input PH/CD 1 or 2, before the
 selector, while the panel's `DECK 1` channel, after its fader, is "PGM 1 In" (record pair 1-2) [read: Rane's Sixty-Two
-owner's manual, p. 12]; and "Deck n Out" reaches whichever channel's selector picks it (`docs/SIXTY-MIXERS.md`, "Which
-channel each USB pair reaches"). So no prompt or user-facing doc names a control or a channel by an endpoint name: a
+owner's manual, p. 12]; and on the Sixty-One and Sixty-Eight "Deck n Out" reaches whichever channel's selector picks it,
+while on the Sixty-Two and Sixty-Four it plays on one channel only (`docs/SIXTY-MIXERS.md`, "Which channel each USB pair
+reaches"). So no prompt or user-facing doc names a control or a channel by an endpoint name: a
 channel is named by its place and its printed labels, a USB pair by its channel numbers ("the Mac's USB output
 channels 1-2"), and `make kittest` checks the kit's prompts for it.
 
@@ -331,8 +342,9 @@ checked.
   - the FPGA's behaviour on underrun, at start-up and between streams is [unknown]: the bitstream isn't
     read.
 - **The models differ in their DSP blocks:** 8 frames on the Sixty-One and Sixty-Two, 16 on the Sixty-Four
-  and Sixty-Eight [read]. The Sixty-One's FPGA section isn't in Xilinx format (part unknown); the Sixty-Two
-  has its own XC3S100E bitstream, the Sixty-Four and Sixty-Eight share one [read].
+  and Sixty-Eight [read]. The Sixty-One's FPGA section is a Xilinx bitstream for a smaller part
+  (`docs/SIXTY-COMMANDS.md`, "Firmware images", section 5); the Sixty-Two has its own XC3S100E bitstream, the
+  Sixty-Four and Sixty-Eight share one [read].
 
 The samples, both ways, are `plugin/engine/samples.h`, the same in the four drivers: `plugin/SixtyMix.h` sets the
 mixers' format, `SAMPLE_F32` (a 32-bit float, full scale ±1.0), and includes it. `sample_out` clips each playback
@@ -344,6 +356,9 @@ built, so the IO thread makes no call or branch for it. The capture fill mark, `
 
 Fixes to the engine, connect and status handling, and the client interfaces: symptom → cause → fix → test →
 commit. Numbered for this driver; the SL 4's catalogue holds the fixes made before the port.
+
+An entry that names only an SL box was seen there, not on a mixer; "its entry N" is in that box's catalogue, and isn't
+needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.md`.
 
 1. **A Sixty and an SL box on one Mac would share a clock domain.** Symptom (expected): CoreAudio could treat
    a mixer and an SL box as one clock, and aggregate devices would skip drift correction between them.
@@ -565,7 +580,8 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    put the stalls at about 60 to 170 ms]. This driver queued the same 64 [read]. The input safety offset can't cover it: the
    input was never collected. Fix: 256 requests on a USB 3 (XHCI) controller (`CAP_NXF`), well inside what the xHCI
    specification allows (isochronous transfers up to 895 ms ahead, its section 4.11.2.5; Apple's driver may take less); 64 on an
-   EHCI one (`CAP_NXF_EHCI`), which refused a request 63 frames ahead on the SL 2. A request refused for a frame more than 64
+   EHCI one (`CAP_NXF_EHCI`), which refused a request 63 frames ahead on the SL 2
+   (now 256 there too: entry 23). A request refused for a frame more than 64
    ahead (`CAP_FAR`) waits until it is 64 ahead and asks for that frame again, logged once a stream, so a controller that takes
    less keeps what it takes. The buffers still come from `ioDataWithCapacity:`, one per transfer, 8 packets of the largest
    model's 336 bytes: about 0.7 MB for 256 [read: `plugin/SixtyModels.h`]; the transaction lists are unchanged and still pass
@@ -580,7 +596,8 @@ commit. Numbered for this driver; the SL 4's catalogue holds the fixes made befo
    player instead of Serato, the SL 2's output came back on time (offsets within 0.1 ms) [measured there]. The lasting delay is
    Serato's own response to the output's gap, so the cure is not to have the gap. This driver's schedule held the same 128 ms
    [read]. Fix: 256 transfers on a USB 3 (XHCI) controller (`DP_SLOTS`), the depth capture has there, and 128 on EHCI
-   (`DP_SLOTS_EHCI`), what was known to work there. A slot whose request is refused for a frame more than 128 ahead (`DP_FAR`)
+   (`DP_SLOTS_EHCI`), what was known to work there (now 256 there too:
+   entry 23). A slot whose request is refused for a frame more than 128 ahead (`DP_FAR`)
    gives the frame back, with its packet sizing as it was (the reserve too, entry 17), and stays out for the stream, logged once:
    the schedule keeps within what the controller takes, with no frame left without a transfer. The buffers still come from
    `ioDataWithCapacity:`, one per slot, 8 packets of the model's output packet: about 0.6 MB for 256 on the Sixty-Four and

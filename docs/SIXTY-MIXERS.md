@@ -20,8 +20,8 @@ descriptions and code, except those measured on a mixer. Each fact is marked:
 ## Measured so far
 
 From #8 [measured: Sixty-Four, firmware 1.11, macOS 27.2.1, Apple silicon, USB port A through one hub, driver and
-test kit 0.1.1; `tools/kit/ingest.py`'s grading, by `docs/OPEN-QUESTIONS.md` question ID], on the Sixty-Four only;
-every other fact here stays [read] or [inferred]:
+test kit 0.1.1; `tools/kit/ingest.py`'s grading, by `docs/OPEN-QUESTIONS.md` question ID], on the Sixty-Four only
+(the Sixty-Eight's report, #11, is below):
 
 - **USB:** product `Rane Sixty-Four`, product ID `0x0017`, serial `RH.01.00`, bcdDevice `0x0100` running its
   firmware (USB-02); the registry's name for it is the product string, which Serato's lookup finds (USB-03); each
