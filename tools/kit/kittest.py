@@ -73,7 +73,10 @@
    a Sixty-Two's and a Sixty-Four's run ask every question in order, record each answer, the knob's message and that
    no control of the other Mac's channel came here, and keep none of the mixer's other MIDI; a "no", and a control
    that does come, are in the record, the first failing the check; an x in the middle leaves the answers so far and still puts
-   everything back; with no second Mac, one prompt and no more.
+   everything back; with no second Mac, one prompt and no more; and why it wasn't run or was cut short, a "no" about the
+   first Mac's track told from no answer about it.
+   In the SL 4's run (check_box_answers): its Serato step and its changeover with no answer, one the kit can't read and
+   a "no": only a "no" is recorded as one, and with no answer to any question the step is skipped.
    Then the paths that test less, each leaving one file to attach: a run whose driver never has a device for the
    mixer (sim.driver_device: never) runs only the steps that need no driver, asks nothing else, and writes its zip
    with the diagnostic and the driver's log, the driver's device the one failed check; a mixer connected only at the
@@ -1106,6 +1109,43 @@ def check_box_numbering():
                   f"{tag} the record puts each answer on its pair: {v.get('decks_1_2_on')!r}; {line34!r}")
 
 
+def check_box_answers():
+    """A yes or no question of the SL 4's Serato step and changeover with no answer, or one the kit can't read: the record
+    says so, not what a "no" would; and with no question of the step answered, the step is skipped."""
+    serato = ["guided.serato", "guided.serato.play", "guided.serato.decks34", "guided.serato.rate"]
+    others = {"guided.serato": "rel rel", "guided.serato.play": "y", "guided.serato.decks34": "int thru"}
+    co = "special.changeover."
+    # Each case: its answers, the question's record, the step's part of it, the part's status, and what it must say.
+    cases = [(f"the track playing, {name}", {**others, "guided.serato.rate": a}, "SERATO-01", "serato", "answered",
+              lambda p, w=want: [m for m in p["value"]["more"] if m.startswith("SAMPLE RATE")] == [w])
+             for name, a, want in (("no answer", None, "SAMPLE RATE: no answer"), ("an answer the kit can't read", "maybe", "SAMPLE RATE: no answer"),
+                                   ("no", "n", "SAMPLE RATE: no track playing"))]
+    cases += [("no answer to any question of the Serato step", dict.fromkeys(serato), "SERATO-01", "serato", "skipped",
+               lambda p: "no answer" in p["notes"] and "more" not in p["value"]),
+              ("the track playing answered no, and nothing else", {**dict.fromkeys(serato), "guided.serato.rate": "n"}, "SERATO-01", "serato", "answered",
+               lambda p: p["value"]["more"] == ["SAMPLE RATE: no track playing"])]
+    cases += [(f"the changeover's first track, {name}", {"sim.second_mac": "yes", co + "playing": a}, "PORT-04", "changeover", "skipped",
+               lambda p, w=want: w in p["notes"] and (p["value"]["stopped_at"], p["value"]["back"]) == ("playing", "not asked"))
+              for name, a, want in (("no answer", None, "skipped at playing"), ("no", "n", "the first track didn't play"))]
+    for name, answers, q, part, status, says in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            ans = pathlib.Path(tmp) / "answers.json"
+            ans.write_text(json.dumps(answers))
+            r = subprocess.run([str(KIT), "--simulate", "sl4", "--answers", str(ans), "--out", tmp],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+            zpath = results_zip(pathlib.Path(tmp), "rane-sl4-results-sl4")
+            if not check(r.returncode == 0 and zpath.exists(), f"sl4, {name}: the run finishes, its zip written"):
+                print(r.stdout[-2000:], r.stderr[-2000:])
+                continue
+            rec = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))["records"][q]
+            got = {"value": (rec["value"] or {}).get(part) or {}, "notes": rec["notes"]}
+            try:
+                ok = rec["status"] == status and says(got)
+            except KeyError:
+                ok = False
+            check(ok, f"sl4, {name}: the record is {status} and says so" + ("" if ok else f" (got {rec['status']}: {got})"))
+
+
 def check_boxes(date):
     """The SL boxes' tables, each simulated: in English, in Spanish, with the loopback cable in, and with the microphone
     refused at the first capture (so the step during which it comes has what it recorded set aside) and the cable in."""
@@ -1267,6 +1307,7 @@ def main():
     # 3b3. The SL boxes' tables, simulated; and Serato's deck numbering in each.
     check_boxes(date)
     check_box_numbering()
+    check_box_answers()
     # 3c. FMT-03 with the driver's line: the simulation logs it at the first stream's stop (sim.nonfinite).
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"
@@ -1290,14 +1331,18 @@ def main():
     q = ["first_heard", "plays_on_as_it_connects", "plays_on_as_serato_opens", "both_heard", "marked_in_use", "controls_follow", "plays_on_as_first_leaves"]
     whole = ["ready", "setup", "first_heard", "connect", "plays_on_as_it_connects", "plays_on_as_serato_opens", "both_heard", "marked_in_use",
              "controls_follow", "leave.unplug", "plays_on_as_first_leaves", "quit", "leave.replug", "end"]
-    for name, model, answers, prompts, status, result in (
-            ("whole", "sixty-two", {"sim.second_mac": "yes"}, whole, "answered", "pass"),
-            ("whole", "sixty-four", {"sim.second_mac": "yes"}, whole, "answered", "pass"),
-            ("a no", "sixty-four", {"sim.second_mac": "yes", "phys.change.plays_on_as_it_connects": "n", "sim.controls_here": "yes"}, whole, "answered", "fail"),
-            ("nothing heard", "sixty-four", {"sim.second_mac": "yes", "phys.change.first_heard": "n"}, ["ready", "setup", "first_heard", "quit"], "skipped", None),
+    for name, model, answers, prompts, status, result, note in (
+            ("whole", "sixty-two", {"sim.second_mac": "yes"}, whole, "answered", "pass", ""),
+            ("whole", "sixty-four", {"sim.second_mac": "yes"}, whole, "answered", "pass", ""),
+            ("a no", "sixty-four", {"sim.second_mac": "yes", "phys.change.plays_on_as_it_connects": "n", "sim.controls_here": "yes"}, whole, "answered", "fail", ""),
+            ("nothing heard", "sixty-four", {"sim.second_mac": "yes", "phys.change.first_heard": "n"}, ["ready", "setup", "first_heard", "quit"], "skipped", None,
+             "the first Mac's track wasn't heard"),
+            ("no answer about the track", "sixty-four", {"sim.second_mac": "yes", "phys.change.first_heard": None}, ["ready", "setup", "first_heard", "quit"],
+             "skipped", None, "no answer about the first Mac's track"),
             ("not unplugged", "sixty-two", {"sim.second_mac": "yes", "phys.change.leave.unplug": "x"},
-             [p for p in whole if p not in ("plays_on_as_first_leaves", "leave.replug")], "partial", "skip"),
-            ("no second Mac", "sixty-four", {}, ["ready"], "skipped", None)):
+             [p for p in whole if p not in ("plays_on_as_first_leaves", "leave.replug")], "partial", "skip", ""),
+            ("declined", "sixty-four", {"phys.change.ready": "n"}, ["ready"], "skipped", None, "the tester answered no"),
+            ("no second Mac", "sixty-four", {}, ["ready"], "skipped", None, "not run: no answer")):
         with tempfile.TemporaryDirectory() as tmp:
             ans = pathlib.Path(tmp) / "answers.json"
             ans.write_text(json.dumps(answers))
@@ -1315,6 +1360,8 @@ def main():
                    if k_ and k_.startswith("phys.change.")]
             check(got == prompts and rec["status"] == status, f"{tag} {len(prompts)} prompts in order, the record {status}"
                   + (f" (got {got}, {rec['status']})" if got != prompts or rec["status"] != status else ""))
+            if note:
+                check(note in rec["notes"], f"{tag} the record's notes say {note!r}" + ("" if note in rec["notes"] else f" (got {rec['notes']!r})"))
             checks = [c["result"] for c in res["validation"] if c["name"].startswith("two DJs change over")]
             check(checks == ([result] if result else []), f"{tag} the check says {result or 'nothing'}" + (f" (got {checks})" if checks != ([result] if result else []) else ""))
             check_prompts(tag, r.stdout)

@@ -1904,13 +1904,17 @@ static void step_changeover(KitRun *k) {
     BOOL (^other)(void) = ^BOOL { RaneStatusPacket s; return [w statusNow:&s] && s.port_b; };
 
     /* Whether to do it at all; the second Mac's cable out of the mixer first, as its arrival is part of the test. */
-    if (![[k ask:@"phys.change.ready" en:@"Optional: two DJs changing over. You need a second Mac with this driver, Serato DJ Pro 2.5.5 and music on both Macs. "
+    NSString *ready = [k ask:@"phys.change.ready" en:@"Optional: two DJs changing over. You need a second Mac with this driver, Serato DJ Pro 2.5.5 and music on both Macs. "
                  "Keep the levels low. Do you want to do it?"
               es:@"Opcional: un cambio de DJ. Necesitas un segundo Mac con este driver, y Serato DJ Pro 2.5.5 y música en los dos Mac. "
-                 "Mantén los niveles bajos. ¿Quieres hacerlo?" kind:KitAskYesNo] isEqual:@"y"] ||
-        (other() && ![k waitFor:@"phys.change.clear" en:@"Unplug the second Mac's USB cable from the mixer, for now."
-                             es:@"Desconecta del mezclador, de momento, el cable USB del segundo Mac." until:^BOOL { return !other(); } timeout:KIT_WAIT_PERSON])) {
-        [k part:q name:p status:SKP value:nil evidence:nil notes:@"no second Mac"];
+                 "Mantén los niveles bajos. ¿Quieres hacerlo?" kind:KitAskYesNo];
+    if (![ready isEqual:@"y"]) {
+        [k part:q name:p status:SKP value:nil evidence:nil notes:[ready isEqual:@"n"] ? @"not run: the tester answered no" : @"not run: no answer"];
+        return;
+    }
+    if (other() && ![k waitFor:@"phys.change.clear" en:@"Unplug the second Mac's USB cable from the mixer, for now."
+                             es:@"Desconecta del mezclador, de momento, el cable USB del segundo Mac." until:^BOOL { return !other(); } timeout:KIT_WAIT_PERSON]) {
+        [k part:q name:p status:SKP value:nil evidence:nil notes:@"not run: the second Mac wasn't unplugged first"];
         return;
     }
     double t0 = [k.be now], tTurn = -1, tTurned = -1;
@@ -1970,7 +1974,8 @@ static void step_changeover(KitRun *k) {
         [k waitFor:@"phys.change.end" en:@"Unplug the second Mac's USB cable from the mixer." es:@"Desconecta del mezclador el cable USB del segundo Mac."
              until:^BOOL { return !other(); } timeout:KIT_WAIT_PERSON];
     if (!tried) {
-        [k part:q name:p status:SKP value:v evidence:nil notes:[heard isEqual:@"y"] ? @"the second Mac wasn't connected" : @"the first Mac's track wasn't heard"];
+        [k part:q name:p status:SKP value:v evidence:nil notes:[heard isEqual:@"y"] ? @"the second Mac wasn't connected"
+                                                                       : [heard isEqual:@"n"] ? @"the first Mac's track wasn't heard" : @"no answer about the first Mac's track"];
         return;
     }
 

@@ -801,7 +801,7 @@
         "steps": [
           {
             "id": "playing",
-            "needs_yes": true,
+            "needs_yes": "the first track didn't play",
             "en": "Open Serato on this Mac. Set Deck 1 to INT and play a track on it. Do you hear it?",
             "es": "Abre Serato en este Mac. Pon el Deck 1 en INT y reproduce una pista. ¿La oyes?"
           },

@@ -327,7 +327,10 @@ static void step_box_serato(KitRun *k) {
     for (NSDictionary *m in a[@"more"]) {
         if (m[@"rate_flip"]) {
             NSString *on = yes_no(row_ask(k, @"guided.serato.rate", kit_leave_out(@"listening") ? m[@"rate_flip"][@"playing_cable"] : m[@"rate_flip"][@"playing"], KitAskYesNo));
-            [more addObject:[on isEqual:@"yes"] ? serato_rate_flip(k, m[@"rate_flip"]) : @"SAMPLE RATE: no track playing"];
+            if ([on isEqual:@"yes"]) [more addObject:serato_rate_flip(k, m[@"rate_flip"])];
+            else if (on) [more addObject:@"SAMPLE RATE: no track playing"];
+            /* With no answer to any question so far, none is recorded here either, so the step is skipped. */
+            else if (decks || played || more.count) [more addObject:@"SAMPLE RATE: no answer"];
             continue;
         }
         NSString *d = deck_modes(serato_deck_ask(k, m[@"key"], m, ofMixer));
@@ -436,7 +439,8 @@ static void step_box_socket(KitRun *k) {
 }
 
 /* A DJ changeover with a second Mac on the box's other USB socket, in Serato DJ Pro 2.5.5 on both (args: ready, steps,
-   back): each question y or n, x skipping the rest; the driver's log meanwhile into the results (special.changeover). */
+   back): each question y or n, x skipping the rest; a no to a question the rest needs ends the step as skipped, its
+   needs_yes saying why; the driver's log meanwhile into the results (special.changeover). */
 static void step_box_changeover(KitRun *k) {
     const KitStep *s = box_step(k);
     NSDictionary *a = kit_step_args(s);
@@ -450,7 +454,7 @@ static void step_box_changeover(KitRun *k) {
     double t0 = [k.be now];
     NSMutableDictionary *said = [NSMutableDictionary dictionary];
     NSMutableArray *order = [NSMutableArray array];
-    NSString *stop = nil;
+    NSString *stop = nil, *no = nil;   /* the question it stopped at, and what a no there means */
     for (NSDictionary *q in a[@"steps"]) {
         /* A question that depends on an earlier answer (its when: {key: answer}). */
         NSDictionary *when = q[@"when"];
@@ -462,7 +466,7 @@ static void step_box_changeover(KitRun *k) {
         if (!ans) { stop = q[@"id"]; break; }
         said[q[@"id"]] = ans;
         [order addObject:[NSString stringWithFormat:@"%@: %@", q[@"id"], ans]];
-        if ([q[@"needs_yes"] boolValue] && ![ans isEqual:@"yes"]) { stop = q[@"id"]; break; }
+        if (q[@"needs_yes"] && [ans isEqual:@"no"]) { stop = q[@"id"]; no = q[@"needs_yes"]; break; }
     }
     NSString *back = nil;
     if (!stop) {
@@ -473,7 +477,7 @@ static void step_box_changeover(KitRun *k) {
             back = [NSString stringWithFormat:@"this Mac wasn't back on the box within %.0f s", KIT_WAIT_PERSON];
     }
     NSString *log = [k writeText:[k scrub:[k.be driverLogSince:t0]] name:@"captures/changeover-log.txt"];
-    row_part(k, s, @"changeover", stop && !order.count ? SKP : ANS, @{ @"answers": said, @"order": order, @"stopped_at": stop ?: [NSNull null],
-                                                                      @"back": back ?: @"back on the box" }, @[ log ],
-             stop ? [NSString stringWithFormat:@"skipped at %@", stop] : nil);
+    row_part(k, s, @"changeover", stop && (no || !order.count) ? SKP : ANS, @{ @"answers": said, @"order": order, @"stopped_at": stop ?: [NSNull null],
+                                                                      @"back": stop ? @"not asked" : back ?: @"back on the box" }, @[ log ],
+             no ?: stop ? [NSString stringWithFormat:@"skipped at %@", stop] : nil);
 }
