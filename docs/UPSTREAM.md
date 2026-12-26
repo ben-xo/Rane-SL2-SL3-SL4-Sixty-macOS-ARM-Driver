@@ -421,6 +421,9 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `docs/PLATFORM.md`, `tools/shared.txt`, `docs/UPSTREAM.md` | the SL 2's `fix/meters-1.5.1`: `b2e1cbf` | input data in its buffer before the completion: seen on an SL 3 too, and not on a USB 2 (EHCI) controller (md5 `99bb2a6a`) | — |
 | `docs/PLATFORM.md`, `tools/shared.txt`, `docs/UPSTREAM.md` | the SL 2's `fix/meters-1.5.1`: `89d7a37` | input data in its buffer before the completion: measured on an SL 4 too (md5 `163bfdb0`) | — |
 | `tools/check-package.sh`, `tools/shared.txt`, `docs/UPSTREAM.md` | the SL 2's `fix/meters-1.5.1`: `89337c9`, `4d6705c` | check 20 finds a citation of a private working list too (body md5 `b26b32c9`); the list of shared files is one file, the same in all four drivers, copied whole | — |
+| `AGENTS.md`, `CONTRIBUTING.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `b520387` | the Docs rules: every .md file reads well as plain text | — |
+| `docs/MAINTAINING.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `40dc22b` | section 3, "Keep the wording" | — |
+| `README.md`, `Installer/build-pkg.sh`, `tools/check-package.sh`, `docs/LOCALISATION.md`, `docs/PHRASES.md`, `docs/RELEASING.md`, `docs/COMMUNITY-TESTING.md`, `docs/TESTING-STATUS.md`, `docs/TO-TEST.md`, `AGENTS.md`, `CHANGELOG.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `f34c689`, `8480da8` | one README.md, on GitHub and in the download, in place of README.txt and LEEME.txt, which are removed; check 9 reads it | the README is the Sixty's own text in the SL 2's sections, with "Where it comes from" and "Stay up to date", and the download links to Releases, as every release is a pre-release; `docs/TESTING-STATUS.md` has the two facts it leaves out under "Good to know"; the Welcome pages and `tools/kit/kittest.py` name README.md |
 | `tools/controlpanel/test-panel-core.swift`, `tools/shared.txt`, `docs/UPSTREAM.md` | the SL 2's `fix/meters-1.5.1`: `5741057` (md5 `a362478e`) | the core's header no longer says the box's test file gives a thru fact, as `BoxTest` has none since `26725b3` | none: byte for byte |
 | `tools/controlpanel/RanePanel.swift`, `tools/shared.txt`, `docs/UPSTREAM.md` | the SL 2's `fix/meters-1.5.1`: `1247818` (md5 `7162036c`) | `show()`'s 5 s clear of a notice and the delayed refreshes after setting thru, the input safety offset and the sample rate hold the panel weakly, as its timer and listeners do, so a panel let go of stops listening at once | none: byte for byte. The app has one panel for its life, so its window is the same: the picture harness gives the same 44 hashes |
 
@@ -471,13 +474,11 @@ take them through the rename table, read right to left:
   - the package's title as `DISTRIBUTION_TITLE`, with `Localizable.strings` in `en.lproj` and `es.lproj`;
   - the download layout (Ben, 2026-12-04): one folder, `Rane-<X>-Installer`, with the English commands
     (`Install.command`, `Uninstall.command`, `Control-Panel.command`, and the SL 2's and SL 3's firmware
-    command under an English name), `README.txt` and the package at its top, and `Español/` with `LEEME.txt`
-    and a three-line wrapper per command (`Instalar.command`, `Desinstalar.command`,
-    `Panel-de-Control.command`) that sets `UI_LANG=es` and runs its English twin; `build-pkg.sh`'s zip step;
+    command under an English name), `README.md` and the package at its top, and `Español/` with a three-line
+    wrapper per command (`Instalar.command`, `Desinstalar.command`, `Panel-de-Control.command`) that sets `UI_LANG=es` and runs its English twin; `build-pkg.sh`'s zip step;
   - the ui-lang snippet (`UI_LANG` from the environment, `en` unless it is `es`), copied into every English
     `.command`, and every message through `msg`;
-  - `Installer/README.txt`, translated from each SL driver's own LEEME, with a "Which one do I run?" section
-    near the top of it and of `LEEME.txt`;
+  - `README.md`, the instructions in English and then Spanish, which the download carries;
   - `check-package.sh`'s checks 7, 8, 9 and 14 (the SL drivers have no `check-package.sh` yet: they take it
     whole, through the rename table).
 

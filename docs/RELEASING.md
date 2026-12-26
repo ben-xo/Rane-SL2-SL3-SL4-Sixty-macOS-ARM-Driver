@@ -80,8 +80,8 @@ of `docs/LOCALISATION.md`; hwtest's and the kit's prompts; the one-line CHANGELO
 commands' screen clear; the download's layout; the files the four drivers share; line-number citations), and fails
 if one does. Among the language checks: that the English commands' ui-lang snippet speaks Spanish only when an
 `Español/` command runs it, that every copy is the same and prints each message in both languages, and that
-`Diagnostic-Capture.command` is English only (check 8); that `README.txt` and `Español/LEEME.txt` each name the
-other and every command in its language (check 9); and that the zip is the download layout exactly (one folder,
+`Diagnostic-Capture.command` is English only (check 8); that the zip's `README.md` is the repository's, and that
+each half of it names every command in its language (check 9); and that the zip is the download layout exactly (one folder,
 `Rane-Sixty-Installer`), with each `Español/` command only setting the language and running its English twin (check <!-- per-device: the folder -->
 14). If the payload changes on purpose, update `payload.txt` in the same commit.
 
@@ -208,7 +208,7 @@ export GAPS=''
   echo '3. Double-click `Test-Kit.command` and follow it to the end (about 18 min on a Sixty-Four, without the optional steps).'
   echo '4. [Open a new issue](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose), choose your mixer'"'"'s "test report", and drag in the file the kit'"'"'s last lines name: the zip it left on your Desktop.'
   echo
-  echo 'Run `Diagnostic-Capture.command` for when something'"'"'s wrong: no questions, one text file on your Desktop to attach to a Bug report, at the same link. `README.txt` in the folder has the rest. En español: la carpeta `Español` (`LEEME.txt`, `Instalar.command`, `Pruebas.command`).'
+  echo 'Run `Diagnostic-Capture.command` for when something'"'"'s wrong: no questions, one text file on your Desktop to attach to a Bug report, at the same link. `README.md` in the folder has the rest. En español: la segunda parte de `README.md`, y los comandos de la carpeta `Español` (`Instalar.command`, `Pruebas.command`).'
   echo
   echo '**If macOS blocks it** (macOS 15 and later): click "Done", then open System Settings → Privacy & Security, scroll down to Security, and click "Open Anyway" beside the message about the command. If macOS asks for your password or Touch ID, give it. macOS asks once more, with three buttons: click "Open Anyway". macOS 12 to 14: right-click the command → Open, then Open.'
   echo

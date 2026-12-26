@@ -41,9 +41,9 @@ report came without the test kit, so its firmware and the mixer's MIDI aren't kn
 <!-- } -->
 
 **What to test.**
-1. Download `Rane-Sixty-Installer-macOS-Universal.zip` from the release, unzip it, and read `README.txt` (in <!-- per-device: the zip -->
-   Spanish: the `Español` folder, `LEEME.txt`).
-2. Run `Install.command`. The first time, macOS blocks it: `README.txt` says what to do.
+1. Download `Rane-Sixty-Installer-macOS-Universal.zip` from the release, unzip it, and read `README.md` <!-- per-device: the zip -->
+   (its second half is in Spanish).
+2. Run `Install.command`. The first time, macOS blocks it: `README.md` says what to do.
 3. Plug in your mixer, keep its master, booth and headphone levels down, and run `Test-Kit.command`. It is <!-- per-device: the box -->
    guided: about 18 min on a Sixty-Four, without the optional steps. It plays only quiet tones, asks you to do a <!-- per-device: the box -->
    few things at the mixer and a few questions, and never touches the mixer's firmware. <!-- per-device: the box -->
@@ -64,8 +64,11 @@ Pro 2.5.5 if you want to test DVS (later versions don't support these mixers for
 **Good to know:**
 - not there, on purpose: no volume control on the Mac (use the mixer's faders and master level), and 48 kHz
   only;
-- installing it removes Rane's own driver for these mixers. Uninstalling removes this one, and you can then put
-  Rane's back if your Mac can run it.
+- installing it removes Rane's own driver for these mixers: its kernel extension, control panel, settings service, Api
+  framework and MIDI driver. Uninstalling removes this one, and you can then put Rane's back if your Mac can run it;
+- on an older Mac with USB 2 only (no USB 3 ports, such as a 2010 MacBook Air), heavy background work can cause brief
+  input dropouts, which Serato in REL hears as a dropout and a small slip. Close other apps while you play. The driver
+  already gives the input more time there; a longer delay doesn't help.
 <!-- } -->
 
 Other ways to hear about new releases: Watch → Custom → Releases on the project's page, or the feed,

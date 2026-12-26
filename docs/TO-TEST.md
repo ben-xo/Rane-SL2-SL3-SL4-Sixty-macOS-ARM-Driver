@@ -44,6 +44,6 @@ tested").
 
 ### Timings
 
-- The whole test kit on the Sixty-One, Sixty-Two and Sixty-Eight, and its `midi.api` and `serato.dvs` steps on every model that has them (`sixtykit --plan <model>` names the steps with no time; README.txt and LEEME.txt give the Sixty-Four's).
+- The whole test kit on the Sixty-One, Sixty-Two and Sixty-Eight, and its `midi.api` and `serato.dvs` steps on every model that has them (`sixtykit --plan <model>` names the steps with no time; README.md gives the Sixty-Four's).
 - `make hwtest` and `make validate` on a mixer, for their prologues and progress labels (`tools/hwtest.sh` and `tools/validate.sh`, their device blocks).
 <!-- } -->
