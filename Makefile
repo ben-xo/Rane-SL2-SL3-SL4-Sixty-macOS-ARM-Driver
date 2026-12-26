@@ -1,5 +1,7 @@
 CC = clang
-ARCH = -arch arm64 -arch x86_64
+# CC_BOTH: clang for both architectures in one command. Apple's clang leaves four empty folders in TMPDIR each time it
+# does that (none for one architecture), so here TMPDIR is build/tmp, which make clean removes with build/.
+CC_BOTH = mkdir -p build/tmp && TMPDIR=build/tmp $(CC) -arch arm64 -arch x86_64
 VERSION ?= $(shell tr -d '[:space:]' < VERSION)
 ifeq ($(VERSION),)
 $(error no version: VERSION is missing or empty)
@@ -44,7 +46,7 @@ $(SCHEMA_H): tools/kit/results.schema.json tools/sim/gen-schema.py
 # -fobjc-arc-exceptions: the driver catches exceptions from USB calls and carries on (usb_guard), so what the
 # interrupted function held has to be released too, or a leaked interface would keep the mixer busy
 plugin: $(if $(DEBUG),$(SIMDATA_H))
-	$(CC) $(ARCH) -bundle $(CFLAGS) -fobjc-arc-exceptions $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o SixtyDevice
+	$(CC_BOTH) -bundle $(CFLAGS) -fobjc-arc-exceptions $(PLUGIN_DEFS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o SixtyDevice
 	tools/check-kernel-buffers.sh SixtyDevice
 	$(if $(DEBUG),,tools/check-macos-calls.sh SixtyDevice)
 
@@ -62,13 +64,13 @@ check-txlists:
 # that Mac, and runs there (tools/macos-calls.m). The debug driver isn't checked: its simulated mixer is for maintainers
 macos-calls:
 	@mkdir -p build
-	$(CC) $(ARCH) -fobjc-arc -O2 $(WARN) -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
+	$(CC_BOTH) -fobjc-arc -O2 $(WARN) -mmacosx-version-min=12.0 -framework Foundation tools/macos-calls.m -o build/macos-calls
 
 # captest: host-side checks of the capture path, no mixer needed (tools/test-capture.m); both slices are
 # built, and the one for this Mac runs
 captest:
 	@mkdir -p build
-	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-capture.m -o build/test-capture
+	$(CC_BOTH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-capture.m -o build/test-capture
 	build/test-capture
 
 # reporttest: what the driver does with the reports the mixer sends, on a stand-in for its HID interface: one of a type it
@@ -76,7 +78,7 @@ captest:
 # nothing (tools/test-reports.m, on the four drivers' tools/test-reports.inc.m)
 reporttest:
 	@mkdir -p build
-	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-reports.m -o build/test-reports
+	$(CC_BOTH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-reports.m -o build/test-reports
 	build/test-reports
 
 # faulttest: the driver against a stand-in mixer whose USB calls throw: no lock stays held, and the next stream starts; and
@@ -85,9 +87,9 @@ reporttest:
 # the release build checks that it refuses them
 faulttest: $(SIMDATA_H)
 	@mkdir -p build
-	$(CC) $(ARCH) $(CFLAGS) -fobjc-arc-exceptions -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-usb-faults.m -o build/test-usb-faults
+	$(CC_BOTH) $(CFLAGS) -fobjc-arc-exceptions -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-usb-faults.m -o build/test-usb-faults
 	build/test-usb-faults
-	$(CC) $(ARCH) $(CFLAGS) -fobjc-arc-exceptions -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-usb-faults.m -o build/test-usb-faults-debug
+	$(CC_BOTH) $(CFLAGS) -fobjc-arc-exceptions -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-usb-faults.m -o build/test-usb-faults-debug
 	build/test-usb-faults-debug
 
 # miditest: host-side checks of the MIDI driver's byte handling, no mixer needed (tools/test-midi.c);
@@ -95,7 +97,7 @@ faulttest: $(SIMDATA_H)
 MIDI_CFLAGS = -O2 $(WARN) $(OLDEST) -Iplugin -Imidi
 miditest:
 	@mkdir -p build
-	$(CC) $(ARCH) $(MIDI_CFLAGS) tools/test-midi.c -o build/test-midi
+	$(CC_BOTH) $(MIDI_CFLAGS) tools/test-midi.c -o build/test-midi
 	build/test-midi
 
 # the CoreMIDI driver plug-in (PLAN.md, section 6; docs/SIXTY-MIDI.md): SixtyMidiDriver.plugin in the
@@ -103,7 +105,7 @@ miditest:
 MIDI_SRC = midi/SixtyMidiDriver.c midi/transport_hal.c midi/hidi.c midi/ump.c
 midi:
 	mkdir -p SixtyMidiDriver.plugin/Contents/MacOS
-	$(CC) $(ARCH) -bundle $(MIDI_CFLAGS) -fvisibility=hidden -DSIXTY_VERSION=\"$(VERSION)\" $(MIDI_SRC) -framework CoreMIDI -framework CoreAudio -framework CoreFoundation -o SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver
+	$(CC_BOTH) -bundle $(MIDI_CFLAGS) -fvisibility=hidden -DSIXTY_VERSION=\"$(VERSION)\" $(MIDI_SRC) -framework CoreMIDI -framework CoreAudio -framework CoreFoundation -o SixtyMidiDriver.plugin/Contents/MacOS/SixtyMidiDriver
 	cp midi/Info.plist SixtyMidiDriver.plugin/Contents/Info.plist
 	plutil -replace CFBundleVersion -string "$(VERSION)" SixtyMidiDriver.plugin/Contents/Info.plist
 	plutil -replace CFBundleShortVersionString -string "$(VERSION)" SixtyMidiDriver.plugin/Contents/Info.plist
@@ -117,7 +119,7 @@ midi:
 # both slices are built, and the one for this Mac runs
 midipushtest:
 	@mkdir -p build
-	$(CC) $(ARCH) $(CFLAGS) -Iplugin -Imidi -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -framework CoreMIDI tools/test-midi-push.m -o build/test-midi-push
+	$(CC_BOTH) $(CFLAGS) -Iplugin -Imidi -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost -framework CoreMIDI tools/test-midi-push.m -o build/test-midi-push
 	build/test-midi-push
 
 # build the driver and install it into the installed driver bundle, then restart coreaudiod, which stops
@@ -133,9 +135,9 @@ install: plugin
 API_TEST_FLAGS = $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin
 API_FLAGS = -dynamiclib $(CFLAGS) -fvisibility=hidden -current_version $(VERSION) -compatibility_version 1.0.0 -framework Foundation -framework CoreAudio -framework IOKit -Iplugin
 api:
-	$(CC) $(ARCH) $(API_FLAGS) -DSIXTY_API_MODEL=61 -install_name /Library/Frameworks/SixtyOneApi.framework/Versions/A/SixtyOneApi tools/SixtyApi.m -o SixtyOneApi
-	$(CC) $(ARCH) $(API_FLAGS) -DSIXTY_API_MODEL=62 -install_name /Library/Frameworks/SixtyTwoApi.framework/Versions/A/SixtyTwoApi tools/SixtyApi.m -o SixtyTwoApi
-	$(CC) $(ARCH) $(API_FLAGS) -DSIXTY_API_MODEL=68 -install_name /Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/A/SIXTY-EIGHTApi tools/SixtyApi.m -o SIXTY-EIGHTApi
+	$(CC_BOTH) $(API_FLAGS) -DSIXTY_API_MODEL=61 -install_name /Library/Frameworks/SixtyOneApi.framework/Versions/A/SixtyOneApi tools/SixtyApi.m -o SixtyOneApi
+	$(CC_BOTH) $(API_FLAGS) -DSIXTY_API_MODEL=62 -install_name /Library/Frameworks/SixtyTwoApi.framework/Versions/A/SixtyTwoApi tools/SixtyApi.m -o SixtyTwoApi
+	$(CC_BOTH) $(API_FLAGS) -DSIXTY_API_MODEL=68 -install_name /Library/Frameworks/SIXTY-EIGHTApi.framework/Versions/A/SIXTY-EIGHTApi tools/SixtyApi.m -o SIXTY-EIGHTApi
 	tools/check-api-exports.sh SixtyOneApi tools/api-exports/SixtyOneApi.txt
 	tools/check-api-exports.sh SixtyTwoApi tools/api-exports/SixtyTwoApi.txt
 	tools/check-api-exports.sh SIXTY-EIGHTApi tools/api-exports/SIXTY-EIGHTApi.txt
@@ -143,7 +145,7 @@ api:
 
 # sixtypanel: the mixer's status and settings from the command line (sixtypanel --help)
 panel:
-	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Itools -Iplugin tools/sixtypanel.m tools/SixtyPassthrough.m -o sixtypanel
+	$(CC_BOTH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Itools -Iplugin tools/sixtypanel.m tools/SixtyPassthrough.m -o sixtypanel
 	tools/check-macos-calls.sh sixtypanel
 
 # paneltest: on the panel's own code with CoreAudio's calls replaced, so no mixer is needed: `sixtypanel stream` shows a
@@ -152,17 +154,17 @@ panel:
 # model (tools/test-panel-commands.m, on the running of cases the four share)
 paneltest:
 	@mkdir -p build
-	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-peaks.m tools/SixtyPassthrough.m -o build/test-panel-peaks
+	$(CC_BOTH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-peaks.m tools/SixtyPassthrough.m -o build/test-panel-peaks
 	build/test-panel-peaks
-	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-commands.m -o build/test-panel-commands
+	$(CC_BOTH) $(CFLAGS) -framework Foundation -framework CoreAudio -framework IOKit -Iplugin -Itools tools/test-panel-commands.m -o build/test-panel-commands
 	build/test-panel-commands
 
 dump:
-	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/sixtydump.m tools/SixtyPassthrough.m -o sixtydump
+	$(CC_BOTH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/sixtydump.m tools/SixtyPassthrough.m -o sixtydump
 	tools/check-macos-calls.sh sixtydump
 
 flash:
-	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sixtyflash.m tools/SixtyPassthrough.m -o sixtyflash
+	$(CC_BOTH) $(CFLAGS) -Itools -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/firmware/sixtyflash.m tools/SixtyPassthrough.m -o sixtyflash
 	tools/check-macos-calls.sh sixtyflash
 
 # the installer package and download zip, built into build/ (VERSION=x.y.z, default from VERSION); then
@@ -211,7 +213,7 @@ controlpaneltest:
 # with its replay of a tester's results (tools/sim/replay.m). Only the debug run-through package (make
 # package-sim) carries it; make package never builds it.
 sixtysim: $(SIMDATA_H) $(SCHEMA_H)
-	$(CC) $(ARCH) $(CFLAGS) -Iplugin $(SIMDATA_INC) -framework Foundation -framework CoreAudio tools/sim/sixtysim.m tools/sim/replay.m -o sixtysim
+	$(CC_BOTH) $(CFLAGS) -Iplugin $(SIMDATA_INC) -framework Foundation -framework CoreAudio tools/sim/sixtysim.m tools/sim/replay.m -o sixtysim
 
 # the test kit's box tables (tools/kit/boxes/*.json: each box's models, questions, steps and texts) as one C header,
 # included at the end of tools/kit/steps.m; KIT_DEFAULT_BOX is the box a real run tests, this driver's
@@ -226,7 +228,7 @@ $(KITBOXES_H): $(wildcard tools/kit/boxes/*.json) tools/kit/gen-boxes.py tools/k
 KIT_SRC = tools/kit/sixtykit.m tools/kit/kit.m tools/kit/steps.m tools/kit/labels.m tools/kit/backend_real.m tools/kit/backend_sim.m \
           tools/kit/backend_sim_box.m tools/SixtyPassthrough.m midi/hidi.c midi/ump.c
 kit: $(SIMDATA_H) $(KITBOXES_H) tools/kit/steps_box.inc.m
-	$(CC) $(ARCH) $(CFLAGS) -Itools -Iplugin -Imidi -Itools/latency $(SIMDATA_INC) -framework Foundation \
+	$(CC_BOTH) $(CFLAGS) -Itools -Iplugin -Imidi -Itools/latency $(SIMDATA_INC) -framework Foundation \
 	    -framework CoreAudio -framework CoreMIDI -framework IOKit -framework SystemConfiguration -framework AVFoundation $(KIT_SRC) -o sixtykit
 
 # kittest: the kit simulated for every model, non-interactively (tools/kit/kittest.py): every question in
@@ -238,13 +240,13 @@ kittest: kit
 # sixtyapitest: checks an Api framework as Serato DJ Pro 2.5.5 uses it, with or without its mixer:
 #   ./sixtyapitest 61|62|68 [path], and arch -x86_64 ./sixtyapitest ... for the slice Serato loads
 apitest:
-	$(CC) $(ARCH) -O2 $(WARN) $(OLDEST) tools/sixtyapitest.c -o sixtyapitest
+	$(CC_BOTH) -O2 $(WARN) $(OLDEST) tools/sixtyapitest.c -o sixtyapitest
 	tools/check-macos-calls.sh sixtyapitest
 
 # sixctest: host-side checks of the driver's MIDI settings property, 'sixc' (tools/test-sixc.m)
 sixctest:
 	@mkdir -p build
-	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-sixc.m -o build/test-sixc
+	$(CC_BOTH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-sixc.m -o build/test-sixc
 	build/test-sixc
 
 # uidtest: each model's device and model UIDs, built by the shared rule from plugin/SixtyModels.h, against the last
@@ -275,7 +277,7 @@ factstest:
 # the driver's source against the USB devices this Mac has attached; nothing is opened)
 usbmatchtest:
 	@mkdir -p build
-	$(CC) $(ARCH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-usb-match.m -o build/test-usb-match
+	$(CC_BOTH) $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-usb-match.m -o build/test-usb-match
 	build/test-usb-match
 
 # sixstest: host-side checks of the debug driver's simulated mixer (tools/test-sixs.m: the driver's source with
@@ -285,16 +287,16 @@ usbmatchtest:
 SIXSTEST_RELEASE = build/test-sixs-release
 sixstest: $(SIMDATA_H) $(SCHEMA_H) kit
 	@mkdir -p build
-	$(CC) $(ARCH) $(CFLAGS) -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-sixs.m tools/sim/replay.m -o build/test-sixs
+	$(CC_BOTH) $(CFLAGS) -DSIXTY_DEBUG=1 $(SIMDATA_INC) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-sixs.m tools/sim/replay.m -o build/test-sixs
 	build/test-sixs
-	$(CC) $(ARCH) -bundle $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o $(SIXSTEST_RELEASE)
+	$(CC_BOTH) -bundle $(CFLAGS) -Iplugin -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost plugin/SixtyDevice.m -o $(SIXSTEST_RELEASE)
 	tools/check-sim.sh absent $(SIXSTEST_RELEASE)
 
 # apisettest: host-side checks of how the Api frameworks call the MIDI-setting callbacks (tools/test-api-settings.m), with
 # CoreAudio's calls answered by the test's stand-in for the driver: CoreAudio isn't linked, so no call can reach the HAL
 apisettest:
 	@mkdir -p build
-	$(CC) $(ARCH) $(CFLAGS) -framework Foundation -framework IOKit -Iplugin tools/test-api-settings.m -o build/test-api-settings
+	$(CC_BOTH) $(CFLAGS) -framework Foundation -framework IOKit -Iplugin tools/test-api-settings.m -o build/test-api-settings
 	build/test-api-settings
 
 # apicoretest: SixtyApi on the shared Api core (tools/RaneApiCore.inc.m), against a stand-in driver and mixer: the shared
@@ -318,7 +320,7 @@ latency: $(addprefix tools/latency/bin/,$(LATENCY_TOOLS))
 
 tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.h plugin/SixtyModels.h plugin/RaneModel.h
 	@mkdir -p tools/latency/bin
-	$(CC) $(ARCH) -O2 $(WARN) $(OLDEST) -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
+	$(CC_BOTH) -O2 $(WARN) $(OLDEST) -Iplugin -framework CoreAudio -framework CoreFoundation $< -o $@
 
 # the hardware tests in one run (tools/hwtest.sh, the SL drivers' shared script: only its device block is the
 # Sixty's), on the installed driver with a mixer attached (install a debug build first, make install DEBUG=1, to
@@ -395,7 +397,7 @@ mixtest:
 # with sixtysim script.
 simtest: $(SIMDATA_H) $(SCHEMA_H)
 	@mkdir -p build
-	$(CC) $(ARCH) $(CFLAGS) -DSIXTY_DEBUG=1 -DSIXTYSIM_EMBED $(SIMDATA_INC) -Iplugin -Itools/sim -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-sim.m tools/sim/sixtysim.m tools/sim/replay.m -o build/test-sim
+	$(CC_BOTH) $(CFLAGS) -DSIXTY_DEBUG=1 -DSIXTYSIM_EMBED $(SIMDATA_INC) -Iplugin -Itools/sim -framework Foundation -framework CoreAudio -framework IOKit -framework IOUSBHost tools/test-sim.m tools/sim/sixtysim.m tools/sim/replay.m -o build/test-sim
 	build/test-sim tools/sim/scripts
 
 # flashargstest: sixtyflash's argument rules (exactly one action, and the options that go with it), on a
