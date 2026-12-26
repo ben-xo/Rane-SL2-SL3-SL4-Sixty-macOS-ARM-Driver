@@ -1,25 +1,33 @@
 # The testing status issue
 
-The text of the first post of "Sixty testing: status" (#4), a pinned, locked GitHub issue that testers subscribe to <!-- per-device: the box -->
+<!-- per-device { -->
+The text of the first post of "Sixty testing: status" (#4), a pinned, locked GitHub issue that testers subscribe to
 for one short comment per release.
-It opened with the first test build, 0.1.0 (Ben, 2026-12-04). <!-- per-device: when it opens -->
+It opened with the first test build, 0.1.0 (Ben, 2026-12-04).
+<!-- } -->
+
 That release writes its number here (`docs/RELEASING.md`, section 5). A change to the post is shown to the maintainers
 first, then made here and there. Each release adds one comment, from the template at the end. Testers read the post,
 so it stays plain: no file paths but the download's, no question IDs. The post is the text between the two rules,
 without its Title line.
-What is left to test, by model, is `docs/TO-TEST.md`, which the post links to; when each comment is posted is `docs/RELEASING.md`, section 7. After the template, for the maintainers, is the firmware each test report's mixer runs ("Firmware seen in test reports"). <!-- per-device: what else is here -->
+<!-- per-device { -->
+
+What is left to test, by model, is `docs/TO-TEST.md`, which the post links to; when each comment is posted is
+`docs/RELEASING.md`, section 7. After the template, for the maintainers, is the firmware each test report's mixer runs
+("Firmware seen in test reports").
+<!-- } -->
 
 ---
 
-**Title:** Sixty testing: status <!-- per-device: the box -->
+<!-- per-device { -->
+**Title:** Sixty testing: status
 
 **Subscribe to this issue** (the Subscribe button on the right) for one short comment per release: what changed,
-and what to test. Only the maintainers post here. Your own issue is where we talk about your mixer: we answer there, <!-- per-device: the box -->
+and what to test. Only the maintainers post here. Your own issue is where we talk about your mixer: we answer there,
 and say there when a release fixes what you found.
 
-The newest test build is always at the top of https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases <!-- per-device: the repository -->
+The newest test build is always at the top of https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases
 
-<!-- per-device { -->
 **What this is.** Test builds of a new Mac driver for the Rane Sixty-One, Sixty-Two (and Sixty-Two Z), Sixty-Four
 and Sixty-Eight, for macOS 12 (Monterey) or later. It is built from what Rane's own drivers and firmware, and Serato DJ
 Pro 2.5.5, do with these mixers, and owners test it with theirs.
@@ -41,14 +49,16 @@ report came without the test kit, so its firmware and the mixer's MIDI aren't kn
 <!-- } -->
 
 **What to test.**
-1. Download `Rane-Sixty-Installer-macOS-Universal.zip` from the release, unzip it, and read `README.md` <!-- per-device: the zip -->
+<!-- per-device { -->
+1. Download `Rane-Sixty-Installer-macOS-Universal.zip` from the release, unzip it, and read `README.md`
    (its second half is in Spanish).
 2. Run `Install.command`. The first time, macOS blocks it: `README.md` says what to do.
-3. Plug in your mixer, keep its master, booth and headphone levels down, and run `Test-Kit.command`. It is <!-- per-device: the box -->
-   guided: about 18 min on a Sixty-Four, without the optional steps. It plays only quiet tones, asks you to do a <!-- per-device: the box -->
-   few things at the mixer and a few questions, and never touches the mixer's firmware. <!-- per-device: the box -->
-4. Open a new issue with your model's test report form, and attach the file the kit's last lines name: the zip it <!-- per-device: the box -->
+3. Plug in your mixer, keep its master, booth and headphone levels down, and run `Test-Kit.command`. It is
+   guided: about 18 min on a Sixty-Four, without the optional steps. It plays only quiet tones, asks you to do a
+   few things at the mixer and a few questions, and never touches the mixer's firmware.
+4. Open a new issue with your model's test report form, and attach the file the kit's last lines name: the zip it
    left on your Desktop.
+<!-- } -->
 
 `Diagnostic-Capture.command` is for when something's wrong: no questions, one text file on your Desktop to attach
 to a Bug report. Never test before a gig. `Uninstall.command` removes the driver.
@@ -70,20 +80,20 @@ Pro 2.5.5 if you want to test DVS (later versions don't support these mixers for
 - on an older Mac with USB 2 only (no USB 3 ports, such as a 2010 MacBook Air), heavy background work can cause brief
   input dropouts, which Serato in REL hears as a dropout and a small slip. Close other apps while you play. The driver
   already gives the input more time there; on a Rane SL 2, a longer delay didn't help.
-<!-- } -->
 
 Other ways to hear about new releases: Watch → Custom → Releases on the project's page, or the feed,
-https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom <!-- per-device: the repository -->
+https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/releases.atom
+<!-- } -->
 
 ---
 
 **Each later release's comment** (one per release, `docs/RELEASING.md`):
 
-> **X.Y.Z is out** (link to the release). Fixed: one line each, with the issue it fixes (#N). What to test: the
-> one or two things this release most needs a mixer for, by model, from `docs/TO-TEST.md`. Still known: the known gaps in the release notes that are still open, or <!-- per-device: the box, and the known problems -->
-> "as before". If you tested an earlier release, please run Test-Kit.command again and attach the new zip to
-> your own issue.
 <!-- per-device { -->
+> **X.Y.Z is out** (link to the release). Fixed: one line each, with the issue it fixes (#N). What to test: the
+> one or two things this release most needs a mixer for, by model, from `docs/TO-TEST.md`. Still known: the
+> known gaps in the release notes that are still open, or "as before". If you tested an earlier release, please run
+> Test-Kit.command again and attach the new zip to your own issue.
 
 ## Firmware seen in test reports
 

@@ -1,6 +1,6 @@
-# Testing the Sixty-series driver: how you can help <!-- per-device: the driver -->
-
 <!-- per-device { -->
+# Testing the Sixty-series driver: how you can help
+
 If you have a Sixty-One, Sixty-Two, Sixty-Two Z, Sixty-Four or Sixty-Eight, the test kit in the download checks the
 driver on yours and asks you a few short questions. You send back one zip file. Every answer settles a question in
 `docs/OPEN-QUESTIONS.md`; `docs/TO-TEST.md` lists what is still to be tested, by model.
@@ -46,13 +46,13 @@ What we don't ask of testers, and why:
 ## 2. Before you start
 
 You need:
-- the mixer (a Sixty-One, Sixty-Two, Sixty-Two Z, Sixty-Four or Sixty-Eight), connected to the Mac by USB; <!-- per-device: the box -->
-- the driver installed from the same download (`Install.command`, or `Español/Instalar.command`); <!-- per-device: the version the kit needs -->
+<!-- per-device { -->
+- the mixer (a Sixty-One, Sixty-Two, Sixty-Two Z, Sixty-Four or Sixty-Eight), connected to the Mac by USB;
+- the driver installed from the same download (`Install.command`, or `Español/Instalar.command`);
 - headphones or speakers on the mixer, turned down;
 - Serato DJ Pro 2.5.5, only if you use it. The kit opens it for that step, and never closes it.
-- for the Serato step, a turntable or CD player with Serato timecode. <!-- per-device: timecode -->
+- for the Serato step, a turntable or CD player with Serato timecode.
 
-<!-- per-device { -->
 **Installing and uninstalling a test build safely.**
 - Don't install a test build on a Mac you can't afford to have misbehave. Installing restarts
   macOS's audio and MIDI services, which interrupts every app using sound.
@@ -60,36 +60,58 @@ You need:
   that still runs it, keep Rane's installer, to put it back.
 - `Uninstall.command` (`Español/Desinstalar.command`) removes everything the package installed. The diagnostic
   confirms it afterwards.
-
 <!-- } -->
+
 ## 3. Running the test kit
 
-1. Open the download's `Rane-Sixty-Installer` folder and double-click **`Test-Kit.command`** (in Spanish, <!-- per-device: the folder -->
+<!-- per-device { -->
+1. Open the download's `Rane-Sixty-Installer` folder and double-click **`Test-Kit.command`** (in Spanish,
    **`Español/Pruebas.command`**). If macOS blocks it, step 3 of `README.md`'s "Install" (in
    Spanish, "Instalar") says what to do.
 2. A Terminal window opens. The kit speaks English, or Spanish when run from `Español/Pruebas.command`.
 3. First it checks things by itself. You don't need to do anything yet.
 4. Then it asks you short questions, one at a time. Each starts with `>>>`, and the line under it says how
-   long it waits. Type your answer and press Return. **Type x and press Return to skip a question or a step.** A question you <!-- per-device: how to skip -->
-   skip, or don't answer in time, is marked SKIP: that's fine.
-   A step that waits for something you do at the mixer (an unplug, a control moved) ends by itself once it sees it. <!-- per-device: how to skip -->
-5. At the end it writes **one zip on your Desktop**, named `rane-sixty-results-<model>-<date>.zip`, and opens a Finder <!-- per-device: the zip's name -->
+   long it waits. Type your answer and press Return. **Type x and press Return to skip a question or a step.**
+   A question you skip, or don't answer in time, is marked SKIP: that's fine.
+   A step that waits for something you do at the mixer (an unplug, a control moved) ends by itself once it sees it.
+5. At the end it writes **one zip on your Desktop**, named `rane-sixty-results-<model>-<date>.zip`, and opens a Finder
    window with the zip selected.
 
-If you close the window or press Control-C, the kit stops. Run `Test-Kit.command` again and it carries on from the step it stopped in, and writes the zip at the end. <!-- per-device: stopping -->
+If you close the window or press Control-C, the kit stops. Run `Test-Kit.command` again and it carries on from the
+step it stopped in, and writes the zip at the end.
+<!-- } -->
 
 ## 4. What each step asks, and what to expect
 
 <!-- per-device { -->
 The whole run takes about 18 min on a Sixty-Four, without the optional steps.
 
-| Part | What you'll see or do | What's normal |
-|---|---|---|
-| Automatic checks | "Automatic checks: nothing to do yet (about 2 min)": no cables, MIDI, a stream starting, the diagnostic taken before installing. You can walk away | Each step ends with one line: `PASS`, `FAIL`, `SKIP` or `DONE`. A `FAIL` line says what went wrong |
-| At the Mac: Serato DJ Pro 2.5.5 (only if it's installed) | Quit Serato if it's open; the kit then opens 2.5.5 (open it yourself if macOS doesn't within a minute). Type whether it offers a driver, which deck numbering you use (Sixty-Four and Sixty-Eight), whether timecode works on each deck (not asked on the Sixty-Four), whether the controls work, and the BPM (not asked on the Sixty-One); then quit Serato | Serato finds the mixer without offering Rane's driver |
-| At the mixer | Set up the loopback: the leftmost channel's selector on the position that plays USB 1-2 from the Mac (the kit names it on your mixer), its fader up, to the record bus (no cable). The kit measures through it by itself, then asks you to set the channel back. Then read off the mixer any label the kit asks about, move each control, say which channel shows each tone, and play a source into each channel | A control step ends by itself once the control has moved and then been still for 3 s |
-| The physical steps | Unplug and replug the mixer, idle and while a stream runs (on the Sixty-Four once more, for its handshake), sleep and wake the Mac, and, on a mixer with two USB ports (not the Sixty-One), move the cable between USB jacks A and B; then the optional steps for testers with more gear | The mixer comes back each time |
-| To finish | An optional reinstall; the kit then reads the whole run's log and MIDI and takes the diagnostic by itself; then an optional uninstall | — |
+- **Automatic checks.** "Automatic checks: nothing to do yet (about 2 min)": no cables, MIDI, a stream starting, the
+  diagnostic taken before installing. You can walk away.
+  - What's normal: each step ends with one line: `PASS`, `FAIL`, `SKIP` or `DONE`. A `FAIL` line says what went wrong.
+- **At the Mac: Serato DJ Pro 2.5.5** (only if it's installed). Quit Serato if it's open; the kit then opens 2.5.5 (open
+  it yourself if macOS doesn't within a minute). Type your answers, then quit Serato:
+  - whether it offers a driver;
+  - which deck numbering you use (Sixty-Four and Sixty-Eight);
+  - whether timecode works on each deck (not asked on the Sixty-Four);
+  - whether the controls work;
+  - the BPM (not asked on the Sixty-One).
+  - What's normal: Serato finds the mixer without offering Rane's driver.
+- **At the mixer.**
+  - Set up the loopback: the leftmost channel's selector on the position that plays USB 1-2 from the Mac (the kit names
+    it on your mixer), its fader up, to the record bus (no cable). The kit measures through it by itself, then asks you
+    to set the channel back.
+  - Then read off the mixer any label the kit asks about, move each control, say which channel shows each tone, and play
+    a source into each channel.
+  - What's normal: a control step ends by itself once the control has moved and then been still for 3 s.
+- **The physical steps.**
+  - Unplug and replug the mixer, idle and while a stream runs (on the Sixty-Four once more, for its handshake).
+  - Sleep and wake the Mac.
+  - On a mixer with two USB ports (not the Sixty-One), move the cable between USB jacks A and B.
+  - Then the optional steps, for testers with more gear.
+  - What's normal: the mixer comes back each time.
+- **To finish.** An optional reinstall; the kit then reads the whole run's log and MIDI and takes the diagnostic by
+  itself; then an optional uninstall.
 
 Every control and jack is named by the text printed on your mixer, and a channel by its place from the left and its
 labels.
@@ -97,41 +119,46 @@ labels.
 
 ## 5. Sending the results
 
-1. Open a new issue on GitHub: <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose> <!-- per-device: the issues link -->
-   and choose your model's test report: **Sixty-One**, **Sixty-Two / Sixty-Two Z**, **Sixty-Four** or **Sixty-Eight test report**. (You need a free GitHub account.) <!-- per-device: the form -->
+<!-- per-device { -->
+1. Open a new issue on GitHub: <https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/new/choose>
+   and choose your model's test report: **Sixty-One**, **Sixty-Two / Sixty-Two Z**, **Sixty-Four**
+   or **Sixty-Eight test report**. (You need a free GitHub account.)
+<!-- } -->
 2. Fill in the short form: your setup, and anything you noticed.
 3. Drag the zip from your Desktop into the form's box for it, and submit.
 
-Double-click **`Diagnostic-Capture.command`** (English only) for when something's wrong: no questions, one text
-file on your Desktop to attach to a Bug report. It writes `rane-sixty-diagnostic-<date>-<time>.txt` and opens a Finder <!-- per-device: the diagnostic's file -->
-window with it selected. Open a **Bug report** issue, say what happened, and attach that file. <!-- per-device: the diagnostic's file -->
-
 <!-- per-device { -->
+Double-click **`Diagnostic-Capture.command`** (English only) for when something's wrong: no questions, one text
+file on your Desktop to attach to a Bug report. It writes `rane-sixty-diagnostic-<date>-<time>.txt` and opens a Finder
+window with it selected. Open a **Bug report** issue, say what happened, and attach that file.
+
 The test report form also asks how each step of section 1's table went: Pass, Fail or Didn't try. "Didn't try" is fine.
 If the kit couldn't test the mixer, it saves the diagnostic instead of a zip, and its last lines say so: attach that
 file to the test report. The forms are in English only.
-
 <!-- } -->
+
 ## 6. What the zip holds, and what it never holds
 
+<!-- per-device { -->
 The zip holds:
-- `results.json`: one record per question ID, the checks and the test configuration; <!-- per-device: the setup -->
-  `summary.txt`, the same for you to read; the raw captures (the mixer's reports and MIDI with their times, everything <!-- per-device: the setup -->
-  the kit sent, short WAV clips, the registry and device dumps); and the driver's log (`driver-log.txt`), scrubbed; <!-- per-device: the setup -->
-- the times, in `results.json` and `summary.txt`: how long each step took, and the whole run and the steps for you; <!-- per-device: the times -->
-- the diagnostic (`diagnostic.txt`): the mixer's firmware, which of the driver's and Rane's files are installed, the mixer's USB details, `sixtypanel`'s <!-- per-device: the panel -->
-  status, the USB hubs between it and the Mac (by their IDs), the process that runs the driver, Serato DJ Pro's
-  version, the driver's log and that process's errors during the run, and how long the diagnostic took.
+- `results.json`: one record per question ID, the checks and the test configuration;
+  `summary.txt`, the same for you to read; the raw captures (the mixer's reports and MIDI with their times, everything
+  the kit sent, short WAV clips, the registry and device dumps); and the driver's log (`driver-log.txt`), scrubbed;
+- the times, in `results.json` and `summary.txt`: how long each step took, and the whole run and the steps for you;
+- the diagnostic (`diagnostic.txt`): the mixer's firmware, which of the driver's and Rane's files are installed, the
+  mixer's USB details, `sixtypanel`'s status, the USB hubs between it and the Mac (by their IDs), the process that runs
+  the driver, Serato DJ Pro's version, the driver's log and that process's errors during the run, and how long the
+  diagnostic took.
 
 It never holds your name, your Mac's name, its serial number, anything from your home folder (a path there
-becomes `~`), the mixer's serial number (only "RH.01.00", which every Sixty-series mixer has, or "other"), other devices' <!-- per-device: the serial -->
-names, or network details. Read the files before you attach them: they are plain text, but for the WAV clips (`captures/*.wav`: a quarter of a second of every input channel), which are sound. <!-- per-device: what the files are -->
+becomes `~`), the mixer's serial number (only "RH.01.00", which every Sixty-series mixer has, or "other"), other
+devices' names, or network details. Read the files before you attach them: they are plain text, but for the WAV clips
+(`captures/*.wav`: a quarter of a second of every input channel), which are sound.
 
-<!-- per-device { -->
 The file `Diagnostic-Capture.command` writes holds the same as the zip's `diagnostic.txt`, and never any of that
 either.
-
 <!-- } -->
+
 ## 7. For maintainers: reading results
 
 <!-- per-device { -->

@@ -14,12 +14,16 @@ silicon, and the driver and test kit 0.1.1.
 <!-- } -->
 
 Most of them are the same in the four drivers (`tools/shared.txt`), and the measurement tools work with any
-CoreAudio device. The scripts read the driver's log subsystem and its tag from `tools/device.sh`, and the device's name from `tools/facts.sh` (from `tools/device.sh` for a driver with several models).
-`dptest.sh` and `restartcheck.sh` take the
-loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the input it comes back on, which hwtest sets, or
-`SL_LOOP_CH`, one channel for both. By themselves they use the loop in hwtest's device block, `LOOP_CH` and, where the loop comes back on another channel, `LOOP_IN_CH`: 1, Deck 1 Out L, and 11, Record In L, through the record bus. <!-- per-device: the default channel -->
+CoreAudio device.
 
 <!-- per-device { -->
+The scripts read the driver's log subsystem and its tag from `tools/device.sh`, and the device's name too: `mixer`, by
+which the tools find whichever of the four models is attached, with its name and channels from its row of
+`plugin/SixtyModels.h`.
+`dptest.sh` and `restartcheck.sh` take the loopback from `SL_LOOP_OUT` and `SL_LOOP_IN`, the output played into and the
+input it comes back on, which hwtest sets, or `SL_LOOP_CH`, one channel for both. By themselves they use the loop
+through the record bus: out on channel 1, `Deck 1 Out L`, and back on 11, `Record In L`.
+
 Give the measurement tools `mixer` for the attached Sixty-series mixer (whichever model: they find the driver's device
 by its UID, from `plugin/SixtyModels.h`), or a device name. A channel's name on the device is the model's name for it
 (`sixtypanel channels` lists them). For example:
@@ -102,28 +106,29 @@ What the route means for the results:
 - **No feedback loop:** the mixers have no thru, so nothing has to be unplugged afterwards, and hwtest's
   steps at the mixer leave the loopback as it is. Set the mixer channel back to its usual input when you
   have finished testing.
-
 <!-- } -->
+
 ## Setup
 
 1. Build the tools: `make latency` (into `tools/latency/bin/`).
-2. Set up the loopback through the mixer, as above. <!-- per-device: the loopback, switch and install script -->
-
-3. Install the driver build under test: `make install` (add `DEBUG=1` for the driver's counters and <!-- per-device: the loopback, switch and install script -->
-   `sixtydbg`), which builds it and runs `sudo tools/install-sixty.sh`. The script replaces the binary <!-- per-device: the loopback, switch and install script -->
-   inside the installed driver, so the release package (`RaneSixty-macOS-Universal.pkg`) must be installed <!-- per-device: the loopback, switch and install script -->
-   first. It restarts coreaudiod, which stops every audio device on the Mac for a moment. Its other <!-- per-device: the loopback, switch and install script -->
-   options: `--api` also installs the built Api frameworks (`make api`), saving the previous ones; <!-- per-device: the loopback, switch and install script -->
-   `--restore-api` puts those back; `--midi` also installs the built MIDI driver (`make midi`) and restarts <!-- per-device: the loopback, switch and install script -->
-   MIDIServer. <!-- per-device: the loopback, switch and install script -->
+<!-- per-device { -->
+2. Set up the loopback through the mixer, as above.
+3. Install the driver build under test: `make install` (add `DEBUG=1` for the driver's counters and
+   `sixtydbg`), which builds it and runs `sudo tools/install-sixty.sh`. The script replaces the binary
+   inside the installed driver, so the release package (`RaneSixty-macOS-Universal.pkg`) must be installed
+   first. It restarts coreaudiod, which stops every audio device on the Mac for a moment. Its other
+   options: `--api` also installs the built Api frameworks (`make api`), saving the previous ones;
+   `--restore-api` puts those back; `--midi` also installs the built MIDI driver (`make midi`) and restarts
+   MIDIServer.
+<!-- } -->
 
 ## Running everything
 
-`make hwtest` runs the Sixty-series' hardware tests in one go (`tools/hwtest.sh`) and ends with a PASS / FAIL / <!-- per-device: the box -->
+<!-- per-device { -->
+`make hwtest` runs the Sixty-series' hardware tests in one go (`tools/hwtest.sh`) and ends with a PASS / FAIL /
 SKIP summary; the full output goes to a log file it names. It runs them in the order that needs the
 fewest physical steps:
 
-<!-- per-device { -->
 1. before anything else: the installed driver's transaction lists, none of which may cross a memory page. If one
    can, or with no mixer attached, one in its firmware updater, or the debug driver's simulated mixer on, it
    stops there, says so, and exits 2;
@@ -165,7 +170,11 @@ fewest physical steps:
 
 Run it in a Terminal window, so the steps show as they come up. A release build skips the tests that
 need the debug build's counters and hooks; run it again with a debug build to cover those.
-`dptest.sh` (and so `--loopback` with a debug build) loads the memory system, with a thread on every CPU core, for about a minute. <!-- per-device: the load -->
+<!-- per-device { -->
+
+`dptest.sh` (and so `--loopback` with a debug build) loads the memory system, with a thread on every CPU core, for about
+a minute.
+<!-- } -->
 
 ## Tools
 
@@ -175,7 +184,11 @@ device gives it (`run.h`'s `channel_arg`); a tool without the device's rate stop
 driver reloaded) or its rate changes while they run, rather than report what they measured after it: run the
 tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
 stops only if the device goes away. `run.h` has this, the same in all four drivers.
-On a mixer, this is [inferred]. `chancheck` isn't for a mixer: the loop through it is taken as one channel, so hwtest skips its test, and the driver has no output volume to set. <!-- per-device: what is known on the box -->
+<!-- per-device { -->
+
+On a mixer, this is [inferred]. `chancheck` isn't for a mixer: the loop through it is taken as one channel, so hwtest
+skips its test, and the driver has no output volume to set.
+<!-- } -->
 
 They also report as they go: their output is line-buffered, so a pipe gets each line as it's printed;
 `sinetest`, `rtlat`, `chrec` and `chtone` say how far they've got on stderr every 10 s in a terminal; and
@@ -200,12 +213,14 @@ second Ctrl-C quits at once.
 | `bin/devlist [uid-prefix]` | Every CoreAudio device, or those whose UID starts with the prefix: "<UID>, tab, <name>", one a line. `tools/lifecycle.sh` counts a driver's devices with it | — |
 | `bin/listencheck <device> <status-fourcc> <queue-fourcc> [seconds]` | A client that listens to the driver's status and report queue instead of polling them, and follows the device through changes of the device list: one line per notification, timed. `tools/lifecycle.sh`'s listen step runs it | — |
 | `bin/devprobe <device>` | Dumps the HAL properties that output-device pickers check: each stream's channels, the stereo pair and the channel layout | — |
-| `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists. Given a rate it lists, asks for it; one it doesn't list, it refuses, as where the box chooses its rate; `try` asks anyway, and passes if the rate stays | — |
+| `bin/setrate <device> [rate \| try <rate>]` | Prints a device's sample rate and the rates it lists, or sets one of those (a Sixty-series mixer has only 48 kHz); `try` asks for a rate the device doesn't list, and passes if the rate stays | — | <!-- per-device: the box's rates -->
 | `bin/meters <device> [seconds] [every]` | Reads the driver's level meters (`sixm`, what the control panel shows: the model's inputs, then its outputs, as many as the device has each way) for a while and prints each channel's highest peak in dB, once at the end, or with `[every]` a line per that many seconds, with its time. Meter data of another length is an error, not silence. They move only while an app is streaming | — | <!-- per-device: the meters property -->
 | `logq.sh [minutes] [lines]` | The driver's log, with coreaudiod's and Audio MIDI Setup's relevant lines | — |
 
-Also in `tools/`: `install-sixty.sh` installs a driver build and restarts coreaudiod and the processes that <!-- per-device: the install script -->
+<!-- per-device { -->
+Also in `tools/`: `install-sixty.sh` installs a driver build and restarts coreaudiod and the processes that
 go stale when it restarts; `restart-audio.sh` does the restart alone.
+<!-- } -->
 
 ## Expected results
 

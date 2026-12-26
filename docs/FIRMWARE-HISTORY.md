@@ -2,8 +2,8 @@
 
 Every firmware Rane released for the box, where it came from, which one is best, and how owners were offered
 it. It is the background to "Work toward the best available firmware" in `AGENTS.md`: the drivers and panels
-build toward the best firmware Rane released, and offer the update to a box that runs older. The structure and the method are the same in the four Rane
-drivers; each driver's block below is its own box's.
+build toward the best firmware Rane released, and offer the update to a box that runs older. The structure and
+the method are the same in the four Rane drivers; this copy covers this driver's devices.
 
 Facts only: versions, packages, dates and where they were found. The firmware itself, Rane's code and its keys
 are not in this repository and never go in it (`CONTRIBUTING.md`, section 11).
@@ -31,9 +31,6 @@ are not in this repository and never go in it (`CONTRIBUTING.md`, section 11).
 - **Package:** Rane's name for the driver package that carries it, or the application that does.
 - **Platform:** the system the package installs on.
 - **Date, Source:** when it was released, and where that is known from.
-- **Loader:** what runs in the box when it has no firmware to run, and the bootstrap Rane's software loads into
-  it to write firmware. Neither is firmware an owner chooses; both are listed so a version seen in the driver's
-  log can be placed.
 
 <!-- per-device { -->
 ## The Sixty-series mixers
@@ -148,6 +145,9 @@ Product ID `0004`.
   driver.
 
 ### The loader
+
+What runs in the mixer when it has no firmware to run. It isn't firmware an owner chooses; it is listed so a version
+seen in the driver's log can be placed.
 
 - **The firmware updater:** a mixer whose firmware doesn't pass its checks enumerates under its own product ID
   with bcdDevice `0x9900`, where running firmware has `0x0100` [read: the kexts' `-bootdev` personality, on each
