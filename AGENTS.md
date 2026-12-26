@@ -70,7 +70,7 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 | `tools/check-txlists.sh`, `tools/check-package.sh`, `tools/check-sim.sh` | Build checks: the transaction lists' alignment, the built package, and whether a binary holds the simulated mixer |
 | `tools/mark-old-releases.sh` | After a release, the banner on every older release's notes saying there is a newer version and where it is (`docs/RELEASING.md`, section 5); shared by the four drivers |
 | `tools/install-sixty.sh`, `tools/restart-audio.sh` | Install a local build over an installed package; restart coreaudiod and what goes stale |
-| `Installer/` | The package builder, its scripts and pages, Rane's metadata plists, and the end-user commands and instructions: English at the top, Spanish in `Installer/Español/`, each Spanish command a wrapper that runs its English twin with `UI_LANG=es` (`docs/LOCALISATION.md`; `check-package.sh` checks the copies of the language snippet and the download's layout) |
+| `Installer/` | The package builder, its scripts and pages, Rane's metadata plists, and the end-user commands: English at the top, Spanish in `Installer/Español/`, each Spanish command a wrapper that runs its English twin with `UI_LANG=es` (`docs/LOCALISATION.md`; `check-package.sh` checks the copies of the language snippet and the download's layout) |
 
 `make plugin` is the release driver and `make plugin DEBUG=1` adds the diagnostics and debug commands; each
 target in the `Makefile` says what it builds.
@@ -163,8 +163,9 @@ with addresses):
   feedback, HID `0x81`/`0x01`), the same HID opcodes, the same firmware format and update sequence.
 - **Four models, one driver** (`plugin/SixtyModels.h`) [read]: the Sixty-One (`0011`), Sixty-Two (`0009`; the
   Sixty-Two Z probably the same, [inferred]), Sixty-Four (`0017`) and Sixty-Eight (`0004`). One mixer at a time.
-- **Samples are 32-bit float, little-endian, ±1.0, both ways** [read: descriptors, Rane's kext]. 8 or 10
-  channels to the mixer, 12 from it; at most 7 frames per microframe.
+- **Samples are 32-bit float, little-endian, ±1.0, both ways** [read: descriptors, Rane's kext]. 8
+  channels to the mixer (Sixty-One, Sixty-Two) or 10 (Sixty-Four, Sixty-Eight), 12 from it; at most 7 frames per
+  microframe.
 - **48 kHz only** [read]: a fixed clock, no rate command, no rate methods in Rane's kexts.
 - **No thru**, and **no driver-side volume**: the mixers have their own faders and master level
   (`docs/SIXTY-AUDIO-ENGINE.md`, "No driver-side volume").
@@ -227,8 +228,8 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
       itself.
 <!-- per-device { -->
 - **MIDIServer runs MIDI driver plug-ins in its own sandbox.** Reading the HAL's devices from there works
-  [measured: a probe plug-in, no mixer]; custom properties and notifications from there are [inferred]. The
-  MIDI driver reaches the HAL through one file, `midi/transport_hal.c`, so a fallback can replace it.
+  [measured: a probe plug-in, no mixer], and so do custom properties and notifications from there [measured: #8,
+  SYS-01]. The MIDI driver reaches the HAL through one file, `midi/transport_hal.c`, so a fallback can replace it.
 - **The mixer's MIDI comes by push**: the engine calls `PropertiesChanged` for `'sixq'` as reports arrive,
   from a queue of its own, never the USB queue or the IO thread. A poll would add its period to every fader
   move.
