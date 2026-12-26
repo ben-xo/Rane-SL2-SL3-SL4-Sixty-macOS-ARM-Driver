@@ -53,7 +53,7 @@ SL_LOOP_OUT="Deck 1 Out L" SL_LOOP_IN="Record In L" tools/latency/restartcheck.s
   | 7-8 | the FlexFX insert return | the FlexFX insert return | the rightmost (`DECK 4`), on `4A` or `4B` | `PGM 3` or `PGM 4`, on the USB symbol with `4` |
 
   [read] from the manuals; on a Sixty-Four, each pair reached the channel given, at port A's positions [measured: #8],
-  and nothing has been seen on the other models. A tester names a channel by its place from the left and
+  and on the other models the table is [read]. A tester names a channel by its place from the left and
   its labels as printed, never by a Serato deck number alone.
 
 ### The loopback, through the mixer
@@ -71,12 +71,16 @@ Rane's manuals give record pair 11-12 as the main mix (or a mic, as set) and the
 Sixty-Four the route carries the tone, at +1.65 dB [measured: #8]; on the Sixty-One, Sixty-Two and Sixty-Eight that it
 does is [inferred]. To set it up, and on those three to confirm it and report:
 
-1. Set the mixer's **leftmost channel** to play USB playback 1-2 (`Deck 1 Out`): its selector on the position
-   marked with the USB symbol and `1` (the Sixty-One's `SOURCE`, the Sixty-Eight's `PGM 1 SOURCE`), `A` or `B`
-   by the Mac's port (the Sixty-Two's `SOURCE` on `DECK 1`), or `3A` or `3B` (the Sixty-Four's, on the channel
-   labelled `DECK 3`), with its channel fader up, its `HIGH`, `MID`, `LOW` and `FILTER` centred and its `FLEXFX`
-   off. Leave the crossfader in the middle (the Sixty-One and Sixty-Two, and their fader's `REVERSE` off), or set
-   the channel's `CROSSFADER` switch to `POST` (the Sixty-Four and Sixty-Eight).
+1. Set the mixer's **leftmost channel** to play USB playback 1-2 (`Deck 1 Out`), with its channel fader up, its
+   `HIGH`, `MID`, `LOW` and `FILTER` centred and its `FLEXFX` off. Its selector and the crossfader, by mixer:
+   - **Sixty-One:** `SOURCE` on the position marked with the USB symbol and `1`; the crossfader in the middle, and the
+     channel fader's `REVERSE` off.
+   - **Sixty-Two:** `SOURCE` on `DECK 1` on the position marked with the USB symbol and `A` or `B`, by the Mac's port;
+     the crossfader in the middle, and the channel fader's `REVERSE` off.
+   - **Sixty-Four:** the selector of the channel labelled `DECK 3` on the position marked with the USB symbol and `3A` or
+     `3B`, by the Mac's port; the channel's `CROSSFADER` switch on `POST`.
+   - **Sixty-Eight:** `PGM 1 SOURCE` on the position marked with the USB symbol and `1`; the channel's `CROSSFADER`
+     switch on `POST`.
 2. Bring every other channel down and the microphone off, so the record bus carries that channel alone.
    If the tests then find no signal, play a tone to `Deck 1 Out` (`bin/chtone mixer 5 1 2`) and report which
    channel plays it, by its place from the left and its label as printed.
@@ -171,7 +175,7 @@ device gives it (`run.h`'s `channel_arg`); a tool without the device's rate stop
 driver reloaded) or its rate changes while they run, rather than report what they measured after it: run the
 tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
 stops only if the device goes away. `run.h` has this, the same in all four drivers.
-On a mixer, this is [inferred]. <!-- per-device: what is known on the box -->
+On a mixer, this is [inferred]. `chancheck` isn't for a mixer: the loop through it is taken as one channel, so hwtest skips its test, and the driver has no output volume to set. <!-- per-device: what is known on the box -->
 
 They also report as they go: their output is line-buffered, so a pipe gets each line as it's printed;
 `sinetest`, `rtlat`, `chrec` and `chtone` say how far they've got on stderr every 10 s in a terminal; and

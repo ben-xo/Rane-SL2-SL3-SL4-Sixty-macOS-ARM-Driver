@@ -86,9 +86,9 @@ The whole run takes about 18 min on a Sixty-Four, without the optional steps.
 | Part | What you'll see or do | What's normal |
 |---|---|---|
 | Automatic checks | "Automatic checks: nothing to do yet (about 2 min)": no cables, MIDI, a stream starting, the diagnostic taken before installing. You can walk away | Each step ends with one line: `PASS`, `FAIL`, `SKIP` or `DONE`. A `FAIL` line says what went wrong |
-| At the Mac: Serato DJ Pro 2.5.5 (only if it's installed) | Quit Serato if it's open; the kit then opens 2.5.5 (open it yourself if macOS doesn't within a minute). Type whether it offers a driver, which deck numbering you use, whether timecode works on each deck, whether the controls work, and the BPM; then quit Serato | Serato finds the mixer without offering Rane's driver |
-| At the mixer | Set up the loopback: the leftmost channel's selector on the position that plays USB 1-2 from the Mac, its fader up, to the record bus (no cable). The kit measures through it by itself, then asks you to set the channel back. Then read off the mixer any label the kit asks about, move each control, say which channel shows each tone, and play a source into each channel | A control step ends by itself once the control has moved and then been still for 3 s |
-| The physical steps | Unplug and replug the mixer, idle and while a stream runs (on the Sixty-Four once more, for its handshake), sleep and wake the Mac, and move the cable between USB jacks A and B; then the optional steps for testers with more gear | The mixer comes back each time |
+| At the Mac: Serato DJ Pro 2.5.5 (only if it's installed) | Quit Serato if it's open; the kit then opens 2.5.5 (open it yourself if macOS doesn't within a minute). Type whether it offers a driver, which deck numbering you use (Sixty-Four and Sixty-Eight), whether timecode works on each deck (not asked on the Sixty-Four), whether the controls work, and the BPM (not asked on the Sixty-One); then quit Serato | Serato finds the mixer without offering Rane's driver |
+| At the mixer | Set up the loopback: the leftmost channel's selector on the position that plays USB 1-2 from the Mac (the kit names it on your mixer), its fader up, to the record bus (no cable). The kit measures through it by itself, then asks you to set the channel back. Then read off the mixer any label the kit asks about, move each control, say which channel shows each tone, and play a source into each channel | A control step ends by itself once the control has moved and then been still for 3 s |
+| The physical steps | Unplug and replug the mixer, idle and while a stream runs (on the Sixty-Four once more, for its handshake), sleep and wake the Mac, and, on a mixer with two USB ports (not the Sixty-One), move the cable between USB jacks A and B; then the optional steps for testers with more gear | The mixer comes back each time |
 | To finish | An optional reinstall; the kit then reads the whole run's log and MIDI and takes the diagnostic by itself; then an optional uninstall | — |
 
 Every control and jack is named by the text printed on your mixer, and a channel by its place from the left and its
@@ -161,6 +161,9 @@ the whole script) as pass / fail / didn't try, and asks for:
   couldn't test the mixer, the diagnostic it saved (section 8); with a box ticked to say they have read it, and
   another, required, to say the results are from a real mixer, not the simulator (`docs/SIMULATOR.md`);
 - whether the tester wants to be credited by GitHub handle.
+
+Each form gives its issue labels. GitHub leaves off, without saying so, a label that doesn't exist in the repository
+[read: GitHub's issue template docs], so a new form's labels are made there first.
 
 A separate form, "Bug report", takes everything that doesn't fit. Blank issues are off. The forms are
 English only: maintainers read them (`docs/LOCALISATION.md`, section 4).

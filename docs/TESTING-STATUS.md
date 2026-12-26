@@ -54,8 +54,9 @@ report came without the test kit, so its firmware and the mixer's MIDI aren't kn
 to a Bug report. Never test before a gig. `Uninstall.command` removes the driver.
 
 <!-- per-device { -->
-**What we most want to know:** how the driver runs on a Sixty-One, Sixty-Two or Sixty-Two Z, and which firmware your
-mixer runs (the test kit and the diagnostic record it). Everything left to test, by model:
+**What we most want to know:** how the driver runs on a Sixty-One, Sixty-Two or Sixty-Two Z, what the test kit finds
+on a Sixty-Eight, and which firmware your mixer runs (the test kit and the diagnostic record it). Everything left to
+test, by model:
 https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/docs/TO-TEST.md
 
 **You need:** a Mac on macOS 12 (Monterey) or later, Apple silicon or Intel; the mixer and its USB cable; and Serato DJ
@@ -68,7 +69,7 @@ Pro 2.5.5 if you want to test DVS (later versions don't support these mixers for
   framework and MIDI driver. Uninstalling removes this one, and you can then put Rane's back if your Mac can run it;
 - on an older Mac with USB 2 only (no USB 3 ports, such as a 2010 MacBook Air), heavy background work can cause brief
   input dropouts, which Serato in REL hears as a dropout and a small slip. Close other apps while you play. The driver
-  already gives the input more time there; a longer delay doesn't help.
+  already gives the input more time there; on a Rane SL 2, a longer delay didn't help.
 <!-- } -->
 
 Other ways to hear about new releases: Watch → Custom → Releases on the project's page, or the feed,
