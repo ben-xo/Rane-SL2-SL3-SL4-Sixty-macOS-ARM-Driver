@@ -87,16 +87,17 @@ each half of it names every command in its language (check 9); and that the zip 
 
 <!-- per-device { -->
 Here it also checks, without installing anything: that the parts with the package's version are the driver, the MIDI
-plug-in, the Api frameworks, `sixtypanel` and the zip's test kit (these five in both slices), the control panel app and
-the pages, with the package's receipt ID; that the installer's background is there; that every binary is built for
-macOS 12.0, and the driver is a release build; that `sixtypanel` and `sixtydump` are in `/usr/local/bin`; that the
-zip holds the commands, the test kit and the diagnostic (`tools/kit/`, which run from the download); that neither the
-package nor the zip holds a firmware tool (`sixtyflash`, anything from `tools/firmware`) or a firmware image; that the
-installer's `en.lproj` and `es.lproj` hold the same files, each with the installer's title; that the zip's
-`tools/device.sh` and `tools/facts.sh` are the repository's (`make factstest`, which `make package` runs first, fails
-where `tools/facts.sh` isn't what `make facts` writes from `plugin/SixtyModels.h`); and that nothing in the package
-holds the simulated mixer (`docs/SIMULATOR.md`), that `sixtysim` isn't in it, and that no page says "DEBUG / SIMULATOR
-BUILD". The debug run-through package (`make package-sim`, in `build/sim/`) is never released or committed.
+plug-in, the Api frameworks, `sixtypanel` and the zip's test kit (these five in both slices), the control panel app
+and the pages, with the package's receipt ID; that each of the four stub kexts' versions passes Serato's check (check
+4); that the installer's background is there; that every binary is built for macOS 12.0, and the driver is a release
+build; that `sixtypanel` and `sixtydump` are in `/usr/local/bin`; that the zip holds the commands, the test kit and
+the diagnostic (`tools/kit/`, which run from the download); that neither the package nor the zip holds a firmware tool
+(`sixtyflash`, anything from `tools/firmware`) or a firmware image; that the installer's `en.lproj` and `es.lproj`
+hold the same files, each with the installer's title; that the zip's `tools/device.sh` and `tools/facts.sh` are the
+repository's (`make factstest`, which `make package` runs first, fails where `tools/facts.sh` isn't what `make facts`
+writes from `plugin/SixtyModels.h`); and that nothing in the package holds the simulated mixer (`docs/SIMULATOR.md`),
+that `sixtysim` isn't in it, and that no page says "DEBUG / SIMULATOR BUILD". The debug run-through package (`make
+package-sim`, in `build/sim/`) is never released or committed.
 
 <!-- } -->
 `STRICT=1` makes the shared-file check fail on a difference, whatever this Mac's setting
@@ -134,7 +135,8 @@ Test the release as for any change. Without a mixer:
   (`docs/SIMULATOR.md`, "Run-through walkthrough"). Its summary must say "0 failed". It stops and says so if
   `coreaudiod` doesn't settle after an install;
 - `make apitest`, then `./sixtyapitest 61`, `62` and `68` against the installed frameworks, each slice
-  (`arch -x86_64` for the one Serato loads).
+  (`arch -x86_64` for the one Serato loads). A pass under Rosetta doesn't cover the driver's own x86_64 slice, which only
+  an Intel Mac's coreaudiod loads.
 
 With a mixer, where one is available, one validation run (`tools/validate.sh`; `docs/TEST-DESIGN.md`, goal 1a), on the
 package committed in step 3. Before it: the mixer attached, the loopback through it set up (`tools/latency/README.md`),
@@ -191,6 +193,8 @@ left to the CHANGELOG, linked at the tag), and the files' SHA-256. A test build 
 (`--prerelease`): <!-- per-device: the notes -->
 
 <!-- per-device { -->
+Until every model has been tested on a mixer, a release is published as a pre-release.
+
 **Known gaps carry over.** Each gap in the last release's notes goes into this one's too, until it is fixed: compare the
 two before publishing, and take a gap out of the block below only with the fix. `GAPS`, which the block puts at the
 end of the CHANGELOG section's known gaps, holds any such gap that the section doesn't give itself; none at present.

@@ -43,7 +43,7 @@ Rane's drivers, and the copies of them that Scratch Live and Serato DJ bundled, 
 update. In Rane's Mac drivers each image is embedded in the model's Api framework. No driver package for any of
 the four models carries firmware newer than the best below [read: every Mac and Windows driver package for them
 still served from Rane's download folder on inMusic's CDN, 2011 to 2018, each image's header version read and its
-CRC checked]. So a mixer on an earlier version has never been updated, and the update is for its owner.
+CRC checked]. So a mixer on an earlier version has not had the last update, and the update is for its owner.
 
 ### The Sixty-One
 
@@ -183,9 +183,9 @@ Product ID `0004`.
   and starts the update itself, after a short delay, with no click [read: the Sixty-Two's pane, `0x76dc` to
   `0x77e5`]. Each driver's pane offered the firmware in its package (the tables above).
 - **Scratch Live (to 2.5, 2013):** its installer carried Rane's drivers for the Sixty-One, Sixty-Two and
-  Sixty-Eight, with their panes; Scratch Live 2.5 carries 1.12, 1.17 and 1.30. Whether Scratch Live itself
-  updated a Sixty wasn't read. Scratch Live 2.5 is a 32-bit Intel application, so it runs on no Mac this driver
-  supports.
+  Sixty-Eight, with their panes; Scratch Live 2.5 carries 1.12 (Sixty-One), 1.17 (Sixty-Two) and 1.30 (Sixty-Eight).
+  Whether Scratch Live itself updated a Sixty wasn't read. Scratch Live 2.5 is a 32-bit Intel application, so it runs
+  on no Mac this driver supports.
 - **Serato DJ (from 1.6.0, 2014):** Rane's knowledge base article (above) says the Sixty-Two, Sixty-Four and
   Sixty-Eight needed a firmware update for Serato DJ 1.6.0 and later, made from the driver's control panel.
   Serato's article "Rane Hardware Drivers and Firmware" gives the same route: install the driver, then press the
