@@ -951,3 +951,12 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     throwing: each pipe, halt clear and buffer and the first read refused in turn; a refused configuration, then a HID
     interface that appears late; and an interface held by another driver with the configuration refused (each fails on the
     code before). Found by DJTTN, in a patch for the SL 4 driver. From the SL 2's `a57244d` (its entry 138).
+49. **A refused streaming setting was logged as "Failed to open Isoch pipes".** Symptom: [read; no case seen on a mixer]
+    when macOS or the mixer refused an audio interface's alternate setting 1, which has the isochronous endpoint, the stream
+    didn't start and the log said only that. Which interface it was, and that the setting was refused rather than the
+    endpoint missing, was lost. Cause: the results of `selectAlternateSetting:` weren't read; the pipe asked for next
+    wasn't there. Fix: `open_isoch_pipe` selects the setting and opens the pipe, and logs which of the two failed, on which
+    interface. The audio interfaces are let go and the mixer stays open. Test: `make faulttest`: the playback and the
+    capture setting refused in turn: StartIO fails, the log names the interface, and the next stream starts on the same
+    open mixer (on the code before, FAIL). Found by DJTTN, in the same patch as entry 48's. From the SL 2's `5f3112c` (its
+    entry 139).
