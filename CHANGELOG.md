@@ -17,6 +17,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 **If Rane's original driver is installed, the installer removes it: this driver replaces it.** Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
 
 ### Added
+- The diagnostic gives the counts macOS keeps for each USB port between the Mac and the mixer (connections, failed enumerations, failed addresses and overcurrents), where macOS has them, and the test kit compares them at its start and end (USB-06): a poor cable, plug or port shows there.
 - `sixtyflash` and `sixtydump` answer `--version`, and `sixtydump --help` gives each option and the exit statuses, both without looking for a mixer; `sixtydump` names what is wrong with its arguments (an unknown option, or `--image` or `--save-table` without a file).
 - `CREDITS.md` names the project's contributors and testers. The README links to it, the installer's last page thanks them by name, and the test report forms say that whoever sends one is added unless they'd rather not be.
 - The Sixty Control Panel's About box shows the app's version and links to the project's page on GitHub.

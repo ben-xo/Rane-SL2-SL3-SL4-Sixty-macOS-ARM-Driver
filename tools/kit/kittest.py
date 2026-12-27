@@ -26,6 +26,7 @@
    - the driver's host (SYS-09): the config names it, and the survival checks (the mid-stream replug, the
      model swap) watch its pid and coreaudiod's;
    - LAT-02 gives how often input was late, lost or damaged during the glitch test, from the driver's status;
+   - USB-06 gives macOS's counts for the USB ports to the mixer at the start and the end;
    - nothing private: no home path, user name, host name, the Mac's serial, the simulated mixer's own
      serial or the MIDI device's unique ID;
    - every program it started (captures/programs.txt, recorded before each started) is there, the zip last, and
@@ -533,6 +534,11 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
     drops = (recs["LAT-02"]["value"] or {}).get("dropouts") or {}
     check(drops.get("input_late") == 0 and drops.get("input_lost") == 0 and drops.get("input_damaged") == 0,
           f"{tag} LAT-02 gives how often input was late, lost or damaged during the glitch test, never ({drops})")
+    # USB-06: macOS's counts for the USB ports, at the start and the end: here a connection more for each replug.
+    ports = (recs["USB-06"]["value"] or {}).get("ports") or {}
+    conns = [int(re.search(r"^port of mixer, .*: connections (\d+),", (ports.get(w) or [""])[0]).group(1)) if ports.get(w) else None for w in ("start", "end")]
+    check(recs["USB-06"]["parts"].get("ports") == "answered" and None not in conns and conns[1] > conns[0] and ports.get("same") is False,
+          f"{tag} USB-06 has the ports' counts at the start and the end, the replugs a connection more each ({conns})")
     # The mid-stream replug always runs in the simulation; the model swap only with a second model.
     watched = {q: recs[q]["value"][p] for q, p in (("SYS-05", "streaming"), ("SYS-06", "swap")) if (recs[q]["value"] or {}).get(p)}
     check("SYS-05" in watched and all(w.get("driver_host") == "own" and w.get("driver_host_survived") is True
@@ -817,7 +823,7 @@ def check_one_file(date):
             check(failed == ["the driver has a device for the mixer"], f"{tag} the one failed check is the driver's device ({failed})")
             st = {x["key"]: x["status"] for x in res["steps"]}
             ran = sorted(k for k, v in st.items() if v == "done")
-            want = sorted(["start", "nocable.usb_registry", "nocable.name_match", "end.pre_install", "end.diagnostic"])
+            want = sorted(["start", "nocable.usb_registry", "nocable.name_match", "end.pre_install", "end.usb", "end.diagnostic"])
             check(ran == want, f"{tag} only the steps that need no driver ran ({', '.join(ran)})")
             asked = prompts(r.stdout)
             check(asked == ["start.quit"], f"{tag} the tester is asked nothing that needs the driver ({asked[:5]})")
@@ -1484,6 +1490,16 @@ def main():
             got = (recs["HS-05"]["value"]["after_init"]["is_the_answer"], jacks["B"]["location_differs_from_A"])
             check(got == want and jacks["A"]["location_differs_from_A"] is None,
                   f"{name}: is_the_answer and location_differs_from_A are {want} (got {got})")
+    # 3c1c2. USB-06 on a macOS that keeps no counts for its USB ports (sim.ports): skipped, saying so.
+    with tempfile.TemporaryDirectory() as tmp:
+        r = run_sim("sixty-one", {"sim.ports": "none"}, tmp)
+        zpath = results_zip(pathlib.Path(tmp), "rane-sixty-results-sixty-one")
+        if check(r.returncode == 0 and zpath.exists(), "no counts for the USB ports: the run finishes, its zip written"):
+            rec = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))["records"]["USB-06"]
+            check(rec["parts"]["ports"] == "skipped" and "ports: no counts at the start: this macOS gives no counts for them" in rec["notes"],
+                  f"no counts for the USB ports: USB-06's part is skipped, with that reason (got {rec['parts']}, {rec['notes']!r})")
+        else:
+            print(r.stdout[-2000:], r.stderr[-2000:])
     # 3c1d. A system log that can't be read (sim.log) isn't one with nothing in it: what SYS-01 and FMT-03 read in it isn't
     # known. And the diagnostic says so in each section that reads it, with a stand-in for `log show` that refuses.
     with tempfile.TemporaryDirectory() as tmp:
@@ -1850,6 +1866,30 @@ printf 'driver_device: yes (product ID 0x%04x)\\naudio_device:\\n  rate: 48000\\
                "controller: AppleUSBEHCI\n")
     if not check(got["12"] == want_12, "sixtydiag: the USB path on macOS 12 to 15: the legacy classes, the controller from the root hub's name"):
         print(repr(got["12"]))
+    # 5c. macOS's counts for those ports (--ports): the mixer's and each hub's, found by location ID, and no other port's; a
+    # count this macOS doesn't have left out; no statistics at all, or no mixer: said so.
+    a = diag.index("probe_usb_ports() {")
+    fn = diag[a:diag.index("\n}\n", a) + 3]
+    path = ("mixer: 1cc5:0017, high speed (480 Mb/s), location ID 0x00132000\npath: through 1 hub, the mixer's side first\n"
+            "  hub 1: 05e3:0610, high speed (480 Mb/s), location ID 0x00130000\ncontroller: X\n")
+
+    def port(loc, stats):
+        return (f"+-o port@{loc:08x}  <class AppleUSB20HubPort, id 9>\n      \"locationID\" = {loc}\n"
+                + (f"      \"port-statistics\" = {{{stats}}}\n" if stats else ""))
+    blocks = (port(0x00130000, '"kPortStatPowerStateTime"={"kPowerStateOff"="0ms (0%)"},"kPortStatConnectCount"=7')
+              + port(0x00131000, '"kPortStatConnectCount"=99')
+              + port(0x00132000, '"kPortStatOverCurrentCount"=3,"kPortStatEOF2ViolationCurrentConnectCount"=88,"kPortStatConnectCount"=4,'
+                                 '"kPortStatAddressFailureCount"=2,"kPortStatEnumerationFailureCount"=1'))
+    want = ("port of mixer, location ID 0x00132000: connections 4, failed enumerations 1, failed addresses 2, overcurrents 3\n"
+            "port of hub 1, location ID 0x00130000: connections 7\n")
+    for what, usb, ports, expect in (
+            ("the mixer's port and the hub's, by location ID", path, blocks, want),
+            ("ports with no statistics", path, port(0x00132000, ""), "this macOS gives no counts for them\n"),
+            ("a macOS without the ports' class", path, "", "this macOS gives no counts for them\n"),
+            ("no mixer", "no mixer on USB\n", blocks, "not on USB\n")):
+        code = "\n".join(["probe_usb_path() { printf '%s' \"$USB\"; }", "usb_ports() { printf '%s' \"$PORTS\"; }", fn, "probe_usb_ports"])
+        out = subprocess.run(["/bin/bash", "-c", code], capture_output=True, text=True, cwd=ROOT, env={**os.environ, "USB": usb, "PORTS": ports}).stdout
+        check(out == expect, f"sixtydiag: macOS's counts for the USB ports: {what}" + ("" if out == expect else f" (got {out!r})"))
     print("kittest: " + ("PASS" if not FAILS else f"FAIL ({len(FAILS)})"))
     return 1 if FAILS else 0
 

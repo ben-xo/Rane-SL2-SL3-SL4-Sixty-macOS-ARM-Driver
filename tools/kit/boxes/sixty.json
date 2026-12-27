@@ -226,6 +226,7 @@
     ["USB-03", "a", "all", null],
     ["USB-04", "a", ["sixty-two-z"], null],
     ["USB-05", "a", "all", null],
+    ["USB-06", "a", "all", null],
     ["HID-01", "a", "all", null],
     ["HID-02", "a", "all", null],
     ["HID-03", "a", "all", null],
@@ -1005,6 +1006,21 @@
       "plan_en": "Optional (x if not): run Install.command again, which restarts the Mac's audio and MIDI; Return when it has finished.",
       "plan_es": "Opcional (x si no): ejecuta otra vez Instalar.command, que reinicia el audio y el MIDI del Mac; Retorno cuando termine.",
       "against_simulator": "replaces_driver"
+    },
+    {
+      "key": "end.usb",
+      "section": "S8",
+      "ids": "USB-06",
+      "models": "all",
+      "run": "step_end_usb",
+      "en": "The USB connection over the whole run",
+      "es": "La conexión USB durante toda la prueba",
+      "phase": "finish",
+      "kind": "a",
+      "est": 0,
+      "plan_en": "Automatic: macOS's counts for the USB ports, against the start's. Nothing to do.",
+      "plan_es": "Automático: los recuentos de macOS de los puertos USB, comparados con los del inicio. Nada que hacer.",
+      "no_driver": true
     },
     {
       "key": "end.nonfinite",

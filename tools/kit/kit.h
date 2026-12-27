@@ -292,6 +292,10 @@ double kit_gate_wait(void);
 - (NSString *)panelRun:(NSArray<NSString *> *)args;
 - (BOOL)panelStart:(NSArray<NSString *> *)args;
 - (NSString *)panelStop:(int *)status;
+/* The counts macOS keeps for the USB ports to the mixer (sixtydiag --ports): a line for the mixer's port and each hub's,
+   "port of <what>, location ID 0x<n>: connections <n>, ...", or one line saying why there are none; nil if the
+   diagnostic couldn't be run. */
+- (NSString *)usbPorts;
 /* The text of each diagnostic file (rane-sixty-diagnostic-*.txt) on the Desktop, newest first. */
 - (NSArray<NSString *> *)diagnostics;
 /* A diagnostic taken now (sixtydiag --stdout: read-only, scrubbed), or nil if it couldn't be. */

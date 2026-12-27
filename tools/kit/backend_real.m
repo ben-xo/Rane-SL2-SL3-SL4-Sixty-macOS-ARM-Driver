@@ -965,6 +965,11 @@ static NSDictionary *serato_copy(NSString *app) {
     return d ? run(@"/bin/bash", @[ d, @"--stdout" ]) : nil;
 }
 
+- (NSString *)usbPorts {
+    NSString *d = kit_diag_path(_box);
+    return d ? run(@"/bin/bash", @[ d, @"--ports" ]) : nil;
+}
+
 /* ---- A box's own panel (another box than the Sixty-series) ---- */
 
 - (NSString *)panelRun:(NSArray<NSString *> *)args { return [self sixty] ? nil : run(@(_box->panel), args); }

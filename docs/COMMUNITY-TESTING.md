@@ -146,9 +146,9 @@ The zip holds:
   the kit sent, short WAV clips, the registry and device dumps); and the driver's log (`driver-log.txt`), scrubbed;
 - the times, in `results.json` and `summary.txt`: how long each step took, and the whole run and the steps for you;
 - the diagnostic (`diagnostic.txt`): the mixer's firmware, which of the driver's and Rane's files are installed, the
-  mixer's USB details, `sixtypanel`'s status, the USB hubs between it and the Mac (by their IDs), the process that runs
-  the driver, Serato DJ Pro's version, the driver's log and that process's errors during the run, and how long the
-  diagnostic took.
+  mixer's USB details, `sixtypanel`'s status, the USB hubs between it and the Mac (by their IDs), how often macOS says
+  each of those ports has connected or failed, the process that runs the driver, Serato DJ Pro's version, the driver's
+  log and that process's errors during the run, and how long the diagnostic took.
 
 It never holds your name, your Mac's name, its serial number, anything from your home folder (a path there
 becomes `~`), the mixer's serial number (only "RH.01.00", which every Sixty-series mixer has, or "other"), other
@@ -402,10 +402,11 @@ we're prepared to risk.
   3. **The physical steps:** unplug and replug, idle and while streaming (and on the Sixty-Four once more
      for its handshake), sleep and wake, the USB jacks A and B, and the optional steps for testers with
      more gear (a USB 1.1 hub, a second computer or Mac, a second model, an SL box).
-- **To finish, at the Mac:** an optional reinstall; then, automatic, since each needs the whole run: the
-  capture streams' non-finite samples, from the driver's log (FMT-03), and the whole run's MIDI; the
-  diagnostic, taken with the driver still installed and saved in the results (`diagnostic.txt`), so an issue
-  needs only the zip; and an optional uninstall.
+- **To finish, at the Mac:** an optional reinstall; then, automatic, since each needs the whole run: macOS's
+  counts for the USB ports to the mixer, against those at the start (USB-06); the capture streams' non-finite
+  samples, from the driver's log (FMT-03), and the whole run's MIDI; the diagnostic, taken with the driver still
+  installed and saved in the results (`diagnostic.txt`), so an issue needs only the zip; and an optional
+  uninstall.
 - A guided step asks one short thing at a time, and **names every control by the text printed on the mixer**
   (`docs/TEST-DESIGN.md`, goal 5), quoted exactly and never translated: "move the fader labelled 'DECK 1' (for the second
   channel from the left) all the way up and down" on a Sixty-Four, "press the button labelled 'FLEXFX' of the

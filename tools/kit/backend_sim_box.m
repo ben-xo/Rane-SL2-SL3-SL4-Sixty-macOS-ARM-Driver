@@ -223,6 +223,7 @@
 }
 - (NSDictionary *)apiProbe:(const KitModelName *)m arch:(NSString *)arch { return @{ @"arch": arch, @"error": @"no Api framework for this box" }; }
 - (NSArray<NSString *> *)diagnostics { return @[]; }
+- (NSString *)usbPorts { return @"this macOS gives no counts for them"; }
 - (NSString *)diagnosticNow {
     return [NSString stringWithFormat:@"Rane %s diagnostic (SIMULATED)\ndriver_installed: yes\narch: Apple silicon\nhome: %@\n\n== Run time\n0.00 s\n\n== end\n",
             _m->title, NSHomeDirectory()];

@@ -682,6 +682,17 @@
               "coremidi_lists_rane_device: no\n\n== Run time\n0.00 s\n\n== end\n", NSHomeDirectory()] ];
 }
 
+/* Made-up counts: the mixer's port has one connection for each the driver's log has. The answer sim.ports: none: a macOS
+   that keeps none. */
+- (NSString *)usbPorts {
+    if (!_attached) return @"not on USB\n";
+    if ([_answers[@"sim.ports"] isEqual:@"none"]) return @"this macOS gives no counts for them\n";
+    int n = 0;
+    for (NSDictionary *e in _log) n += [e[@"t"] doubleValue] <= _t && [e[@"line"] containsString:@"USB connected"];
+    return [NSString stringWithFormat:@"port of mixer, location ID 0x%08x: connections %d, failed enumerations 0, failed addresses 0, overcurrents 0\n",
+            _port ? 0x01200000 : 0x01100000, n];
+}
+
 - (NSString *)diagnosticNow {
     return [NSString stringWithFormat:@"Rane Sixty-series diagnostic (SIMULATED)\nsixtydiag_version: 0.0.0\ndriver_installed: yes\n"
             "arch: Apple silicon\nhome: %@\n\n== Run time\n0.00 s\n\n== end\n", NSHomeDirectory()];

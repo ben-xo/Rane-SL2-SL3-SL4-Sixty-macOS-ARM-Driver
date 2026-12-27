@@ -656,6 +656,8 @@ static void step_usb_registry(KitRun *k) {
     id speed = props[@"Device Speed"] ?: props[@"UsbDeviceSpeed"] ?: props[@"kUSBDeviceSpeed"];
     [k part:@"USB-05" name:@"registry_speed" status:speed ? ANS : PAR value:@{ @"registry_speed": speed ?: [NSNull null] }
    evidence:@[ ev ] notes:speed ? @"0 low, 1 full, 2 high, 3 super speed" : @"the registry gave no link speed"];
+    /* macOS's counts for the USB ports to the mixer, for USB-06 to compare at the end (step_end_usb). */
+    k.scratch[@"usb_ports_start"] = [k.be usbPorts] ?: @"";
 }
 
 /* IOServiceNameMatching with the product string, as Serato looks the mixer up (USB-03). */
@@ -2256,6 +2258,21 @@ static void step_reinstall(KitRun *k) {
     [k part:@"SYS-03" name:@"after_restart" status:ANS
       value:@{ @"coremidi_answered": @((BOOL)(m != nil)), @"safety_net_log_line": net || ![log containsString:KIT_LOG_UNREAD] ? @(net) : [NSNull null] } evidence:nil
       notes:@"a safety-net line means the MIDI driver's 'sixq' listener didn't survive the coreaudiod restart"];
+}
+
+/* USB-06: whether the mixer's USB connection held over the run, by the counts macOS keeps for the USB ports to it, at the
+   start (step_usb_registry) and now: a connection that dropped in between shows, and on which port. */
+static void step_end_usb(KitRun *k) {
+    NSArray *(^lines)(NSString *) = ^NSArray *(NSString *s) {
+        return [[s componentsSeparatedByString:@"\n"] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]];
+    };
+    NSArray *start = lines(k.scratch[@"usb_ports_start"] ?: @""), *end = lines([k.be usbPorts] ?: @"");
+    if (![start.firstObject hasPrefix:@"port of "])
+        [k part:@"USB-06" name:@"ports" status:SKP value:nil evidence:nil
+          notes:start.count ? [@"no counts at the start: " stringByAppendingString:start[0]] : @"no counts at the start"];
+    else
+        [k part:@"USB-06" name:@"ports" status:ANS value:@{ @"start": start, @"end": end, @"same": @([start isEqual:end]) } evidence:nil
+          notes:@"macOS's own counts for each USB port to the mixer; each replug a step asks for is a connection more"];
 }
 
 /* FMT-03 from the driver's log, over every capture stream of the run. The driver checks in every build that the
