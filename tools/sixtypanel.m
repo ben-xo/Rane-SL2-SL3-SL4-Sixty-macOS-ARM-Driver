@@ -154,6 +154,15 @@ static void print_midi(AudioObjectID dev, const RaneModel *model) {
     }
 }
 
+/* A line of the status: how often something happened, and when it last did (seconds since 1970). */
+static void print_times(const char *what, uint64_t n, uint64_t last) {
+    char at[16];
+    time_t t = (time_t)last;
+    strftime(at, sizeof at, "%H:%M:%S", localtime(&t));
+    if (n) printf("  %-14s: %llu time%s, last at %s\n", what, n, n == 1 ? "" : "s", at);
+    else printf("  %-14s: none\n", what);
+}
+
 /* The status; false if the driver's couldn't be read. */
 static bool print_status(AudioObjectID dev, const RaneModel *m) {
     /* Read the driver's status ('sixs'). */
@@ -225,14 +234,8 @@ static bool print_status(AudioObjectID dev, const RaneModel *m) {
         printf("  Early Read    : %s\n", s.early_read == 1 ? "working" : s.early_read == 2 ? "NOT WORKING (use an input safety offset of 8 ms)" :
                s.early_read == 3 ? none : "not judged yet");
         printf("  Input Late    : %llu\n", s.in_late);
-        if (s.in_lost) {
-            char at[16];
-            time_t t = (time_t)s.in_lost_at;
-            strftime(at, sizeof at, "%H:%M:%S", localtime(&t));
-            printf("  Input Lost    : %u time%s, last at %s\n", s.in_lost, s.in_lost == 1 ? "" : "s", at);
-        } else {
-            printf("  Input Lost    : none\n");
-        }
+        print_times("Input Lost", s.in_lost, s.in_lost_at);
+        print_times("Input Damaged", s.in_damaged, s.in_damaged_at);
         printf("  USB Hubs      : %u%s\n", s.hub_depth, s.hub_depth ? "" : " (connected directly)");
     }
     printf("==================================================\n");

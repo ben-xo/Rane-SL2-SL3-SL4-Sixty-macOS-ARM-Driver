@@ -2941,6 +2941,8 @@ static OSStatus get_property_data(AudioServerPlugInDriverRef d, AudioObjectID oi
                 g_st.in_late = atomic_load(&g_in_late.n);
                 g_st.in_lost = (uint32_t)atomic_load(&g_in_missed.n);
                 g_st.in_lost_at = (uint64_t)atomic_load(&g_in_missed.at);
+                g_st.in_damaged = atomic_load(&g_in_damaged.n);
+                g_st.in_damaged_at = (uint64_t)atomic_load(&g_in_damaged.at);
                 g_st.status_layout = RANE_STATUS_LAYOUT;
                 g_st.dev_regid = atomic_load(&g_dev_regid);
 #if ENGINE_DEBUG

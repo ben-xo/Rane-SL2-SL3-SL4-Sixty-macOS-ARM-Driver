@@ -1515,8 +1515,9 @@ static void step_loop_glitch(KitRun *k) {
     [k part:@"PLAY-01" name:@"under_load" status:NAK value:nil evidence:nil notes:DEBUG_ONLY];
     /* Input that went wrong, by its cause, each at most once a second. A count below the one before is a new
        connection's, from 0. */
+    uint64_t damaged = s1.in_damaged >= s0.in_damaged ? s1.in_damaged - s0.in_damaged : s1.in_damaged;
     uint32_t lost = s1.in_lost >= s0.in_lost ? s1.in_lost - s0.in_lost : s1.in_lost;
-    [k part:@"LAT-02" name:@"dropouts" status:ANS value:@{ @"input_late": @(s1.in_late >= s0.in_late ? s1.in_late - s0.in_late : s1.in_late), @"input_lost": @(lost),
+    [k part:@"LAT-02" name:@"dropouts" status:ANS value:@{ @"input_late": @(s1.in_late >= s0.in_late ? s1.in_late - s0.in_late : s1.in_late), @"input_lost": @(lost), @"input_damaged": @(damaged),
                                                             @"input_safety_us": @(s1.in_safety_us) }
    evidence:nil notes:nil];
     [k part:@"LAT-02" name:@"margin" status:NAK value:nil evidence:nil notes:DEBUG_ONLY];

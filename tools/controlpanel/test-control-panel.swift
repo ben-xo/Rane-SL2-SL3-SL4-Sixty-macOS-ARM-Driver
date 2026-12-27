@@ -111,7 +111,7 @@ enum BoxTest {
             let one = boxModels.firstIndex { $0.productIDs[0] == 0x0011 }!, two = boxModels.firstIndex { $0.productIDs[0] == 0x0009 }!
             let four = boxModels.firstIndex { $0.productIDs[0] == 0x0017 }!
             // The input safety offset menu on a controller that reads input early, where the driver chooses 1.5 ms.
-            let i = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 1500, earlyRead: 1, hubs: 0, late: 0, lost: 0, lostAt: nil)
+            let i = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 1500, earlyRead: 1, hubs: 0, late: 0, lost: 0, lostAt: nil, damaged: 0, damagedAt: nil)
             check(
                 "on any other controller", PanelView.safetyChoices(i).map { PanelView.ms($0) + PanelView.safetyNote($0, i) }.joined(separator: ", "),
                 "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (default), 2 ms, 3 ms, 4 ms, 8 ms")

@@ -79,7 +79,6 @@ for what the SL 4 has unchanged, the SL 2's.
   setting is selected and as it leaves USB, and leaves it alone while capture runs.
 - Where nothing is read early (USB 2), a stall longer than the capture queue counts as both late and missed, as both
   happened.
-- The damaged count is in the log only.
 
 The samples are in "Capture samples", below.
 
@@ -169,8 +168,9 @@ The channels' names are in "Channel names are Serato's, not the panel's", below.
 The status (`'sixs'`) is the four drivers' one packet, `RaneStatusPacket` (`plugin/RaneStatus.h`): the fields
 every driver has where the SL 2's are, then, from byte 136, the shared layout's mark (`status_layout`,
 `RANE_STATUS_LAYOUT`), the box's own rate (`box_rate`: 48000, the mixers' only one), the model's product ID
-(`model_pid`), whether the simulator stands in (`simulated`), and the USB registry entry ID of the device the driver
-has open (`dev_regid`, 0 for none). A client reads those only in a packet that long with that mark (the MIDI driver
+(`model_pid`), whether the simulator stands in (`simulated`), the USB registry entry ID of the device the driver has
+open (`dev_regid`, 0 for none), and how often input was damaged and when it last was (`in_damaged`, `in_damaged_at`). A
+client reads those only in a packet that long with that mark (the MIDI driver
 checks both). On the mixers `phono`, `thru`, `ext_power` and `overload` stay 0, and the model's channel counts come
 from the model table (`plugin/SixtyModels.h`); `simulated` is `RANE_SIMULATED`, or `RANE_SIMULATED_REPLAY` for a
 replay. The MIDI settings (`'sixc'`) are the Sixty's own, in `plugin/SixtyMidiSettings.h`.

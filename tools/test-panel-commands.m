@@ -336,14 +336,17 @@ int main(void) {
        at all from a driver without it. */
     mixer(0); b_st.in_safety_us = 6000; b_st.early_read = 2; b_st.in_late = 3; b_st.hub_depth = 2;
     check("status", 0, "  Input Safety  : 6 ms (a setting; the driver's own here: 1.5 ms)\n  Early Read    : NOT WORKING (use an input safety offset of 8 ms)\n"
-                       "  Input Late    : 3\n  Input Lost    : none\n  USB Hubs      : 2\n");
+                       "  Input Late    : 3\n  Input Lost    : none\n  Input Damaged : none\n  USB Hubs      : 2\n");
     mixer(0); b_st.in_safety_auto_us = 6000; b_st.early_read = 3;
     check("status", 0, "  Input Safety  : 1.5 ms (a setting; the driver's own here: 6 ms)\n"
                        "  Early Read    : not possible on this Mac's USB (use an input safety offset of 6 ms)\n");
     b_st.in_safety_us = 6000;
     check("status", 0, "  Input Safety  : 6 ms\n  Early Read    : not possible on this Mac's USB (the input safety offset allows for it)\n");
-    mixer(0); b_st.in_lost = 2; b_st.in_lost_at = 1;
-    check("status", 0, "  Input Lost    : 2 times, last at ");
+    /* Input that went wrong, each cause on a line of its own. */
+    mixer(0); b_st.in_late = 7; b_st.in_lost = 1; b_st.in_lost_at = 1797500000; b_st.in_damaged = 3; b_st.in_damaged_at = 1797503600;
+    char at[2][16];
+    for (int i = 0; i < 2; i++) { time_t t = 1797500000 + i * 3600; strftime(at[i], sizeof at[i], "%H:%M:%S", localtime(&t)); }
+    check("status", 0, f("  Input Late    : 7\n  Input Lost    : 1 time, last at %s\n  Input Damaged : 3 times, last at %s\n", at[0], at[1]));
     mixer(0); b_st.in_safety_us = 0;
     check("status", 0, "  Playback Frms : 0\n==================================================\n");
 
