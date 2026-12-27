@@ -380,8 +380,8 @@ built, so the IO thread makes no call or branch for it. The capture fill mark, `
 
 ## Bug catalogue
 
-Fixes to the engine, connect and status handling, and the client interfaces: symptom → cause → fix → test →
-commit. Numbered for this driver; the SL 4's catalogue holds the fixes made before the port.
+Fixes to the engine, connect and status handling, and the client interfaces: symptom → cause → fix → test.
+Numbered for this driver; the SL 4's catalogue holds the fixes made before the port.
 
 An entry that names only an SL box was seen there, not on a mixer; "its entry N" is in that box's catalogue, and isn't
 needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.md`.
