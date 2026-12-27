@@ -1381,7 +1381,7 @@ static void step_loop_setup(KitRun *k) {
     [k part:@"CH-06" name:@"setup" status:SKP value:nil evidence:nil notes:@"the loopback wasn't set up or didn't work"];
 }
 
-/* A stream starts, and the early read and dropouts after 3.5 s (START-01, CAP-02). */
+/* A stream starts, and the early read and late input after 3.5 s (START-01, CAP-02). */
 static void step_loop_start(KitRun *k) {
     RaneStatusPacket s0, s;
     [k statusNow:&s0];
@@ -1412,11 +1412,11 @@ static void step_loop_start(KitRun *k) {
     BOOL early = s.early_read == 1 || s.early_read == 3, unjudgeable = k.simulatedMixer && !s.early_read;
     NSString *state = s.early_read == 1 ? @"working" : s.early_read == 2 ? @"not working" : s.early_read == 3 ? @"not possible on this Mac's USB" : @"not judged";
     [k part:@"CAP-02" name:@"early_read" status:s.early_read ? ANS : unjudgeable ? SKP : FLD
-      value:@{ @"early_read": state, @"input_dropouts_during": @(s.in_dropouts - s0.in_dropouts) } evidence:nil
+      value:@{ @"early_read": state, @"input_late_during": @(s.in_late - s0.in_late) } evidence:nil
       notes:unjudgeable ? @"a simulated mixer has no USB timing for the driver to judge it by" : nil];
-    [k check:@"the early capture read works, no input dropouts" result:unjudgeable ? @"skip" : early && s.in_dropouts == s0.in_dropouts ? @"pass" : @"fail"
+    [k check:@"the early capture read works, no input late" result:unjudgeable ? @"skip" : early && s.in_late == s0.in_late ? @"pass" : @"fail"
       detail:unjudgeable ? @"not judged: a simulated mixer has no USB timing for the driver to judge it by"
-                         : [NSString stringWithFormat:@"the early read %@, %llu dropouts, hub depth %u", state, s.in_dropouts - s0.in_dropouts, s.hub_depth]];
+                         : [NSString stringWithFormat:@"the early read %@, input late %llu times, hub depth %u", state, s.in_late - s0.in_late, s.hub_depth]];
 }
 
 /* Two levels 6 dB apart, the captured level, and the low bits (FMT-01, FMT-02, FMT-04). */
@@ -1513,10 +1513,10 @@ static void step_loop_glitch(KitRun *k) {
     [k part:@"START-02" name:@"sine" status:ANS value:sc evidence:nil notes:@"no 0x37 heartbeat is sent: any level drop would show"];
     [k part:@"PLAY-01" name:@"idle" status:ANS value:@{ @"sine_check": sc, @"played_less_captured_frames": @(dplay - dcap) } evidence:nil notes:nil];
     [k part:@"PLAY-01" name:@"under_load" status:NAK value:nil evidence:nil notes:DEBUG_ONLY];
-    /* Input lost (a gap in capture the driver filled with silence) counts as many dropouts too, so each is given. A count
-       below the one before is a new connection's, from 0. */
+    /* Input that went wrong, by its cause, each at most once a second. A count below the one before is a new
+       connection's, from 0. */
     uint32_t lost = s1.in_lost >= s0.in_lost ? s1.in_lost - s0.in_lost : s1.in_lost;
-    [k part:@"LAT-02" name:@"dropouts" status:ANS value:@{ @"input_dropouts": @(s1.in_dropouts - s0.in_dropouts), @"input_lost": @(lost),
+    [k part:@"LAT-02" name:@"dropouts" status:ANS value:@{ @"input_late": @(s1.in_late >= s0.in_late ? s1.in_late - s0.in_late : s1.in_late), @"input_lost": @(lost),
                                                             @"input_safety_us": @(s1.in_safety_us) }
    evidence:nil notes:nil];
     [k part:@"LAT-02" name:@"margin" status:NAK value:nil evidence:nil notes:DEBUG_ONLY];

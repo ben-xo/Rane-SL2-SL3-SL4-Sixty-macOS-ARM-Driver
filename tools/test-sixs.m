@@ -501,8 +501,8 @@ int main(void) {
         /* On as a Sixty-Eight: listed, named, and its status, with no input lost from before it connected. */
         const RaneModel *m68 = sixty_model_for_pid(0x0004), *m61 = sixty_model_for_pid(0x0011);
         int changed = g_list_changed;
-        atomic_store(&g_in_lost, 4);
-        atomic_store(&g_in_lost_at, 1797500000);
+        cap_count(&g_in_missed, 1);
+        cap_count(&g_in_late, 1);
         CHECK(sim_set(@{ @"cmd": @"on", @"pid": @0x0004 }) == 0, "'sixS' on refused");
         CHECK(wait_for(^bool { return listed(); }), "no device listed after on");
         CHECK(wait_for(^bool { return g_list_changed > changed; }), "the HAL wasn't told the device list changed");
@@ -529,8 +529,8 @@ int main(void) {
         CHECK(st.version_maj == m68->fw_maj && st.version_min == m68->fw_min && st.usb_link == SIMDATA_PORT_SPEED && st.port_a == 1 && st.port_b == 0 &&
               !strcmp((const char *)st.serial, SIMDATA_SERIAL), "the status's firmware %u.%02u, link %u, port %u/%u, serial %s", st.version_maj, st.version_min,
               st.usb_link, st.port_a, st.port_b, st.serial);
-        CHECK(st.in_lost == 0 && st.in_lost_at == 0, "the status's input lost is from before the simulated mixer connected: %u, at %llu",
-              st.in_lost, st.in_lost_at);
+        CHECK(st.in_lost == 0 && st.in_lost_at == 0 && st.in_late == 0, "the status's input lost or late is from before the simulated mixer connected: "
+              "%u, at %llu; %llu", st.in_lost, st.in_lost_at, st.in_late);
 
         /* 'sixh': the queries, from the facts, with the client's tag. */
         uint8_t r[64];

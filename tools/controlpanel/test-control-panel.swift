@@ -111,7 +111,7 @@ enum BoxTest {
             let one = boxModels.firstIndex { $0.productIDs[0] == 0x0011 }!, two = boxModels.firstIndex { $0.productIDs[0] == 0x0009 }!
             let four = boxModels.firstIndex { $0.productIDs[0] == 0x0017 }!
             // The input safety offset menu on a controller that reads input early, where the driver chooses 1.5 ms.
-            let i = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 1500, earlyRead: 1, hubs: 0, dropouts: 0, lost: 0, lostAt: nil)
+            let i = BoxState.InputHealth(safetyUs: 1500, safetyAutoUs: 1500, earlyRead: 1, hubs: 0, late: 0, lost: 0, lostAt: nil)
             check(
                 "on any other controller", PanelView.safetyChoices(i).map { PanelView.ms($0) + PanelView.safetyNote($0, i) }.joined(separator: ", "),
                 "0.5 ms (not recommended), 1 ms (not recommended), 1.5 ms (default), 2 ms, 3 ms, 4 ms, 8 ms")
@@ -125,11 +125,11 @@ enum BoxTest {
             let m = PanelModel()
             var told = 0
             let counted = m.objectWillChange.sink { _ in told += 1 }
-            for _ in 0..<10 { Standin.dropouts += 7; m.refresh() }
+            for _ in 0..<10 { Standin.late += 7; m.refresh() }
             PanelModel.countsEveryForTest = 0
-            Standin.dropouts += 7; m.refresh()
-            check("dropouts climbing, then with no wait, at the next change: the window told", "\(told)", "2")
-            counted.cancel(); Standin.dropouts = 0; PanelModel.countsEveryForTest = nil; m.refresh()
+            Standin.late += 7; m.refresh()
+            check("late input climbing, then with no wait, at the next change: the window told", "\(told)", "2")
+            counted.cancel(); Standin.late = 0; PanelModel.countsEveryForTest = nil; m.refresh()
             // With no device from the driver: the model on USB it names; with one, the model its device's UID names, in its
             // firmware updater if its status says so.
             let states: [(String, Bool, Int?, Int?, Bool, String)] = [

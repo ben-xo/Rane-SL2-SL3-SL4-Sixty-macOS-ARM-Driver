@@ -567,9 +567,9 @@ static void sim_turn_on(const RaneModel *m, bool z, int port, SimRpLoad *rp) {
         if (ctl[i].c->cls != SIMDATA_BUTTON) atomic_store(&g_sim_cc[ctl[i].status & 0x0F][ctl[i].number], ctl[i].c->def);
     atomic_store(&g_early_state, EARLY_UNKNOWN);
     atomic_store(&g_late_input, false);   /* no USB controller */
-    atomic_store(&g_in_dropouts, 0);
-    atomic_store(&g_in_lost, 0);
-    atomic_store(&g_in_lost_at, 0);
+    cap_count_reset(&g_in_late);
+    cap_count_reset(&g_in_missed);
+    cap_count_reset(&g_in_damaged);
     atomic_store(&g_hub_depth, hub);
     ST_LOCK();
     memset(g_st.serial, 0, sizeof g_st.serial);
@@ -797,7 +797,7 @@ static void sim_io_stop(bool box_attached) {
 /* The HAL's IO calls while the simulator's stream runs, on the IO thread: no locks, no allocation. */
 static OSStatus sim_do_io(UInt32 op, AudioObjectID sid, UInt32 frames, const AudioServerPlugInIOCycleInfo *ci, float *buf) {
     if (op == kAudioServerPlugInIOOperationReadInput) {
-        /* From the capture ring; silence, and a dropout, where the clock hasn't made a frame yet. */
+        /* From the capture ring; silence, counted as late input, where the clock hasn't made a frame yet. */
         uint64_t pos = (uint64_t)ci->mInputTime.mSampleTime;
         uint64_t head = atomic_load_explicit(&g_sim_cap_head, memory_order_acquire);
         const int nch = atomic_load_explicit(&g_io_nch_in, memory_order_relaxed);
@@ -811,7 +811,7 @@ static OSStatus sim_do_io(UInt32 op, AudioObjectID sid, UInt32 frames, const Aud
             }
             memcpy(buf + f * nch, &g_sim_cap[(p & SIM_RING_MASK) * nch], nch * sizeof(float));
         }
-        if (short_read && head) atomic_fetch_add_explicit(&g_in_dropouts, 1, memory_order_relaxed);
+        if (short_read && head) cap_count(&g_in_late, (uint64_t)((double)mach_absolute_time() * 8.0 / ticks_per_ms()));
     } else if (op == kAudioServerPlugInIOOperationProcessMix) {
         /* The output meters, as with a mixer. */
         if (sid == kObjStreamOut && buf && meter_active())

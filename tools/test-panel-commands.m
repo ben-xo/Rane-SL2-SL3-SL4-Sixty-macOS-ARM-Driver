@@ -332,11 +332,11 @@ int main(void) {
             check(f("stream 1 %d", m->nch_out / 2 + 1), 2, f("sixtypanel: the %s has USB playback pairs 1 to %d, not %d.\n", t, m->nch_out / 2, m->nch_out / 2 + 1));
     }
 
-    /* The input safety offset in the status: a setting beside the driver's own, the early read, dropouts, hubs; none
+    /* The input safety offset in the status: a setting beside the driver's own, the early read, late input, hubs; none
        at all from a driver without it. */
-    mixer(0); b_st.in_safety_us = 6000; b_st.early_read = 2; b_st.in_dropouts = 3; b_st.hub_depth = 2;
+    mixer(0); b_st.in_safety_us = 6000; b_st.early_read = 2; b_st.in_late = 3; b_st.hub_depth = 2;
     check("status", 0, "  Input Safety  : 6 ms (a setting; the driver's own here: 1.5 ms)\n  Early Read    : NOT WORKING (use an input safety offset of 8 ms)\n"
-                       "  Input Dropouts: 3\n  Input Lost    : none\n  USB Hubs      : 2\n");
+                       "  Input Late    : 3\n  Input Lost    : none\n  USB Hubs      : 2\n");
     mixer(0); b_st.in_safety_auto_us = 6000; b_st.early_read = 3;
     check("status", 0, "  Input Safety  : 1.5 ms (a setting; the driver's own here: 6 ms)\n"
                        "  Early Read    : not possible on this Mac's USB (use an input safety offset of 6 ms)\n");

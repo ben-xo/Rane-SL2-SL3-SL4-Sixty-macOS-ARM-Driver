@@ -16,6 +16,7 @@
 //     build applies them from the next stream.
 #define DRIVER_SOURCE  "SixtyDevice.m"
 #define DRIVER(fn)     SIXTY_##fn
+#define FRAME_BYTES    (sixty_model()->frame_in)
 #define PROP_IN_SAFETY kSixtyPropInSafety   // no PROP_APP_DECKS: the mixers have no decks
 static void box_cases(void);
 #include "test-faults.inc.m"
@@ -110,7 +111,7 @@ static void box_cases(void) {
     // Input lost in mid-stream (the shared case counts it): its count and time are in the status.
     plug_in();
     bool streaming = SIXTY_StartIO(NULL, kObjDevice, 7) == 0;
-    atomic_store(&g_in_lost, 0);
+    cap_count_reset(&g_in_missed);
     atomic_store(&g_total_cap_frames, 1000);
     g_cap_next_fc = 100;
     IOUSBHostIsochronousTransaction none[CAP_PKTS] = {0};

@@ -54,6 +54,32 @@ for what the SL 4 has unchanged, the SL 2's.
 ### 2. Capture
 
 - `capture-progress.inc.m`: the capture completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`).
+- `capture-faults.inc.m`: input that goes wrong, counted by its cause (`cap_fault_*`, `cap_count`).
+
+**Input that goes wrong is counted by its cause.** The HAL gets silence for all of it, but the cure differs:
+
+| Cause | What happened | How the driver knows |
+|---|---|---|
+| Late | it came whole, after the HAL had asked for it | ReadInput came up short, and the completion then placed a good packet there |
+| Missed | the Mac didn't collect it | a gap in the USB frames captured, or a packet that failed with an error of the Mac's own |
+| Damaged | it was damaged or lost on the way | a packet's status (`docs/PLATFORM.md`, "What a failed input packet's status means") |
+
+- ReadInput can't tell why it came up short, so it only notes where the input stopped, in one atomic step
+  (`cap_fault_short`). The completion that places that frame decides (`cap_fault_late`): a good packet was late; silence
+  the driver put there itself was damaged or missed, and is counted as that alone, with the good frames behind it that it
+  held up.
+- Each cause counts at most once a second, so "3 times" means the same for each: a brief fault, which a person hears as
+  one, counts once, and a constant one keeps climbing. The log has every gap, and at a stream's stop one line with the
+  packets that failed, by status.
+- A failed packet counts only once a good one follows it: an unplug can fail the requests still queued, and that is no
+  fault of the cable. The stream's start doesn't count either, nor what is unresolved when a stream stops.
+- **A mixer answers every capture request, so one with no answer is never the mixer's doing** [read]: with no audio
+  ready, its FX2 sends an empty packet by itself (the EZ-USB FX2LP's Technical Reference Manual, "EP2ISOINPKTS"), which
+  arrives with no error. Each model's 2.0.0b3 FX2 code sets the capture endpoint up at power-up, as capture's alternate
+  setting is selected and as it leaves USB, and leaves it alone while capture runs.
+- Where nothing is read early (USB 2), a stall longer than the capture queue counts as both late and missed, as both
+  happened.
+- The damaged count is in the log only.
 
 The samples are in "Capture samples", below.
 
@@ -549,14 +575,15 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    and the DSP hold after it isn't read. Test: `make faulttest` checks a stream's first packets and the latency reported;
    `sixtydbg reserve <n>` (debug build) sets n more or fewer. From the SL 2's `74652a9`, with its `6fe9c24` (the hook). Not run
    on a mixer.
-18. **On a USB 2 controller, every stream's start would count as an input dropout.** Symptom: none seen on a mixer; on an SL 2 on a
-   Mac whose USB controller is EHCI, "Input Dropouts" grew by one with every stream, however long, with no gap in the audio: 20 of
-   20 streams on macOS 12.7.6 [measured there]. hwtest's "early capture read working" failed on it, and the control panel would
-   have told the owner to raise the input safety offset, which doesn't help. Cause: a dropout was any read capture couldn't fill,
-   from the stream's first capture on. On such a controller nothing is read early (entry 16), and the stream's first read comes
-   before its input has caught up with it: the stream is starting, not late. This driver counts the same way [read]. Fix: a read
-   capture can't fill counts only once capture has filled one in this stream (`g_rd_served`). Test: `make faulttest`, "Input
-   dropouts": no dropout before capture has caught up, one for a short read after; both fail on the code before. From the SL 2's
+18. **On a USB 2 controller, every stream's start would count as late input.** Symptom: none seen on a mixer; on an SL
+   2 on a Mac whose USB controller is EHCI, the status's count of late input grew by one with every stream, however
+   long, with no gap in the audio: 20 of 20 streams on macOS 12.7.6 [measured there]. hwtest's "early capture read
+   working" failed on it, and the control panel would have told the owner to raise the input safety offset, which
+   doesn't help. Cause: what counted was any read capture couldn't fill, from the stream's first capture on. On such a
+   controller nothing is read early (entry 16), and the stream's first read comes before its input has caught up with
+   it: the stream is starting, not late. This driver counts the same way [read]. Fix: a read capture can't fill counts
+   only once capture has filled one in this stream (`g_rd_served`). Test: `make faulttest`, "damaged, missed, late":
+   nothing before capture has caught up, one for a short read after; both fail on the code before. From the SL 2's
    `80aa1e1`. Not run on a mixer.
 19. **On a USB 2 controller, the HAL could keep the 1.5 ms input offset after coreaudiod started with the mixer attached.**
    Symptom: none seen on a mixer. The SL 4 saw it on a USB 2 Mac after an install: a round trip of 8.8 to 9.1 ms at 64 frames,
@@ -960,3 +987,15 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     capture setting refused in turn: StartIO fails, the log names the interface, and the next stream starts on the same
     open mixer (on the code before, FAIL). Found by DJTTN, in the same patch as entry 48's. From the SL 2's `5f3112c` (its
     entry 139).
+50. **Input damaged on the way was counted as late, and missed input as both.** Symptom: [read; no case seen on a mixer]
+    with a poor cable, plug, port or hub, some of the input's packets arrive damaged. The driver put silence in their
+    place, as it should, and said nothing of them: a release build logged nothing. If ReadInput had wanted the frames by
+    then, the status counted late input, and the Control Panel advised a longer input safety offset, which can't help.
+    Missed input counted as late too, many times over, as each IO cycle counted. Cause: the count was of ReadInput's
+    symptom, a read it couldn't fill, not of what caused it. Fix: each fault is counted by its cause, late, missed or
+    damaged, at most once a second each (`plugin/engine/capture-faults.inc.m`; "Input that goes wrong is counted by its
+    cause", above). The Mac's own controller errors count as missed. A stream with failed packets logs one line at its
+    stop, with their statuses. Test: `make faulttest`, "damaged, missed, late": each cause alone counts only itself, a mix
+    counts each, constant faults count once a second, and an unplug, a stream's start and another stream's short read count
+    nothing (fails before). On a mixer: `sixtydbg errpkts 20` makes packets damaged, `sixtydbg lose 50` missed ones (debug
+    build). From the SL 2's `54ebc9b` (its entry 140).
