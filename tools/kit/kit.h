@@ -357,6 +357,10 @@ void kit_say_no_answer(double limit);
                                               why every step that needs the driver is skipped from then on */
 @property double runStart;                 /* when the run started, on this session's clock (before 0 in a run carried
                                               on from an earlier session): where a log read over the whole run starts */
+@property double usbSince;                 /* when this session's steps started, on its clock: from then on a disconnect
+                                              in the driver's log that no step accounts for is asked about (USB-06) */
+@property int unplugsExpected;             /* the disconnects this session's steps account for: each unplug they asked
+                                              for and saw, and any a sleep they asked for brought */
 @property BOOL forTester;                  /* the running step is one for the tester, in a guided phase: its first
                                               prompt and the first change it sees time the steps at the mixer */
 @property NSString *micRefused;            /* set once macOS is seen to refuse the kit the microphone (the backend's

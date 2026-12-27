@@ -26,7 +26,8 @@
    - the driver's host (SYS-09): the config names it, and the survival checks (the mid-stream replug, the
      model swap) watch its pid and coreaudiod's;
    - LAT-02 gives how often input was late, lost or damaged during the glitch test, from the driver's status;
-   - USB-06 gives macOS's counts for the USB ports to the mixer at the start and the end;
+   - USB-06 gives macOS's counts for the USB ports to the mixer at the start and the end, and no disconnect but
+     those the steps asked for;
    - nothing private: no home path, user name, host name, the Mac's serial, the simulated mixer's own
      serial or the MIDI device's unique ID;
    - every program it started (captures/programs.txt, recorded before each started) is there, the zip last, and
@@ -539,6 +540,10 @@ def check_zip(model, zpath, schema, init, private, skipped_keys):
     conns = [int(re.search(r"^port of mixer, .*: connections (\d+),", (ports.get(w) or [""])[0]).group(1)) if ports.get(w) else None for w in ("start", "end")]
     check(recs["USB-06"]["parts"].get("ports") == "answered" and None not in conns and conns[1] > conns[0] and ports.get("same") is False,
           f"{tag} USB-06 has the ports' counts at the start and the end, the replugs a connection more each ({conns})")
+    # ... and the disconnects in the driver's log: all from replugs the steps asked for, so nothing is asked about.
+    un = (recs["USB-06"]["value"] or {}).get("unplugged") or {}
+    check(un.get("disconnects", 0) >= 2 and un["disconnects"] == un.get("expected") and "tester_unplugged_it" not in un,
+          f"{tag} USB-06 has only the disconnects the steps asked for, and nobody is asked about them ({un})")
     # The mid-stream replug always runs in the simulation; the model swap only with a second model.
     watched = {q: recs[q]["value"][p] for q, p in (("SYS-05", "streaming"), ("SYS-06", "swap")) if (recs[q]["value"] or {}).get(p)}
     check("SYS-05" in watched and all(w.get("driver_host") == "own" and w.get("driver_host_survived") is True
@@ -1500,6 +1505,44 @@ def main():
                   f"no counts for the USB ports: USB-06's part is skipped, with that reason (got {rec['parts']}, {rec['notes']!r})")
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
+    # 3c1c3. USB-06's question: asked once, at the end, only where the driver's log has a disconnect no step accounts for, and
+    # each answer kept. A Mac that cuts its ports' power in sleep, or two models swapped, isn't one. Nobody is asked where
+    # nobody is there or the kit has stopped, and a run carried on after the stop asks then.
+    def unplugged(model, answers, es=False, out=None):
+        """The run's USB-06 part, its status and notes, and how often the question was asked; its first line."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = out or tmp
+            ans = pathlib.Path(tmp) / "a.json"
+            ans.write_text(json.dumps(answers))
+            r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", str(out)], capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL, timeout=300, env={**os.environ, "UI_LANG": "es" if es else "en"})
+            zpath = results_zip(pathlib.Path(out), f"rane-sixty-results-{model}")
+            if not zpath.exists():
+                return r.stdout[-2000:] + r.stderr[-2000:]
+            rec = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))["records"]["USB-06"]
+            check_prompts(f"USB-06's question ({model}, {answers}):", r.stdout)
+            v = (rec["value"] or {}).get("unplugged") or {}
+            asked = re.findall(r"^>>> (.*)\n    \(waits for your answer; end\.unplugged\)$", r.stdout, re.M)
+            return rec["parts"]["unplugged"], v.get("disconnects", 0) - v.get("expected", 0), v.get("tester_unplugged_it", "not asked"), len(asked), (asked or [""])[0], rec["notes"]
+    en = "Did you unplug the mixer? It was disconnected during the test. "
+    es_ = "¿Has desconectado el mezclador? Se desconectó durante la prueba. "
+    for what, model, answers, es, want in (
+            ("one drop, unplugged", "sixty-one", {"sim.drops": 1, "end.unplugged": "y"}, False, ("answered", 1, True, 1, en)),
+            ("two drops, not unplugged", "sixty-four", {"sim.drops": 2, "end.unplugged": "n"}, False, ("answered", 2, False, 1, en)),
+            ("one drop, no answer, in Spanish", "sixty-one", {"sim.drops": 1, "end.unplugged": None}, True, ("partial", 1, None, 1, es_)),
+            ("a sleep that cuts the ports' power", "sixty-one", {"sim.sleep": "unpowered"}, False, ("answered", 0, "not asked", 0, "")),
+            ("two DJs changing over", "sixty-two", {"sim.second_mac": "yes"}, False, ("answered", 0, "not asked", 0, "")),
+            ("a USB 1.1 hub", "sixty-one", {"phys.usb11.unplug": "ok"}, False, ("answered", 0, "not asked", 0, "")),
+            ("nobody at the mixer", "sixty-one", {"sim.drops": 1, "phys.idle.unplug": "nobody"}, False, ("partial", 1, None, 0, "")),
+            ("a log that can't be read", "sixty-one", {"sim.log": "unreadable"}, False, ("skipped", 0, "not asked", 0, "")),
+            ("no driver device", "sixty-one", {"sim.driver_device": "never"}, False, ("skipped", 0, "not asked", 0, ""))):
+        got = unplugged(model, answers, es)
+        check(got[:4] == want[:4] and got[4].startswith(want[4]), f"USB-06's question: {what}: {want[:4]}" + ("" if got[:4] == want[:4] else f" (got {got})"))
+    with tempfile.TemporaryDirectory() as tmp:
+        first = unplugged("sixty-one", {"sim.drops": 1, "phys.idle.replug": "x"}, out=tmp)
+        second = unplugged("sixty-one", {"end.unplugged": "n"}, out=tmp)
+        check(first[:4] == ("partial", 1, None, 0) and "the kit had stopped" in first[5] and second[:4] == ("answered", 1, False, 1),
+              f"USB-06's question: a safety stop doesn't ask, and the run carried on asks of the stopped session's drop (got {first}, {second})")
     # 3c1d. A system log that can't be read (sim.log) isn't one with nothing in it: what SYS-01 and FMT-03 read in it isn't
     # known. And the diagnostic says so in each section that reads it, with a stand-in for `log show` that refuses.
     with tempfile.TemporaryDirectory() as tmp:

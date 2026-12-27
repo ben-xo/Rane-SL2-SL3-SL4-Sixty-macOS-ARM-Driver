@@ -1018,8 +1018,8 @@
       "phase": "finish",
       "kind": "a",
       "est": 0,
-      "plan_en": "Automatic: macOS's counts for the USB ports, against the start's. Nothing to do.",
-      "plan_es": "Automático: los recuentos de macOS de los puertos USB, comparados con los del inicio. Nada que hacer.",
+      "plan_en": "Automatic: macOS's counts for the USB ports, against the start's, and the driver's log for disconnects. Nothing to do, unless the mixer was disconnected when no step asked for it: then one question.",
+      "plan_es": "Automático: los recuentos de macOS de los puertos USB, comparados con los del inicio, y las desconexiones en el registro del driver. Nada que hacer, salvo que el mezclador se desconectara sin que lo pidiera ningún paso: entonces, una pregunta.",
       "no_driver": true
     },
     {

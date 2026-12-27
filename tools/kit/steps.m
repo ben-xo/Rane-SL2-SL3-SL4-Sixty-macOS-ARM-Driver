@@ -1565,12 +1565,20 @@ static BOOL mixer_back(KitRun *k) {
     return [k.be usbDevices].count == 1 && [k.be driverDevice:NULL] && [k statusNow:&st] && st.connected;
 }
 
+/* How often the driver's log says the mixer was disconnected since t; -1 if the log can't be read. */
+static int disconnects_since(KitRun *k, double t) {
+    NSString *log = [k.be driverLogSince:t];
+    if (!log.length || [log containsString:KIT_LOG_UNREAD]) return -1;
+    return (int)[log componentsSeparatedByString:@"USB disconnected"].count - 1;
+}
+
 /* Unplug, then replug (enPlug/esPlug say where; nil: back into the same jack): YES with the time the mixer was
    back, or NO if the tester skipped. */
 static BOOL replug(KitRun *k, NSString *key, NSString *enUnplug, NSString *esUnplug, NSString *enPlug, NSString *esPlug,
                    double *tBack, double *tGone) {
     __weak KitRun *w = k;
     if (![k waitFor:[key stringByAppendingString:@".unplug"] en:enUnplug es:esUnplug until:^BOOL { return mixer_gone(w); } timeout:KIT_WAIT_PERSON]) return NO;
+    k.unplugsExpected++;
     if (tGone) *tGone = [k.be now];
     if (![k waitFor:[key stringByAppendingString:@".replug"] en:enPlug ?: @"Plug it back in, into the same jack on the mixer."
                  es:esPlug ?: @"Vuelve a conectarlo, en el mismo conector del mezclador." until:^BOOL { return mixer_back(w); } timeout:KIT_WAIT_PERSON]) return NO;
@@ -1741,6 +1749,8 @@ static void step_sleep(KitRun *k) {
     [k statusNow:&s1];
     NSString *log = [k scrub:[k.be driverLogSince:t0]];
     NSString *ev = [k writeText:log name:@"captures/driver-log-sleep.txt"];
+    /* A Mac can cut its ports' power in sleep: a disconnect here is the sleep's, not the cable's. */
+    k.unplugsExpected += MAX(0, disconnects_since(k, t0));
     BOOL pass = s1.connected && s1.sample_rate == 48000 && s1.port_a == s0.port_a && late;
     [k part:@"SYS-04" name:@"sleep" status:ANS
       value:@{ @"connected": @(s1.connected), @"rate": @(s1.sample_rate), @"same_port": @((BOOL)(s1.port_a == s0.port_a)),
@@ -1794,11 +1804,12 @@ static void step_ports(KitRun *k) {
 /* Optional: a USB 1.1 hub (USB-05). */
 static void step_usb11(KitRun *k) {
     __weak KitRun *w = k;
-    if (![k waitFor:@"phys.usb11.unplug" en:@"Optional: if you have a USB 1.1 (full-speed) hub, unplug the mixer now to connect it through the hub. Otherwise type x."
-                 es:@"Opcional: si tienes un hub USB 1.1 (full speed), desconecta ahora el mezclador para conectarlo a través del hub. Si no, escribe x."
-              until:^BOOL { return mixer_gone(w); } timeout:KIT_WAIT_FETCH] ||
-        ![k waitFor:@"phys.usb11.replug" en:@"Connect the mixer through the USB 1.1 hub." es:@"Conecta el mezclador a través del hub USB 1.1."
-              until:^BOOL { return [w.be usbDevices].count == 1; } timeout:KIT_WAIT_PERSON]) {
+    BOOL gone = [k waitFor:@"phys.usb11.unplug" en:@"Optional: if you have a USB 1.1 (full-speed) hub, unplug the mixer now to connect it through the hub. Otherwise type x."
+                        es:@"Opcional: si tienes un hub USB 1.1 (full speed), desconecta ahora el mezclador para conectarlo a través del hub. Si no, escribe x."
+                     until:^BOOL { return mixer_gone(w); } timeout:KIT_WAIT_FETCH];
+    k.unplugsExpected += gone;
+    if (!gone || ![k waitFor:@"phys.usb11.replug" en:@"Connect the mixer through the USB 1.1 hub." es:@"Conecta el mezclador a través del hub USB 1.1."
+                       until:^BOOL { return [w.be usbDevices].count == 1; } timeout:KIT_WAIT_PERSON]) {
         [k part:@"USB-05" name:@"full_speed" status:SKP value:nil evidence:nil notes:@"no USB 1.1 hub"];
         return;
     }
@@ -1960,6 +1971,7 @@ static void step_changeover(KitRun *k) {
         unplugged = [k waitFor:@"phys.change.leave.unplug" en:text(@"Lower {chA.fader}. Then listen to the second Mac's track, and unplug this Mac's USB cable from the mixer.", NO)
                             es:text(@"Baja {chA.fader}. Después escucha la pista del segundo Mac y desconecta del mezclador el cable USB de este Mac.", YES)
                          until:^BOOL { return mixer_gone(w); } timeout:KIT_WAIT_PERSON];
+        k.unplugsExpected += unplugged;
         if (unplugged) ask(@"plays_on_as_first_leaves", @"Did the second Mac's track keep playing, with no click or gap?",
                            @"¿Siguió sonando la pista del segundo Mac, sin clics ni cortes?");
         else v[@"plays_on_as_first_leaves"] = [NSNull null];
@@ -2032,6 +2044,7 @@ static void step_swap_models(KitRun *k) {
                         until:^BOOL { uint16_t p = 0; return [w.be driverDevice:&p] && p != mine; } timeout:KIT_WAIT_FETCH];
     [k.be audioStop];
     if (!swapped) { [k part:@"SYS-06" name:@"swap" status:SKP value:nil evidence:nil notes:@"no second model"]; return; }
+    k.unplugsExpected += 2;   /* this mixer, and then the other as the first goes back */
     uint16_t other = 0;
     [k.be driverDevice:&other];
     [k waitFor:@"phys.swap.back" en:@"Now put the first mixer back." es:@"Ahora vuelve a conectar el primer mezclador."
@@ -2260,7 +2273,7 @@ static void step_reinstall(KitRun *k) {
       notes:@"a safety-net line means the MIDI driver's 'sixq' listener didn't survive the coreaudiod restart"];
 }
 
-/* USB-06: whether the mixer's USB connection held over the run, by the counts macOS keeps for the USB ports to it, at the
+/* USB-06: whether the mixer's USB connection held over the run, by the driver's log, and by the counts macOS keeps for the USB ports to it, at the
    start (step_usb_registry) and now: a connection that dropped in between shows, and on which port. */
 static void step_end_usb(KitRun *k) {
     NSArray *(^lines)(NSString *) = ^NSArray *(NSString *s) {
@@ -2273,6 +2286,34 @@ static void step_end_usb(KitRun *k) {
     else
         [k part:@"USB-06" name:@"ports" status:ANS value:@{ @"start": start, @"end": end, @"same": @([start isEqual:end]) } evidence:nil
           notes:@"macOS's own counts for each USB port to the mixer; each replug a step asks for is a connection more"];
+    /* Where the driver's log has more disconnects than the steps account for, the tester is asked once whether they did it:
+       only they can tell a pulled cable from a poor one. Those of a session a safety stop ended count too. */
+    int n = k.noDriver ? -1 : disconnects_since(k, k.usbSince), expected = k.unplugsExpected;
+    if (n < 0) {
+        [k part:@"USB-06" name:@"unplugged" status:SKP value:nil evidence:nil
+          notes:k.noDriver ? @"not known: the driver had no device for the mixer" : @"not known: the driver's log couldn't be read"];
+        return;
+    }
+    n += [k.scratch[@"usb_disconnects"] intValue];
+    expected += [k.scratch[@"usb_disconnects_expected"] intValue];
+    NSMutableDictionary *v = [@{ @"disconnects": @(n), @"expected": @(expected) } mutableCopy];
+    if (n <= expected) {
+        [k part:@"USB-06" name:@"unplugged" status:ANS value:v evidence:nil notes:@"no disconnect that no step asked for"];
+        return;
+    }
+    /* Nobody to ask, or a run that has stopped, which must still write its zip: the counts alone. */
+    if (k.stopped) {
+        k.scratch[@"usb_disconnects"] = @(n);
+        k.scratch[@"usb_disconnects_expected"] = @(expected);
+    }
+    NSString *a = k.stopped || k.nobody ? nil
+        : [k ask:@"end.unplugged" en:@"Did you unplug the mixer? It was disconnected during the test."
+              es:@"¿Has desconectado el mezclador? Se desconectó durante la prueba." kind:KitAskYesNo];
+    v[@"tester_unplugged_it"] = [a isEqual:@"y"] ? @YES : [a isEqual:@"n"] ? @NO : [NSNull null];
+    [k part:@"USB-06" name:@"unplugged" status:a ? ANS : PAR value:v evidence:nil
+      notes:k.stopped ? @"disconnected when no step asked for it; not asked about: the kit had stopped"
+          : k.nobody ? @"disconnected when no step asked for it; not asked about: nobody at the mixer"
+          : a ? @"disconnected when no step asked for it" : @"disconnected when no step asked for it; no answer"];
 }
 
 /* FMT-03 from the driver's log, over every capture stream of the run. The driver checks in every build that the

@@ -395,6 +395,8 @@
         [self log:[NSString stringWithFormat:@"%s USB disconnected", _sm->product] at:_t];
         if (_spec) { [self log:@"Streaming stopped (box disconnected)" at:_t]; }
     } else if ([key hasSuffix:@".replug"] || [key isEqual:@"phys.swap.back"]) {
+        /* The other model leaves as the first goes back. */
+        if ([key isEqual:@"phys.swap.back"]) [self log:[NSString stringWithFormat:@"%s USB disconnected", _sm->product] at:_t];
         if ([key hasPrefix:@"phys.portb"]) _port = 1;
         if ([key hasPrefix:@"phys.porta"]) _port = 0;
         _attached = YES; _midiOffline = NO;
@@ -405,6 +407,8 @@
         [_power addObject:@{ @"t": @(_t + 1), @"e": @"Sleep" }];
         [_power addObject:@{ @"t": @(_t + 16), @"e": @"Wake" }];
         _connectedAt = _t + 17;
+        /* The answer sim.sleep: unpowered: a Mac that cuts its ports' power in sleep. */
+        if ([_answers[@"sim.sleep"] isEqual:@"unpowered"]) [self dropAt:_t + 2];
         _t += 15;
     } else if ([key isEqual:@"phys.other.connect"] || [key isEqual:@"phys.change.connect"]) {
         _otherComputer = YES;
@@ -633,7 +637,16 @@
 /* ---- The rest ---- */
 
 /* The simulation's driver log is its own, in memory: driverLogSince reads it, so there is nothing to stream. */
-- (void)startDriverLog:(NSString *)path {}
+- (void)startDriverLog:(NSString *)path {
+    /* The answer sim.drops: n: the mixer's connection drops n times by itself, soon after the run starts. */
+    for (int i = 0; i < [_answers[@"sim.drops"] intValue]; i++) [self dropAt:_t + 1 + 2 * i];
+}
+
+/* A connection that drops and comes back a second later, in the driver's log. */
+- (void)dropAt:(double)t {
+    [self log:[NSString stringWithFormat:@"%s USB disconnected", _sm->product] at:t];
+    [self log:[NSString stringWithFormat:@"%s USB connected", _sm->product] at:t + 1];
+}
 
 - (NSString *)driverLogSince:(double)t {
     /* The answer sim.log: unreadable: the system log can't be read. */

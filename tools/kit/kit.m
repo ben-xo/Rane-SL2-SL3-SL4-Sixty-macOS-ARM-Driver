@@ -1188,6 +1188,7 @@ NSString *kit_run_all(KitRun *k) {
     [k openLogs];
     [k.be startDriverLog:[k.outDir stringByAppendingPathComponent:@".driver-log-stream.txt"]];
     [k startListening];
+    k.usbSince = [k.be now];
     for (KitPhase ph = 0; ph < KitNPhases; ph++) {
         /* This phase's steps for the model, not done in an earlier session of this run; after a safety stop, only the
            closing steps that need no mixer. */

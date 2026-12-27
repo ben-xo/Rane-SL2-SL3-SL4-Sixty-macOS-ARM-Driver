@@ -112,6 +112,9 @@ The whole run takes about 18 min on a Sixty-Four, without the optional steps.
   - What's normal: the mixer comes back each time.
 - **To finish.** An optional reinstall; the kit then reads the whole run's log and MIDI and takes the diagnostic by
   itself; then an optional uninstall.
+  - **"Did you unplug the mixer?"** Only if it was disconnected during the test when no step asked for it. Type **y** if
+    you unplugged it, **n** if not.
+  - What's normal: you aren't asked that.
 
 Every control and jack is named by the text printed on your mixer, and a channel by its place from the left and its
 labels.
@@ -403,7 +406,8 @@ we're prepared to risk.
      for its handshake), sleep and wake, the USB jacks A and B, and the optional steps for testers with
      more gear (a USB 1.1 hub, a second computer or Mac, a second model, an SL box).
 - **To finish, at the Mac:** an optional reinstall; then, automatic, since each needs the whole run: macOS's
-  counts for the USB ports to the mixer, against those at the start (USB-06); the capture streams' non-finite
+  counts for the USB ports to the mixer, against those at the start, and one question if the driver's log has a
+  disconnect that no step asked for, "Did you unplug the mixer?" (USB-06); the capture streams' non-finite
   samples, from the driver's log (FMT-03), and the whole run's MIDI; the diagnostic, taken with the driver still
   installed and saved in the results (`diagnostic.txt`), so an issue needs only the zip; and an optional
   uninstall.
