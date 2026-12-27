@@ -12,8 +12,8 @@ came from, so that a fix can be carried across in either direction. A ported fil
 
 1. Take the SL 4 file at the recorded commit, and apply the renames below. They change identifiers, names and
    paths only.
-2. Commit that as the port, with nothing else in the commit.
-3. Adapt the file to the Sixty-series mixers in later commits, one change each.
+2. Adapt it to the Sixty-series mixers, changing only what the hardware needs, and commit the port and its
+   adaptation together.
 
 To bring a newer SL 4 fix across, apply the same renames to the SL 4 file before and after the fix, and apply
 the difference here. A fix made here goes back to the SL 4 through the same table, read right to left.

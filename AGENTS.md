@@ -384,10 +384,9 @@ The full list is in `docs/PLATFORM.md`. The ones that shape the design:
 - **A change to a process updates `CONTRIBUTING.md` or `docs/RELEASING.md` in the same commit.** This file and
   private notes don't count: contributors read the human docs.
 <!-- per-device { -->
-- **Maintainers: port first, then adapt.** A file from the SL 4 goes through `docs/UPSTREAM.md`'s rename map and
-  is committed as the port, with nothing else; each adaptation follows in a commit of its own, and
-  `docs/UPSTREAM.md` records the file. Each push leaves `main` finished and coherent: a port lands with its
-  adaptation, never as a step that still names the source driver.
+- **Maintainers: a port lands with its adaptation**, in one commit (`docs/MAINTAINING.md`, section 5), never as a
+  step that still names the source driver. `docs/UPSTREAM.md` records the file. Each push leaves `main` finished and
+  coherent.
 <!-- } -->
 
 ## Testing
