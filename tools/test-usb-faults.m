@@ -9,7 +9,7 @@
 //     mixer in a state the driver doesn't know is logged once;
 //   - the box table: plugin/SixtyModels.h's rows, each mixer named by its product, no loader version, every USB device
 //     matched;
-//   - input lost in mid-stream, in the status;
+//   - input missed in mid-stream, in the status;
 //   - the HAL's offset with a stream running: set up again once nothing has streamed for a second (IDLE_RELIST_MS);
 //   - the MIDI push tells the HAL of reports only while the device is listed;
 //   - the test hooks (sixtydbg's capture and playback depth and playback reserve): a release build refuses them; a debug
@@ -108,7 +108,7 @@ static void box_cases(void) {
     check(rows && named && other && no_loader && usb_match_pid() == -1,
           "the box table: SixtyModels.h's rows, each mixer named by its product, no loader version, every USB device matched", "");
 
-    // Input lost in mid-stream (the shared case counts it): its count and time are in the status.
+    // Input missed in mid-stream (the shared case counts it): its count and time are in the status.
     plug_in();
     bool streaming = SIXTY_StartIO(NULL, kObjDevice, 7) == 0;
     cap_count_reset(&g_in_missed);
@@ -119,7 +119,7 @@ static void box_cases(void) {
     cap_complete(0, 150, none, atomic_load(&g_stream_gen));
     RaneStatusPacket lost_st = status_now();
     check(streaming && lost_st.in_lost == 1 && (int64_t)lost_st.in_lost_at >= lost_t0,
-          "input lost in mid-stream is counted once, with its time, in the status", "");
+          "input missed in mid-stream is counted once, with its time, in the status", "");
     SIXTY_StopIO(NULL, kObjDevice, 7);
 
     // The HAL read 1.5 ms, and a stream runs when the mixer opens on USB 2: the device can't be set up again then. Once

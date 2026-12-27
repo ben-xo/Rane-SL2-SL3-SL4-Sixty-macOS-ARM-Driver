@@ -599,8 +599,8 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    measured. Test: `make faulttest`: the HAL reads 1.5 ms, the mixer opens on USB 2, and the HAL then reads 6 ms; and with a
    stream running at the open, 6 ms a second after it stops. Each fails on the code before. From the SL 2's `56fd750` and
    `b11f04b`, and the log from its `0aa9279`. Not run on a mixer.
-20. **On a USB 3 controller, a busy Mac could lose the mixer's input for moments: "N ms not captured".** Symptom: none reported
-   on a mixer; on an SL 2 (its #59, a MacBookPro13,2 with macOS 12.7.6 and a USB 3 controller), input lost 26 times in about 20
+20. **On a USB 3 controller, a busy Mac could miss the mixer's input for moments: "N ms not captured".** Symptom: none reported
+   on a mixer; on an SL 2 (its #59, a MacBookPro13,2 with macOS 12.7.6 and a USB 3 controller), input missed 26 times in about 20
    minutes, gaps of 5 to 108 ms, in bursts that came with load (`log show`, a video in a browser), audible in REL [measured
    there]. Cause: a gap is USB frames with no capture request queued. The driver kept 64 requests of 1 ms queued, each re-queued
    from its own completion, so a completion stall of more than about 60 ms left the next frame passed [inferred: the SL 2's gaps

@@ -3,7 +3,7 @@
 //   sixtydbg stall <ms>         hold the driver's USB queue this long, once, as a stall in USB
 //                             completion delivery would
 //   sixtydbg errpkts <n>        treat the next n capture packets as errored
-//   sixtydbg lose <ms>          the next capture request skips that many USB frames (1-1000): that much input is lost,
+//   sixtydbg lose <ms>          the next capture request skips that many USB frames (1-1000): that much input is missed,
 //                             filled with silence and counted as after a long stall, with playback untouched; the gap
 //                             comes where the capture queue ends, its depth (256 ms, or capdepth's) later
 //   sixtydbg capdepth <n>       the next streams' capture requests in flight (0: the driver's own; 1-256)

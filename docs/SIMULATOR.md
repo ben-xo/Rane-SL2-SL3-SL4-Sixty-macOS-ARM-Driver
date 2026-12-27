@@ -242,7 +242,7 @@ REPLAY in every file name, file and record (`docs/KIT-RESULTS.md`), and `ingest.
 The simulator stands in at the USB pipe, so it shows the driver's own code and its clients, never the mixer:
 
 - **real USB timing, glitches and latency**: no isochronous transfers, no completion delays, no packet sizes,
-  no early read (the status's early-read judgement stays "not judged"), no input lost or damaged (the status's Input Lost
+  no early read (the status's early-read judgement stays "not judged"), no input missed or damaged (the status's Input Missed
   and Input Damaged stay none: no capture request is ever missed, and `sixtydbg lose` has no capture requests to act on), and only the
   simulator's own latency;
 - **the real float format and channel order**: the tones and the loopback are the simulator's, in the order
