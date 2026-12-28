@@ -56,6 +56,10 @@ for what the SL 4 has unchanged, the SL 2's.
 - `capture-progress.inc.m`: the capture completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`).
 - `capture-faults.inc.m`: input that goes wrong, counted by its cause (`cap_fault_*`, `cap_count`).
 
+**ReadInput doesn't wait for completions (the early read).** [early-read.html][early-read] shows it in an interactive
+diagram: GitHub shows the page as code, so download it and open it in a browser. The mixers' own part is the fill mark
+("Capture samples", below).
+
 **Input that goes wrong is counted by its cause.** The HAL gets silence for all of it, but the cure differs:
 
 | Cause | What happened | How the driver knows |
@@ -999,3 +1003,5 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     counts each, constant faults count once a second, and an unplug, a stream's start and another stream's short read count
     nothing (fails before). On a mixer: `sixtydbg errpkts 20` makes packets damaged, `sixtydbg lose 50` missed ones (debug
     build). From the SL 2's `54ebc9b` (its entry 140).
+
+[early-read]: early-read.html
