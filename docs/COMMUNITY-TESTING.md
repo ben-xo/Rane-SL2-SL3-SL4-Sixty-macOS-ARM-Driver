@@ -428,7 +428,8 @@ we're prepared to risk.
   <id>)` for a typed answer, which waits without limit and whose keys end the instruction. A step that waits
   for the tester to do something gives them 300 s (900 s as its group's first prompt), or 600 s where an
   optional step may mean fetching another device. A control step (each control, each channel's selector) ends
-  by itself once the control has moved and then been still for 3 s, with nothing to press; the record source,
+  by itself once the control has moved and then been still for 3 s, with nothing to press (a fader or a knob has moved
+  once its number has changed by 16 of its 127 steps, so another one that wobbles by itself doesn't end it); the record source,
   set in a menu that may send nothing, ends with Return. Every step ends with one result line: `PASS`, `FAIL`
   or `SKIP` for a check, or one that sums the step up, `DONE` with its checks counted and the questions it
   answered by status (`FAIL` if one failed, `SKIP` and the reason if it ran nothing); steps not run one after

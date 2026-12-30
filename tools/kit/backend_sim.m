@@ -471,8 +471,15 @@
     } else if ([key isEqual:@"serato.portb"]) {
         _port = 1;
     } else if ([key hasPrefix:@"midi.ctl."]) {
-        /* The control moves, then is still for the kit's quiet time. */
-        [self act:key];
+        /* The control moves, then is still for the kit's quiet time. The answer jitter: it isn't moved, and only a knob
+           beside it wobbles by a step, as #12's did. */
+        if ([_answers[key] isEqual:@"jitter"]) {
+            SimdataCtl c;
+            for (int i = 0; i < 4 && simdata_find(_sm, "eq-mid1", &c); i++) {
+                uint8_t msg[3] = { c.status, c.number, (uint8_t)(c.c->def - i % 2) };
+                [self queue:[self report:0x40 hidi:msg length:3] at:_t + 0.1 * i];
+            }
+        } else [self act:key];
         [self sleep:KIT_CONTROL_QUIET];
     } else {
         /* A setting the kit asks for alone: "loop.setup.fader1.up". */

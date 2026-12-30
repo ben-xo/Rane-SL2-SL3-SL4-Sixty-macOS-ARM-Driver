@@ -57,6 +57,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 ### Fixed
 - The test kit makes its results zip when you end it early, with Ctrl-C or by closing its window, and can still be carried on later; it had left only an unzipped folder (#12). Ctrl-C a second time ends it at once, without the zip.
 - The test kit always stops the log it streams when it ends; ended early, it had left `log stream` running on the Mac (#12).
+- A control step of the test kit no longer ends because another fader or knob wobbled by itself: only a real move counts, and the results keep the wobble apart (`also_sent`) (#12).
 - The test kit no longer counts its source questions (CH-03, CH-04, FMT-02) as answered when no source was playing: it asks once more, then skips them (#12).
 - The test kit doesn't ask a Sixty-Two's owner to read the labels of its headphone jacks (`HEADPHONES`) and its fader switches (`REVERSE`): #12's tester read them, and the prompts now name them so.
 - When a stream can't start because the playback or the capture interface's streaming setting is refused, the driver's log says which one and why; it said only "Failed to open Isoch pipes". Found by DJTTN (bug catalogue entry 49).

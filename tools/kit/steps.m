@@ -1081,13 +1081,39 @@ static BOOL settle(KitRun *k, NSString *step, const KitSetting *s, int n, NSMuta
    MIDI-03, CH-02's input selectors). */
 typedef struct { const char *key, *en, *es; } KitControl;
 
-/* When the last of the mixer's control messages (anything but a sysex or a realtime byte) in the reports since t0
-   arrived; -1 if none has. */
-static double last_control_message(KitRun *k, double t0) {
-    double last = -1;
-    for (NSDictionary *m in midi_messages([k reportsFrom:t0 to:[k.be now]]))
-        if (![m[@"sysex"] boolValue] && ![m[@"realtime"] boolValue]) last = [m[@"t"] doubleValue];
-    return last;
+/* The controls that moved in messages msgs, each its status byte and number, and in *last when the last of them sent
+   something (-1 if none moved). A button's note counts, and any change of a switch or selector the facts know; another CC
+   counts once it has gone KIT_CONTROL_LEAST from end to end of where it has been, before (its value before msgs) included,
+   so a knob that only wobbles where it stands never does. */
+static NSSet<NSNumber *> *moved_controls(KitRun *k, NSArray<NSDictionary *> *msgs, NSDictionary<NSNumber *, NSNumber *> *before, double *last) {
+    NSMutableDictionary<NSNumber *, NSMutableArray<NSNumber *> *> *seen = [NSMutableDictionary dictionary];   /* lowest, highest, last sent */
+    for (NSDictionary *m in msgs) {
+        const uint8_t *b = [m[@"bytes"] bytes];
+        if ([m[@"sysex"] boolValue] || [m[@"realtime"] boolValue] || [m[@"bytes"] length] < 2 || b[0] < 0x80) continue;
+        NSNumber *key = @(b[0] << 8 | b[1]);
+        int v = [m[@"bytes"] length] > 2 ? b[2] : 0;
+        if (!seen[key]) {
+            NSNumber *was = b[0] == (0xB0 | (SIMDATA_MIDI_CHANNEL - 1)) ? before[@(b[1])] : nil;
+            seen[key] = [@[ was ?: @(v), was ?: @(v), @0 ] mutableCopy];
+        }
+        NSMutableArray<NSNumber *> *s = seen[key];
+        s[0] = @(MIN(s[0].intValue, v));
+        s[1] = @(MAX(s[1].intValue, v));
+        s[2] = m[@"t"];
+    }
+    SimdataCtl ctl[64];
+    int n = simdata_controls(k.sm, ctl, 64);
+    NSMutableSet *out = [NSMutableSet set];
+    *last = -1;
+    for (NSNumber *key in seen) {
+        int least = (key.intValue >> 12) == 0xB ? KIT_CONTROL_LEAST : 0;
+        for (int i = 0; i < n; i++)
+            if (ctl[i].c->cls == SIMDATA_SWITCH && (ctl[i].status << 8 | ctl[i].number) == key.intValue) least = 1;
+        if (seen[key][1].intValue - seen[key][0].intValue < least) continue;
+        [out addObject:key];
+        *last = fmax(*last, seen[key][2].doubleValue);
+    }
+    return out;
 }
 
 /* Against a debug driver's simulated mixer (not a replay) the kit moves each control itself, with sixtysim's
@@ -1137,13 +1163,15 @@ static NSString *control_line(NSArray *summary) {
     return [out componentsJoinedByString:@"; "];
 }
 
-/* One control: the kit waits for it to move, and the step ends once it has sent nothing for KIT_CONTROL_QUIET s,
-   with nothing to press (docs/TEST-DESIGN.md, goal 2). The kit doesn't wait for a known message: finding out
-   which messages each control sends is the point (MIDI-01). Whatever came is kept, even if the wait ran out or
-   the tester typed x after moving it; nothing at all is a skip. untilEnter: a procedure that pauses on its own
+/* One control: the kit waits for one to move (moved_controls), and the step ends once what moved has sent nothing for
+   KIT_CONTROL_QUIET s, with nothing to press (docs/TEST-DESIGN.md, goal 2). The kit doesn't wait for a known message:
+   finding out which messages each control sends is the point (MIDI-01). What moved is kept as the control's messages (raw),
+   even if the wait ran out or the tester typed x after moving it, and what only wobbled beside it (also_sent); nothing
+   moved is a skip. untilEnter: a procedure that pauses on its own
    (a menu), which may send nothing at all; it ends when the tester presses Return instead. */
 static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSString *es, BOOL untilEnter) {
     double t0 = [k.be now];
+    NSDictionary *before = values_in(midi_messages([k reportsFrom:-INFINITY to:t0]));
     NSString *sent = simulator_drive(k, simulator_moves(k, key));
     if (sent) {
         [k.be sleep:0.5];
@@ -1156,22 +1184,32 @@ static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSS
         [k.be sleep:0.3];
     } else {
         [k waitFor:key en:en es:es until:^BOOL {
-            double last = last_control_message(k, t0);
+            double last;
+            moved_controls(k, midi_messages([k reportsFrom:t0 to:[k.be now]]), before, &last);
             return last >= 0 && [k.be now] - last >= KIT_CONTROL_QUIET;
         } timeout:KIT_WAIT_PERSON];
     }
     double t1 = [k.be now];
     NSArray *all = [k reportsFrom:t0 to:t1], *reps = message_reports(all);
     NSString *name = [key substringFromIndex:9];
-    if (!untilEnter && !reps.count) { printf("    %s: %s\n", name.UTF8String, kit_l(@"skipped", @"saltado").UTF8String); return nil; }
+    NSMutableArray *moves = [NSMutableArray array], *rest = [NSMutableArray array];
+    double last;
+    NSArray *msgs = midi_messages(reps);
+    NSSet *moved = moved_controls(k, msgs, before, &last);
+    for (NSDictionary *m in msgs) {
+        const uint8_t *b = [m[@"bytes"] bytes];
+        BOOL own = untilEnter || [m[@"sysex"] boolValue] || ([m[@"bytes"] length] > 1 && [moved containsObject:@(b[0] << 8 | b[1])]);
+        [own ? moves : rest addObject:m];
+    }
+    if (!untilEnter && !moved.count) { printf("    %s: %s\n", name.UTF8String, kit_l(@"skipped", @"saltado").UTF8String); return nil; }
     NSArray *midi = [k midiFrom:t0 to:t1];
     NSMutableArray *delivered = [NSMutableArray array];
     for (NSDictionary *m in midi) if (delivered.count < 64) [delivered addObject:hexd(m[@"bytes"])];
-    NSArray *raw = control_summary(midi_messages(reps));
+    NSArray *raw = control_summary(moves);
     /* The control's result, as it goes: what the kit sent the simulated mixer, if it did, and what came back. */
     printf("    %s: %s%s %s\n", name.UTF8String, sent ? [NSString stringWithFormat:kit_l(@"sent %@; ", @"enviado %@; "), sent].UTF8String : "",
            kit_l(@"got", @"recibido").UTF8String, control_line(raw).UTF8String);
-    return @{ @"raw": raw, @"raw_reports": @(reps.count), @"coremidi": delivered, @"log": report_lines(all, t0) };
+    return @{ @"raw": raw, @"also_sent": control_summary(rest), @"raw_reports": @(reps.count), @"coremidi": delivered, @"log": report_lines(all, t0) };
 }
 
 static void step_controls(KitRun *k) {
@@ -1207,7 +1245,7 @@ static void step_controls(KitRun *k) {
         asked++;
         NSDictionary *r = capture_control(k, @(c[i].key), te(k, 1, @(c[i].en)), ts(k, 1, @(c[i].es)), !strcmp(c[i].key, "midi.ctl.recsource"));
         NSString *name = [@(c[i].key) substringFromIndex:9];
-        v[name] = r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"raw_reports", @"coremidi" ]] : @"skipped";
+        v[name] = r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"also_sent", @"raw_reports", @"coremidi" ]] : @"skipped";
         if (r) { done++; [log appendFormat:@"== %@\n%@\n", name, r[@"log"]]; }
     }
     /* Each channel's input selector, leftmost first (CH-02, MIDI-01). */
@@ -1217,7 +1255,7 @@ static void step_controls(KitRun *k) {
         NSDictionary *r = capture_control(k, [NSString stringWithFormat:@"midi.ctl.selector%d", ch],
                                           te(k, ch, @"Turn {ch.source} through each of its positions ({ch.source.positions}), then back to where it was."),
                                           ts(k, ch, @"Pasa {ch.source} por cada una de sus posiciones ({ch.source.positions}) y vuelve a dejarlo como estaba."), NO);
-        sel[channel_key(ch)] = r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"raw_reports", @"coremidi" ]] : @"skipped";
+        sel[channel_key(ch)] = r ? [r dictionaryWithValuesForKeys:@[ @"raw", @"also_sent", @"raw_reports", @"coremidi" ]] : @"skipped";
         if (r) { selDone++; [log appendFormat:@"== input selector, channel %d from the left\n%@\n", ch, r[@"log"]]; }
     }
     NSString *ev = [k writeText:log name:@"captures/midi-controls.txt"];

@@ -134,6 +134,17 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
   gives the run and the time at the mixer as its `Time:` line, and `tools/timings.sh <zip>` as the texts give
   times (`docs/PHRASES.md`, section 2), with each step's seconds.
 
+**What some values hold:**
+- a control's (MIDI-01, MIDI-02): `raw`, the messages of the control that moved, and `also_sent`, those of any other that
+  changed by less than a move while it was asked for (a knob that wobbles by itself);
+- CH-06's `setup`: `attempts`, and `put_right`, each setting the mixer reported wrong before the loopback: the control,
+  the number it was `found` at and what was `wanted`;
+- CH-03's, for each channel: `source_heard`. Without one, the part is `skipped`.
+
+**Values not to use from a kit up to 0.2.0**: a CH-03, CH-04 or FMT-02 marked `answered` whose captures hold no source
+(their loudest sample is below -45 dBFS), #12's included; and a control's `raw` where another control's wobble ended
+the step.
+
 **Two values not to use from a kit up to 0.1.3**, #8's results included: HS-05's `is_the_answer` is always `false`
 there, as it was compared with the request's header, which a Sixty-Four's answer doesn't repeat (judge by
 `first_sysex`); and PORT-01's `location_differs_from_A` is always `true` for the second jack, as nothing was compared.

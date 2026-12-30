@@ -1279,6 +1279,13 @@ def check_settings():
     _, keys, recs = run("sixty-two", {"out.aux.aux.some": "x"})
     check(under(keys, "out.aux") == ["out.aux.aux.some"] and recs["CH-05"]["parts"]["aux"] == "skipped",
           f"with the USB AUX level left at 0, nothing is asked or answered (got {under(keys, 'out.aux')}, {recs['CH-05']['parts']})")
+    # Another knob's wobble isn't the control moving; nor does it get into a control that did.
+    _, keys, recs = run("sixty-two", {"midi.ctl.eq1": "jitter"})
+    c = recs["MIDI-01"]["value"]["controls"]
+    check(c["eq1"] == "skipped" and [m["number"] for m in c["filter1"]["raw"]] == [65],
+          f"a knob that only wobbles doesn't end another control's step (eq1 {c['eq1'] if isinstance(c['eq1'], str) else c['eq1']['raw']})")
+
+
 def check_ended_early():
     """A run the tester ends early (Ctrl-C, the window closed) still makes its zip, and can be carried on; Ctrl-C twice ends it
     at once; and the log stream the kit starts never outlives it."""

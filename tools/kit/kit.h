@@ -151,6 +151,9 @@ typedef enum {
 /* A control step ends once the control has moved and then sent nothing for this long: the move is done, with no
    Return to press (steps.m, capture_control). */
 #define KIT_CONTROL_QUIET 3.0
+/* How far a knob or fader must go in a control step to count as moved: one left alone still sends a step or two now and
+   then [measured: #12, a Sixty-Two: its MID between 93 and 98 through the whole run]. */
+#define KIT_CONTROL_LEAST 16
 /* A setting the kit waits for (steps.m, settle) is right once the mixer has reported it right for this long: the move is over. */
 #define KIT_SETTING_HELD 1.5
 /* The least peak, in dBFS on any input, that counts as a source playing, and as a loud one [measured: #8, a Sixty-Four: a
