@@ -80,7 +80,7 @@
 - (void)act:(NSString *)key {
     [_status addEntriesFromDictionary:_sim[@"acts"][key] ?: @{}];
     for (NSString *l in _sim[@"log_acts"][key]) [self log:l at:_t + 0.5];
-    if ([key isEqual:@"guided.serato.open"]) _seratoUp = YES;
+    if ([key isEqual:@"guided.serato.open"]) [self openSerato:@""];
     if ([key isEqual:@"guided.serato.quit"]) _seratoUp = NO;
     if ([key isEqual:@"start.plug"] || [key isEqual:@"special.changeover.back"]) _attached = YES;
 }
@@ -193,6 +193,8 @@
         _t += args.count > 1 ? args[1].doubleValue : 0;
         return [NSString stringWithFormat:@"Watching the %s's reports. First, its state now:\n%@\n", _m->title, _sim[@"watch"] ?: @""];
     }
+    /* The answer sim.stream: none: no stream runs. */
+    if ([args[0] isEqual:@"stream"] && [_answers[@"sim.stream"] isEqual:@"none"]) return nil;
     if ([args[0] isEqual:@"stream"]) return [self streamOutput:args seconds:args.count > 1 ? args[1].doubleValue : 10];
     return nil;
 }
@@ -216,7 +218,12 @@
 - (int)coreaudiodPid { return 123; }
 - (BOOL)seratoRunning { return _seratoUp; }
 - (NSArray<NSDictionary *> *)seratoCopies { return _seratoCopies; }
-- (BOOL)openSerato:(NSString *)path { _seratoUp = YES; return YES; }
+/* With a stream on the box, but for the answer sim.serato_stream: none. */
+- (BOOL)openSerato:(NSString *)path {
+    if (!_seratoUp && ![_answers[@"sim.serato_stream"] isEqual:@"none"]) [self log:@"Streaming started" at:_t];
+    _seratoUp = YES;
+    return YES;
+}
 - (NSDictionary *)seratoRunningCopy { return _seratoUp ? _seratoCopies[0] : nil; }
 - (NSDictionary *)driverHost {
     if ([_answers[@"sim.host"] isEqual:@"none"])

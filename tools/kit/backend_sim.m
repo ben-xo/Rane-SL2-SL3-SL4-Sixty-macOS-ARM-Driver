@@ -355,7 +355,7 @@
     else if ([key isEqual:@"out.insert"]) _insert = YES;
     else if ([key isEqual:@"out.insert.off"]) _insert = NO;
     else if ([key isEqual:@"end.uninstall"]) _uninstalled = YES;
-    else if ([key isEqual:@"serato.open"] || [key isEqual:@"phys.change.setup"]) _seratoUp = YES;   /* opened by the kit, or else by the tester */
+    else if ([key isEqual:@"serato.open"] || [key isEqual:@"phys.change.setup"]) [self seratoUp:YES];   /* opened by the kit, or else by the tester */
     else if ([key isEqual:@"phys.change.both_heard"] || ([key isEqual:@"phys.change.controls_follow"] && _answers[@"sim.controls_here"])) {
         /* The second of the two channels' source knob turns to the other computer, which the mixer still tells this Mac;
            its controls then go to that computer alone, unless the answers say they don't (sim.controls_here). */
@@ -370,7 +370,7 @@
     else if ([key isEqual:@"start.quit"] || [key isEqual:@"serato.open.quit"] || [key isEqual:@"serato.quit"] || [key isEqual:@"phys.change.quit"]) {
         int n = [_seratoStays[key] intValue];
         if (n > 0) _seratoStays[key] = @(n - 1);
-        else _seratoUp = NO;
+        else [self seratoUp:NO];
     }
     else if ([key hasPrefix:@"midi.ctl."]) {
         /* The control the prompt names moves, as the facts say it sends: a CC swept up and down, or a button
@@ -734,8 +734,14 @@
 /* macOS opens it, unless the answers say it doesn't (sim.serato_open: no), and then the tester must. */
 - (BOOL)openSerato:(NSString *)path {
     if ([_answers[@"sim.serato_open"] isEqual:@"no"]) return YES;
-    _seratoUp = YES;
+    [self seratoUp:YES];
     return YES;
+}
+/* Serato opens, with a stream on the mixer, and quits. The answer sim.serato_stream: none: it opens none. */
+- (void)seratoUp:(BOOL)up {
+    if (up != _seratoUp && ![_answers[@"sim.serato_stream"] isEqual:@"none"])
+        [self log:up ? [NSString stringWithFormat:@"Streaming started on %s (48000 Hz)", _sm->product] : @"Streaming stopped" at:_t];
+    _seratoUp = up;
 }
 - (NSArray<NSDictionary *> *)seratoCopies { return _seratoCopies; }
 /* The copy of the version the tester opened, one in an Applications folder first; a version with no copy on the

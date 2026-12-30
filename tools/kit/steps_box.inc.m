@@ -210,6 +210,7 @@ static void step_box_stream(KitRun *k) {
     k.scratch[@"stream_t0"] = @([k.be now]);
     NSString *secs = [a[@"seconds"] description];
     NSString *out = [k panel:@[ @"stream", secs ]];
+    k.scratch[@"stream_ran"] = @(out != nil);
     NSString *file = [k writeText:out ?: @"" name:@"captures/stream-silence.txt"];
     NSString *last = [[[out ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet newlineCharacterSet]] componentsSeparatedByString:@"\n"] lastObject];
     NSDictionary *pk = stream_peaks(out, a[@"pairs"]);
@@ -229,6 +230,8 @@ static void step_box_log(KitRun *k) {
     NSDictionary *a = kit_step_args(box_step(k));
     NSNumber *t0 = k.scratch[[a[@"since"] stringByAppendingString:@"_t0"]] ?: k.scratch[@"stream_t0"];
     if (!t0) { row_part(k, box_step(k), @"log", SKP, nil, nil, [NSString stringWithFormat:@"not run: %@ didn't run", a[@"since"]]); return; }
+    /* With no stream there was nothing for the driver to log. */
+    if ([k.scratch[@"stream_ran"] isEqual:@NO]) { row_part(k, box_step(k), @"log", SKP, nil, nil, @"the stream didn't run"); return; }
     [k.be sleep:2.0];
     NSArray *lines = log_lines(k, t0.doubleValue, a[@"pattern"]);
     row_part(k, box_step(k), @"log", ANS, @{ @"lines": lines }, nil, lines.count ? lines.lastObject : a[@"none"]);
@@ -339,7 +342,10 @@ static void step_box_serato(KitRun *k) {
     }
     if (more.count) v[@"more"] = more;
     BOOL any = decks || played || more.count;
-    row_part(k, s, @"serato", any ? ANS : SKP, v, nil, any ? [NSString stringWithFormat:@"Serato DJ Pro 2.5.5 at %@", kit_tilde(run[@"path"])]
+    NSString *why;
+    NSString *counts = serato_counts(k, t0, &why);
+    row_part(k, s, @"serato", any ? counts : SKP, v, nil, any ? [NSString stringWithFormat:@"%@Serato DJ Pro 2.5.5 at %@", why ? [why stringByAppendingString:@"; "] : @"",
+                                                                 kit_tilde(run[@"path"])]
                                                         : [NSString stringWithFormat:@"no answer (driver: %@)", seen.count ? [seen componentsJoinedByString:@"; "] : @"nothing logged"]);
 }
 

@@ -1162,6 +1162,8 @@ def check_box_answers():
                                    ("no", "n", "SAMPLE RATE: no track playing"))]
     cases += [("no answer to any question of the Serato step", dict.fromkeys(serato), "SERATO-01", "serato", "skipped",
                lambda p: "no answer" in p["notes"] and "more" not in p["value"]),
+              ("a track played, but Serato had no stream on the box", {**others, "guided.serato.rate": "n", "sim.serato_stream": "none"}, "SERATO-01", "serato",
+               "failed", lambda p: "opened no stream" in p["notes"] and p["value"]["track_clean"] == "yes"),
               ("the track playing answered no, and nothing else", {**dict.fromkeys(serato), "guided.serato.rate": "n"}, "SERATO-01", "serato", "answered",
                lambda p: p["value"]["more"] == ["SAMPLE RATE: no track playing"])]
     cases += [(f"the changeover's first track, {name}", {"sim.second_mac": "yes", co + "playing": a}, "PORT-04", "changeover", "skipped",
@@ -1286,6 +1288,20 @@ def check_settings():
           f"a knob that only wobbles doesn't end another control's step (eq1 {c['eq1'] if isinstance(c['eq1'], str) else c['eq1']['raw']})")
 
 
+def check_pad_byte():
+    """The SL 2's pad byte, read from the driver's log after a stream: with no stream there was nothing to log."""
+    for stream, want in ((True, "answered"), (False, "skipped")):
+        with tempfile.TemporaryDirectory() as tmp:
+            ans = pathlib.Path(tmp) / "a.json"
+            ans.write_text(json.dumps({} if stream else {"sim.stream": "none"}))
+            subprocess.run([str(KIT), "--simulate", "sl2", "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, timeout=300)
+            zpath = results_zip(pathlib.Path(tmp), "rane-sl2-results-sl2")
+            recs = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))["records"]
+            got = [r["parts"]["log"] for r in recs.values() if "log" in (r.get("parts") or {})]
+            check(got == [want], f"sl2: the capture's pad byte, {'after a stream' if stream else 'with no stream'}: {got}")
+
+
 def check_no_host(diag):
     """With no process of its own the driver isn't loaded, whatever other drivers have, and coreaudiod is never taken for it:
     driver-host.sh, the diagnostic, and the kit's record."""
@@ -1316,6 +1332,24 @@ def check_no_host(diag):
         rec = res["records"]["SYS-09"]
         check(rec["parts"]["host"] == "failed" and "isn't running the driver" in rec["notes"] and res["config"]["driver_host"] == "none",
               f"no host process: the kit's SYS-09 is {rec['parts']['host']}, and says so")
+
+
+def check_serato_stream():
+    """Serato's answers about its decks, with no stream of Serato's on the mixer: kept, but the questions aren't answered."""
+    for model, qs in (("sixty-two", ("SERATO-02", "API-01")), ("sixty-four", ("SERATO-03",))):
+        for stream in (True, False):
+            with tempfile.TemporaryDirectory() as tmp:
+                ans = pathlib.Path(tmp) / "a.json"
+                ans.write_text(json.dumps({} if stream else {"sim.serato_stream": "none"}))
+                subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL, timeout=300)
+                zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{model}")
+                recs = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))["records"]
+                for q in qs:
+                    part = {"SERATO-02": "decks", "API-01": "serato", "SERATO-03": "audio_device"}[q]
+                    got, said = recs[q]["parts"][part], "opened no stream" in recs[q]["notes"]
+                    check((got, said) == (("answered", False) if stream else ("failed", True)) and recs[q]["value"][part],
+                          f"{model}: {q}, Serato with {'a' if stream else 'no'} stream on the mixer: {got}")
 
 
 def check_ended_early():
@@ -1500,6 +1534,8 @@ def main():
     # 3b1. The settings the mixer reports, and the steps that need a source or a move.
     check_settings()
     check_ended_early()
+    check_serato_stream()
+    check_pad_byte()
     # 3b2. macOS refuses the kit the microphone (sim.mic: refused): every capture is silence, so no step that measures one
     # may pass a check or record an answer; each skips, saying why, and the run goes on.
     check_mic_refused("sixty-eight", date)

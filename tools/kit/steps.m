@@ -2323,8 +2323,27 @@ static void step_sl_box(KitRun *k) {
  * 7. Serato DJ Pro 2.5.5
  * ============================================================================ */
 
+/* Whether what the tester saw or heard of Serato's audio went through the mixer: Serato opens a stream on it by itself, and
+   without one, whatever played or followed didn't. ANS if the driver logged a stream's start since time t0, when Serato was
+   opened, or one is running (the driver logs no second app's), or its log can't be read; else FLD, or SKP with the mixer not
+   connected, and *why says so. The answers are kept either way. */
+static NSString *serato_counts(KitRun *k, double t0, NSString **why) {
+    RaneStatusPacket st;
+    BOOL known = [k statusNow:&st];
+    /* A box whose driver has no such packet: its panel's status. */
+    NSDictionary *box = known ? nil : [k boxStatus];
+    BOOL connected = known ? st.connected : [box[@"USB Connected"] isEqual:@"YES"];
+    BOOL streaming = known ? st.streaming : [box[@"Streaming I/O"] isEqual:@"ACTIVE"];
+    NSString *log = [k.be driverLogSince:t0];
+    *why = nil;
+    if (streaming || [log containsString:@"Streaming started"] || !log || [log containsString:KIT_LOG_UNREAD]) return ANS;
+    *why = connected ? @"Serato opened no stream on the mixer, so nothing played through it" : @"the mixer wasn't connected";
+    return connected ? FLD : SKP;
+}
+
 static void step_serato_open(KitRun *k) {
     double t0 = [k.be now];
+    k.scratch[@"serato_t0"] = @(t0);
     /* Against a debug driver's simulated mixer, Serato can't find the mixer: it pairs one by the product string
        and the USB device's idVendor and idProduct in the IORegistry (docs/SIXTY-MIDI.md, "What Serato DJ Pro
        needs" [read]), and the simulated mixer has no USB device (docs/SIMULATOR.md). So the Serato
@@ -2405,9 +2424,11 @@ static void step_serato_open(KitRun *k) {
           notes:@"the mixer's answers to Serato's requests, as the kit read them (their contents aren't kept)"];
         NSString *decks = [k ask:@"serato.decks64" en:@"Does each Serato deck play through the mixer?" es:@"¿Suena cada deck de Serato a través del mezclador?" kind:KitAskYesNo];
         NSDictionary *d = [k.be audioDeviceInfo];
-        [k part:@"SERATO-03" name:@"audio_device" status:decks ? ANS : SKP
+        NSString *why;
+        NSString *counts = serato_counts(k, t0, &why);
+        [k part:@"SERATO-03" name:@"audio_device" status:decks ? counts : SKP
           value:@{ @"decks_play": decks ? @([decks isEqual:@"y"]) : [NSNull null], @"mixer_device_name": d[@"name"] ?: [NSNull null], @"other_audio_devices": d[@"other_devices"] ?: @0 }
-       evidence:nil notes:@"the Mac's other audio devices are counted, never named"];
+       evidence:nil notes:[NSString stringWithFormat:@"%@the Mac's other audio devices are counted, never named", decks && why ? [why stringByAppendingString:@"; "] : @""]];
     }
 }
 
@@ -2428,10 +2449,14 @@ static void step_serato_dvs(KitRun *k) {
         if (a) asked++;
         if ([a isEqual:@"y"]) yes++;
     }
-    [k part:@"SERATO-02" name:@"decks" status:asked == channels(k) ? ANS : asked ? PAR : SKP value:v evidence:nil notes:nil];
+    /* A run carried on later has another clock: Serato's stream is then judged by whether one is running. */
+    NSString *why;
+    double opened = [k.scratch[@"serato_t0"] doubleValue];
+    NSString *counts = serato_counts(k, opened <= [k.be now] ? opened : [k.be now], &why);
+    [k part:@"SERATO-02" name:@"decks" status:!asked ? SKP : why ? counts : asked == channels(k) ? ANS : PAR value:v evidence:nil notes:asked ? why : nil];
     /* Serato passes the 0x37 challenge before it runs DVS: decks that follow answer API-01. */
-    [k part:@"API-01" name:@"serato" status:yes ? ANS : asked ? FLD : SKP value:@{ @"dvs_ran": @((BOOL)(yes > 0)) } evidence:nil
-      notes:@"Serato checks the mixer's answer to its challenge against its own XXTEA result, so DVS running means the answer is right"];
+    [k part:@"API-01" name:@"serato" status:!asked ? SKP : why ? counts : yes ? ANS : FLD value:@{ @"dvs_ran": @((BOOL)(yes > 0)) } evidence:nil
+      notes:asked && why ? why : @"Serato checks the mixer's answer to its challenge against its own XXTEA result, so DVS running means the answer is right"];
     [k part:@"API-01" name:@"sixtyapitest" status:NAK value:nil evidence:nil notes:NOT_SENT(@"0x37 from the kit")];
 }
 
