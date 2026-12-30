@@ -919,10 +919,6 @@ static NSDictionary *serato_copy(NSString *app) {
     return nil;
 }
 
-/* The executable every driver host runs: CoreAudio's driver service helper [measured: macOS 27.0.1, the same
-   processes pgrep finds as "Core Audio Driver (...)"]. */
-#define KIT_HOST_HELPER "com.apple.audio.Core-Audio-Driver-Service.helper"
-
 /* The driver's bundle (its box's table) is what CoreAudio names its host process after: "Core Audio Driver (<bundle>)". */
 - (NSDictionary *)driverHost {
     NSString *name = [NSString stringWithFormat:@"Core Audio Driver (%s)", _box->driverBundle];
@@ -933,9 +929,7 @@ static NSDictionary *serato_copy(NSString *app) {
                      [@(_box->driverBundle) stringByReplacingOccurrencesOfString:@"." withString:@"\\."]];
     int pid = [[run(@"/usr/bin/pgrep", @[ @"-f", pat ]) componentsSeparatedByString:@"\n"].firstObject intValue];
     if (pid > 0) return @{ @"case": @"own", @"pid": @(pid), @"name": name };
-    /* No host of its own: coreaudiod, if this macOS runs no driver hosts at all. */
-    if (!pids_named(KIT_HOST_HELPER).count) return @{ @"case": @"coreaudiod", @"pid": @([self coreaudiodPid]), @"name": @"coreaudiod" };
-    /* Hosts for other drivers, none for this one: it isn't loaded. */
+    /* None: the driver isn't loaded. */
     return @{ @"case": @"none", @"pid": @0, @"name": name };
 }
 

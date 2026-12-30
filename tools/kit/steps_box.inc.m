@@ -127,10 +127,10 @@ static void step_box_driver(KitRun *k) {
 /* The process the driver runs in (auto.host). */
 static void step_box_host(KitRun *k) {
     NSDictionary *h = [k.be driverHost];
-    NSString *what = [h[@"case"] isEqual:@"own"] ? @"its own host process" : [h[@"case"] isEqual:@"coreaudiod"]
-                   ? @"no host process of its own (no driver has one on this macOS)" : @"no host process of its own (other drivers have one)";
-    row_part(k, box_step(k), @"host", [h[@"case"] isEqual:@"none"] ? FLD : ANS, @{ @"host": h[@"case"], @"name": h[@"name"] }, nil, nil);
-    [k resultLine:[h[@"case"] isEqual:@"none"] ? @"FAIL" : @"DONE" text:[NSString stringWithFormat:@"coreaudiod runs the driver in %@", what]];
+    BOOL none = [h[@"case"] isEqual:@"none"];
+    row_part(k, box_step(k), @"host", none ? FLD : ANS, @{ @"host": h[@"case"], @"name": h[@"name"] }, nil, nil);
+    [k resultLine:none ? @"FAIL" : @"DONE" text:none ? [NSString stringWithFormat:@"the driver is installed, but macOS isn't running it: no \"%@\" process", h[@"name"]]
+                                                     : @"the driver is loaded, in its own process"];
 }
 
 /* The box's USB identity, from the registry, and its link, from the panel (auto.usb). The serial is recorded only as the

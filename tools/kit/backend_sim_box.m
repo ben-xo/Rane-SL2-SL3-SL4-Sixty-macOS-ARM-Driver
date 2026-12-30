@@ -219,6 +219,8 @@
 - (BOOL)openSerato:(NSString *)path { _seratoUp = YES; return YES; }
 - (NSDictionary *)seratoRunningCopy { return _seratoUp ? _seratoCopies[0] : nil; }
 - (NSDictionary *)driverHost {
+    if ([_answers[@"sim.host"] isEqual:@"none"])
+        return @{ @"case": @"none", @"pid": @0, @"name": [NSString stringWithFormat:@"Core Audio Driver (%s)", _m->box->driverBundle] };
     return @{ @"case": @"own", @"pid": @456, @"name": [NSString stringWithFormat:@"Core Audio Driver (%s)", _m->box->driverBundle], @"simulated": @YES };
 }
 - (NSDictionary *)apiProbe:(const KitModelName *)m arch:(NSString *)arch { return @{ @"arch": arch, @"error": @"no Api framework for this box" }; }

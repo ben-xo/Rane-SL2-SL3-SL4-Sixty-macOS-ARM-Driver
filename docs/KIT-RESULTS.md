@@ -82,9 +82,10 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
   - `usb_port` (`A` or `B`, from `0x45`), `hub_depth` (0 = connected directly), `usb_link`;
   - `driver_version`, `driver_build` (`release` or `debug`), `kit_version`;
   - `driver_host`: the process the driver runs in, found at the start as `tools/latency/driver-host.sh` finds
-    it (`docs/OPEN-QUESTIONS.md`, SYS-09): `own` (its own host process), `coreaudiod` (no driver host was found
-    at all) or `none` (hosts for other drivers, none for this one); and `driver_host_name`, the process
-    name it was found by, `Core Audio Driver (SixtyDevice.driver)` or `coreaudiod`, never a path;
+    it (`docs/OPEN-QUESTIONS.md`, SYS-09): `own` (its own host process) or `none` (no such
+    process: macOS isn't running the driver; a kit up to 0.2.0 gave `coreaudiod` where it found no driver's host at
+    all, which meant the same); and `driver_host_name`, the process name it is looked for by,
+    `Core Audio Driver (SixtyDevice.driver)`, never a path;
   - `serato_version`: the version of every copy of Serato DJ Pro on the Mac, found by its bundle ID whatever
     its name, as `2.5.5, 5.1.0`, or `not installed`; the copy the tester opened is in `SERATO-01`'s notes ("Serato DJ
     Pro 2.5.5 at <path>", the home folder as `~`), and a copy other than 2.5.5 skips the Serato questions;

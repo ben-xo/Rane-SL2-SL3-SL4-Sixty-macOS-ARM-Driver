@@ -584,8 +584,7 @@ static void step_start(KitRun *k) {
     BOOL found = ![host[@"case"] isEqual:@"none"];
     [k part:@"SYS-09" name:@"host" status:found ? ANS : FLD
       value:@{ @"host": host[@"case"], @"name": host[@"name"], @"macos": mac[@"macos"] ?: @"" } evidence:nil
-      notes:[host[@"case"] isEqual:@"own"] ? @"" : found ? @"this macOS runs no \"Core Audio Driver\" processes: the driver is taken to be hosted in coreaudiod"
-                                                     : @"this macOS runs \"Core Audio Driver\" processes, but none for SixtyDevice.driver: is the driver loaded?"];
+      notes:found ? @"" : @"no \"Core Audio Driver (SixtyDevice.driver)\" process: macOS isn't running the driver"];
     [k check:KIT_CHECK_MIXER(k) result:@"pass"
       detail:[NSString stringWithFormat:@"%s, firmware %@", k.model->title, fw]];
 }

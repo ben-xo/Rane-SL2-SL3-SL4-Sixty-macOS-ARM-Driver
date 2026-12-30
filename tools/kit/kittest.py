@@ -1286,6 +1286,38 @@ def check_settings():
           f"a knob that only wobbles doesn't end another control's step (eq1 {c['eq1'] if isinstance(c['eq1'], str) else c['eq1']['raw']})")
 
 
+def check_no_host(diag):
+    """With no process of its own the driver isn't loaded, whatever other drivers have, and coreaudiod is never taken for it:
+    driver-host.sh, the diagnostic, and the kit's record."""
+    ours, other = "Core Audio Driver (SixtyDevice.driver)", "Core Audio Driver (Other.driver)"
+    a = diag.index("probe_host() {")
+    fn = diag[a:diag.index("\n}\n", a) + 3]
+    with tempfile.TemporaryDirectory() as tmp:
+        # A stand-in pgrep: $HOSTS are the hosts' names, each one's pid its line; coreaudiod always runs, as pid 88.
+        pg = pathlib.Path(tmp) / "pgrep"
+        pg.write_text('#!/bin/bash\n[ "$1" = -x ] && { [ "$2" = coreaudiod ] && echo 88; exit; }\nprintf "%s\\n" "$HOSTS" | grep -nE -- "$2" | cut -d: -f1 | grep .\n')
+        pg.chmod(0o755)
+        for name, hosts, want in (("its own and another's", [other, ours], ("2", 0)), ("only another driver's", [other], ("", 1)), ("none at all", [], ("", 1))):
+            env = {**os.environ, "HOSTS": "\n".join(hosts), "PATH": f"{tmp}:{os.environ['PATH']}"}
+            r = subprocess.run([str(ROOT / "tools" / "latency" / "driver-host.sh"), "SixtyDevice.driver"], capture_output=True, text=True, env=env)
+            check((r.stdout.strip(), r.returncode) == want, f"driver-host.sh, host processes: {name}: pid '{r.stdout.strip()}', exit {r.returncode}")
+            procs = "".join(f" {n} 01:02:03 {h}\n" for n, h in enumerate(hosts, 1)) + " 88 03:04:05 /usr/sbin/coreaudiod\n"
+            r = subprocess.run(["/bin/bash", "-c", ". tools/device.sh\nprocesses() { printf '%s' \"$PROCS\"; }\n" + fn + "probe_host"],
+                               capture_output=True, text=True, cwd=ROOT, env={**os.environ, "PROCS": procs})
+            line = next((x for x in r.stdout.splitlines() if x.startswith("driver_host: ")), "")
+            check(line == (f"driver_host: {ours}, pid 2, running for 01:02:03" if ours in hosts else "driver_host: none (the driver isn't loaded)"),
+                  f"sixtydiag, host processes: {name}: {line or r.stderr[-200:]}")
+        ans = pathlib.Path(tmp) / "a.json"
+        ans.write_text(json.dumps({"sim.host": "none"}))
+        subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL, timeout=300)
+        zpath = results_zip(pathlib.Path(tmp), "rane-sixty-results-sixty-two")
+        res = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))
+        rec = res["records"]["SYS-09"]
+        check(rec["parts"]["host"] == "failed" and "isn't running the driver" in rec["notes"] and res["config"]["driver_host"] == "none",
+              f"no host process: the kit's SYS-09 is {rec['parts']['host']}, and says so")
+
+
 def check_ended_early():
     """A run the tester ends early (Ctrl-C, the window closed) still makes its zip, and can be carried on; Ctrl-C twice ends it
     at once; and the log stream the kit starts never outlives it."""
@@ -1922,6 +1954,7 @@ def main():
     home, users, serials = private
     diag = (ROOT / DIAG).read_text()
     helpers = lambda t: t[t.index("# Serato DJ Pro's copies on this Mac"):t.index("\n}\n", t.index("serato_from() {")) + 3]
+    check_no_host(diag)
     check(helpers(diag) == helpers((ROOT / "tools" / "validate.sh").read_text()), "sixtydiag: its Serato helpers are tools/validate.sh's")
     # Each model's product ID, product string and firmware, as plugin/SixtyModels.h has them [inferred: canned answers].
     canned = {"sixty-one": (17, "Rane SIXTY-ONE", "Sixty-One", "1.20"), "sixty-two": (9, "Rane SIXTY-TWO", "Sixty-Two", "2.53"),

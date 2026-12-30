@@ -231,7 +231,7 @@ What it collects:
   drivers' hosts only counted;
 - the driver's own log for the last 24 hours, or since `--since TIME` (subsystem `com.rane.sixty` only, its last
   3000 lines), and what its host process logged beyond it in that time: errors and faults, lines about USB and IOKit, and the sandbox's refusals
-  of anything it asked (when coreaudiod hosts it, only lines that name the driver);
+  of anything it asked;
 - whether Serato DJ Pro is installed, and its version number;
 - for SYS-08: Rane's own MIDI plug-ins and MIDIServer's architectures, whether CoreMIDI lists a Rane
   device (with the test kit beside it), and MIDIServer's log lines that name a Rane plug-in, over the same time.

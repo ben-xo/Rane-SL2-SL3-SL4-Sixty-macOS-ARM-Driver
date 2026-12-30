@@ -273,8 +273,8 @@ double kit_gate_wait(void);
 /* The process CoreAudio runs the driver in, which a crash in the driver restarts, found as
    tools/latency/driver-host.sh finds it (SYS-09): {case, pid, name}. case: own, its own host process, by its
    exact name, "Core Audio Driver (SixtyDevice.driver)", as every macOS runs it [read: Apple's
-   AudioServerPlugIn.h]; coreaudiod, when no such process was found for any driver; none, hosts for other drivers but
-   not this one (the driver isn't loaded), pid 0. name: the process name it was found by. */
+   AudioServerPlugIn.h]; none, no such process (the driver isn't loaded), pid 0. name: the process name it is looked
+   for by. */
 - (NSDictionary *)driverHost;
 /* Serato DJ Pro is running: a process whose executable is named "Serato DJ Pro", as every version names it
    [read: CFBundleExecutable in 2.5.5's and 5.1.0's Info.plist]. */

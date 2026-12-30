@@ -745,7 +745,9 @@
     return kit_serato_pick(_seratoCopies, [_answers[@"sim.serato_opened"] isKindOfClass:[NSString class]] ? _answers[@"sim.serato_opened"] : @"2.5.5");
 }
 /* A host of its own, as macOS 27 runs it, marked simulated. */
+/* The answer sim.host: none: macOS isn't running the driver. */
 - (NSDictionary *)driverHost {
+    if ([_answers[@"sim.host"] isEqual:@"none"]) return @{ @"case": @"none", @"pid": @0, @"name": @"Core Audio Driver (SixtyDevice.driver)" };
     return @{ @"case": @"own", @"pid": @456, @"name": @"Core Audio Driver (SixtyDevice.driver)", @"simulated": @YES };
 }
 
