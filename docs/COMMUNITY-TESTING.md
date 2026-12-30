@@ -226,8 +226,8 @@ What it collects:
 - `sixtypanel`'s version, `sixtypanel status` and `sixtypanel channels`, and `sixtydump`'s firmware version;
 - this driver's CoreAudio device (name, rate, channels, latency and safety offsets) and CoreMIDI device
   (name, endpoints, online state);
-- the process that hosts the driver (its own on macOS 27, "Core Audio Driver (SixtyDevice.driver)", or
-  coreaudiod: SYS-09), with other drivers' hosts only counted;
+- the process that hosts the driver (its own, "Core Audio Driver (SixtyDevice.driver)": SYS-09), with other
+  drivers' hosts only counted;
 - the driver's own log for the last 24 hours, or since `--since TIME` (subsystem `com.rane.sixty` only, its last
   3000 lines), and what its host process logged beyond it in that time: errors and faults, lines about USB and IOKit, and the sandbox's refusals
   of anything it asked (when coreaudiod hosts it, only lines that name the driver);
