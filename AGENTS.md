@@ -46,7 +46,7 @@ SL 3 and SL 4 drivers ([pepeleedj/Rane-SL2-Macos-ARM-Driver](https://github.com/
 | Path | What it is |
 |---|---|
 | `CONTRIBUTING.md` | How to set up, build, install, test and send a change; shared with the other Rane drivers but for its per-device lines |
-| `plugin/SixtyDevice.m` | The driver: a CoreAudio HAL plug-in (run by `coreaudiod`, in a host process of its own, "Core Audio Driver (SixtyDevice.driver)", on macOS 27: `docs/OPEN-QUESTIONS.md`, SYS-09) that drives the mixer over IOUSBHost, one mixer of any of the four models at a time |
+| `plugin/SixtyDevice.m` | The driver: a CoreAudio HAL plug-in (run by `coreaudiod`, in a host process of its own, "Core Audio Driver (SixtyDevice.driver)": `docs/OPEN-QUESTIONS.md`, SYS-09) that drives the mixer over IOUSBHost, one mixer of any of the four models at a time |
 | `plugin/engine/` | The engine's sections that are the same in the four Rane drivers, each included by the driver at its place (`tools/shared.txt`) |
 | `plugin/SixtyModels.h` | The model table, `kRaneModels`, one row per model: product IDs, channel counts and names, packet sizes, device and MIDI names, USB ports, Rane's last firmware, the MIDI settings each model has; and, as macros, what the four models share (the driver's ID and UIDs, its properties, the vendor ID, the rate). Every per-model fact lives here |
 | `plugin/RaneModel.h` | The struct each Rane driver's model table fills, `RaneModel`, one row per model; the same in the four drivers (`tools/shared.txt`) |
