@@ -15,6 +15,7 @@
 #define SIXTY_SIMDATA_READ_H
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "SixtyModels.h"
 #include "SixtySimData.h"
@@ -85,6 +86,19 @@ static inline const SimdataLabel *panel_label(const char *uid, const char *id) {
     for (int i = 0; i < SIMDATA_NPANEL; i++)
         if (!strcmp(kSimdataPanel[i].model, uid) && !strcmp(kSimdataPanel[i].id, id)) return &kSimdataPanel[i];
     return NULL;
+}
+
+/* The value the CC of control id, a selector, sends at the position printed pos ("<USB> A"); -1 if the position isn't one
+   of its own or what it sends isn't known. */
+static inline int panel_sends(const SimdataLabel *l, const char *pos) {
+    if (!l || !l->sends[0]) return -1;
+    size_t n = strlen(pos);
+    for (const char *p = l->positions, *v = l->sends; p && v; p = strchr(p, '|'), v = strchr(v, '|')) {
+        if (*p == '|') p++;
+        if (*v == '|') v++;
+        if (!strncmp(p, pos, n) && (p[n] == '|' || !p[n])) return atoi(v);
+    }
+    return -1;
 }
 
 /* What step id asks of the tester on the model, or NULL. */

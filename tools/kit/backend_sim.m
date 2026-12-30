@@ -52,6 +52,12 @@
     BOOL _bpmSysex;                 /* the answer sim.bpm_sysex: on: the state dump starts with the BPM sysex, as #8's had one */
     BOOL _sameLocation;             /* the answer sim.usb_location: same: the mixer is at one USB location on either jack */
     BOOL _noDump;                   /* the answer sim.dump: never: the mixer sends no state dump, and its clock goes on */
+    NSMutableDictionary<NSString *, NSNumber *> *_cc;   /* where each control the tester has set stands, by its name in the
+                                       facts; the others are at the facts' defaults */
+    NSArray<NSString *> *_forgets;  /* the answer sim.forgets: the controls the tester doesn't set where a prompt asks for
+                                       several things ("fader1", "input1"), until the kit asks for that one alone */
+    BOOL _toneLost;                 /* the answer sim.tone: lost: the loopback never carries the tone, whatever is set */
+    BOOL _noSource;                 /* the answer sim.source: none: the tester's source is never playing */
     BOOL _clockToHost;              /* the answer sim.beat_clock_send: on: the MIDI driver's beat-clock send setting, off by
                                        default, so the clock reaches CoreMIDI too */
     NSString *_mic;                 /* the answer sim.mic: refused, macOS has refused the kit the microphone from the start;
@@ -96,6 +102,10 @@
         _attached = ![_answers[@"sim.usb"] isEqual:@"late"];
         _noDriver = [_answers[@"sim.driver_device"] isEqual:@"never"];
         _noDump = [_answers[@"sim.dump"] isEqual:@"never"];
+        _cc = [NSMutableDictionary dictionary];
+        _forgets = [_answers[@"sim.forgets"] isKindOfClass:[NSArray class]] ? _answers[@"sim.forgets"] : @[];
+        _toneLost = [_answers[@"sim.tone"] isEqual:@"lost"];
+        _noSource = [_answers[@"sim.source"] isEqual:@"none"];
         _bpmSysex = [_answers[@"sim.bpm_sysex"] isEqual:@"on"];
         _sameLocation = [_answers[@"sim.usb_location"] isEqual:@"same"];
         _clockToHost = [_answers[@"sim.beat_clock_send"] isEqual:@"on"];
@@ -196,7 +206,7 @@
     }
 }
 
-/* The state dump: every control's value (the facts' defaults) and, on the Sixty-Eight, its active port. The
+/* The state dump: every control's value (the facts' defaults, until the tester moves it) and, on the Sixty-Eight, its active port. The
    kit's oddity: messages with the same status go in pairs, the second with running status. */
 - (void)stateDumpAt:(double)t {
     if (![self reportsOn:t] || _noDump) return;
@@ -204,14 +214,15 @@
     if (_bpmSysex) [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xF0, 0x17, 0x54, 0x00, 0xF7 } length:5]];
     SimdataCtl ctl[64];
     int n = simdata_controls(_sm, ctl, 64);
+    uint8_t (^at)(const SimdataCtl *) = ^uint8_t(const SimdataCtl *c) { NSNumber *v = self->_cc[@(c->name)]; return v ? v.unsignedCharValue : c->c->def; };
     for (int i = 0; i < n; i++) {
         if (ctl[i].c->cls == SIMDATA_BUTTON) continue;
         const SimdataCtl *a = &ctl[i], *b = i + 1 < n && ctl[i + 1].c->cls != SIMDATA_BUTTON && ctl[i + 1].status == a->status ? &ctl[i + 1] : NULL;
         if (b) {
-            [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ a->status, a->number, a->c->def, b->number, b->c->def } length:5]];
+            [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ a->status, a->number, at(a), b->number, at(b) } length:5]];
             i++;
         } else {
-            [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ a->status, a->number, a->c->def } length:3]];
+            [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ a->status, a->number, at(a) } length:3]];
         }
     }
     if (_m->bit == KM68) [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xF0, 0x17, SIMDATA_PORT_SYSEX, (uint8_t)_port, 0xF7 } length:5]];
@@ -255,6 +266,7 @@
     else if ([cmd isEqual:@"button"] && args.count == 2) name = args[1];
     SimdataCtl ctl;
     if (!name || !simdata_find(_sm, name.UTF8String, &ctl) || v > 127) return NO;
+    if (v >= 0) _cc[name] = @(v);
     if ([name isEqual:@"fader1"]) _loopback = v > 0;
     for (int i = 0; i < (v < 0 ? 2 : 1); i++) {
         uint8_t msg[3] = { ctl.status, ctl.number, v < 0 ? kSimdataButtonPress[i] : (uint8_t)v };
@@ -297,14 +309,48 @@
     return @"no";
 }
 
+/* The tester sets a control as a prompt asks: how it should be is the end of the kit's own key for it (steps.m, settle),
+   up, down, middle, some, usb, analogue or moved. The leftmost fader opens the loopback. */
+- (void)set:(NSString *)name to:(NSString *)want {
+    SimdataCtl c;
+    if (!simdata_find(_sm, name.UTF8String, &c)) return;
+    const SimdataLabel *l = c.n ? panel_label(_sm->uid, [NSString stringWithFormat:@"channel%d.source", c.n].UTF8String) : NULL;
+    int v = [want isEqual:@"up"] ? 127 : [want isEqual:@"down"] ? 0 : [want isEqual:@"middle"] ? 64 : [want isEqual:@"some"] ? 40 : -1;
+    if (v < 0 && l && l->label && l->sends[0])
+        v = panel_sends(l, [[[@([want isEqual:@"analogue"] ? l->analogue : l->positions) componentsSeparatedByString:@"|"]
+                             objectAtIndex:![want isEqual:@"analogue"] && _port ? 3 : 0] UTF8String]);
+    /* A selector whose values aren't known: stand-ins, 1 for USB as the facts' default, and others off it. */
+    if (v < 0 && c.c->cls == SIMDATA_SWITCH) v = [want isEqual:@"usb"] ? c.c->def : [want isEqual:@"analogue"] ? 2 : 3;
+    if (v < 0) return;
+    _cc[name] = @(v);
+    uint8_t msg[3] = { c.status, c.number, (uint8_t)v };
+    [self queue:[self report:0x40 hidi:msg length:3] at:_t + 0.05];
+    if ([name isEqual:@"fader1"]) _loopback = v > 0 && !_toneLost;
+}
+/* Several, as one prompt asks for them, but those the tester forgets: ["fader1", "up", ...]. */
+- (void)setAll:(NSArray<NSString *> *)pairs {
+    for (NSUInteger i = 0; i + 1 < pairs.count; i += 2) if (![_forgets containsObject:pairs[i]]) [self set:pairs[i] to:pairs[i + 1]];
+}
+
 /* Act out what the prompt asks of the tester. */
 - (void)act:(NSString *)key {
     double t = _t;
-    if ([key hasPrefix:@"loop.setup"]) _loopback = YES;
+    if ([key hasPrefix:@"loop.setup"]) {
+        [self setAll:@[ @"input1", @"usb", @"fader1", @"up", @"xfader", @"middle", @"filter1", @"middle", @"fader2", @"down", @"fader3", @"down", @"fader4", @"down" ]];
+    }
+    else if ([key isEqual:@"out.setup"]) [self setAll:@[ @"input1", @"usb", @"input2", @"usb", @"input3", @"usb", @"input4", @"usb" ]];
+    else if ([key isEqual:@"in.set.fader"]) [self setAll:@[ @"fader1", @"down" ]];
+    else if ([key isEqual:@"in.set.eq"]) [self setAll:@[ @"fader1", @"up" ]];
+    else if ([key isEqual:@"in.set.selector"]) [self setAll:@[ @"input1", @"usb" ]];
+    else if ([key isEqual:@"in.set.record"]) [self setAll:@[ @"input1", @"analogue" ]];
     else if ([key isEqual:@"loop.done"]) _loopback = NO;
-    else if ([key hasPrefix:@"in.channel"]) { _source = [key substringFromIndex:10].intValue; _sourceAmp = 0.1; }
-    else if ([key isEqual:@"in.set.base"]) { _source = 1; _sourceAmp = 0.1; }
-    else if ([key isEqual:@"in.clip"]) { _source = 1; _sourceAmp = 1.05; }
+    else if ([key hasPrefix:@"in.channel"] || [key hasPrefix:@"in.set.base"] || [key isEqual:@"in.clip"] || [key isEqual:@"in.clip.again"]) {
+        int ch = [key hasPrefix:@"in.channel"] ? [key substringFromIndex:10].intValue : 1;
+        _source = _noSource ? 0 : ch;
+        _sourceAmp = [key hasPrefix:@"in.clip"] ? 1.05 : 0.1;
+        [self setAll:@[ [NSString stringWithFormat:@"input%d", ch], @"analogue" ]];
+        if ([key hasPrefix:@"in.set.base"]) [self setAll:@[ @"fader1", @"up" ]];
+    }
     else if ([key isEqual:@"in.stop"] || [key isEqual:@"in.clip.done"] || [key isEqual:@"in.set.done"]) _source = 0;
     else if ([key isEqual:@"out.insert"]) _insert = YES;
     else if ([key isEqual:@"out.insert.off"]) _insert = NO;
@@ -428,6 +474,14 @@
         /* The control moves, then is still for the kit's quiet time. */
         [self act:key];
         [self sleep:KIT_CONTROL_QUIET];
+    } else {
+        /* A setting the kit asks for alone: "loop.setup.fader1.up". */
+        NSArray<NSString *> *part = [key componentsSeparatedByString:@"."];
+        SimdataCtl c;
+        if (part.count > 2 && simdata_find(_sm, part[part.count - 2].UTF8String, &c)) {
+            [self set:part[part.count - 2] to:part.lastObject];
+            for (int i = 0; i < 20; i++) { if (cond()) return YES; [self sleep:0.2]; }
+        }
     }
     [self sleep:2.0];
     return cond();

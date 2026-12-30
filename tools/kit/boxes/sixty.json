@@ -615,6 +615,7 @@
       "phase": "mixer",
       "kind": "g",
       "est": 44,
+      "wait": 300,
       "plan_en": "Set up the loopback: {ch1.source} on {ch1.source.usb}, {ch1.fader} up, its knobs centred and {q:ch.flexfx} off; {proc.through}; every other fader down, {proc.mic_off}, {main.level} and {phones.level} down.",
       "plan_es": "Prepara el bucle: {ch1.source} en {ch1.source.usb}, {ch1.fader} arriba, sus mandos centrados y {q:ch.flexfx} apagado; {proc.through}; el resto de faders abajo, {proc.mic_off}, {main.level} y {phones.level} abajo.",
       "capture": "always"
@@ -727,6 +728,7 @@
       "phase": "mixer",
       "kind": "g",
       "est": 78,
+      "wait": 300,
       "plan_en": "Each channel's selector on the position that plays from this Mac, every fader down; for each quiet tone, type which channel's meter moves (its place and label).",
       "plan_es": "El selector de cada canal en la posición que toca desde este Mac, cada fader abajo; para cada tono suave, escribe que medidor de canal se mueve (posición y etiqueta).",
       "against_simulator": "panel"
@@ -742,6 +744,7 @@
       "phase": "mixer",
       "kind": "g",
       "est": 90,
+      "wait": 300,
       "plan_en": "{?aux.level|Turn {aux.level} up a little and say where the tone on the Mac's USB output channels 5-6 shows; }put {ch1.place} on the FlexFX bus ({q:ch.flexfx}) and turn on the bus's USB insert ({fx.usb_insert}{?fx.on|, then {fx.on}}), say what changed, turn it off.",
       "plan_es": "{?aux.level|Sube un poco {aux.level} y di dónde aparece el tono de los canales de salida USB 5-6 del Mac; }pon {ch1.place} en el bus FlexFX ({q:ch.flexfx}) y activa el USB insert del bus ({fx.usb_insert}{?fx.on|, después {fx.on}}), di que cambio, desactívalo.",
       "against_simulator": "panel"
@@ -757,6 +760,7 @@
       "phase": "mixer",
       "kind": "g",
       "est": 93,
+      "wait": 300,
       "plan_en": "Play a source (a turntable, a CD player, a phone) into each channel in turn, its selector on that input, Return while it plays; then stop it.",
       "plan_es": "Reproduce una fuente (un plato, un CD, un móvil) en cada canal por turno, con su selector en esa entrada, Retorno mientras suena; después parala.",
       "against_simulator": "panel",
@@ -773,6 +777,7 @@
       "phase": "mixer",
       "kind": "g",
       "est": 124,
+      "wait": 300,
       "plan_en": "A source into {ch1}: its fader up, then down; {q:ch.eq_low} down; its selector moved{?proc.record_source|; its record source changed in the mixer's menu}, Return after each; then put them back.",
       "plan_es": "Una fuente en {ch1}: su fader arriba y abajo; {q:ch.eq_low} al mínimo; su selector cambiado{?proc.record_source|; su fuente de grabación cambiada en el menú del mezclador}, Retorno tras cada uno; después deshazlo.",
       "against_simulator": "panel",
@@ -789,6 +794,7 @@
       "phase": "mixer",
       "kind": "g",
       "est": 47,
+      "wait": 300,
       "plan_en": "Turn {q:ch.level} of {ch1} up until the top (red) lamp of its meter lights, Return while it does; then turn it down and stop the source.",
       "plan_es": "Sube {q:ch.level} de {ch1} hasta que se encienda el piloto de arriba (rojo) de su medidor, Retorno mientras lo hace; después bájalo y para la fuente.",
       "against_simulator": "panel",

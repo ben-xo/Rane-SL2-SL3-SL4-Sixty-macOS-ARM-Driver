@@ -53,7 +53,7 @@ MODELS = ["sixty-one", "sixty-two", "sixty-four", "sixty-eight"]
 ID_RE = re.compile(r"^[A-Z]+-[0-9]{2}$")
 # The panel: each model's channels, a label's keys, its kinds and evidence tags, and a procedure's keys.
 CHANNELS = {"sixty-one": 2, "sixty-two": 2, "sixty-four": 4, "sixty-eight": 4}
-LABEL_KEYS = {"label", "kind", "positions", "analogue", "usb", "by", "rel", "under", "section", "at", "guess", "desc_en",
+LABEL_KEYS = {"label", "kind", "positions", "analogue", "usb", "sends", "by", "rel", "under", "section", "at", "guess", "desc_en",
               "desc_es", "ids", "absent", "tag", "page", "src", "what"}
 PER_CHANNEL = {"label", "by", "desc_en", "desc_es", "positions", "analogue", "usb"}
 KINDS = ["heading", "fader", "crossfader", "knob", "selector", "switch", "button", "slider", "joystick", "meter", "display", "jack", "jacks"]
@@ -168,6 +168,9 @@ def check_panel(panel, controls):
                 if not set(f.get("analogue", [])) <= set(pos) or any(p not in pos or not 1 <= pair <= 4 or port not in ("", "A", "B")
                                                                      for p, pair, port in f.get("usb", [])):
                     die(f"{where}: analogue and usb positions must be among its positions, usb as [position, pair 1-4, port A, B or \"\"]")
+                sends = f.get("sends", [])
+                if "sends" in f and (len(sends) != len(pos) or not all(isinstance(v, int) and 0 <= v <= 127 for v in sends) or len(set(sends)) != len(sends)):
+                    die(f"{where}: sends gives the value its CC sends at each of its positions, in their order")
                 out[cid] = f
         labels[model] = out
         procs[model] = {}
@@ -314,6 +317,7 @@ def main():
     w("    const char *analogue;           /* the positions that pick an analogue input */")
     w("    const char *usb;                /* \"<position>=<pair>:<port>|...\": the position that plays USB playback pair <pair>")
     w("                                       (1 = channels 1-2) from the computer on port A, B, or either (empty) */")
+    w("    const char *sends;              /* the value its CC sends at each position, in their order, \"|\" between them; \"\" not known */")
     w("    const char *by, *rel;           /* what is printed beside it, and where it is from that: above, under, beside */")
     w("    const char *under, *section;    /* the row heading it sits under; the section it is in */")
     w("    const char *at;                 /* front or rear; \"\" for the top */")
@@ -329,12 +333,12 @@ def main():
         for lid, f in labels[model].items():
             src = f.get("src") or f"{manual}, {f['page']}"
             if "absent" in f:
-                w(f"    {{ {c_str(model)}, {c_str(lid)}, NULL, \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", {c_str(f['absent'])}, \"\", \"\", "
+                w(f"    {{ {c_str(model)}, {c_str(lid)}, NULL, \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", {c_str(f['absent'])}, \"\", \"\", "
                   f"{c_str(f['tag'])}, {c_str(src)}, \"\" }},")
                 continue
             usb = "|".join(f"{p}={pair}:{port}" for p, pair, port in f.get("usb", []))
             w(f"    {{ {c_str(model)}, {c_str(lid)}, {c_str(f['label'])}, {c_str(f['kind'])}, {c_str('|'.join(f.get('positions', [])))}, "
-              f"{c_str('|'.join(f.get('analogue', [])))}, {c_str(usb)}, {c_str(f.get('by', ''))}, {c_str(f.get('rel', 'above' if f.get('by') else ''))}, "
+              f"{c_str('|'.join(f.get('analogue', [])))}, {c_str(usb)}, {c_str('|'.join(str(v) for v in f.get('sends', [])))}, {c_str(f.get('by', ''))}, {c_str(f.get('rel', 'above' if f.get('by') else ''))}, "
               f"{c_str(f.get('under', ''))}, {c_str(f.get('section', ''))}, {c_str(f.get('at', ''))}, {c_str(f.get('guess', ''))}, "
               f"{c_str(f.get('desc_en', ''))}, {c_str(f.get('desc_es', ''))}, {c_str(', '.join(f.get('ids', [])))}, {c_str(f['tag'])}, {c_str(src)}, "
               f"{c_str(f.get('what', ''))} }},")

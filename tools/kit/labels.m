@@ -21,7 +21,8 @@
  *   {<control>}            a control that isn't a channel's: {xfader}, {main.level}, {phones.level}, {fx.usb_insert}, ...
  *   {q:<control>}          a control's label alone, quoted, where the sentence already says whose it is: {q:ch.eq_low}
  *   {proc.<step>}          what the step asks on this model (the panel's procedures), itself a template
- *   {?<id>|<text>}         text, itself a template, only on a model that has the control or procedure id
+ *   {?<id>|<text>}         text, itself a template, only on a model that has the control or procedure id ({?ch.reverse|...}:
+ *                          the step's channel's)
  * "<USB> X" in a label is Rane's printed USB symbol with X: "the button marked with the USB symbol and 'INSERT'".
  * A label no drawing shows ("?") comes as the manual's own name, asked: "... (labelled 'PHONES'?)".
  */
@@ -283,6 +284,7 @@ static NSString *fill(const KitModelName *m, int port, int ch, NSString *t, BOOL
             /* {?id|text}: text, filled, if the model has the control or procedure id; else nothing. */
             NSRange bar = [ph rangeOfString:@"|"];
             NSString *id = bar.location == NSNotFound ? @"" : [ph substringWithRange:NSMakeRange(1, bar.location - 1)];
+            if ([id hasPrefix:@"ch."]) id = [NSString stringWithFormat:@"channel%d.%@", ch, [id substringFromIndex:3]];
             const SimdataProcedure *p = [id hasPrefix:@"proc."] ? panel_procedure(uid_of(m), [id substringFromIndex:5].UTF8String) : NULL;
             BOOL has = p ? p->en != NULL : kit_has_control(m, id);
             if (has) [out appendString:fill(m, port, ch, [ph substringFromIndex:bar.location + 1], es, depth + 1)];

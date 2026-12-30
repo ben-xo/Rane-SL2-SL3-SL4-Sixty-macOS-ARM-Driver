@@ -101,6 +101,7 @@ The whole run takes about 18 min on a Sixty-Four, without the optional steps.
   - Set up the loopback: the leftmost channel's selector on the position that plays USB 1-2 from the Mac (the kit names
     it on your mixer), its fader up, to the record bus (no cable). The kit measures through it by itself, then asks you
     to set the channel back.
+  - If the mixer says a control isn't where a step needs it, the kit names that control and waits until it is.
   - Then read off the mixer any label the kit asks about, move each control, say which channel shows each tone, and play
     a source into each channel.
   - What's normal: a control step ends by itself once the control has moved and then been still for 3 s.
@@ -436,6 +437,22 @@ we're prepared to risk.
   from the left and its labels, never by a Serato deck number; the kit asks which deck numbering the
   tester's Serato uses (four decks: 1-2 on the leftmost pair of channels, or on the centre pair) and
   records it.
+- **The mixer set as a step needs it.** Before a step that depends on settings the mixer reports, the kit asks for its
+  state (Serato's request, which every control answers), and for each setting that is wrong asks for that one alone,
+  under a key of its own (`loop.setup.fader1.up`), and waits until the mixer reports it right. A fader's prompt also
+  covers a REVERSE switch left on. What the mixer reports right, or doesn't report, isn't asked for, and with x the step
+  goes on as it is. Only what the step needs:
+  - the loopback: the leftmost channel's selector on this Mac's USB 1-2, its fader up (reported at 64
+    or more of 127), its `FILTER` and, on the two-channel mixers, the crossfader away from their ends (16 to 111), the
+    other channels' faders down (8 or less). If the tone still doesn't come
+    back, the kit asks once to check the settings a mixer can't report as well, and plays it again;
+  - a tone to each output pair: each channel's selector on that pair. The USB aux: its `LEVEL` at 10 or more;
+  - a source into a channel: the selector on an analogue input. The channel's settings: its fader up, then down.
+  A selector is judged only where the numbers its positions send are known: the Sixty-Two and Sixty-Four (`sends` in
+  `tools/sim/simdata.json`).
+- **A step that needs a source hears one, or answers nothing.** If what it recorded holds no source (nothing above
+  -45 dBFS, or -20 dBFS where a loud one is asked for), it asks once more; with none still, its questions are skipped,
+  not answered with the level of silence.
 - **The microphone.** macOS asks whether Terminal, the app running the kit, may use the microphone at the first
   capture, and from then on gives an app it refused silence, whatever the mixer sends. A silent capture never
   passes a check or answers a question: each step that measures a recording (its table row's `capture`) is skipped,

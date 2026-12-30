@@ -119,12 +119,12 @@ names, device names, USB ports, Rane's last firmware), and one data file, **`too
   number, MIDI channel and value at start. A name with `{n}` is one control per channel of the model, `n` = 1 for
   the leftmost (`fader{n}` is `fader1` to `fader4`). The numbers are Serato DJ Pro 2.5.5's mappings, as
   `docs/OPEN-QUESTIONS.md` MIDI-01 and MIDI-03 give them; where no mapping is recorded (the cue and `FLEXFX`
-  buttons on most models, which value of an input selector means USB) the value is a stand-in. The names are
+  buttons on most models, which value of an input selector means USB, on the Sixty-One and Sixty-Eight) the value is a stand-in. The names are
   this project's, for typing; each control also names its entry in the panel (below), which is how the kit and
   `sixtysim controls` show it;
 - **the panel**: the text printed on each model's panel, read from Rane's owner's-manual drawings, each label
   with its page ("Rane's Sixty-Four owner's manual, p. 31"): each channel's heading, fader, `SOURCE` selector and
-  its positions as printed (which USB position plays which USB pair, from which port), `LEVEL`, the EQ,
+  its positions as printed (which USB position plays which USB pair, from which port, and in `sends`, where a mixer has shown them, the numbers its positions send), `LEVEL`, the EQ,
   `FILTER`, `CUE`, `FLEXFX`, the crossfader, the main and headphone levels, the mic's on button, the FlexFX
   section's USB insert and on buttons, `SHIFT`, the USB jacks; `<USB>` stands for Rane's printed USB symbol (no
   selector prints the word USB). A label no drawing shows, and that the kit asks a tester to read (the front panels: the Sixty-One's and Sixty-Eight's headphone jacks, the

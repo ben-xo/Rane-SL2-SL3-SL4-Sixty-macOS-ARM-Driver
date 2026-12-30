@@ -151,6 +151,13 @@ typedef enum {
 /* A control step ends once the control has moved and then sent nothing for this long: the move is done, with no
    Return to press (steps.m, capture_control). */
 #define KIT_CONTROL_QUIET 3.0
+/* A setting the kit waits for (steps.m, settle) is right once the mixer has reported it right for this long: the move is over. */
+#define KIT_SETTING_HELD 1.5
+/* The least peak, in dBFS on any input, that counts as a source playing, and as a loud one [measured: #8, a Sixty-Four: a
+   source on the leftmost channel -24, and -9 with its meter's top lamp lit; its other inputs, with nothing playing, -77
+   to -80; #12, a Sixty-Two: -72 to -79 with nothing playing, and -55 of an empty input's noise on Record In]. */
+#define KIT_SOURCE_DBFS (-45.0)
+#define KIT_LOUD_DBFS   (-20.0)
 
 /* Every prompt, whichever backend shows it, in the format shared by the kit and the hwtest scripts
    (docs/TEST-DESIGN.md, goals 5 and 6; docs/LOCALISATION.md): two lines from one printf, newline-terminated and

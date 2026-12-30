@@ -12,6 +12,7 @@
  */
 #import "kit.h"
 #include "hidi.h"
+#include "simdata.h"
 #include <assert.h>
 #include <math.h>
 
@@ -948,6 +949,134 @@ static void step_handshake(KitRun *k) {
       detail:got ? [NSString stringWithFormat:@"%@ ms", a[@"ms"]] : @"no answer within 5 s"];
 }
 
+/* ---- The mixer's own account of its settings ---- */
+
+static NSString *simulator_drive(KitRun *k, NSArray<NSArray<NSString *> *> *moves);
+
+/* Each CC's latest value on the mixer's MIDI channel in messages msgs, by its number. */
+static NSDictionary<NSNumber *, NSNumber *> *values_in(NSArray<NSDictionary *> *msgs) {
+    NSMutableDictionary *v = [NSMutableDictionary dictionary];
+    for (NSDictionary *m in msgs) {
+        const uint8_t *b = [m[@"bytes"] bytes];
+        if ([m[@"bytes"] length] != 3 || b[0] != (0xB0 | (SIMDATA_MIDI_CHANNEL - 1))) continue;
+        v[@(b[1])] = @(b[2]);
+    }
+    return v;
+}
+
+/* A setting a step needs: the control's name in the facts ("fader1"), the channel a {ch...} in its prompt means, how it
+   should be (below), and what to ask of the tester when the mixer reports it otherwise. */
+typedef struct { NSString *ctl; int ch; const char *want, *en, *es; int from; } KitSetting;
+/* want: up (a fader at least half way), down (a fader closed), middle (a crossfader or filter away from both ends), some (a
+   level off its stop), usb (a selector on the position that plays its own USB pair to this Mac), analogue (on one of its
+   inputs), moved (not at `from`).
+   A fader sends 0 closed and 127 open: with the selector and the source left alone, Record In carried the leftmost
+   channel's source at -12.8 and -14.0 dBFS with CC 83 at 127, and exact zero between them, with it at 0 [measured: #8, a
+   Sixty-Four; the others inferred]. What REVERSE does to the value isn't known, so the value is what counts, and a fader's
+   prompt allows for REVERSE being on. */
+#define FADER_UP(c) { [NSString stringWithFormat:@"fader%d", (c)], (c), "up", \
+    "Raise {ch.fader} all the way up{?ch.reverse|. If it is already up, turn {ch.reverse} off}.", \
+    "Sube del todo {ch.fader}{?ch.reverse|. Si ya está arriba, desactiva {ch.reverse}}.", 0 }
+#define FADER_DOWN(c) { [NSString stringWithFormat:@"fader%d", (c)], (c), "down", \
+    "Pull {ch.fader} all the way down{?ch.reverse|. If it is already down, turn {ch.reverse} off}.", \
+    "Baja del todo {ch.fader}{?ch.reverse|. Si ya está abajo, desactiva {ch.reverse}}.", 0 }
+#define SOURCE_USB(c) { [NSString stringWithFormat:@"input%d", (c)], (c), "usb", \
+    "Turn {ch.source} to {ch.source.usb}.", "Gira {ch.source} a {ch.source.usb}.", 0 }
+#define SOURCE_ANALOGUE(c) { [NSString stringWithFormat:@"input%d", (c)], (c), "analogue", \
+    "Turn {ch.source} to the input the source is on ({ch.source.analogue}).", "Gira {ch.source} a la entrada de la fuente ({ch.source.analogue}).", 0 }
+
+/* What the selector of channel ch sends where it plays its own USB pair to this Mac; -1 not known. */
+static int usb_value(KitRun *k, int ch) {
+    const SimdataLabel *l = panel_label(k.sm->uid, [NSString stringWithFormat:@"channel%d.source", ch].UTF8String);
+    int port = port_of(k);
+    if (!l || !l->label || !l->usb[0]) return -1;
+    for (NSString *u in [@(l->usb) componentsSeparatedByString:@"|"]) {
+        /* "<position>=<pair>:<port>" */
+        NSString *end = [u componentsSeparatedByString:@"="].lastObject, *at = [end componentsSeparatedByString:@":"].lastObject;
+        if (end.intValue == ch && (!at.length || (port && [at isEqual:port == 1 ? @"A" : @"B"])))
+            return panel_sends(l, [u substringToIndex:u.length - end.length - 1].UTF8String);
+    }
+    return -1;
+}
+/* What it sends on its analogue inputs, the first and the last; NO if not known. */
+static BOOL analogue_values(KitRun *k, int ch, int *lo, int *hi) {
+    const SimdataLabel *l = panel_label(k.sm->uid, [NSString stringWithFormat:@"channel%d.source", ch].UTF8String);
+    if (!l || !l->label || !l->analogue[0]) return NO;
+    NSArray<NSString *> *a = [@(l->analogue) componentsSeparatedByString:@"|"];
+    *lo = panel_sends(l, a.firstObject.UTF8String);
+    *hi = panel_sends(l, a.lastObject.UTF8String);
+    return *lo >= 0 && *hi >= *lo;
+}
+
+/* What the mixer reports for a control; -1 if it hasn't, or the model has no such control. */
+static int reported(KitRun *k, NSDictionary<NSNumber *, NSNumber *> *v, NSString *ctl) {
+    SimdataCtl c;
+    if (!simdata_find(k.sm, ctl.UTF8String, &c) || c.c->cls == SIMDATA_BUTTON || !v[@(c.number)]) return -1;
+    return v[@(c.number)].intValue;
+}
+/* Whether the mixer reports the setting otherwise than it should be; never for a control it hasn't reported, nor for a
+   selector whose values aren't known. */
+static BOOL setting_wrong(KitRun *k, NSDictionary<NSNumber *, NSNumber *> *v, const KitSetting *s) {
+    int now = reported(k, v, s->ctl), lo, hi;
+    if (now < 0) return NO;
+    if (!strcmp(s->want, "up")) return now < 64;
+    if (!strcmp(s->want, "down")) return now > 8;
+    if (!strcmp(s->want, "middle")) return now < 16 || now > 111;
+    if (!strcmp(s->want, "some")) return now < 10;
+    if (!strcmp(s->want, "moved")) return now == s->from;
+    if (!strcmp(s->want, "usb")) return usb_value(k, s->ch) >= 0 && now != usb_value(k, s->ch);
+    return analogue_values(k, s->ch, &lo, &hi) && (now < lo || now > hi);
+}
+
+/* Before a step that needs settings the mixer reports: ask the mixer for them, and for each that isn't right, in turn, say
+   that one and wait until the mixer reports it right (<step>.<control>.<want>). Nothing is asked when all are right, or
+   when the mixer doesn't answer. NO if the tester typed x, or didn't do it in time. asked gets each one asked for, with
+   the value it was found at. Against a debug driver's simulated mixer the kit moves it itself; a replay's controls can't
+   be moved, so nothing is checked. */
+static BOOL settle(KitRun *k, NSString *step, const KitSetting *s, int n, NSMutableArray *asked) {
+    if (k.replayMixer) return YES;
+    double t0 = [k.be now];
+    uint8_t r[KIT_REPORT_LEN];
+    [k hidi:state_request() reply:r];
+    NSDictionary *(^values)(void) = ^NSDictionary * { return values_in(midi_messages([k reportsFrom:t0 to:INFINITY])); };
+    /* The dump's messages come over about 40 ms [measured: #8, #12]. */
+    for (int i = 0; i < 20 && !values().count; i++) [k.be sleep:0.05];
+    [k.be sleep:0.1];
+    /* Each is asked for twice at most, should a control be moved away again. */
+    for (int round = 0; round < 2 * n; round++) {
+        NSDictionary *v = values();
+        int w = 0;
+        while (w < n && !setting_wrong(k, v, &s[w])) w++;
+        if (w == n) return YES;
+        const KitSetting one = s[w];
+        const KitSetting *p = &one;
+        [asked addObject:@{ @"control": one.ctl, @"found": @(reported(k, v, one.ctl)), @"wanted": @(one.want) }];
+        if (k.simulatedMixer) {
+            SimdataCtl c;
+            int to = !strcmp(one.want, "up") ? 127 : !strcmp(one.want, "middle") ? 64 : !strcmp(one.want, "usb") ? usb_value(k, one.ch) : 0;
+            if (simdata_find(k.sm, one.ctl.UTF8String, &c) &&
+                simulator_drive(k, @[ @[ c.c->cls == SIMDATA_SWITCH ? @"switch" : @"knob", one.ctl, [NSString stringWithFormat:@"%d", to] ] ])) {
+                [k.be sleep:0.2];
+                continue;
+            }
+        }
+        /* Asked again every 5 s, in case a move's report was missed. */
+        __block double last = [k.be now], right = -1;
+        if (![k waitFor:[NSString stringWithFormat:@"%@.%@.%s", step, one.ctl, one.want] en:te(k, one.ch, @(one.en)) es:ts(k, one.ch, @(one.es))
+                  until:^BOOL {
+                      if ([k.be now] - last > 5) {
+                          uint8_t again[KIT_REPORT_LEN];
+                          [k hidi:state_request() reply:again];
+                          last = [k.be now];
+                      }
+                      if (setting_wrong(k, values(), p)) right = -1;
+                      else if (right < 0) right = [k.be now];
+                      return right >= 0 && [k.be now] - right >= KIT_SETTING_HELD;
+                  } timeout:KIT_WAIT_PERSON]) return NO;
+    }
+    return YES;
+}
+
 /* The tester moves controls; the kit captures the raw reports and the MIDI the device delivers (MIDI-01,
    MIDI-03, CH-02's input selectors). */
 typedef struct { const char *key, *en, *es; } KitControl;
@@ -1141,6 +1270,11 @@ static void step_out_pairs(KitRun *k) {
         [k part:@"CH-02" name:@"deck_places" status:SKP value:nil evidence:nil notes:nil];
         return;
     }
+    /* Each selector on the position asked for, as the mixer reports it; with x, the meters still say. */
+    KitSetting need[4];
+    int nneed = channels(k);
+    for (int c = 0; c < nneed; c++) need[c] = (KitSetting)SOURCE_USB(c + 1);
+    settle(k, @"out.setup", need, nneed, nil);
     NSMutableDictionary *v = [NSMutableDictionary dictionary], *places = [NSMutableDictionary dictionary];
     NSMutableArray *evs = [NSMutableArray array];
     int answered = 0, npairs = k.sm->nch_out / 2;
@@ -1187,14 +1321,20 @@ static void step_aux_insert(KitRun *k) {
         spec.generator = tone(3u << aux, 440.0, k.level);
         spec.maxSeconds = 600;
         NSString *ans = nil;
+        /* With the level at 0 there is nothing to see or hear: where the mixer reports it, it is up first. */
+        const KitSetting up = { @"aux", 1, "some", "Turn {aux.level} up a little.", "Sube un poco {aux.level}.", 0 };
+        BOOL level_up = YES;
         if (![k audioStart:spec]) {
-            ans = ask_t(k, @"out.aux", 1, @"A quiet tone is playing on the Mac's USB output channels 5-6. Turn {aux.level} up a little: where is the tone "
-                        "seen or heard (a meter, headphones in {front.phones_jacks}, an output)? Type it, or \"none\".",
-                        @"Suena un tono suave en los canales de salida USB 5-6 del Mac. Sube un poco {aux.level}: ¿dónde se ve o se oye el tono "
-                        "(un medidor, unos auriculares en {front.phones_jacks}, una salida)? Escríbelo, o \"none\".", KitAskText);
+            level_up = settle(k, @"out.aux", &up, 1, nil);
+            if (level_up)
+                ans = ask_t(k, @"out.aux", 1, @"A quiet tone is playing on the Mac's USB output channels 5-6. With {aux.level} up a little, where is the tone "
+                            "seen or heard (a meter, headphones in {front.phones_jacks}, an output)? Type it, or \"none\".",
+                            @"Suena un tono suave en los canales de salida USB 5-6 del Mac. Con {aux.level} un poco arriba, ¿dónde se ve o se oye el tono "
+                            "(un medidor, unos auriculares en {front.phones_jacks}, una salida)? Escríbelo, o \"none\".", KitAskText);
             note_capture([k.be audioStop]);
         }
-        [k part:@"CH-05" name:@"aux" status:ans ? ANS : SKP value:@{ @"answer": ans ?: [NSNull null] } evidence:nil notes:nil];
+        [k part:@"CH-05" name:@"aux" status:ans ? ANS : SKP value:@{ @"answer": ans ?: [NSNull null] } evidence:nil
+          notes:level_up ? nil : @"the USB AUX level wasn't turned up, so there was nothing to see or hear"];
     }
     /* The USB insert is the FlexFX bus's, not a channel's [read: each owner's manual's FlexFX pages]: the leftmost
        channel goes onto the bus with its FLEXFX button, then the insert button and, where the model has one, the
@@ -1232,39 +1372,69 @@ static void step_aux_insert(KitRun *k) {
  * 4. Audio in
  * ============================================================================ */
 
-static KitCapture *record_while(KitRun *k, NSString *key, NSString *en, NSString *es, NSString **answer) {
+/* Recorded while the tester does what the prompt asks, then puts right any of settings s the mixer reports otherwise, and
+   for 1 s after; nil if they can't. The levels are taken from the end, once everything is set. */
+static KitCapture *record_while(KitRun *k, NSString *key, NSString *en, NSString *es, const KitSetting *s, int n) {
     KitAudioSpec *spec = [KitAudioSpec new];
-    spec.maxSeconds = 600;
+    spec.maxSeconds = 900;
     if ([k audioStart:spec]) return nil;
-    NSString *a = [k ask:key en:en es:es kind:KitAskDo];
+    BOOL ok = [k ask:key en:en es:es kind:KitAskDo] != nil && settle(k, key, s, n, nil);
     [k.be sleep:1.0];
     KitCapture *cap = [k.be audioStop];
     note_capture(cap);
-    if (answer) *answer = a;
-    return a ? cap : nil;
+    return ok ? cap : nil;
 }
+
+/* The same, where a source has to be playing: if no input peaked at floor dBFS or more in the last second, the tester is
+   asked once more (againEn, againEs; <key>.again). *heard says whether one did; nil as for record_while. */
+static KitCapture *record_source(KitRun *k, NSString *key, NSString *en, NSString *es, NSString *againEn, NSString *againEs,
+                                 const KitSetting *s, int n, double floor, BOOL *heard) {
+    KitCapture *got = nil;
+    *heard = NO;
+    for (int attempt = 0; attempt < 2 && !*heard; attempt++) {
+        KitCapture *cap = attempt ? record_while(k, [key stringByAppendingString:@".again"], againEn, againEs, s, n) : record_while(k, key, en, es, s, n);
+        if (!cap) return got;
+        got = cap;
+        /* macOS refusing the microphone is silence too, and nothing the tester can put right at the mixer. */
+        if (kit_mic_refused(k)) return got;
+        for (UInt32 ch = 0; ch < cap.nch; ch++) {
+            double p;
+            level(cap, ch, cap.frames > 48000 ? cap.frames - 48000 : 0, cap.frames, &p, NULL);
+            *heard |= dbfs(p) >= floor;
+        }
+    }
+    return got;
+}
+#define NO_SOURCE_EN "The kit heard no source on the Mac's USB inputs. Check that it is playing into an input of {ch}, with {ch.source} on that " \
+    "input ({ch.source.analogue}). Press Return while it plays."
+#define NO_SOURCE_ES "El kit no ha oído ninguna fuente en las entradas USB del Mac. Comprueba que suena en una entrada de {ch}, con {ch.source} en " \
+    "esa entrada ({ch.source.analogue}). Pulsa Retorno mientras suena."
 
 static void step_in_channels(KitRun *k) {
     NSMutableDictionary *v = [NSMutableDictionary dictionary];
     NSMutableArray *evs = [NSMutableArray array];
     int done = 0;
     for (int s = 1; s <= channels(k); s++) {
-        KitCapture *cap = record_while(k, [NSString stringWithFormat:@"in.channel%d", s],
+        const KitSetting input = SOURCE_ANALOGUE(s);
+        BOOL heard;
+        KitCapture *cap = record_source(k, [NSString stringWithFormat:@"in.channel%d", s],
             te(k, s, @"Play something (a turntable, a CD player, a phone) into an input of {ch}, with {ch.source} on that input "
                "({ch.source.analogue}). Press Return while it plays."),
             ts(k, s, @"Reproduce algo (un plato, un CD, un móvil) en una entrada de {ch}, con {ch.source} en esa entrada "
-               "({ch.source.analogue}). Pulsa Retorno mientras suena."), NULL);
+               "({ch.source.analogue}). Pulsa Retorno mientras suena."),
+            te(k, s, @NO_SOURCE_EN), ts(k, s, @NO_SOURCE_ES), &input, 1, KIT_SOURCE_DBFS, &heard);
         if (!cap) { v[channel_key(s)] = @"skipped"; continue; }
         size_t a = cap.frames > 48000 ? cap.frames - 48000 : 0;
         NSString *wav = [k writeWav:cap from:a frames:12000 name:[NSString stringWithFormat:@"in-channel%d.wav", s]];
         if (wav) [evs addObject:wav];
-        v[channel_key(s)] = @{ @"inputs_with_signal": pairs_with_signal(k, cap, a, cap.frames),
-                                                             @"levels_dbfs": input_levels(k, cap, a, cap.frames) };
-        done++;
+        v[channel_key(s)] = @{ @"source_heard": @(heard), @"inputs_with_signal": heard ? pairs_with_signal(k, cap, a, cap.frames) : @[],
+                               @"levels_dbfs": input_levels(k, cap, a, cap.frames) };
+        done += heard;
     }
     [k ask:@"in.stop" en:@"Stop the source. Press Return." es:@"Para la fuente. Pulsa Retorno." kind:KitAskDo];
     [k part:@"CH-03" name:@"sources" status:done == channels(k) ? ANS : done ? PAR : SKP value:v evidence:evs
-      notes:@"which input pairs carried a source played into each channel, by its place from the left"];
+      notes:done == channels(k) ? @"which input pairs carried a source played into each channel, by its place from the left"
+                                : @"which input pairs carried a source played into each channel, by its place from the left; a channel skipped, or with no source heard, answers nothing"];
 }
 
 static void step_in_settings(KitRun *k) {
@@ -1286,9 +1456,27 @@ static void step_in_settings(KitRun *k) {
     NSString *none = kit_none(k.model, @"record_source");
     int done = 0, n = sizeof moves / sizeof moves[0] - (none ? 1 : 0);
     if (none) v[@"record"] = [@"not asked: " stringByAppendingString:none];
+    /* What each move leaves, as the mixer reports it: the selector on the source's input and the fader as asked; then the
+       selector anywhere but where it was. */
+    const KitSetting input = SOURCE_ANALOGUE(1), up = FADER_UP(1), down = FADER_DOWN(1);
+    KitSetting other = { @"input1", 1, "moved", "Turn {ch.source} to another position.", "Gira {ch.source} a otra posición.", -1 };
     for (int i = 0; i < n; i++) {
-        KitCapture *cap = record_while(k, @(moves[i].key), te(k, 1, @(moves[i].en)), ts(k, 1, @(moves[i].es)), NULL);
         NSString *name = [@(moves[i].key) substringFromIndex:7];
+        const KitSetting need[2] = { [name isEqual:@"selector"] ? other : input, [name isEqual:@"fader"] ? down : up };
+        KitCapture *cap;
+        if (!i) {
+            BOOL heard;
+            cap = record_source(k, @(moves[i].key), te(k, 1, @(moves[i].en)), ts(k, 1, @(moves[i].es)), te(k, 1, @NO_SOURCE_EN), ts(k, 1, @NO_SOURCE_ES),
+                                need, 2, KIT_SOURCE_DBFS, &heard);
+            /* With no source there is nothing for the moves to change. */
+            if (!heard) {
+                if (cap) v[name] = input_levels(k, cap, cap.frames > 48000 ? cap.frames - 48000 : 0, cap.frames);
+                [k part:@"CH-04" name:@"moves" status:SKP value:v evidence:nil
+                  notes:cap ? @"no source was heard on the USB inputs, so moving the controls would show nothing" : @"the tester couldn't play a source"];
+                return;
+            }
+            other.from = reported(k, values_in(midi_messages([k reportsFrom:-INFINITY to:INFINITY])), @"input1");
+        } else cap = record_while(k, @(moves[i].key), te(k, 1, @(moves[i].en)), ts(k, 1, @(moves[i].es)), need, 2);
         if (!cap) { v[name] = @"skipped"; continue; }
         size_t a = cap.frames > 48000 ? cap.frames - 48000 : 0;
         v[name] = input_levels(k, cap, a, cap.frames);
@@ -1308,17 +1496,24 @@ static void step_clip(KitRun *k) {
     long over = g_over_one;
     g_peak_all = 0; g_over_one = 0;
     /* No Sixty has a clip lamp: the top lamp of the channel's meter is red [read: each owner's manual's drawing]. */
-    KitCapture *cap = record_while(k, @"in.clip",
+    const KitSetting input = SOURCE_ANALOGUE(1);
+    BOOL loud;
+    KitCapture *cap = record_source(k, @"in.clip",
         te(k, 1, @"Keep {main.level} and {phones.level} down. Play a loud source into {ch1} and turn its {q:ch.level} knob up until the top "
            "lamp of its meter (the red one) lights. Press Return while it does."),
         ts(k, 1, @"Deja {main.level} y {phones.level} abajo. Reproduce una fuente fuerte en {ch1} y sube su mando {q:ch.level} hasta que se "
            "encienda el piloto de arriba de su medidor (el rojo). Pulsa Retorno mientras lo hace."),
-        NULL);
+        te(k, 1, @"The kit heard no loud source on the Mac's USB inputs. Check that it is playing into {ch1}, with {ch.source} on its input "
+           "({ch.source.analogue}), and turn {q:ch.level} up until the red lamp lights. Press Return while it does."),
+        ts(k, 1, @"El kit no ha oído ninguna fuente fuerte en las entradas USB del Mac. Comprueba que suena en {ch1}, con {ch.source} en su entrada "
+           "({ch.source.analogue}), y sube {q:ch.level} hasta que se encienda el piloto rojo. Pulsa Retorno mientras lo hace."),
+        &input, 1, KIT_LOUD_DBFS, &loud);
     ask_t(k, @"in.clip.done", 1, @"Turn {q:ch.level} back down and stop the source. Press Return.", @"Baja otra vez {q:ch.level} y para la fuente. Pulsa Retorno.", KitAskDo);
     NSString *wav = cap ? [k writeWav:cap from:cap.frames > 24000 ? cap.frames - 24000 : 0 frames:12000 name:@"clip.wav"] : nil;
-    [k part:@"FMT-02" name:@"clip" status:cap ? ANS : SKP
+    [k part:@"FMT-02" name:@"clip" status:loud ? ANS : SKP
       value:cap ? @{ @"peak": num(g_peak_all), @"peak_dbfs": num(dbfs(g_peak_all)), @"samples_beyond_1": @(g_over_one) } : nil
-   evidence:wav ? @[ wav ] : @[] notes:@"the captured peak with the channel clipping: beyond 1.0 means the mixer sends samples past full scale"];
+   evidence:wav ? @[ wav ] : @[] notes:cap && !loud ? @"no loud source was heard on the USB inputs, so the channel wasn't clipping"
+                                                    : @"the captured peak with the channel clipping: beyond 1.0 means the mixer sends samples past full scale"];
     g_peak_all = fmax(before, g_peak_all);
     g_over_one += over;
 }
@@ -1328,8 +1523,19 @@ static void step_clip(KitRun *k) {
  * ============================================================================ */
 
 static void step_loop_setup(KitRun *k) {
-    int lo = loop_out(k), li = loop_in(k);
-    BOOL driven = NO;
+    int lo = loop_out(k), li = loop_in(k), nch = channels(k), nneed = 0;
+    BOOL driven = NO, settled = YES;
+    /* What the tone needs of what the mixer reports: the channel's selector and fader; the crossfader away from the end that
+       cuts the channel, where no switch takes it out of the channel's path (the Sixty-One and Sixty-Two); the filter away
+       from its ends; and no other channel in the mix. */
+    KitSetting need[8];
+    need[nneed++] = (KitSetting)SOURCE_USB(1);
+    need[nneed++] = (KitSetting)FADER_UP(1);
+    if (!kit_has_control(k.model, @"channel1.xfader_assign"))
+        need[nneed++] = (KitSetting){ @"xfader", 1, "middle", "Move {xfader} to the middle.", "Pon {xfader} en el centro.", 0 };
+    need[nneed++] = (KitSetting){ @"filter1", 1, "middle", "Centre {ch.filter}.", "Centra {ch.filter}.", 0 };
+    for (int c = 2; c <= nch; c++) need[nneed++] = (KitSetting)FADER_DOWN(c);
+    NSMutableArray *asked = [NSMutableArray array];
     for (int attempt = 0; attempt < 2; attempt++) {
         /* Against the driver's simulator the kit opens the loopback itself, and there is no one to ask to check it. */
         if (!attempt) {
@@ -1345,8 +1551,12 @@ static void step_loop_setup(KitRun *k) {
                   es:@"Mezclador simulado: en la segunda Terminal, escribe `sixtysim fader 1 127` (su fader de la izquierda arriba; nada más que ajustar). Pulsa Retorno."
                 kind:KitAskDo]
             : attempt
-            ? ask_t(k, @"loop.setup.again", 1, @"The kit's tone didn't come back to the Mac through the mixer. Check the set-up, then press Return to try again.",
-                    @"El tono del kit no ha vuelto al Mac a través del mezclador. Revisa la configuración y pulsa Retorno para probar otra vez.", KitAskDo)
+            ? ask_t(k, @"loop.setup.again", 1, @"The kit's tone didn't come back to the Mac through the mixer. Check that {ch1.source} is on {ch1.source.usb}; {ch1.fader} up; its "
+                    "{q:ch.eq_high}, {q:ch.eq_mid}, {q:ch.eq_low} and {q:ch.filter} knobs centred; its {q:ch.flexfx} button off; {proc.through}. Then press "
+                    "Return to try again.",
+                    @"El tono del kit no ha vuelto al Mac a través del mezclador. Comprueba que {ch1.source} está en {ch1.source.usb}; {ch1.fader} arriba; sus "
+                    "mandos {q:ch.eq_high}, {q:ch.eq_mid}, {q:ch.eq_low} y {q:ch.filter} centrados; su botón {q:ch.flexfx} apagado; {proc.through}. Después "
+                    "pulsa Retorno para probar otra vez.", KitAskDo)
             : ask_t(k, @"loop.setup", 1, @"Set up the loopback: {ch1.source} on {ch1.source.usb}; {ch1.fader} all the way up; its {q:ch.eq_high}, "
                     "{q:ch.eq_mid}, {q:ch.eq_low} and {q:ch.filter} knobs centred and its {q:ch.flexfx} button off; {proc.through}; every other "
                     "channel's fader down; {proc.mic_off}; {main.level} and {phones.level} down. Press Return.",
@@ -1354,6 +1564,8 @@ static void step_loop_setup(KitRun *k) {
                     "{q:ch.eq_low} y {q:ch.filter} centrados y su botón {q:ch.flexfx} apagado; {proc.through}; el fader de los demás canales abajo; "
                     "{proc.mic_off}; {main.level} y {phones.level} abajo. Pulsa Retorno.", KitAskDo);
         if (!a) break;
+        /* Any of it the mixer reports otherwise. With x, the tone is tried all the same: whether it comes back is what counts. */
+        settled = settle(k, @"loop.setup", need, nneed, asked);
         NSString *err = nil;
         KitCapture *cap = play(k, tone(3u << lo, 440.0, k.level), 0.8, 0, &err);
         if (!cap) { [k part:@"CH-06" name:@"level" status:FLD value:nil evidence:nil notes:err]; return; }
@@ -1364,7 +1576,8 @@ static void step_loop_setup(KitRun *k) {
         double gain = dbfs(pk) - dbfs(k.level);
         BOOL found = gain > -22;
         NSString *wav = [k writeWav:cap from:a0 frames:12000 name:@"loopback-setup.wav"];
-        [k part:@"CH-06" name:@"setup" status:ANS value:@{ @"attempts": @(attempt + 1) } evidence:nil notes:nil];
+        [k part:@"CH-06" name:@"setup" status:ANS value:@{ @"attempts": @(attempt + 1), @"put_right": [asked copy] } evidence:nil
+          notes:@"put_right: each setting the mixer reported wrong, and what it was at"];
         [k part:@"CH-06" name:@"level" status:found ? ANS : FLD
           value:@{ @"record_in_peak_dbfs": num(dbfs(pk)), @"played_dbfs": num(dbfs(k.level)), @"gain_db": num(gain) } evidence:@[ wav ]
           notes:@"usable: the tone comes back no more than 22 dB down"];
@@ -1378,6 +1591,7 @@ static void step_loop_setup(KitRun *k) {
         /* macOS refused the microphone as it captured: the set-up isn't what's wrong, so the tester isn't asked to check it,
            and kit_run_all sets what this step recorded aside. */
         if (kit_mic_refused(k)) return;
+        if (!settled) break;
     }
     [k check:@"the loopback through the mixer carries the tone" result:@"fail" detail:@"not found on Record In"];
     [k part:@"CH-06" name:@"setup" status:SKP value:nil evidence:nil notes:@"the loopback wasn't set up or didn't work"];

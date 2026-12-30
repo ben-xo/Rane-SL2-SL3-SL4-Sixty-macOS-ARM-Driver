@@ -1218,6 +1218,67 @@ def check_boxes(date):
     check(cmds and cmds <= SL_PANEL_OK, f"tools/kit/steps_box.inc.m runs only the panel's read-only commands ({', '.join(sorted(cmds))})")
 
 
+def check_settings():
+    """The settings the mixer reports, checked before a step that needs them (steps.m, settle): one the tester forgets is
+    asked for alone, and only that one; x goes on without it; and a step with no source, or a control that didn't move,
+    answers nothing."""
+    def run(model, answers, es=False):
+        """The run's output, the keys it prompted with, and its records."""
+        with tempfile.TemporaryDirectory() as tmp:
+            ans = pathlib.Path(tmp) / "a.json"
+            ans.write_text(json.dumps(answers))
+            r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL, timeout=300, env={**os.environ, "UI_LANG": "es" if es else "en"})
+            zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{model}")
+            if not zpath.exists():
+                print(r.stdout[-2000:], r.stderr[-2000:])
+                return r.stdout, [], {}
+            lines = r.stdout.splitlines()
+            keys = [prompt_key(lines, i) for i, line in enumerate(lines) if line.startswith(">>>")]
+            return r.stdout, keys, json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))["records"]
+
+    def under(keys, *steps):
+        return [k for k in keys if k and k.startswith(steps)]
+    forgets = {"sim.forgets": ["input1", "fader1", "xfader", "filter1", "fader2"]}
+    # Every fader starts down and every selector on 1, port A's USB position (the facts' defaults). The simulated Mac is on
+    # port B of the Sixty-Two, so there the selector is wrong too. known: the selector's values are.
+    for model, known, wrong in (("sixty-one", False, [("fader1", 0, "up")]), ("sixty-two", True, [("input1", 1, "usb"), ("fader1", 0, "up")]),
+                                ("sixty-four", True, [("fader1", 0, "up")]), ("sixty-eight", False, [("fader1", 0, "up")])):
+        out, keys, recs = run(model, forgets)
+        got, put_right = under(keys, "loop.setup"), [f"loop.setup.{c}.{w}" for c, _, w in wrong]
+        check(got == ["loop.setup"] + put_right and recs["CH-06"]["status"] == "answered",
+              f"{model}: the loopback asks for what the mixer reports wrong alone ({', '.join(c for c, _, _ in wrong)}), then works (got {got})")
+        put = (recs["CH-06"]["value"] or {}).get("setup", {}).get("put_right")
+        check(put == [{"control": c, "found": v, "wanted": w} for c, v, w in wrong], f"{model}: the results say what was put right (got {put})")
+        got = under(keys, "in.set")
+        check(recs["CH-04"]["status"] == "answered" and "in.set.fader.fader1.down" in got and "in.set.eq.fader1.up" in got
+              and "in.set.selector.input1.moved" in got, f"{model}: each move of the input settings the tester forgets is asked for alone"
+              + (f" (got {got})" if recs["CH-04"]["status"] != "answered" else ""))
+        got = [k for k in under(keys, "in.channel", "in.clip") if k.endswith(".analogue")]
+        check(bool(got) == known, f"{model}: an input step asks for the selector's input " + (f"({got})" if known else "only where its values are known: not here"))
+        for es in (False, True):
+            # Every one of these prompts in both languages: a tone that never comes back, a source that never plays.
+            o, k_, r_ = run(model, {**forgets, "sim.tone": "lost", "sim.source": "none"}, es)
+            tag = f"{model}, {'Spanish' if es else 'English'}, all going wrong:"
+            check_prompts(tag, o)
+            check_labels(tag, model, o)
+            check_results(tag, o)
+            check(under(k_, "loop.setup") == ["loop.setup"] + put_right + ["loop.setup.again"] and r_["CH-06"]["status"] == "failed",
+                  f"{tag} the tone doesn't come back with everything reported right: asked to check once more, then failed (got {under(k_, 'loop.setup')})")
+            check(r_["CH-03"]["parts"]["sources"] == "skipped" and r_["CH-04"]["parts"]["moves"] == "skipped" and r_["FMT-02"]["parts"]["clip"] == "skipped"
+                  and {"in.channel1.again", "in.set.base.again", "in.clip.again"} <= set(k_) and "in.set.fader" not in k_,
+                  f"{tag} with no source each input step asks once more, then answers nothing (CH-03 {r_['CH-03']['parts']}, CH-04 {r_['CH-04']['parts']}, "
+                  f"FMT-02 {r_['FMT-02']['parts']})")
+    # x to the fader: the tone is tried all the same, and the set-up isn't asked about again.
+    _, keys, recs = run("sixty-two", {"sim.forgets": ["fader1"], "loop.setup.fader1.up": "x"})
+    check(under(keys, "loop.setup") == ["loop.setup", "loop.setup.fader1.up"] and recs["CH-06"]["status"] == "failed",
+          f"x to the fader's prompt: the tone is tried, and the set-up isn't asked about again (got {under(keys, 'loop.setup')}, {recs['CH-06']['status']})")
+    # The USB AUX level: up before the question, and with x no question and no answer.
+    _, keys, recs = run("sixty-two", {})
+    check(under(keys, "out.aux") == ["out.aux.aux.some", "out.aux"], f"the USB AUX level is turned up before the question about it (got {under(keys, 'out.aux')})")
+    _, keys, recs = run("sixty-two", {"out.aux.aux.some": "x"})
+    check(under(keys, "out.aux") == ["out.aux.aux.some"] and recs["CH-05"]["parts"]["aux"] == "skipped",
+          f"with the USB AUX level left at 0, nothing is asked or answered (got {under(keys, 'out.aux')}, {recs['CH-05']['parts']})")
 def check_ended_early():
     """A run the tester ends early (Ctrl-C, the window closed) still makes its zip, and can be carried on; Ctrl-C twice ends it
     at once; and the log stream the kit starts never outlives it."""
@@ -1397,6 +1458,8 @@ def main():
             check(not failed, f"{tag} nothing failed" + (f" ({failed[:3]})" if failed else ""))
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
+    # 3b1. The settings the mixer reports, and the steps that need a source or a move.
+    check_settings()
     check_ended_early()
     # 3b2. macOS refuses the kit the microphone (sim.mic: refused): every capture is silence, so no step that measures one
     # may pass a check or record an answer; each skips, saying why, and the run goes on.

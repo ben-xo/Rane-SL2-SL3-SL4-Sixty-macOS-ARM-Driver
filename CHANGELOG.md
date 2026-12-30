@@ -17,6 +17,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 **If Rane's original driver is installed, the installer removes it: this driver replaces it.** Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
 
 ### Added
+- The test kit reads the mixer's settings before each step that depends on them, and asks for any that is wrong, that one alone, until the mixer reports it right: before the loopback, the left channel's input selector and fader, its `FILTER`, the crossfader and the other faders; and the selectors, the fader and the USB aux's `LEVEL` where the later steps need them. A Sixty-Two's loopback had come back silent with the channel's fader down, and the kit hadn't said why (#12).
 - The diagnostic gives the counts macOS keeps for each USB port between the Mac and the mixer (connections, failed enumerations, failed addresses and overcurrents), where macOS has them, and the test kit compares them at its start and end (USB-06): a poor cable, plug or port shows there.
 - If the mixer was disconnected during the test kit when no step asked for it, the kit asks once, at the end, whether you unplugged it.
 - `sixtyflash` and `sixtydump` answer `--version`, and `sixtydump --help` gives each option and the exit statuses, both without looking for a mixer; `sixtydump` names what is wrong with its arguments (an unknown option, or `--image` or `--save-table` without a file).
@@ -56,6 +57,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 ### Fixed
 - The test kit makes its results zip when you end it early, with Ctrl-C or by closing its window, and can still be carried on later; it had left only an unzipped folder (#12). Ctrl-C a second time ends it at once, without the zip.
 - The test kit always stops the log it streams when it ends; ended early, it had left `log stream` running on the Mac (#12).
+- The test kit no longer counts its source questions (CH-03, CH-04, FMT-02) as answered when no source was playing: it asks once more, then skips them (#12).
 - The test kit doesn't ask a Sixty-Two's owner to read the labels of its headphone jacks (`HEADPHONES`) and its fader switches (`REVERSE`): #12's tester read them, and the prompts now name them so.
 - When a stream can't start because the playback or the capture interface's streaming setting is refused, the driver's log says which one and why; it said only "Failed to open Isoch pipes". Found by DJTTN (bug catalogue entry 49).
 - A USB call refused while the driver opens the mixer now ends that try, with a line in the log, and the next try starts from scratch: the driver had carried on, and could take a mixer for connected that would never answer. Found by DJTTN, in a patch for the SL 4 driver (bug catalogue entry 48).
