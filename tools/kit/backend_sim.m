@@ -346,8 +346,8 @@
     else if ([key isEqual:@"loop.done"]) _loopback = NO;
     else if ([key hasPrefix:@"in.channel"] || [key hasPrefix:@"in.set.base"] || [key isEqual:@"in.clip"] || [key isEqual:@"in.clip.again"]) {
         int ch = [key hasPrefix:@"in.channel"] ? [key substringFromIndex:10].intValue : 1;
-        _source = _noSource ? 0 : ch;
-        _sourceAmp = [key hasPrefix:@"in.clip"] ? 1.05 : 0.1;
+        _source = ch;
+        _sourceAmp = _noSource ? 0.001 : [key hasPrefix:@"in.clip"] ? 1.05 : 0.1;   /* with nothing playing, an input's noise: -60 dBFS */
         [self setAll:@[ [NSString stringWithFormat:@"input%d", ch], @"analogue" ]];
         if ([key hasPrefix:@"in.set.base"]) [self setAll:@[ @"fader1", @"up" ]];
     }
