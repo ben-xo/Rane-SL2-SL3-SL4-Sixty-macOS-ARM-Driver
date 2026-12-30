@@ -443,6 +443,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `AGENTS.md`, `CONTRIBUTING.md`, `docs/SIXTY-AUDIO-ENGINE.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `a735843` | the rules must be followed, and a wrong one raised; docs and comments only need the package check alone; a draft is checked for before the first push of each batch; a bug catalogue entry is symptom, cause, fix and test; tables with long cells in OPEN-QUESTIONS.md and this file; macOS versions by name and number where owners read them | the engine doc's name and the package's, `RaneSixty-macOS-Universal.pkg` |
 | `CREDITS.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `0d98bd9` | roughpressure5449 is credited for testing the Sixty-Four | none |
 | `docs/early-read.html`, `CONTRIBUTING.md`, `docs/SIXTY-AUDIO-ENGINE.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `c689813`, `badc5af` | a page on the early read, with an interactive diagram, the same file in the four drivers; CONTRIBUTING.md lists it | the link in the engine doc's "2. Capture", which also points to the mixers' fill mark |
+| `CREDITS.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `bb93bb7` | peterjlay is credited for testing the Sixty-Two | none |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and
