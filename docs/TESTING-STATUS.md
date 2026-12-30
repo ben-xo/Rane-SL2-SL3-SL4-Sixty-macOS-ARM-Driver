@@ -36,8 +36,13 @@ Pro 2.5.5, do with these mixers, and owners test it with theirs.
 
 | Mixer | Result |
 |---|---|
+| Sixty-Two | **Works**, in one tester's run (#12): driver 0.2.0, firmware 2.53, USB port A through two USB hubs, an Apple silicon Mac on macOS 26.7.1 |
 | Sixty-Four | **Works**, in one tester's run (#8): driver 0.1.1, firmware 1.11, USB port A, an Apple silicon Mac on macOS 27.2.1 |
 | Sixty-Eight | **Works**, in one tester's report (#11): driver 0.2.0, an Apple silicon Mac on macOS 27.2.1, through a USB hub, with Ableton Live 12 |
+
+On that Sixty-Two, audio from the Mac played on both channels and came back through the USB insert. MIDI worked, its
+controls sent what Rane's manual says, and the mixer came back after an unplug, idle and while playing. The run ended
+before the sleep test, and glitches, latency and Serato DJ Pro 2.5.5 weren't measured.
 
 On that Sixty-Four, audio played and recorded through the mixer with no glitches in a 30-second test, and a round
 trip of 7.6 ms at a 32-frame buffer. MIDI worked, the mixer came back after an unplug and after the Mac slept, and
@@ -64,9 +69,9 @@ report came without the test kit, so its firmware and the mixer's MIDI aren't kn
 to a Bug report. Never test before a gig. `Uninstall.command` removes the driver.
 
 <!-- per-device { -->
-**What we most want to know:** how the driver runs on a Sixty-One, Sixty-Two or Sixty-Two Z, what the test kit finds
-on a Sixty-Eight, and which firmware your mixer runs (the test kit and the diagnostic record it). Everything left to
-test, by model:
+**What we most want to know:** how the driver runs on a Sixty-One or Sixty-Two Z, what the test kit finds on a Sixty-Eight,
+the latency and sleep tests on a Sixty-Two, and which firmware your mixer runs (the test kit and the diagnostic record
+it). Everything left to test, by model:
 https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/blob/main/docs/TO-TEST.md
 
 **You need:** a Mac on macOS 12 (Monterey) or later, Apple silicon or Intel; the mixer and its USB cable; and Serato DJ
@@ -107,6 +112,7 @@ tester typed on the issue form. Testers aren't named here.
 |---|---|---|---|---|
 | Sixty-Four | 1.11 | the tester, on the form; the diagnostic read bcdDevice `0x0100` (running firmware) but no `0x01` answer, as the driver had no device for the mixer | yes (1.11) | [#5](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/5) |
 | Sixty-Four | 1.11, build stamp `559af20d` | the mixer's own `0x01` answer (the kit's `config.firmware`), running firmware (bcdDevice `0x0100`), driver 0.1.1 | yes (1.11) | [#8](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/8) |
+| Sixty-Two | 2.53, build stamp `558ca6c4` | the mixer's own `0x01` answer (the kit's `config.firmware`), running firmware (bcdDevice `0x0100`), driver 0.2.0 | yes (2.53) | [#12](https://github.com/ben-xo/Rane-SL2-SL3-SL4-Sixty-macOS-ARM-Driver/issues/12) |
 
 Add a row for each report that gives a firmware version, from its zip's `config.firmware` where there is one
 (`tools/kit/ingest.py` shows it), and update a row when a later report from the same mixer gives the mixer's own

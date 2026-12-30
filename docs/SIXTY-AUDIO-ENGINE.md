@@ -487,15 +487,17 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    a stream are logged with their status and time. 0 means the Mac sent every packet; it can't show one damaged on the
    way, as isochronous packets aren't acknowledged. Test: the release driver built before and after has the same code.
    What a clean stream counts on a mixer isn't measured. Ported from the SL 2's `506b4f3`.
-10. **A report from the mixer that the driver doesn't know left no trace.** Symptom: none seen, which is the fault. Cause:
-   `hid_report` dropped a report that isn't `0x40`, `0x43`, `0x46` or `0x49` as if it were a late reply. Whether a mixer's
-   firmware can send another isn't known; a Sixty-Four sent 46 234 reports, all `0x40` [measured: #8]. Fix: one of an
-   unknown type is logged once a connection, in every build. It has `1C C5 00` in bytes 1 to 3, where a reply has its tag.
-   It still goes to no client. Unknown MIDI isn't logged, c.f. the SL 2's notes: every control is a message, that
+10. **A report from the mixer that the driver doesn't know left no trace.** Symptom: none, which is the fault. Cause:
+   `hid_report` dropped a report that isn't `0x40`, `0x43`, `0x46` or `0x49` as if it were a late reply. A Sixty-Four
+   sent 46 234 reports, all `0x40` [measured: #8]; a Sixty-Two sent 52 843, one of them of type `0x00` [measured: #12]. That
+   one came amid 100 version queries sent back to back, in place of a beat clock, with the version reply's bytes from
+   byte 5 on: the mixer wrote the reply over a report still in its buffer [inferred]. One clock tick was lost, and no
+   reply. Fix: one of an unknown type is logged once a connection, in every build. It has `1C C5 00` in bytes 1 to 3,
+   where a reply has its tag. It still goes to no client. Unknown MIDI isn't logged, c.f. the SL 2's notes: every control is a message, that
    Sixty-Four sent 95 different ones, and no model's list is known to be whole. The code runs only when the mixer sends a
    report: in the release build only `hid_read`'s completion and `usb_ensure_hid` have different instructions, addresses
    aside [measured: both slices' disassembly, before and after]. Test: `make reporttest`, the driver's own source on a
-   stand-in for the mixer. From the SL 3's `933042b`. Not run on a mixer.
+   stand-in for the mixer. From the SL 3's `933042b`. On #12's Sixty-Two the driver logged that report once.
 11. **On macOS 12 to 15 no stream starts.** Symptom: none reported on a mixer; on the SL 2 (its #59, macOS 12.7.6) the box
    opened, and the first app to play or record through it got nothing: "-[IOUSBHostDevice currentMicroframeWithTime:error:]:
    unrecognized selector", which the log has under CoreFoundation. This driver made the same call, so every release up to

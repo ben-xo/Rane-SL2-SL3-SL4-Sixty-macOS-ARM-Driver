@@ -21,7 +21,7 @@ descriptions and code, except those measured on a mixer. Each fact is marked:
 
 From #8 [measured: Sixty-Four, firmware 1.11, macOS 27.2.1, Apple silicon, USB port A through one hub, driver and
 test kit 0.1.1; `tools/kit/ingest.py`'s grading, by `docs/OPEN-QUESTIONS.md` question ID], on the Sixty-Four only
-(the Sixty-Eight's report, #11, is below):
+(the Sixty-Eight's report, #11, and the Sixty-Two's, #12, are below):
 
 - **USB:** product `Rane Sixty-Four`, product ID `0x0017`, serial `RH.01.00`, bcdDevice `0x0100` running its
   firmware (USB-02); the registry's name for it is the product string, which Serato's lookup finds (USB-03); each
@@ -76,7 +76,7 @@ fixed (FMT-05: `0x4a` isn't sent by the kit), the packet sizes and anything unde
 they need a debug build), a mixer switched on while connected (START-04), the rest of the controls' messages
 (MIDI-01), beat clock to the mixer (MIDI-09), a split sysex (MIDI-07), whether Serato follows the faders
 (SERATO-04), DVS timecode, a second computer on the other port, the `0x37` challenge (API-01), and everything
-about the Sixty-One and Sixty-Two.
+about the Sixty-One.
 
 From #11 [measured: Sixty-Eight, firmware not given, macOS 27.2.1, Apple silicon, through one hub, driver 0.2.0;
 the tester's own report, no test kit], on the Sixty-Eight only: Ableton Live 12 found it as `SIXTY-EIGHT` with 12
@@ -84,6 +84,37 @@ inputs and 10 outputs, as `plugin/SixtyModels.h` gives them; it played cleanly a
 2.83 ms input, 4.21 ms output and 7.04 ms overall latency as Live reports them (the driver's reported latency, not a
 loopback measurement: LAT-01 stays open for it); the analogue channels and the booth output worked. Everything else about
 the Sixty-Eight stays [read] or [inferred].
+
+From #12 [measured: Sixty-Two, firmware 2.53, macOS 26.7.1, Apple silicon, USB port A through two hubs, driver and test
+kit 0.2.0; the kit's results by `docs/OPEN-QUESTIONS.md` question ID, checked against its captures and the driver's
+log], on the Sixty-Two only. The run ended at the sleep step, so nothing after that is known:
+
+- **USB and HID:** product `Rane SIXTY-TWO`, product ID `0x0009`, serial `RH.01.00`, bcdDevice `0x0100` running its
+  firmware (USB-02), which Serato's lookup finds (USB-03); the interfaces are the Sixty-Four's (USB-01, in part). Every
+  reply came within 6.1 ms (HID-02), `0x41`'s in 4.6 ms median (HID-04). `0x01` gives 2.53, build stamp `558ca6c4`
+  (FW-01); `0x13` `[5]` is 0 (FW-02), `0x45` `[5]` 0 on port A (PORT-01, in part).
+- **The mixer's reports:** all 52 843 carry `1C C5 00 09` (HID-03), and all are `0x40` but one of type `0x00`: a beat
+  clock with a version reply's bytes over it (`docs/SIXTY-AUDIO-ENGINE.md`, bug catalogue entry 10). They came from the
+  connect on after a replug, with no gap (START-03, START-04).
+- **Audio:** a stream starts with `0x36` and alternate setting 1 alone (START-01), and the early capture read works,
+  with no input dropouts (CAP-02). Playback 1-2 plays on `DECK 1` and 3-4 on `DECK 2`, at the `SOURCE` position `A`
+  (CH-01, CH-02); the FlexFX insert's return, 7-8, reaches `Record In` at 0.0 dB (CH-05, the return only).
+- **The panel:** the headphone jacks on the front are labelled `HEADPHONES` (PANEL-01), and each channel fader's
+  reverse switch `REVERSE` (PANEL-02).
+- **MIDI:** every control sends on channel 1, with the number in Rane's Sixty-Two owner's manual, pp. 30-31 (MIDI-01):
+  crossfader CC 0, faders CC 83 and 84, `DECK 1`'s `HIGH` CC 101, `CUE` notes 69 and 70, `DECK 1`'s `FLEXFX` note 68,
+  `USB INSERT` note 31, and the input selectors CC 116 and 117: 1 on `A`, 2 and 3 on `PH / CD`, 4 on `B`. The state dump
+  is 10 reports within 38 ms, with the BPM sysex (MIDI-05). The mixer sends beat clock, an `F8` every 24.5 ms median,
+  all the time (MIDI-09, in part). No running status in 6 373 messages (MIDI-04). A request through CoreMIDI is answered
+  in 15.5 ms median (LAT-03).
+- **The Mac:** the MIDI driver works from inside MIDIServer's sandbox (SYS-01), and its device keeps its unique ID
+  across a replug (SYS-02). The mixer comes back after an unplug, idle in 4.3 s and while streaming (SYS-05); at 2 of 3
+  connects the first open was refused and the second worked. macOS 26.7.1 hosts the driver in a process of its own
+  (SYS-09). Both slices of `SixtyTwoApi` open, give the port status and bring the state dump (API-02, API-03, in part).
+
+Not settled by #12: the loopback, and so glitches and latency, because the channel's fader was down when the tone played
+(CH-06, START-02, LAT-01); what each record pair carries, as no source was playing (CH-03, CH-04); playback 5-6, as
+the `USB AUX` section's `LEVEL` was at 0 (CH-05); sleep (SYS-04); port B; and Serato DJ Pro 2.5.5.
 
 ## The platform is the SL 4's
 
@@ -284,9 +315,11 @@ channel on the position that plays 1-2.
 - **On a Sixty-Four, checked** [measured: #8, "Measured so far"]: the playback pairs, port A's positions, the
   record pairs, and that the input selectors' CCs, 116–119, run from the left; the second fader from the left is
   CC 84, as that order has it.
-- **Still open** (CH-01 to CH-03, MIDI-01): the other three models (#11's Sixty-Eight played through its analogue
-  channels, without the kit's per-channel check); on the Sixty-Four, port B's positions, and the order of the EQ and
-  filter CCs beyond the leftmost channel's.
+- **On a Sixty-Two, checked** [measured: #12, "Measured so far"]: playback 1-2 and 3-4, at port A's positions, and that
+  the faders' and input selectors' CCs run from the left.
+- **Still open** (CH-01 to CH-03, MIDI-01): the Sixty-One and Sixty-Eight (#11's Sixty-Eight played through its
+  analogue channels, without the kit's per-channel check); on the Sixty-Two, port B's positions and the record
+  pairs; on the Sixty-Four, port B's positions, and the order of the EQ and filter CCs beyond the leftmost channel's.
 
 ### Endpoint names are not panel names
 

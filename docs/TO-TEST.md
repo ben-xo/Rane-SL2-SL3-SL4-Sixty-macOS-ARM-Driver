@@ -38,9 +38,13 @@ tested").
 
 ### Sixty-Two
 
-- The driver, with the whole test kit (`Test-Kit.command`).
+- The loopback, with the leftmost channel's fader up, and the glitch and latency tests that use it (CH-06, START-02, LAT-01; the kit's `loop.setup` and the steps after it).
+- A source playing in each channel: what each record pair carries, and its level (CH-03, CH-04, FMT-02; the kit's `in.channels`, `in.settings` and `in.clip`).
+- Playback 5-6 on the `USB AUX` section with its `LEVEL` up, and the USB insert's send with a channel on the FlexFX bus (CH-05; the kit's `out.aux_insert`).
+- Sleep and wake (SYS-04; the kit's `phys.sleep`), the `USB B` jack (PORT-01; `phys.ports`), and the kit's optional steps.
+- Serato DJ Pro 2.5.5 (the kit's Serato steps).
 - The Sixty-Two Z looks like a Sixty-Two to the Mac: its product ID, product string and firmware (USB-04).
-- The Api framework with the mixer attached: `driver_timer`, `get_usb_port_status` and the MIDI calls (API-02, API-03; the kit's `midi.api`, `sixtyapitest 62`).
+- The Api framework with the mixer attached: `driver_timer`, `send_hidimsg` and the note and CC sends (API-02, API-03; `sixtyapitest 62`).
 
 ### Sixty-Four
 
