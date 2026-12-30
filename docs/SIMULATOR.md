@@ -127,8 +127,8 @@ names, device names, USB ports, Rane's last firmware), and one data file, **`too
   its positions as printed (which USB position plays which USB pair, from which port), `LEVEL`, the EQ,
   `FILTER`, `CUE`, `FLEXFX`, the crossfader, the main and headphone levels, the mic's on button, the FlexFX
   section's USB insert and on buttons, `SHIFT`, the USB jacks; `<USB>` stands for Rane's printed USB symbol (no
-  selector prints the word USB). A label no drawing shows, and that the kit asks a tester to read (the front panels: the headphone jacks but the Sixty-Four's, the Sixty-Two's
-  fader REVERSE, the Sixty-Eight's FlexFX mix level) is `?`, with the manual's own name for it and the
+  selector prints the word USB). A label no drawing shows, and that the kit asks a tester to read (the front panels: the Sixty-One's and Sixty-Eight's headphone jacks, the
+  Sixty-Eight's FlexFX mix level) is `?`, with the manual's own name for it and the
   `docs/OPEN-QUESTIONS.md` PANEL question that asks a tester to read it. Beside the labels, the panel's
   procedures: what a step asks of the tester on each model, built from the labels (the record source menu, the
   USB insert, turning the mic off), or why the model has no such step. The Sixty-Two Z uses the Sixty-Two's
@@ -142,7 +142,7 @@ carries `read`, `inferred`, `unknown` or `measured`, and its page):
 |---|---|
 | `read` | From Rane's or Serato's binaries, descriptors or firmware: not yet seen on a mixer |
 | `inferred` | Reasoned from what was read, or taken from the SL 4: **a guess** until a mixer shows it |
-| `measured` | Seen on a mixer: its `what` names the test configuration. A fact or a control that several models share keeps its older tag while one model has shown it, and its `what` says what each measured model showed (a Sixty-Four, #8; a Sixty-Two, #12); so far only two facts of the Sixty-Four's alone carry this tag: its beat clock, and its headphone jacks' label |
+| `measured` | Seen on a mixer: its `what` names the test configuration. A fact or a control that several models share keeps its older tag while one model has shown it, and its `what` says what each measured model showed (a Sixty-Four, #8; a Sixty-Two, #12); so far these carry this tag: the Sixty-Four's beat clock and its headphone jacks' label, and the Sixty-Two's headphone jacks' and fader REVERSE labels |
 | `sim` | **The simulator's own stand-in**, not a claim about the mixer: an obviously fake value (the build stamp, the handshake's nibbles, the `0x37` answer) or a choice that makes the simulation usable (the tones, the loopback's extra delay) |
 
 `sixtysim facts` lists them by tag, and the driver's log lists the guesses and stand-ins each time the simulator

@@ -187,10 +187,8 @@
           "channel{n}.flexfx": { "label": "FLEXFX", "kind": "button", "tag": "read", "page": "pp. 10, 18" },
           "channel{n}.cue": { "label": ["CUE / DECK 1", "CUE / DECK 2"], "kind": "button", "tag": "read", "page": "pp. 10, 23", "what": "SHIFT and this CUE open the channel's options menu" },
           "channel{n}.meter": { "label": "", "kind": "meter", "tag": "read", "page": "pp. 10, 14", "what": "a column of lamps, the top one red; there is no separate clip lamp" },
-          "channel{n}.reverse": { "label": "?", "guess": "REVERSE", "kind": "switch", "at": "front", "tag": "unknown", "page": "pp. 14, 35", "ids": ["PANEL-02"],
-            "desc_en": ["the switch on the front that reverses the left channel's fader", "the switch on the front that reverses the right channel's fader"],
-            "desc_es": ["el interruptor del frente que invierte el fader del canal de la izquierda", "el interruptor del frente que invierte el fader del canal de la derecha"],
-            "what": "the manual puts a REVERSE and a CONTOUR control for each fader on the front panel, and draws only the top; its MIDI table calls them Deck 1 Reverse and Deck 2 Reverse. A tester read REVERSE on both [measured: #12]; the kit still asks" },
+          "channel{n}.reverse": { "label": "REVERSE", "kind": "switch", "at": "front", "tag": "measured", "page": "pp. 14, 35", "ids": ["PANEL-02"],
+            "what": "the manual puts a REVERSE and a CONTOUR control for each fader on the front panel, and draws only the top; its MIDI table calls them Deck 1 Reverse and Deck 2 Reverse. Read off a Sixty-Two by the tester of #12, on both" },
           "xfader": { "label": "", "kind": "crossfader", "tag": "read", "page": "p. 10", "what": "bottom centre, nothing printed on or beside it" },
           "main.level": { "label": "MAIN", "kind": "knob", "section": "MIX", "tag": "read", "page": "p. 10" },
           "phones.level": { "label": "LEVEL", "kind": "knob", "section": "PHONES", "tag": "read", "page": "p. 10" },
@@ -205,9 +203,8 @@
           "aux.cue": { "label": "CUE / USB AUX", "kind": "button", "tag": "read", "page": "p. 10" },
           "rear.usb_a": { "label": "USB A", "kind": "jack", "at": "rear", "tag": "read", "page": "p. 11" },
           "rear.usb_b": { "label": "USB B", "kind": "jack", "at": "rear", "tag": "read", "page": "p. 11", "what": "the outer port, by the power inlet" },
-          "front.phones_jacks": { "label": "?", "guess": "PHONES", "kind": "jacks", "at": "front", "tag": "unknown", "page": "pp. 11, 14", "ids": ["PANEL-01"],
-            "desc_en": "the headphone jacks on the front", "desc_es": "los conectores de auriculares del frente",
-            "what": "a tester read HEADPHONES [measured: #12]; the kit still asks" }
+          "front.phones_jacks": { "label": "HEADPHONES", "kind": "jacks", "at": "front", "tag": "measured", "page": "pp. 11, 14", "ids": ["PANEL-01"],
+            "what": "no drawing shows the front; read off a Sixty-Two by the tester of #12" }
         },
         "procedures": {
           "record_source": { "en": "hold {shift} (on older Sixty-Twos it may be labelled Delete, says the manual) and press {ch.cue}; on the display, push {fx.beat} up or down to the other record source and press {q:fx.beat} in to keep it; then press {q:shift} to leave the menu",

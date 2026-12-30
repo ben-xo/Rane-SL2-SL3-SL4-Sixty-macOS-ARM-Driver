@@ -65,12 +65,13 @@ def text_ids():
     return re.findall(r"^\s*KT_([A-Z_]+),", block, re.M)
 
 
-def bits(box, models, where):
-    """A models field: "all", or a list of the box's model keys, as the bit set."""
+def bits(box, models, where, none_left=False):
+    """A models field: "all", or a list of the box's model keys, as the bit set. none_left: a question's may be empty, once
+    every model it is about has answered it."""
     keys = [m["key"] for m in box["models"]]
     if models == "all":
         return (1 << len(keys)) - 1
-    if not isinstance(models, list) or not models:
+    if not isinstance(models, list) or not (models or none_left):
         err(where, f"models must be \"all\" or a list of {keys}")
         return 0
     b = 0
@@ -108,7 +109,7 @@ def gen_box(box, n):
             err(where, f"{qid}: kind {kind}")
         if kind in ("u", "n") and not reason:
             err(where, f"{qid}: an unsafe or none question needs its reason")
-        rows.append(f"    {{ {c_str(qid)}, '{kind}', {bits(box, mods, f'{where} {qid}')}, {c_str(reason)} }},")
+        rows.append(f"    {{ {c_str(qid)}, '{kind}', {bits(box, mods, f'{where} {qid}', none_left=True)}, {c_str(reason)} }},")
     out.append(f"static const KitQuestion kBox_{name}_questions[] = {{\n" + "\n".join(rows) + "\n};")
     # The steps.
     rows, last_phase, seen = [], 0, set()

@@ -164,8 +164,11 @@ static NSString *control(const KitModelName *m, NSString *id, int ch, BOOL es) {
         if (!strncmp(l->section, "<USB> ", 6)) [s appendFormat:es ? @" en la sección con %@" : @" in the section headed by %@", quoted(l->section, es)];
         else [s appendFormat:es ? @" en %@" : @" in %@", quoted(l->section, es)];
     }
+    /* Not on the top panel, where a tester looks first. */
+    BOOL front = !strcmp(l->at, "front");
+    if (front) [s appendString:es ? @" en el frente" : @" on the front"];
     if (ch) {
-        if (names_channel(m, ch, l)) [s appendFormat:es ? @" (del %@)" : @" (for %@)", [kit_place(m, ch, es) substringFromIndex:es ? 3 : 0]];
+        if (front || names_channel(m, ch, l)) [s appendFormat:es ? @" (del %@)" : @" (for %@)", [kit_place(m, ch, es) substringFromIndex:es ? 3 : 0]];
         else [s appendString:of];
     }
     return s;

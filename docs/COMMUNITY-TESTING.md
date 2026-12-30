@@ -399,7 +399,7 @@ we're prepared to risk.
   2. **At the mixer:** first the loopback's set-up (the leftmost channel's selector on the position that
      plays USB 1-2 from this Mac, its fader up, to the record bus: no cable), and straight after it the
      measurements that need it, automatic (levels, stale audio, a 30 s glitch test, latency: 75 s in #8), then setting the channel back; then reading off the mixer the labels no drawing of Rane's shows
-     (the front panel's: `docs/OPEN-QUESTIONS.md`, PANEL; none is left on the Sixty-Four), the controls, the output pairs' tones, the USB aux
+     (the front panel's: `docs/OPEN-QUESTIONS.md`, PANEL; none is left on the Sixty-Two and Sixty-Four), the controls, the output pairs' tones, the USB aux
      and the FlexFX bus's USB insert, a source into each channel, the channel's settings, a channel at its
      loudest.
   3. **The physical steps:** unplug and replug, idle and while streaming (and on the Sixty-Four once more

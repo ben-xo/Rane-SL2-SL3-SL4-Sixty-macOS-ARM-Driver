@@ -243,8 +243,8 @@
     ["CH-04", "g", "all", null],
     ["CH-05", "g", "all", null],
     ["CH-06", "g", "all", null],
-    ["PANEL-01", "g", ["sixty-one", "sixty-two", "sixty-two-z", "sixty-eight"], null],
-    ["PANEL-02", "g", ["sixty-two", "sixty-two-z"], null],
+    ["PANEL-01", "g", ["sixty-one", "sixty-eight"], null],
+    ["PANEL-02", "g", [], null],
     ["PANEL-03", "g", ["sixty-eight"], null],
     ["START-01", "a", "all", null],
     ["START-02", "a", "all", null],
@@ -689,8 +689,6 @@
       "ids": "PANEL-01,PANEL-02,PANEL-03",
       "models": [
         "sixty-one",
-        "sixty-two",
-        "sixty-two-z",
         "sixty-eight"
       ],
       "run": "step_panel_labels",

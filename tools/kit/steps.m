@@ -1110,7 +1110,7 @@ static void step_controls(KitRun *k) {
 
 /* The labels the kit names that no drawing of Rane's shows (the front panels: docs/OPEN-QUESTIONS.md, PANEL): the
    prompts give each as the manual names it, "(labelled 'PHONES'?)", and here the tester reads each off the mixer.
-   Not on the Sixty-Four, whose only one a tester has read [measured: #8]. */
+   Not on the Sixty-Four and Sixty-Two, whose labels testers have read [measured: #8, #12]. */
 static void step_panel_labels(KitRun *k) {
     NSMutableDictionary<NSString *, NSMutableDictionary *> *byQ = [NSMutableDictionary dictionary];
     for (NSDictionary *u in kit_unconfirmed(k.model)) {
