@@ -14,7 +14,7 @@
 #      runs its rate-dependent tests at each of the box's rates itself), and the extra checks below.
 #   3. The release package: built by make package unless --package names one, installed, and checked
 #      (pkgutil's version, the driver's "(release)" log line, every installed file against the payload).
-#      Then the round-trip latency, and hwtest with the loopback and the steps at the box last, prompted inline.
+#      Then the round-trip latency, the setup checked again before it, and hwtest with the loopback and the steps at the box last, prompted inline.
 #      The sections but debug test this package. Where debug isn't chosen, it is built first, and installed only if
 #      what is installed differs: if not, no administrator approval is needed. A run that installs the debug build
 #      always ends with the package installed.
@@ -46,7 +46,7 @@ PANEL=./$PANEL_NAME                          # the status tool (make panel): "Dr
 # ============================================================================================================
 # The device: everything here is particular to the Sixty-series mixers, with its facts in tools/device.sh. The rest
 # of this file is the same in the SL 2, SL 3, SL 4 and Sixty-series drivers.
-TOOLS="plugin panel dump apitest latency flash"   # make targets built first, before the pre-checks: hwtest
+TOOLS="plugin panel dump apitest latency flash kit"   # make targets built first, before the pre-checks: hwtest
                                              # --check-setup needs them (plugin: the driver it checks first;
                                              # dump: its live reads; flash: its read-only firmware checks)
 # The loopback's setup, for the prologue and validate-together's opening: no cable ("": the loop is inside the mixer), so
@@ -322,11 +322,12 @@ package_step() {
     PKG=${PACKAGE:-$ROOT/build/$PKG_FILE}
     [ -n "$PACKAGE" ] || step "package built" mk package || PKG=""
 }
-# The round trip at one IO buffer: every click found, the mean shown beside the one measured before at the rate in
-# use (RTLAT_REF).
+# The round trip at one IO buffer: the loopback's setup checked first (hwtest.sh --check-setup, which asks for what it
+# needs and waits), then every click found, the mean shown beside the one measured before at the rate in use (RTLAT_REF).
 # shellcheck disable=SC2329  # called by name, through step()
 check_rtlat() {
     local out rate ref
+    tools/hwtest.sh --check-setup; [ $? != 1 ] || return 1   # its last line says what is still wrong
     rate=$(panel_field 'Sample Rate' | grep -oE '^[0-9]+')
     # shellcheck disable=SC2086  # RTLAT_REF: "<rate>:<ms>" pairs, one a line
     ref=$(printf '%s\n' $RTLAT_REF | sed -n "s/^${rate:-none}://p")

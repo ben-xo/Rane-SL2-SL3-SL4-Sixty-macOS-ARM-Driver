@@ -20,7 +20,10 @@
 #   STANDIN_NOTHRU=1        the status shows no thru
 #   STANDIN_USB_STUCK=1     the last deck stays on thru when the status tool's usb is asked
 #   STANDIN_PEAKS_LOW=1     the status tool's stream hears nothing back
-#   STANDIN_NOCABLE=1       the meters hear nothing back on the loop's input
+#   STANDIN_NOCABLE=1       the loopback cable isn't in, until the person connects it (setup.fix)
+#   STANDIN_SETUP=<list>    the device block has a setup_reported of its own, which gives these problems in turn
+#                           ("<what is wrong>|<what to do>", split by ";"), each put right by the person's setup.fix
+#   STANDIN_RATE_MOVED=<w>  the box's rate control moved with no prompt for it, "early" or "late" (standin-box.sh)
 #   STANDIN_STOPS_RC=<n>    stopstress.sh's exit status (0 PASS, 1 FAIL, 2 not run)
 #   STANDIN_SLEEP=1         the person sleeps the Mac (pmset's log shows a sleep and a full wake)
 #   STANDIN_PREVENT_SLEEP=1 something holds PreventSystemSleep
@@ -40,8 +43,12 @@ ok() { if [ "$1" = 0 ]; then echo "PASS  $2"; else echo "FAIL  $2${3:+: $3}"; fi
 # The Sixty-series status tool, as the stand-ins give it: a Sixty-Four (product ID 0x0017, 23) unless STANDIN_USB_PID
 # gives another model's (17 the Sixty-One, 9 the Sixty-Two, 4 the Sixty-Eight), with no thru, its one rate, its channels, and its MIDI settings. Also: STANDIN_SIM=1, the debug
 # build's simulated mixer; STANDIN_UPDATER=1, the mixer in its firmware updater; STANDIN_NOMIDI=1, a model with no MIDI
-# settings; STANDIN_CLK_STUCK=1, Clock Receive can't be changed. State: midi-out, midi-in, clock-send, clock-receive.
-std_init() { echo 1 > "$S/midi-out"; echo 1 > "$S/midi-in"; echo off > "$S/clock-send"; echo off > "$S/clock-receive"; }
+# settings; STANDIN_CLK_STUCK=1, Clock Receive can't be changed; STANDIN_FADER=down, the loopback's fader is down at the
+# start. State: midi-out, midi-in, clock-send, clock-receive, fader (what the kit's --check-loopback prints; empty: up).
+std_init() {
+    if [ "${STANDIN_FADER:-}" = down ]; then echo "The fader is down|Raise the fader." > "$S/fader"; else : > "$S/fader"; fi
+    echo 1 > "$S/midi-out"; echo 1 > "$S/midi-in"; echo off > "$S/clock-send"; echo off > "$S/clock-receive"
+}
 # std_gone: the status tool's status with the mixer gone.
 std_gone() { echo 'No Sixty-series mixer connected.'; }
 # std_status: the status tool's status, connected (std_head and std_tail are the fields every driver's has).
@@ -78,8 +85,8 @@ std_panel() {
         *) return 1 ;;
     esac
 }
-# std_step <step ID>: what the person does for a step at the mixer that isn't the same on every box: none.
-std_step() { return 1; }
+# std_step <step ID>: what the person does for a step at the mixer that isn't the same on every box: the fader, raised.
+std_step() { [ "$1" = setup.fix ] && [ -s "$S/fader" ] && : > "$S/fader"; }
 FW_VER=1.11                         # the firmware the status gives
 # The tests the whole run (the "all" case) SKIPs by design on this device, one a line: no Api framework for the
 # Sixty-Four, no thru, one channel looped, float samples (no pad byte).
@@ -95,12 +102,29 @@ capture pad byte is 0"
 # shellcheck disable=SC2034  # read by the library box_lib makes from this block (tools/standin-box.sh)
 std_facts() { H_NCH_IN=12; H_NCH_OUT=10; USB_PID=23; }
 # std_tools <stand-in checkout> <its latency tools' folder>: sixtydump, hwtest's live read, which answers with the mixer
-# there.
+# there; and sixtykit, whose --check-loopback gives what the mixer reports wrong.
 # shellcheck disable=SC2016  # the stand-in's own script, not expanded here
-std_tools() { sa "$1/sixtydump" '[ "$(cat "$S/usb")" = 1 ] && echo "firmware version 1.11"'; }
+std_tools() {
+    sa "$1/sixtydump" '[ "$(cat "$S/usb")" = 1 ] && echo "firmware version 1.11"'
+    sa "$1/sixtykit" '[ "$*" = --check-loopback ] && cat "$S/fader"'
+}
 # The Sixty's own cases.
 std_cases() {
-    case_ nomidi; case_ clock; case_ updater; case_ sim
+    case_ nomidi; case_ clock; case_ updater; case_ sim; case_ fader
+}
+# fader_asked <output>: what hwtest's setup_reported gives with the loopback out on that output, in the fader case's checkout.
+fader_asked() {
+    env S="$D/fader/state" ROOT="$D/fader/root" LOOP_CH=1 LOOP_IN_CH=11 LOOP_IN=11 LOOP_OUT="$1" \
+        /bin/bash -c "$(sed -n '/^setup_reported() {/,/^}/p' "$ROOT/tools/hwtest.sh" | sed '/^}/q'); setup_reported"
+}
+# fader: the loopback's fader down, as the mixer reports it: asked for before the loopback tests, which then run; and not
+# for a loopback by another route.
+c_fader() {
+    STANDIN_FADER=down hw fader --loopback --no-physical; ends 0; none FAIL; prompts setup.fix 1
+    says "Raise the fader."; says "(found: The fader is down)"
+    # The runs above have no SL_LOOP_OUT (hw), so hwtest's own function is asked, for the loop's outputs 1 and 3.
+    echo "down|Raise it." > "$D/fader/state/fader"
+    ok "$([ "$(fader_asked 1)" = "down|Raise it." ] && [ -z "$(fader_asked 3)" ] && echo 0 || echo 1)" "$CASE: the mixer's settings asked about for the default loopback, and not for another route"
 }
 # nomidi: a model with no MIDI settings: its tests SKIP, saying so.
 c_nomidi() { STANDIN_NOMIDI=1 STANDIN_USB_PID=17 hw nomidi --no-physical; ends 0; is "MIDI channels" SKIP "no MIDI channel setting"; is "beat clock" SKIP "no beat-clock setting"; }
@@ -135,6 +159,12 @@ make_case() {
     grep -q "^DRIVER_PATH=$O/HAL/" "$R/tools/device.sh" || { echo "FAIL  $CASE: device.sh's DRIVER_PATH line not found, so not stood in for"; return 1; }
     mkdir -p "$O/HAL/$DRIVER_BUNDLE/Contents/MacOS" "$O/HAL/${DRIVER_BUNDLE%.driver}.firmware"
     echo "the driver doesn't know: " > "$O/HAL/$DRIVER_BUNDLE/Contents/MacOS/$DRIVER"
+    # STANDIN_SETUP: a setup_reported in hwtest's device block, giving the first problem left in the state's list.
+    if [ -n "${STANDIN_SETUP:-}" ]; then
+        printf '%s\n' "$STANDIN_SETUP" | tr ';' '\n' > "$O/state/setup"
+        awk -v f="$O/state/setup" '/^# =====/ && ++n == 2 { print "setup_reported() { head -1 \"" f "\"; }" } { print }' "$R/tools/hwtest.sh" > "$R/tools/hwtest.new"
+        mv "$R/tools/hwtest.new" "$R/tools/hwtest.sh"
+    fi
     cp "$ROOT/tools/facts.sh" "$ROOT/tools/sections.sh" "$R/tools/"
     [ -f "$ROOT/tools/together.sh" ] && cp "$ROOT/tools/together.sh" "$R/tools/"
     cp "$ROOT/tools/firmware/rane-attached.sh" "$R/tools/firmware/"
@@ -168,15 +198,17 @@ exit 0'
     }
 }
 
-# person <dir>: the stand-in person, in the background, doing each step whose ID hwtest's output gives, once.
+# person <dir>: the stand-in person, in the background, doing each step whose ID hwtest's output gives, once a prompt.
 person() {
-    local O=$1 S=$1/state done_ids=" " id
+    local O=$1 S=$1/state done_ids=" " at id
     while :; do
-        for id in $(grep -oE '; (phys|loop|setup)\.[a-z0-9.]+\)$' "$O/raw.txt" 2>/dev/null | tr -d ';)'); do
-            case $done_ids in *" $id "*) continue ;; esac
-            done_ids="$done_ids$id "
+        for at in $(grep -noE '; (phys|loop|setup)\.[a-z0-9.]+\)$' "$O/raw.txt" 2>/dev/null | tr -d '; )'); do
+            case $done_ids in *" $at "*) continue ;; esac
+            done_ids="$done_ids$at "; id=${at#*:}
             case " ${STANDIN_SKIP:-} " in *" $id "* | *" all "*) continue ;; esac
             sleep 0.5
+            # What every box's setup prompt may ask for: the cable, or the first problem left in STANDIN_SETUP's list.
+            if [ "$id" = setup.fix ]; then touch "$S/cabled"; [ ! -e "$S/setup" ] || sed -i '' 1d "$S/setup"; fi
             std_step "$id" || box_step "$id" || case $id in
                 phys.sleep) [ "${STANDIN_SLEEP:-}" = 1 ] && { touch "$S/slept"; [ -z "$H_LOG_WOKE" ] || drv_log "$H_LOG_WOKE: the box answered, its routing as before"; } ;;
             esac
@@ -222,6 +254,8 @@ is() {
 }
 # says <text>: the run's output has it.
 says() { printf '%s\n' "$OUT" | grep -qF "$1"; ok $? "$CASE: says \"$1\""; }
+# prompts <step ID> <n>: the run printed that step's prompt n times.
+prompts() { local n; n=$(printf '%s\n' "$OUT" | grep -c "; $1)\$"); ok "$([ "$n" = "$2" ] && echo 0 || echo 1)" "$CASE: $1 asked for $2 time$([ "$2" = 1 ] || echo s)" "$n"; }
 # ends <exit status>: the run's exit status, and no shell error in it.
 ends() { [ "$RC" = "$1" ] && clean; ok $? "$CASE: exit $1, no shell error" "exit $RC$(clean || echo "; $(printf '%s\n' "$OUT" | grep -m1 -E 'line [0-9]+: |command not found|unbound variable|syntax error|bad substitution|integer expression expected')")"; }
 # none <RESULT> [<test>...]: a summary, and no test in it with that result but those named.
@@ -254,6 +288,42 @@ case_ release
 c_release() {
     STANDIN_DBG_RC=1 hw release --loopback --no-physical; ends 0; none FAIL
     is "early capture read" SKIP "release build"; is "stops under stress" SKIP; is "fault hook: USB stall" SKIP
+}
+# The setup the loopback tests need (loop_open): asked for only when it's wrong, each problem once, and waited for.
+# setup: two problems from the device block's own setup_reported, put right in turn.
+case_ setup
+c_setup() {
+    STANDIN_SETUP="the fader is down|Raise the fader.;the selector is wrong|Set the selector." hw setup --loopback --no-physical
+    ends 0; none FAIL; prompts setup.fix 2; says ">>> Raise the fader."; says "(found: the selector is wrong)"
+}
+# setupright: nothing wrong: no prompt.
+case_ setupright
+c_setupright() { STANDIN_SETUP="" hw setupright --loopback --no-physical; ends 0; none FAIL; prompts setup.fix 0; }
+# setupnever: nobody puts it right: it goes on after the wait, and the tests say what the loopback does.
+case_ setupnever
+c_setupnever() { STANDIN_SKIP=setup.fix STANDIN_NOCABLE=1 hw setupnever --loopback --no-physical; ends 1; prompts setup.fix 1; is "loopback gain" FAIL "no signal through the loopback"; }
+# cable: the cable connected when it's asked for.
+case_ cable
+c_cable() { STANDIN_NOCABLE=1 hw cable --loopback --no-physical; ends 0; none FAIL; prompts setup.fix 1; is "loopback gain" PASS; }
+# checksetup: --check-setup: put right, exit 0; never put right, exit 1.
+case_ checksetup
+c_checksetup() {
+    STANDIN_NOCABLE=1 hw checksetup --check-setup; ends 0; prompts setup.fix 1; says "the setup is right: "
+    STANDIN_SKIP=setup.fix STANDIN_NOCABLE=1 hw checksetup-never --check-setup; ends 1; prompts setup.fix 1; says "still "
+}
+# The rate control at the box, where the box sets the rate, moved with no prompt for it.
+# ratemoved: before the step, with nobody at the box: a SKIP, not a pass of the change it finds; with somebody, put back,
+# then changed.
+[ "$H_RATE_CONTROL" != box ] || case_ ratemoved
+c_ratemoved() {
+    STANDIN_RATE_MOVED=early STANDIN_SKIP=all hw ratemoved-nobody --loopback; ends 0; is "the rate set at the box followed" SKIP "nobody at the"; prompts phys.rate.flip 0
+    STANDIN_RATE_MOVED=early STANDIN_SLEEP=1 hw ratemoved --loopback; ends 0; prompts phys.rate.back 1; prompts phys.rate.flip 1; is "the rate set at the box followed" PASS
+}
+# rateagain: moved after the step: asked for again before the loopback tests at that rate, which then run.
+[ "$H_RATE_CONTROL" != box ] || case_ rateagain
+c_rateagain() {
+    STANDIN_RATE_MOVED=late STANDIN_SLEEP=1 hw rateagain --loopback; ends 0; none FAIL; prompts phys.rate.again 1
+    ok "$([ "$(printf '%s\n' "$OUT" | sed '/^  == summary/,$d' | grep -c '^PASS  restarts ')" = 2 ] && echo 0 || echo 1)" "$CASE: the restarts tested at both rates"
 }
 # noloop: no loopback: nothing is played through it, and nothing at the box is asked for.
 case_ noloop

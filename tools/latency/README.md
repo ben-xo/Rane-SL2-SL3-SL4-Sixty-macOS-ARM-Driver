@@ -139,7 +139,9 @@ fewest physical steps:
    the model's and a capture stream delivering them all, 48 kHz, each MIDI setting the model has, the input
    safety offset setting, and the early capture read working;
 3. with `ARGS="--loopback"`, which says the loopback is set up (the tests play clicks and a loud tone into
-   it): the loopback's gain (a tone through the mixer, read on the driver's meters: no signal, or a weak one,
+   it): first its set-up, asked for and waited for where it isn't right (what the mixer reports wrong of the
+   channel's fader, selector, crossfader and filter, and the other channels' faders, from `sixtykit --check-loopback`;
+   then the tone's level); then the loopback's gain (a tone through the mixer, read on the driver's meters: no signal, or a weak one,
    fails it; "loopback channels" is SKIP, as the loop is taken as one channel), `restartcheck.sh`, `startcheck` (no stale audio at stream start), a 30 s glitch test (with no 0x37
    heartbeat sent), IO buffer sizes, the level meters, and with a debug build `dptest.sh`, the capture
    packet sizes and the `sixtydbg` fault hooks (a USB stall, errored capture packets). Then, with a debug

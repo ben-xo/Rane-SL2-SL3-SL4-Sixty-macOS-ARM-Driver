@@ -330,7 +330,7 @@ tools/latency/bin/%: tools/latency/%.c tools/latency/common.h tools/latency/run.
 #   make hwtest ARGS="--loopback"   with the loopback set up through the mixer (tools/latency/README.md);
 #                                   add --no-physical to leave out the steps that need someone at the mixer
 #                                   (sleep, unplug and replug)
-hwtest: panel dump apitest latency flash
+hwtest: panel dump apitest latency flash kit
 	tools/hwtest.sh $(ARGS)
 
 # a whole validation pass in one window (tools/validate.sh, the SL drivers' shared script; docs/TEST-DESIGN.md
@@ -340,7 +340,7 @@ hwtest: panel dump apitest latency flash
 # before the long automatic part; the package installed once before. ARGS="--package <pkg>" tests a given package.
 # "--only-<section>" or "--no-<section>" runs a part of it, which then isn't a full validation; "--help" lists the
 # sections.
-validate: panel dump apitest latency
+validate: panel dump apitest latency kit
 	tools/validate.sh $(ARGS)
 
 # several boxes' validation passes at the same time, for the maintainers (docs/MAINTAINING.md, "Box runs"): this

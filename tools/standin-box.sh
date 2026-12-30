@@ -56,8 +56,8 @@ box_lib() {
             H_BOX_RATE_FIELD H_LOG_DISCONNECT_STOP H_LOG_WOKE H_PANEL_STREAM V_SERATO' _ "$r")
     case $facts in "" | "unset: "*) echo "$r: hwtest's device block doesn't set every fact it needs (${facts:-none read})"; return 1 ;; esac
     { printf '%s\n' "$facts"
-      declare -f std_head std_tail played drv_log drv_start drv_stop drv_stream drv_unplug drv_plug vol_get vol_level box_ev drv_alive \
-          drv_debug drv_down
+      declare -f box_step std_head std_tail played drv_log drv_start drv_stop drv_stream drv_unplug drv_plug vol_get vol_level box_ev drv_alive \
+          drv_debug drv_down cabled
       sed -n '/^# =\{20,\}/,/^# =\{20,\}/p' "$r/tools/test-hwtest.sh"; } > "$lib"
 }
 
@@ -79,6 +79,8 @@ box_ev() { :; }
 drv_alive() { :; }
 drv_debug() { [ "${STANDIN_DBG_RC:-0}" = 0 ]; }
 drv_down() { return 1; }
+# cabled: the loopback cable is in: always, unless STANDIN_NOCABLE is set, and then once the person has connected it.
+cabled() { [ "${STANDIN_NOCABLE:-}" != 1 ] || [ -e "$S/cabled" ]; }
 # drv_log <message>: a line in the driver's log, as the system log gives it.
 drv_log() { printf '%s.000000+0000 0x1 Default 0x0 99 0 coreaudiod: [%s:HAL] [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$SUBSYS" "$LOG_TAG" "$1" >> "$S/log"; }
 # played: something was played to the loopback (a latency tool that plays through it ran).
@@ -168,9 +170,10 @@ box_step() {
     local r x
     case $1 in
         phys.replug.*.unplug) drv_unplug ;;
-        phys.replug.*.plug) drv_plug ;;
+        phys.replug.*.plug) drv_plug
+            if [ "${STANDIN_RATE_MOVED:-}" = late ] && [ "$1" = phys.replug.stream.plug ]; then box_step phys.rate.moved; fi ;;
         # The box's rate control to its other rate; the driver follows it.
-        phys.rate.flip) r=""
+        phys.rate.*) r=""
             for x in $H_RATES; do [ "$x" = "$(cat "$S/boxrate")" ] || { r=$x; break; }; done
             echo "$r" > "$S/boxrate"; echo "$r" > "$S/rate"; drv_log "Sample rate changed to $r Hz" ;;
         *) return 1 ;;
@@ -207,17 +210,20 @@ exit 0'
     sa "$B/setrate" 'if [ "${2:-}" = try ]; then echo "switching to $3 Hz refused"
 elif [ -n "${2:-}" ]; then echo "$2" > "$S/rate"; [ "$H_RATE_CONTROL" = host ] && echo "$2" > "$S/boxrate"; true
 else echo "$(cat "$S/rate") Hz"; fi'
+    # STANDIN_RATE_MOVED=<early|late>: the box's rate control moved with no prompt for it, once: after the
+    # loopback tests, or as the box is plugged back in at the end (box_step).
     # sinetest's stream lasts 1 s, whatever it's asked for: what's read of it is logged at its start and stop.
     sa "$B/sinetest" 'played; drv_stream 1 "sinetest ${4:-}"
 echo "RESULT: 0 glitches, 0 level drops"'
     sa "$B/rtlat" 'played; drv_stream 1 rtlat; n=${4:-4}; c=${2:-$H_LOOP_CH}; case $c in *[!0-9]*) c=$H_LOOP_CH ;; esac
 if l=$(vol_level "$c"); then echo "mean 1.0 ms, DVS round trip est. 9.3 ms ($n/$n clicks), peak $l"
 else for _ in $(seq "$n"); do echo "click not found"; done; fi'
+    # cabled: the loop's cable is in (STANDIN_NOCABLE: not, until the person puts it in).
     sa "$B/meters" 'o=${SL_LOOP_OUT:-$H_LOOP_CH}; i=${SL_LOOP_IN:-$H_LOOP_IN}; ins=""; outs=""
-for c in $(seq "$H_NCH_IN"); do if [ "$c" = "$i" ] && [ "${STANDIN_NOCABLE:-}" != 1 ]; then ins="$ins -8.0"; else ins="$ins -90.0"; fi; done
+for c in $(seq "$H_NCH_IN"); do if [ "$c" = "$i" ] && cabled; then ins="$ins -8.0"; else ins="$ins -90.0"; fi; done
 for c in $(seq "$H_NCH_OUT"); do if [ "$c" = "$o" ]; then outs="$outs -8.0"; else outs="$outs -inf"; fi; done
 echo "in$ins dB, out$outs dB"'
-    sa "$B/chancheck" 'played; drv_stream 1 chancheck; i=0; for o in "$2" "$3"; do i=$((i + 1)); l=""; for c in $(seq "$4"); do if [ "$c" = "$o" ]; then l="$l -0.1"; else l="$l -90.0"; fi; done; echo "out $i:$l"; done'
+    sa "$B/chancheck" 'played; drv_stream 1 chancheck; i=0; for o in "$2" "$3"; do i=$((i + 1)); l=""; for c in $(seq "$4"); do if [ "$c" = "$o" ] && cabled; then l="$l -0.1"; else l="$l -90.0"; fi; done; echo "out $i:$l"; done'
     sa "$B/volctl" 'case ${2:-get} in
     get) ;;
     mute) echo 1 > "$S/mute" ;; unmute) echo 0 > "$S/mute" ;;
@@ -238,7 +244,7 @@ for _ in $(seq 300); do sleep 0.1; done; box_ev end memload'
     sa "$R/tools/latency/driver-host.sh" 'echo 4242'
     sa "$R/tools/latency/restartcheck.sh" 'drv_stream 1 restartcheck; echo "${SL_LOOP_OUT:-unset} ${SL_LOOP_IN:-unset}" > "$S/loopenv"; echo PASS'
     sa "$R/tools/latency/ratechange-thru.sh" 'drv_stream 1 ratechange-thru; echo "thru never seen during the change; thru again 1 s after"; echo PASS'
-    sa "$R/tools/latency/stopstress.sh" 'drv_stream 1 stopstress; case ${STANDIN_STOPS_RC:-0} in
+    sa "$R/tools/latency/stopstress.sh" 'drv_stream 1 stopstress; [ "${STANDIN_RATE_MOVED:-}" != early ] || box_step phys.rate.moved; case ${STANDIN_STOPS_RC:-0} in
     0) echo "50 streams, each stopped after a 20 ms stall; driver host pid 4242 kept"; echo PASS ;;
     2) echo "not run: a release build"; exit 2 ;;
     *) echo "the driver host process restarted (pid 4242 -> 4243) during 50 stalled streams"; echo FAIL; exit 1 ;;

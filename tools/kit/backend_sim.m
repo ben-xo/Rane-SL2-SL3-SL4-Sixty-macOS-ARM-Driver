@@ -102,7 +102,8 @@
         _attached = ![_answers[@"sim.usb"] isEqual:@"late"];
         _noDriver = [_answers[@"sim.driver_device"] isEqual:@"never"];
         _noDump = [_answers[@"sim.dump"] isEqual:@"never"];
-        _cc = [NSMutableDictionary dictionary];
+        /* The answer sim.at: {control: value}: where the controls stand at the start, over the facts' defaults. */
+        _cc = [_answers[@"sim.at"] isKindOfClass:[NSDictionary class]] ? [_answers[@"sim.at"] mutableCopy] : [NSMutableDictionary dictionary];
         _forgets = [_answers[@"sim.forgets"] isKindOfClass:[NSArray class]] ? _answers[@"sim.forgets"] : @[];
         _toneLost = [_answers[@"sim.tone"] isEqual:@"lost"];
         _noSource = [_answers[@"sim.source"] isEqual:@"none"];

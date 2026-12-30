@@ -1271,6 +1271,26 @@ def check_settings():
                   and {"in.channel1.again", "in.set.base.again", "in.clip.again"} <= set(k_) and "in.set.fader" not in k_,
                   f"{tag} with no source each input step asks once more, then answers nothing (CH-03 {r_['CH-03']['parts']}, CH-04 {r_['CH-04']['parts']}, "
                   f"FMT-02 {r_['FMT-02']['parts']})")
+    # What hwtest asks for (sixtykit --check-loopback): the first setting that is wrong, one line, or nothing.
+    def loopback(model, at, **answers):
+        with tempfile.TemporaryDirectory() as tmp:
+            ans = pathlib.Path(tmp) / "a.json"
+            ans.write_text(json.dumps({"sim.at": at, **answers}))
+            r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--check-loopback"], capture_output=True, text=True, timeout=60, cwd=tmp)
+            return (r.returncode, r.stdout, [p.name for p in pathlib.Path(tmp).iterdir()])
+    for model in ("sixty-one", "sixty-two", "sixty-four", "sixty-eight"):
+        right = {"input1": 1, "fader1": 127, "xfader": 64, "filter1": 64, "fader2": 0, "fader3": 0, "fader4": 0}
+        got = loopback(model, right)
+        check(got == (0, "", ["a.json"]), f"{model}: --check-loopback: all right: nothing printed, no file written (got {got})")
+        for name, v, says in ((("fader1", 0, "is down"), ("fader2", 90, "is up"), ("filter1", 0, "FILTER"))
+                              + ((("input1", 2, "isn't on the position"),) if model in ("sixty-two", "sixty-four") else ())
+                              + ((("xfader", 0, "rossfader"),) if model in ("sixty-one", "sixty-two") else ())):
+            code, out, _ = loopback(model, {**right, name: v})
+            what, bar, do = out.strip().partition("|")
+            check(code == 0 and out.count("\n") == 1 and out.count("|") == 1 and says in what and do.endswith(".") and "{" not in out,
+                  f"{model}: --check-loopback, {name} at {v}: {out.strip()}")
+        got = loopback(model, {**right, "fader1": 0}, **{"sim.dump": "never"})
+        check(got[:2] == (0, ""), f"{model}: --check-loopback, the mixer doesn't answer: nothing printed (got {got[:2]})")
     # x to the fader: the tone is tried all the same, and the set-up isn't asked about again.
     _, keys, recs = run("sixty-two", {"sim.forgets": ["fader1"], "loop.setup.fader1.up": "x"})
     check(under(keys, "loop.setup") == ["loop.setup", "loop.setup.fader1.up"] and recs["CH-06"]["status"] == "failed",

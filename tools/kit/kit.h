@@ -337,6 +337,10 @@ NSString *kit_read_line(double limit, BOOL *late);
 /* Says that nobody answered within limit seconds, and that the run goes on as if x had been typed. */
 void kit_say_no_answer(double limit);
 
+/* The first setting the loopback needs that the mixer reports wrong, "<what is wrong>|<what to do>"; nil: none (steps.m). */
+@class KitRun;
+NSString *kit_loopback_wrong(KitRun *k);
+
 /* ---- A run the tester ends early ---- */
 
 /* From now on Ctrl-C (SIGINT), the window closed (SIGHUP) and SIGTERM end the run early instead of the process: the step under
@@ -416,6 +420,7 @@ void kit_stop_with_kit(NSTask *t);
 /* Is the mixer here, alone and running its firmware, in the USB registry? nil if so, else what isn't, in the
    tester's language. Nothing is sent: the driver is a separate question (driverDevice:). */
 - (NSString *)usbProblem;
+- (void)startListening;   /* to the mixer's reports, which reportsFrom:to: gives */
 - (BOOL)statusNow:(RaneStatusPacket *)st;
 
 /* A box's own panel (the backend's panelRun:), read only: status, stream, watch and --version, and nothing else (a

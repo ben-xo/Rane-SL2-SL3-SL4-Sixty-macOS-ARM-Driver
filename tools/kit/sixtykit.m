@@ -36,7 +36,8 @@ static void help(FILE *f) {
         "\n"
         "usage: sixtykit [--out DIR] [--level DBFS] [--fresh] [--leave-out FILE]\n"
         "       sixtykit --simulate MODEL [--answers FILE] [--out DIR] [--fresh] [--leave-out FILE]\n"
-        "       sixtykit --plan MODEL | --list-ids | --self-test | --probe | --help | --version\n"
+        "       sixtykit --plan MODEL | --list-ids | --self-test | --probe | --check-loopback |\n"
+        "                --help | --version\n"
         "\n"
         "With a mixer attached, it checks the driver step by step and asks you to do a few things (plug and unplug,\n"
         "move controls, play a source), recording the answers to docs/OPEN-QUESTIONS.md by question ID. It runs\n"
@@ -72,6 +73,8 @@ static void help(FILE *f) {
         "  --list-ids       every question in docs/OPEN-QUESTIONS.md as the kit treats it, with its steps\n"
         "  --self-test      check the safety gate: what the kit may and may not send\n"
         "  --probe          print the driver's audio and MIDI devices (sends nothing to the mixer)\n"
+        "  --check-loopback for hwtest: ask the mixer for its controls' state, and print the first setting the loopback\n"
+        "                   needs that is wrong, with what to do (\"<what is wrong>|<what to do>\"), or nothing\n"
         "\n"
         "Exit status: 0 a run finished (its zip written) or a check passed; 1 a run stopped (no mixer, or one in its\n"
         "firmware updater) or a check failed; 2 bad arguments.\n", SIXTY_VERSION);
@@ -404,6 +407,25 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *variant, 
     return k.stopped || k.noDriver ? 1 : 0;
 }
 
+/* ---- --check-loopback (for hwtest): what the mixer reports of the loopback's set-up ---- */
+
+/* One line, "<what is wrong>|<what to do>", for the first setting the mixer reports wrong; nothing when all are right, when
+   it doesn't say, or with no Sixty-series mixer. It sends only the state request, and writes no file. */
+static int check_loopback(id<KitBackend> be, const KitModelName *m) {
+    uint16_t pid = 0;
+    if (!m && [be driverDevice:&pid]) m = kit_model_for_pid(kit_default_box(), pid);
+    if (!m || strcmp(m->box->key, "sixty")) return 0;
+    KitRun *k = [KitRun new];
+    k.be = be;
+    k.model = m;
+    k.box = m->box;
+    k.sm = sixty_model_for_pid(m->pid);
+    [k startListening];
+    NSString *wrong = kit_loopback_wrong(k);
+    if (wrong) printf("%s\n", wrong.UTF8String);
+    return 0;
+}
+
 int main(int argc, char **argv) {
   @autoreleasepool {
     /* Spanish when UI_LANG is es (the download's Español/Pruebas.command sets it), English otherwise, whatever
@@ -412,7 +434,7 @@ int main(int argc, char **argv) {
     g_kit_es = lang && !strcmp(lang, "es");
     const char *simulate = NULL, *answers = NULL, *out = NULL;
     double level = -30;
-    BOOL fresh = NO;
+    BOOL fresh = NO, checkLoopback = NO;
     uint32_t driverSim = 0;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -443,6 +465,7 @@ int main(int argc, char **argv) {
             if (!end || *end || level < -60 || level > -20) { fprintf(stderr, "sixtykit: --level takes -60 to -20 (dBFS)\n"); return 2; }
         }
         else if (!strcmp(a, "--fresh")) fresh = YES;
+        else if (!strcmp(a, "--check-loopback")) checkLoopback = YES;
         else if (!strcmp(a, "--leave-out") && more) {
             /* The parts of the run a maintainer's validation does itself: one word a line (listening: the loopback cable is
                in; serato). */
@@ -468,6 +491,7 @@ int main(int argc, char **argv) {
             ans = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
             if (![ans isKindOfClass:[NSDictionary class]]) { fprintf(stderr, "sixtykit: %s isn't a JSON object of answers\n", answers); return 2; }
         }
+        if (checkLoopback) return check_loopback(kit_sim_backend(m, ans, driverSim), m);
         printf("sixtykit %s: %s\n", SIXTY_VERSION, kit_subst(kit_text_en(m->box, KT_SIM_HEADER), @{ @"model": @(m->title) }).UTF8String);
         id<KitBackend> be = kit_sim_backend(m, ans, driverSim);
         NSString *dir = out ? @(out) : [[NSFileManager defaultManager] currentDirectoryPath];
@@ -482,6 +506,10 @@ int main(int argc, char **argv) {
 
     /* A real run: say what it is, then find the mixer, asking the tester to connect it if it isn't; if it never comes
        right, the diagnostic is saved instead, to attach to an issue. */
+    if (checkLoopback) {
+        g_kit_es = NO;
+        return check_loopback(kit_real_backend(kit_default_box()), NULL);
+    }
     const KitBox *box = kit_default_box();
     printf("%s\n", kit_text(box, KT_WELCOME).UTF8String);
     id<KitBackend> be = kit_real_backend(box);

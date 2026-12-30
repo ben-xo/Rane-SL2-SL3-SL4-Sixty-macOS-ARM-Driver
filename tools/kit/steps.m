@@ -1027,6 +1027,15 @@ static BOOL setting_wrong(KitRun *k, NSDictionary<NSNumber *, NSNumber *> *v, co
     return analogue_values(k, s->ch, &lo, &hi) && (now < lo || now > hi);
 }
 
+/* Ask the mixer for its state, at time t0, and wait for it to come: up to 1 s, then for the rest of its messages, which
+   come over about 40 ms [measured: #8, #12]. */
+static void ask_state(KitRun *k, double t0) {
+    uint8_t r[KIT_REPORT_LEN];
+    [k hidi:state_request() reply:r];
+    for (int i = 0; i < 20 && !values_in(midi_messages([k reportsFrom:t0 to:INFINITY])).count; i++) [k.be sleep:0.05];
+    [k.be sleep:0.1];
+}
+
 /* Before a step that needs settings the mixer reports: ask the mixer for them, and for each that isn't right, in turn, say
    that one and wait until the mixer reports it right (<step>.<control>.<want>). Nothing is asked when all are right, or
    when the mixer doesn't answer. NO if the tester typed x, or didn't do it in time. asked gets each one asked for, with
@@ -1035,12 +1044,8 @@ static BOOL setting_wrong(KitRun *k, NSDictionary<NSNumber *, NSNumber *> *v, co
 static BOOL settle(KitRun *k, NSString *step, const KitSetting *s, int n, NSMutableArray *asked) {
     if (k.replayMixer) return YES;
     double t0 = [k.be now];
-    uint8_t r[KIT_REPORT_LEN];
-    [k hidi:state_request() reply:r];
+    ask_state(k, t0);
     NSDictionary *(^values)(void) = ^NSDictionary * { return values_in(midi_messages([k reportsFrom:t0 to:INFINITY])); };
-    /* The dump's messages come over about 40 ms [measured: #8, #12]. */
-    for (int i = 0; i < 20 && !values().count; i++) [k.be sleep:0.05];
-    [k.be sleep:0.1];
     /* Each is asked for twice at most, should a control be moved away again. */
     for (int round = 0; round < 2 * n; round++) {
         NSDictionary *v = values();
@@ -1559,19 +1564,44 @@ static void step_clip(KitRun *k) {
  * 5. The loopback through the mixer
  * ============================================================================ */
 
-static void step_loop_setup(KitRun *k) {
-    int lo = loop_out(k), li = loop_in(k), nch = channels(k), nneed = 0;
-    BOOL driven = NO, settled = YES;
-    /* What the tone needs of what the mixer reports: the channel's selector and fader; the crossfader away from the end that
-       cuts the channel, where no switch takes it out of the channel's path (the Sixty-One and Sixty-Two); the filter away
-       from its ends; and no other channel in the mix. */
-    KitSetting need[8];
+/* What the loopback's tone needs of what the mixer reports: the channel's selector and fader; the crossfader away from the
+   end that cuts the channel, where no switch takes it out of the channel's path (the Sixty-One and Sixty-Two); the filter
+   away from its ends; and no other channel in the mix. How many. */
+#define KIT_LOOP_NEEDS 8
+static int loop_needs(KitRun *k, KitSetting need[KIT_LOOP_NEEDS]) {
+    int nneed = 0, nch = channels(k);
     need[nneed++] = (KitSetting)SOURCE_USB(1);
     need[nneed++] = (KitSetting)FADER_UP(1);
     if (!kit_has_control(k.model, @"channel1.xfader_assign"))
         need[nneed++] = (KitSetting){ @"xfader", 1, "middle", "Move {xfader} to the middle.", "Pon {xfader} en el centro.", 0 };
     need[nneed++] = (KitSetting){ @"filter1", 1, "middle", "Centre {ch.filter}.", "Centra {ch.filter}.", 0 };
     for (int c = 2; c <= nch; c++) need[nneed++] = (KitSetting)FADER_DOWN(c);
+    return nneed;
+}
+
+/* For hwtest (sixtykit --check-loopback): the first of them the mixer reports wrong, "<what is wrong>|<what to do>", in
+   English, as hwtest speaks; nil when all are right, or the mixer doesn't say. Asks nobody. */
+NSString *kit_loopback_wrong(KitRun *k) {
+    KitSetting need[KIT_LOOP_NEEDS];
+    int n = loop_needs(k, need);
+    double t0 = [k.be now];
+    ask_state(k, t0);
+    NSDictionary *v = values_in(midi_messages([k reportsFrom:t0 to:INFINITY]));
+    for (int i = 0; i < n; i++) {
+        if (!setting_wrong(k, v, &need[i])) continue;
+        NSString *what = !strcmp(need[i].want, "up") ? @"{ch.fader} is down" : !strcmp(need[i].want, "down") ? @"{ch.fader} is up"
+                       : !strcmp(need[i].want, "usb") ? @"{ch.source} isn't on {ch.source.usb}"
+                       : [need[i].ctl isEqual:@"xfader"] ? @"{xfader} is at one end" : @"{ch.filter} is at one end";
+        return [NSString stringWithFormat:@"%@|%@", te(k, need[i].ch, what), te(k, need[i].ch, @(need[i].en))];
+    }
+    return nil;
+}
+
+static void step_loop_setup(KitRun *k) {
+    int lo = loop_out(k), li = loop_in(k);
+    BOOL driven = NO, settled = YES;
+    KitSetting need[KIT_LOOP_NEEDS];
+    int nneed = loop_needs(k, need);
     NSMutableArray *asked = [NSMutableArray array];
     for (int attempt = 0; attempt < 2; attempt++) {
         /* Against the driver's simulator the kit opens the loopback itself, and there is no one to ask to check it. */

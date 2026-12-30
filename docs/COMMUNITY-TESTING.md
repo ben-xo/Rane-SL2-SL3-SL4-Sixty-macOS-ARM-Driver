@@ -527,7 +527,8 @@ and the endpoints' own descriptors (USB-01).
   control ("gain", "clip", "input selector", "FX on", "monitors") appears. It also runs the Sixty-Four with its beat
   clock going and no state dump, where each check that waits for an answer must fail.
 - `sixtykit --list-ids [BOX]` gives each question and the steps that answer it; `--self-test` checks the safety
-  gate.
+  gate; `--check-loopback`, for `make hwtest`, asks the mixer for its controls' state and prints the first setting the
+  loopback needs that is wrong, with what to do, or nothing.
 - **The kit's tables.** The kit's engine is the one for every Rane box (Ben, 2026-12-23), the SL 2's, SL 3's and
   SL 4's as well as the Sixty-series': each box is a table, `tools/kit/boxes/<box>.json`, which
   `tools/kit/gen-boxes.py` makes a C header at build time (its docstring gives the layout). A table has the box's
