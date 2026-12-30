@@ -9,6 +9,8 @@
 #include <sys/stat.h>
 
 #include <SystemConfiguration/SystemConfiguration.h>
+#include <pthread.h>
+#include <signal.h>
 #include <unistd.h>
 
 BOOL g_kit_es;
@@ -359,6 +361,63 @@ NSTask *kit_start_program(NSString *path, NSArray<NSString *> *args, NSFileHandl
     /* No file for its output (one that couldn't be opened): not started, as when it can't be launched. */
     if (!out) return nil;
     return kit_launch(path, args, nil, out, NULL);
+}
+
+/* ============================================================================
+ * A run the tester ends early
+ * ============================================================================ */
+
+NSString *const KitStopped = @"KitStopped";
+/* The signal that asked for the run to end, 0 for none: taken by kit_check_stop. */
+static volatile sig_atomic_t g_stop_signal, g_stop_taken;
+static pthread_t g_run_thread;   /* the run's own thread, the main one */
+static BOOL g_in_step;   /* a step is running, inside kit_run_all's @try */
+/* The background programs' process IDs, for the signal handler, which can't use an NSTask. */
+static volatile pid_t g_background[8];
+
+static void stop_background(void) {
+    for (size_t i = 0; i < sizeof g_background / sizeof g_background[0]; i++) if (g_background[i] > 0) kill(g_background[i], SIGTERM);
+}
+/* A second Ctrl-C ends the kit at once. A closed window sends SIGHUP more than once (its shell passes it on), so that and
+   SIGTERM never do. */
+static void on_stop(int sig) {
+    /* A signal may come to any thread: hand it to the run's own, whose read or sleep it must end. */
+    if (!pthread_main_np()) {
+        pthread_kill(g_run_thread, sig);
+        return;
+    }
+    if (sig == SIGINT && (g_stop_signal || g_stop_taken)) {
+        stop_background();
+        _exit(128 + sig);
+    }
+    if (!g_stop_taken) g_stop_signal = sig;
+}
+
+static void on_pipe(int sig) { (void)sig; }
+
+void kit_catch_stop(void) {
+    g_run_thread = pthread_self();
+    /* No SA_RESTART: a read or a sleep under way ends, so the run sees it at once. */
+    struct sigaction a = { .sa_handler = on_stop };
+    sigemptyset(&a.sa_mask);
+    for (size_t i = 0; i < 3; i++) sigaction((int[]){ SIGINT, SIGHUP, SIGTERM }[i], &a, NULL);
+    /* A closed window's terminal takes no more output: that mustn't end the kit before its zip is made. Caught, not ignored:
+       the programs the kit starts would inherit an ignored signal, and the diagnostic's pipelines rely on it. */
+    signal(SIGPIPE, on_pipe);
+}
+
+void kit_check_stop(void) {
+    if (!g_stop_signal || !g_in_step || !pthread_main_np()) return;
+    g_stop_taken = 1;
+    g_stop_signal = 0;
+    @throw [NSException exceptionWithName:KitStopped reason:@"the run was ended early" userInfo:nil];
+}
+
+void kit_stop_with_kit(NSTask *t) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ atexit(stop_background); });
+    for (size_t i = 0; i < sizeof g_background / sizeof g_background[0]; i++)
+        if (!g_background[i]) { g_background[i] = t.processIdentifier; return; }
 }
 
 /* ============================================================================
@@ -1269,8 +1328,31 @@ NSString *kit_run_all(KitRun *k) {
             g_lastWasResult = NO;
             @try {
                 k.step = s;
+                g_in_step = YES;
+                kit_check_stop();
                 s->run(k);
+                g_in_step = NO;
             } @catch (NSException *e) {
+                g_in_step = NO;
+                /* The tester ended the run: this step is left undone, for a run carried on later, and only the closing steps
+                   that need no mixer are still to run, as after a safety stop. */
+                if ([e.name isEqual:KitStopped]) {
+                    [k.be audioStop];
+                    [k sayEn:@"\nEnding the run: the kit saves what it has found, with the diagnostic and the driver's log, in a zip to attach to your report. It can "
+                              "take up to about 2 minutes. Press Ctrl-C again to end it now, without the zip."
+                          es:@"\nTerminando la prueba: el kit guarda lo encontrado, con el diagnóstico y el registro del driver, en un zip para adjuntar a tu "
+                              "informe. Puede tardar hasta unos 2 minutos. Pulsa Ctrl-C otra vez para terminar ya, sin el zip."];
+                    [k resultLine:@"SKIP" text:kit_l(@"the run was ended here", @"la prueba se ha terminado aquí")];
+                    k.stopped = YES;
+                    k.scratch[@"stopped"] = @"the tester ended the run";
+                    k.stepParts = nil;
+                    k.stepChecks = nil;
+                    k.stepCheckNames = nil;
+                    k.step = NULL;
+                    k.forTester = NO;
+                    [k save];
+                    continue;
+                }
                 status = @"failed";
                 for (NSString *qid in [@(s->ids) componentsSeparatedByString:@","])
                     if (qid.length) [k part:qid name:@"error" status:@"failed" value:nil evidence:nil

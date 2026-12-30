@@ -449,6 +449,9 @@ we're prepared to risk.
 - Every step can be skipped ("x": I can't do this), and the skip is recorded. A step that fails or is
   skipped never stops the run. It took 18 minutes on #8's Sixty-Four, the optional steps skipped. A run stopped at any point carries on from
   there when the kit is run again, at the step it stopped in.
+- **Ending early still leaves the zip.** Ctrl-C, or closing the window, ends the step under way undone; the kit then
+  takes the diagnostic and the driver's log and makes the zip, as after a safety stop (below). Ctrl-C once more ends it
+  at once, without the zip. However it ends, the `log stream` it started ends with it.
 - **Every run leaves one file to attach, and its last lines name it** (Ben, 2026-12-07: "simple and foolproof").
   Before the run, with no mixer connected, the kit asks for it and waits (`start.plug`, 300 s); with both of a
   mixer's USB ports or two mixers connected, it asks for one to be unplugged (`start.one`); under the alternate USB

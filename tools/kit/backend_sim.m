@@ -155,6 +155,7 @@
 }
 
 - (void)sleep:(double)s {
+    kit_check_stop();
     if (s < 0) s = 0;
     _t += s;
     [self deliverUntil:_t];
@@ -360,6 +361,7 @@
         double limit = kit_ask_wait(self);
         BOOL late;
         NSString *a = kit_read_line(limit, &late);
+        kit_check_stop();
         if (late) { kit_say_no_answer(limit); [self sleep:limit]; }
         return a.length && ![a.lowercaseString isEqual:@"x"] ? a : nil;
     }
@@ -638,6 +640,10 @@
 
 /* The simulation's driver log is its own, in memory: driverLogSince reads it, so there is nothing to stream. */
 - (void)startDriverLog:(NSString *)path {
+    /* The answer sim.log_stream: s: a program running for s seconds stands in for the log stream, for a check that it stops
+       with the kit. */
+    if (_answers[@"sim.log_stream"])
+        kit_stop_with_kit(kit_start_program(@"/bin/sleep", @[ [_answers[@"sim.log_stream"] description] ], [NSFileHandle fileHandleWithNullDevice]));
     /* The answer sim.drops: n: the mixer's connection drops n times by itself, soon after the run starts. */
     for (int i = 0; i < [_answers[@"sim.drops"] intValue]; i++) [self dropAt:_t + 1 + 2 * i];
 }
@@ -706,7 +712,9 @@
             _port ? 0x01200000 : 0x01100000, n];
 }
 
+/* The answer sim.slow_stop: yes: a Mac that takes 5 s over it, long enough for a second Ctrl-C. */
 - (NSString *)diagnosticNow {
+    if ([_answers[@"sim.slow_stop"] isEqual:@"yes"]) sleep(5);
     return [NSString stringWithFormat:@"Rane Sixty-series diagnostic (SIMULATED)\nsixtydiag_version: 0.0.0\ndriver_installed: yes\n"
             "arch: Apple silicon\nhome: %@\n\n== Run time\n0.00 s\n\n== end\n", NSHomeDirectory()];
 }

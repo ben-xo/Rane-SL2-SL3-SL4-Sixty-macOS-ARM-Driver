@@ -310,7 +310,7 @@ static NSString *date_today(void) {
     return [f stringFromDate:[NSDate date]];
 }
 
-/* Whether the run in folder p stopped early, at a safety stop (its state's scratch says so). */
+/* Whether the run in folder p stopped early, at a safety stop or by the tester (its state's scratch says so). */
 static BOOL stopped_run(NSString *p) {
     NSData *d = [NSData dataWithContentsOfFile:[p stringByAppendingPathComponent:@".kit-state.json"]];
     NSDictionary *s = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
@@ -371,6 +371,7 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *variant, 
     k.config[@"model_variant"] = variant;   /* asked again in each session: this one's answer */
     printf("%s\n", kit_l([NSString stringWithFormat:@"Results: %@%@", k.outDir, resume ? @" (carrying on)" : @""],
                          [NSString stringWithFormat:@"Resultados: %@%@", k.outDir, resume ? @" (continuando)" : @""]).UTF8String);
+    kit_catch_stop();
     NSString *zip = kit_run_all(k);
     if (!zip) {
         printf("\n%s\n", kit_l([NSString stringWithFormat:@"The results zip couldn't be made. Attach the files in %@ to a new issue at "

@@ -230,7 +230,10 @@ static double host_seconds(uint64_t t, uint64_t t0) {
     return (double)(t - t0) * tb.numer / tb.denom / 1e9;
 }
 - (double)now { return host_seconds(mach_absolute_time(), _t0); }
-- (void)sleep:(double)s { if (s > 0) usleep((useconds_t)(s * 1e6)); }
+- (void)sleep:(double)s {
+    if (s > 0) usleep((useconds_t)(s * 1e6));
+    kit_check_stop();
+}
 
 /* ---- The tester ---- */
 
@@ -242,6 +245,7 @@ static double host_seconds(uint64_t t, uint64_t t0) {
         kit_prompt_ask(key, text, kind);
         BOOL late;
         NSString *a = kit_read_line(limit, &late);
+        kit_check_stop();
         if (late) { kit_say_no_answer(limit); return nil; }
         if (!a || [a.lowercaseString isEqual:@"x"]) return nil;
         if (kind == KitAskDo) return @"";
@@ -261,6 +265,7 @@ static double host_seconds(uint64_t t, uint64_t t0) {
         FD_ZERO(&fds);
         FD_SET(STDIN_FILENO, &fds);
         struct timeval tv = { 0, 200000 };
+        kit_check_stop();
         if (select(STDIN_FILENO + 1, &fds, NULL, NULL, &tv) > 0) {
             NSString *l = kit_read_line(0, NULL);
             if (!l || [l.lowercaseString isEqual:@"x"]) return NO;
@@ -783,9 +788,8 @@ static NSString *log_time(NSDate *d) {
 
 - (void)startDriverLog:(NSString *)path {
     if (_logTask) return;
-    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) [[NSData data] writeToFile:path atomically:NO];
-    NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:path];
-    [h seekToEndOfFile];
+    int out = open(path.fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    NSFileHandle *h = out < 0 ? nil : [[NSFileHandle alloc] initWithFileDescriptor:out closeOnDealloc:YES];
     _logTask = kit_start_program(@"/usr/bin/log", @[ @"stream", @"--style", @"compact", @"--predicate",
                                                       [NSString stringWithFormat:@"subsystem == \"%s\"", _box->subsystem] ], h);
     if (!_logTask) return;
@@ -796,8 +800,9 @@ static NSString *log_time(NSDate *d) {
     dispatch_source_set_timer(_logSync, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), 5 * NSEC_PER_SEC, NSEC_PER_SEC);
     dispatch_source_set_event_handler(_logSync, ^{ fsync(fd); (void)h; });
     dispatch_resume(_logSync);
-    /* Stopped with the kit: log stream ends when its output is closed, or at the kit's exit. */
-    atexit_b(^{ [self->_logTask terminate]; fsync(fd); });
+    /* It doesn't end by itself when the kit does. */
+    kit_stop_with_kit(_logTask);
+    atexit_b(^{ fsync(fd); });
 }
 
 - (NSString *)driverLogSince:(double)t {

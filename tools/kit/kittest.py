@@ -131,6 +131,7 @@ import os
 import pathlib
 import re
 import socket
+import signal
 import subprocess
 import sys
 import tempfile
@@ -1217,6 +1218,65 @@ def check_boxes(date):
     check(cmds and cmds <= SL_PANEL_OK, f"tools/kit/steps_box.inc.m runs only the panel's read-only commands ({', '.join(sorted(cmds))})")
 
 
+def check_ended_early():
+    """A run the tester ends early (Ctrl-C, the window closed) still makes its zip, and can be carried on; Ctrl-C twice ends it
+    at once; and the log stream the kit starts never outlives it."""
+    seconds = 100000 + os.getpid()   # the stand-in for the log stream: a sleep nothing else on the Mac runs
+
+    def streaming():
+        return subprocess.run(["/usr/bin/pgrep", "-f", f"^/bin/sleep {seconds}$"], capture_output=True, text=True).stdout.split()
+
+    def start(tmp, answers):
+        ans = pathlib.Path(tmp) / "a.json"
+        ans.write_text(json.dumps({"sim.log_stream": seconds, **answers}))
+        return subprocess.Popen([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True)
+
+    def until(p, text):
+        """The run's output up to the line holding text."""
+        out = ""
+        for line in p.stdout:
+            out += line
+            if text in line:
+                break
+        return out
+    for sig in (signal.SIGINT, signal.SIGHUP):
+        with tempfile.TemporaryDirectory() as tmp:
+            tag = f"ended by {sig.name} at a prompt:"
+            p = start(tmp, {"out.pair2": "nobody"})
+            out = until(p, "; out.pair2)")
+            was = streaming()
+            p.send_signal(sig)
+            rest, _ = p.communicate(timeout=120)
+            zpath = results_zip(pathlib.Path(tmp), "rane-sixty-results-sixty-two")
+            check(len(was) == 1 and not streaming(), f"{tag} the log stream ran, and stopped with the kit (running at the prompt: {len(was)})")
+            if not check(p.returncode == 1 and zpath.exists() and "Stopped early" in rest, f"{tag} the zip is made, and the kit says it stopped early (exit {p.returncode})"):
+                print(rest[-2000:])
+                continue
+            check_results(tag, out + rest)
+            z = zipfile.ZipFile(zpath)
+            res = json.loads(z.read(f"{zpath.stem}/results.json"))
+            st = {x["key"]: x["status"] for x in res["steps"]}
+            check(res["records"]["MIDI-01"]["status"] == "answered" and st.get("out.pairs") == "not-run" and st.get("end.diagnostic") == "done"
+                  and f"{zpath.stem}/driver-log.txt" in z.namelist(),
+                  f"{tag} what was found, the diagnostic and the driver's log are in it, and the step under way isn't done ({st.get('out.pairs')})")
+            p = start(tmp, {})
+            again, _ = p.communicate(timeout=300)
+            res = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))
+            check(p.returncode == 0 and "start.resume" in again and "-- [out.pairs]" in again and "-- [midi.controls]" not in again
+                  and res["records"]["CH-01"]["status"] == "answered", f"{tag} run again, it carries on from that step (exit {p.returncode})")
+            check(not streaming(), f"{tag} a run that finishes stops its log stream too")
+    with tempfile.TemporaryDirectory() as tmp:
+        p = start(tmp, {"out.pair2": "nobody", "sim.slow_stop": "yes"})
+        until(p, "; out.pair2)")
+        p.send_signal(signal.SIGINT)
+        until(p, "Ending the run")
+        p.send_signal(signal.SIGINT)
+        p.communicate(timeout=120)
+        check(p.returncode == 130 and not streaming() and not list(pathlib.Path(tmp).glob("*.zip")),
+              f"Ctrl-C twice ends the kit at once, with no zip, and stops its log stream (exit {p.returncode})")
+
+
 def main():
     if not KIT.exists():
         check(False, "sixtykit is built (make kit)")
@@ -1337,6 +1397,7 @@ def main():
             check(not failed, f"{tag} nothing failed" + (f" ({failed[:3]})" if failed else ""))
         else:
             print(r.stdout[-2000:], r.stderr[-2000:])
+    check_ended_early()
     # 3b2. macOS refuses the kit the microphone (sim.mic: refused): every capture is silence, so no step that measures one
     # may pass a check or record an answer; each skips, saying why, and the run goes on.
     check_mic_refused("sixty-eight", date)

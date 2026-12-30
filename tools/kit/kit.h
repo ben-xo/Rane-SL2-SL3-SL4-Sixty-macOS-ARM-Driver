@@ -327,6 +327,19 @@ NSString *kit_read_line(double limit, BOOL *late);
 /* Says that nobody answered within limit seconds, and that the run goes on as if x had been typed. */
 void kit_say_no_answer(double limit);
 
+/* ---- A run the tester ends early ---- */
+
+/* From now on Ctrl-C (SIGINT), the window closed (SIGHUP) and SIGTERM end the run early instead of the process: the step under
+   way is left undone, the closing steps that need no mixer run, and the zip is made (kit_run_all). Ctrl-C once more ends it
+   there and then. Either way every program the kit started in the background is stopped. */
+void kit_catch_stop(void);
+/* On the run's own thread: leaves the step under way (a KitStopped exception) if the run has been told to end; between
+   steps, nothing until the next one starts. Called by the backends wherever they wait. */
+void kit_check_stop(void);
+extern NSString *const KitStopped;
+/* A program started by kit_start_program, for the kit's life: stopped with it, however it ends short of being killed. */
+void kit_stop_with_kit(NSTask *t);
+
 /* ---- The run ---- */
 
 @interface KitRun : NSObject
