@@ -498,6 +498,9 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    report: in the release build only `hid_read`'s completion and `usb_ensure_hid` have different instructions, addresses
    aside [measured: both slices' disassembly, before and after]. Test: `make reporttest`, the driver's own source on a
    stand-in for the mixer. From the SL 3's `933042b`. On #12's Sixty-Two the driver logged that report once.
+   On #13's it logged one at each of two connections [measured: #13]: the same `0x00`, holding the version reply, and 0.2 s
+   after the other connect one of type `0x01`, the version query's number, holding a beat clock's `F8` and then the end of
+   the version reply's build stamp: the same fault, the other way round [inferred].
 11. **On macOS 12 to 15 no stream starts.** Symptom: none reported on a mixer; on the SL 2 (its #59, macOS 12.7.6) the box
    opened, and the first app to play or record through it got nothing: "-[IOUSBHostDevice currentMicroframeWithTime:error:]:
    unrecognized selector", which the log has under CoreFoundation. This driver made the same call, so every release up to

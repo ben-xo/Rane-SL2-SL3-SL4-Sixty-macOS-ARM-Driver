@@ -142,7 +142,7 @@ carries `read`, `inferred`, `unknown` or `measured`, and its page):
 |---|---|
 | `read` | From Rane's or Serato's binaries, descriptors or firmware: not yet seen on a mixer |
 | `inferred` | Reasoned from what was read, or taken from the SL 4: **a guess** until a mixer shows it |
-| `measured` | Seen on a mixer: its `what` names the test configuration. A fact or a control that several models share keeps its older tag while one model has shown it, and its `what` says what each measured model showed (a Sixty-Four, #8; a Sixty-Two, #12); so far these carry this tag: the Sixty-Four's beat clock and its headphone jacks' label, and the Sixty-Two's headphone jacks' and fader REVERSE labels |
+| `measured` | Seen on a mixer: its `what` names the test configuration. A fact or a control that several models share keeps its older tag while one model has shown it, and its `what` says what each measured model showed (a Sixty-Four, #8; two Sixty-Twos, #12 and #13); so far these carry this tag: the Sixty-Four's beat clock and its headphone jacks' label, and the Sixty-Two's headphone jacks' and fader REVERSE labels |
 | `sim` | **The simulator's own stand-in**, not a claim about the mixer: an obviously fake value (the build stamp, the handshake's nibbles, the `0x37` answer) or a choice that makes the simulation usable (the tones, the loopback's extra delay) |
 
 `sixtysim facts` lists them by tag, and the driver's log lists the guesses and stand-ins each time the simulator

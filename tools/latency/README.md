@@ -5,12 +5,13 @@ These tools measure what a DJ feels: the round trip from the mixer, through the 
 and whether that audio ever breaks up. They come from the Rane SL 2 and SL 4 drivers, whose engine this
 driver shares (`docs/SIXTY-AUDIO-ENGINE.md`), adapted to the Sixty-series mixers.
 
-The test kit sends its own clicks and tones over the same loopback: on a Sixty-Four the route below works [measured:
-#8], and on the other models it is [inferred]. The pass criteria are the SL drivers'. Please report what the tools give
+The test kit sends its own clicks and tones over the same loopback: on a Sixty-Four and a Sixty-Two the route below
+works [measured: #8, #13], and on the other models it is [inferred]. The pass criteria are the SL drivers'. Please report what the tools give
 (an issue with the output of `make hwtest` helps most).
 
 `[measured: #8]` here is a Sixty-Four, firmware 1.11, on USB port A through one hub, with macOS 27.2.1 on Apple
-silicon, and the driver and test kit 0.1.1.
+silicon, and the driver and test kit 0.1.1. `[measured: #13]` is a Sixty-Two, firmware 2.53, on USB port B, connected
+directly, with macOS 26.6.2 on Apple silicon, and the driver and test kit 0.2.0.
 <!-- } -->
 
 Most of them are the same in the four drivers (`tools/shared.txt`), and the measurement tools work with any
@@ -57,7 +58,7 @@ SL_LOOP_OUT="Deck 1 Out L" SL_LOOP_IN="Record In L" tools/latency/restartcheck.s
   | 7-8 | the FlexFX insert return | the FlexFX insert return | the rightmost (`DECK 4`), on `4A` or `4B` | `PGM 3` or `PGM 4`, on the USB symbol with `4` |
 
   [read] from the manuals; on a Sixty-Four, each pair reached the channel given, at port A's positions [measured: #8],
-  and on the other models the table is [read]. A tester names a channel by its place from the left and
+  and on a Sixty-Two pairs 1-2 to 5-6 did, at port B's [measured: #13]; the rest of the table is [read]. A tester names a channel by its place from the left and
   its labels as printed, never by a Serato deck number alone.
 
 ### The loopback, through the mixer
@@ -72,8 +73,8 @@ USB out "Deck 1 Out L" (channel 1) → the leftmost channel, its selector on the
 ```
 
 Rane's manuals give record pair 11-12 as the main mix (or a mic, as set) and the positions above [read]. On a
-Sixty-Four the route carries the tone, at +1.65 dB [measured: #8]; on the Sixty-One, Sixty-Two and Sixty-Eight that it
-does is [inferred]. To set it up, and on those three to confirm it and report:
+Sixty-Four the route carries the tone, at +1.65 dB [measured: #8], and on a Sixty-Two at +0.94 dB [measured: #13]; on the Sixty-One
+and Sixty-Eight that it does is [inferred]. To set it up, and on those two to confirm it and report:
 
 1. Set the mixer's **leftmost channel** to play USB playback 1-2 (`Deck 1 Out`), with its channel fader up, its
    `HIGH`, `MID`, `LOW` and `FILTER` centred and its `FLEXFX` off. Its selector and the crossfader, by mixer:
@@ -229,7 +230,7 @@ go stale when it restarts; `restart-audio.sh` does the restart alone.
 <!-- per-device { -->
 None from these tools yet. Through the same loopback, the test kit measured a round trip of 7.6 ms at a 32-frame
 buffer, 9.0 ms at 64, 11.6 ms at 128 and 27.6 ms at 512, with 2.8 ms of it hidden from the HAL's timestamps
-[measured: #8]. Each result goes here with its test configuration: the model, its firmware, the USB port, the Mac and
+[measured: #8], and on a Sixty-Two 7.3, 8.6, 11.3 and 27.3 ms, with 2.4 to 2.5 ms hidden [measured: #13]. Each result goes here with its test configuration: the model, its firmware, the USB port, the Mac and
 the driver build. For what the same engine gives on the SL boxes, jack to jack, see the SL 4 driver's `tools/latency/README.md`
 ([pepeleedj/Rane-SL4-macOS-ARM-Driver](https://github.com/pepeleedj/Rane-SL4-macOS-ARM-Driver)).
 <!-- } -->

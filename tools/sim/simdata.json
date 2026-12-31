@@ -4,13 +4,13 @@
   "tags": {
     "read": "from Rane's or Serato's binaries, descriptors or firmware (the docs give where): not yet seen on a mixer",
     "inferred": "reasoned from what was read, or taken from the SL 4: a guess until a mixer shows it",
-    "measured": "seen on a mixer: the note names the test configuration (\"#8\" is a Sixty-Four, firmware 1.11, macOS 27.2.1, Apple silicon, USB port A through one hub, driver and test kit 0.1.1; \"#12\" is a Sixty-Two, firmware 2.53, macOS 26.7.1, Apple silicon, USB port A through two hubs, driver and test kit 0.2.0). A fact or a control that several models share keeps its older tag until each has shown it, and its note says what each measured model showed",
+    "measured": "seen on a mixer: the note names the test configuration (\"#8\" is a Sixty-Four, firmware 1.11, macOS 27.2.1, Apple silicon, USB port A through one hub, driver and test kit 0.1.1; \"#12\" is a Sixty-Two, firmware 2.53, macOS 26.7.1, Apple silicon, USB port A through two hubs, driver and test kit 0.2.0; \"#13\" is another Sixty-Two, firmware 2.53, macOS 26.6.2, Apple silicon, connected directly, USB port A and then B, driver and test kit 0.2.0). A fact or a control that several models share keeps its older tag until each has shown it, and its note says what each measured model showed",
     "sim": "the simulator's own stand-in, not a claim about the mixer: an obviously fake value, or a choice that makes the simulation usable"
   },
   "facts": {
     "reply_ms": {
       "value": 2, "tag": "inferred", "ids": ["HID-02"],
-      "what": "how long the mixer takes to answer a command: \"a few ms\" for its main processor, from the SL 4 [measured: #8, a Sixty-Four: every reply came within 7.4 ms; #12, a Sixty-Two: 6.1 ms]"
+      "what": "how long the mixer takes to answer a command: \"a few ms\" for its main processor, from the SL 4 [measured: #8, a Sixty-Four: every reply came within 7.4 ms; #12 and #13, Sixty-Twos: 6.1 and 26.0 ms]"
     },
     "unknown_reply": {
       "value": 255, "tag": "read", "ids": ["HID-01"],
@@ -18,7 +18,7 @@
     },
     "serial": {
       "value": "RH.01.00", "tag": "read", "ids": ["USB-02"],
-      "what": "the USB serial string, the same on every mixer [measured: #8, a Sixty-Four, and #12, a Sixty-Two: RH.01.00]"
+      "what": "the USB serial string, the same on every mixer [measured: #8, a Sixty-Four, and #12 and #13, Sixty-Twos: RH.01.00]"
     },
     "build_stamp": {
       "value": [0, 0, 0, 0], "tag": "sim", "ids": ["FW-01"],
@@ -26,31 +26,31 @@
     },
     "port_speed": {
       "value": 2, "tag": "inferred", "ids": ["USB-05"],
-      "what": "0x0a's answer: 2, high speed (the layout is the SL 4's) [measured: #8, a Sixty-Four, and #12, a Sixty-Two: 2, on a high-speed link]"
+      "what": "0x0a's answer: 2, high speed (the layout is the SL 4's) [measured: #8, a Sixty-Four, and #12 and #13, Sixty-Twos: 2, on a high-speed link]"
     },
     "boot_device": {
       "value": 0, "tag": "inferred", "ids": ["FW-02"],
-      "what": "0x13's answer on a running mixer: 0 (the SL 4's) [measured: #8, a Sixty-Four, and #12, a Sixty-Two: 0]"
+      "what": "0x13's answer on a running mixer: 0 (the SL 4's) [measured: #8, a Sixty-Four, and #12 and #13, Sixty-Twos: 0]"
     },
     "report_header": {
       "value": [28, 197, 0], "tag": "read", "ids": ["HID-03"],
-      "what": "bytes 1-3 of the mixer's own reports, 1C C5 00, then its product ID's low byte where a reply has its tag [measured: #8, a Sixty-Four: 1C C5 00 17; #12, a Sixty-Two: 1C C5 00 09]"
+      "what": "bytes 1-3 of the mixer's own reports, 1C C5 00, then its product ID's low byte where a reply has its tag [measured: #8, a Sixty-Four: 1C C5 00 17; #12 and #13, Sixty-Twos: 1C C5 00 09]"
     },
     "reports_off_after_ms": {
       "value": 1500, "tag": "inferred", "ids": ["START-03", "START-04"],
-      "what": "the mixer sends reports only after 0x36 with [5] = 1, and turns them off again this long after it connects, as it finishes starting up; the driver's settle check, 2 s after the connect, turns them on again (the SL 4 does so). [measured: #8, a Sixty-Four, and #12, a Sixty-Two: not seen after a replug with the mixer's power on: reports came from the connect on, with no gap. Not tried: switching the mixer on]"
+      "what": "the mixer sends reports only after 0x36 with [5] = 1, and turns them off again this long after it connects, as it finishes starting up; the driver's settle check, 2 s after the connect, turns them on again (the SL 4 does so). [measured: #8, a Sixty-Four, and #12 and #13, Sixty-Twos: not seen after a replug with the mixer's power on: reports came from the connect on, with no gap. Not tried: switching the mixer on]"
     },
     "hidi_reply": {
       "value": 65, "tag": "inferred", "ids": ["HID-04"],
-      "what": "the mixer answers a Hidi message (0x41) with 0x41 at once [measured: #8, a Sixty-Four: 0x41, in 5.6 ms median; #12, a Sixty-Two: 0x41, in 4.6 ms]"
+      "what": "the mixer answers a Hidi message (0x41) with 0x41 at once [measured: #8, a Sixty-Four: 0x41, in 5.6 ms median; #12 and #13, Sixty-Twos: 0x41, in 4.6 and 5.6 ms]"
     },
     "dump_spacing_ms": {
       "value": 1, "tag": "sim", "ids": ["MIDI-05"],
-      "what": "the simulator sends the state dump (F0 17 04 F7) as one report per message, this far apart. [measured: #8, a Sixty-Four: it packs several messages in a report, up to 57 bytes, and sent its dump in 7 reports within 30 ms, some 3 ms apart; #12, a Sixty-Two: 10 reports within 38 ms]"
+      "what": "the simulator sends the state dump (F0 17 04 F7) as one report per message, this far apart. [measured: #8, a Sixty-Four: it packs several messages in a report, up to 57 bytes, and sent its dump in 7 reports within 30 ms, some 3 ms apart; #12 and #13, Sixty-Twos: 10 or 11 reports within 44 ms]"
     },
     "beat_clock_ms": {
       "value": 27, "tag": "measured", "ids": ["MIDI-09"],
-      "what": "the Sixty-Four sends a beat clock, an F8 this far apart, whether or not anything streams: nearly always in a report of its own, as here, now and then beside other messages [measured: #8, a Sixty-Four]. Only the simulated Sixty-Four sends it; a Sixty-Two does too, every 24.5 ms median [measured: #12]"
+      "what": "the Sixty-Four sends a beat clock, an F8 this far apart, whether or not anything streams: nearly always in a report of its own, as here, now and then beside other messages [measured: #8, a Sixty-Four]. Only the simulated Sixty-Four sends it; a Sixty-Two does too, 24 to a beat of its own BPM [measured: #12, #13]"
     },
     "port_sysex": {
       "value": 82, "tag": "read", "ids": ["PORT-06"],
@@ -86,7 +86,7 @@
     },
     "loop_route": {
       "value": "output pair n through the nth channel's fader, as if each channel's selector were on the position for its own pair, summed into Record In", "tag": "inferred", "ids": ["CH-02", "CH-03", "CH-06"],
-      "what": "where the simulator's loopback goes: what a channel on its USB position reaches through the main mix and the record bus. The pair a channel plays is set by its selector (the panel's usb positions [read]); the simulator takes each channel's own [measured: #8, a Sixty-Four: each pair reaches its own channel, and the leftmost's comes back on Record In 1.65 dB up; #12, a Sixty-Two: pairs 1 and 2 reach their own channels, and the way back to Record In wasn't tried with the fader up]"
+      "what": "where the simulator's loopback goes: what a channel on its USB position reaches through the main mix and the record bus. The pair a channel plays is set by its selector (the panel's usb positions [read]); the simulator takes each channel's own [measured: #8, a Sixty-Four: each pair reaches its own channel, and the leftmost's comes back on Record In 1.65 dB up; #12, a Sixty-Two: pairs 1 and 2 reach their own channels, and the way back to Record In wasn't tried with the fader up; #13, a Sixty-Two: the same pairs, and pair 1 comes back on Record In 0.94 dB up]"
     },
     "loop_extra_frames": {
       "value": 0, "tag": "sim", "ids": ["LAT-01"],
@@ -102,7 +102,7 @@
     },
     "midi_channel": {
       "value": 1, "tag": "inferred", "ids": ["MIDI-02"],
-      "what": "the MIDI channel the mixer's controls use (before the MIDI driver's channel setting), unless a control says otherwise: 1, by Serato's mappings through Rane's channel handling [measured: #8, a Sixty-Four, and #12, a Sixty-Two: every control moved sent on channel 1]"
+      "what": "the MIDI channel the mixer's controls use (before the MIDI driver's channel setting), unless a control says otherwise: 1, by Serato's mappings through Rane's channel handling [measured: #8, a Sixty-Four, and #12 and #13, Sixty-Twos: every control moved sent on channel 1]"
     },
     "button_ms": {
       "value": 100, "tag": "sim", "ids": ["MIDI-01"],
@@ -189,7 +189,7 @@
           "channel{n}.cue": { "label": ["CUE / DECK 1", "CUE / DECK 2"], "kind": "button", "tag": "read", "page": "pp. 10, 23", "what": "SHIFT and this CUE open the channel's options menu" },
           "channel{n}.meter": { "label": "", "kind": "meter", "tag": "read", "page": "pp. 10, 14", "what": "a column of lamps, the top one red; there is no separate clip lamp" },
           "channel{n}.reverse": { "label": "REVERSE", "kind": "switch", "at": "front", "tag": "measured", "page": "pp. 14, 35", "ids": ["PANEL-02"],
-            "what": "the manual puts a REVERSE and a CONTOUR control for each fader on the front panel, and draws only the top; its MIDI table calls them Deck 1 Reverse and Deck 2 Reverse. Read off a Sixty-Two by the tester of #12, on both" },
+            "what": "the manual puts a REVERSE and a CONTOUR control for each fader on the front panel, and draws only the top; its MIDI table calls them Deck 1 Reverse and Deck 2 Reverse. Read off a Sixty-Two by the testers of #12 and #13, on both" },
           "xfader": { "label": "", "kind": "crossfader", "tag": "read", "page": "p. 10", "what": "bottom centre, nothing printed on or beside it" },
           "main.level": { "label": "MAIN", "kind": "knob", "section": "MIX", "tag": "read", "page": "p. 10" },
           "phones.level": { "label": "LEVEL", "kind": "knob", "section": "PHONES", "tag": "read", "page": "p. 10" },
@@ -205,7 +205,7 @@
           "rear.usb_a": { "label": "USB A", "kind": "jack", "at": "rear", "tag": "read", "page": "p. 11" },
           "rear.usb_b": { "label": "USB B", "kind": "jack", "at": "rear", "tag": "read", "page": "p. 11", "what": "the outer port, by the power inlet" },
           "front.phones_jacks": { "label": "HEADPHONES", "kind": "jacks", "at": "front", "tag": "measured", "page": "pp. 11, 14", "ids": ["PANEL-01"],
-            "what": "no drawing shows the front; read off a Sixty-Two by the tester of #12" }
+            "what": "no drawing shows the front; read off a Sixty-Two by the testers of #12 and #13" }
         },
         "procedures": {
           "record_source": { "en": "hold {shift} (on older Sixty-Twos it may be labelled Delete, says the manual) and press {ch.cue}; on the display, push {fx.beat} up or down to the other record source and press {q:fx.beat} in to keep it; then press {q:shift} to leave the menu",
@@ -321,19 +321,19 @@
   },
   "controls": [
     { "name": "xfader", "panel": "xfader", "class": "xfader", "type": "cc", "number": 0, "default": 64, "tag": "read", "ids": ["MIDI-01"],
-      "what": "the crossfader [measured: #8, a Sixty-Four, and #12, a Sixty-Two: CC 0, 0-127]" },
+      "what": "the crossfader [measured: #8, a Sixty-Four, and #12 and #13, Sixty-Twos: CC 0, 0-127]" },
     { "name": "fader{n}", "panel": "channel{n}.fader", "class": "fader", "type": "cc", "number": 83, "default": 0, "tag": "read", "ids": ["MIDI-01", "CH-02"],
-      "what": "the fader of the nth channel from the left (CC 83-86) [measured: #8, a Sixty-Four: the second from the left is CC 84, 0-127; #12, a Sixty-Two: CC 83 and 84 from the left, 0 at the bottom, 127 at the top]" },
+      "what": "the fader of the nth channel from the left (CC 83-86) [measured: #8, a Sixty-Four: the second from the left is CC 84, 0-127; #12 and #13, Sixty-Twos: CC 83 and 84 from the left, 0 at the bottom, 127 at the top]" },
     { "name": "eq-hi{n}", "panel": "channel{n}.eq_high", "class": "knob", "type": "cc", "number": 101, "default": 64, "tag": "read", "ids": ["MIDI-01"],
-      "what": "the high EQ of the nth channel from the left (CC 101-104) [measured: #8, a Sixty-Four: the leftmost is CC 101, 0-127; #12, a Sixty-Two: the same]" },
+      "what": "the high EQ of the nth channel from the left (CC 101-104) [measured: #8, a Sixty-Four: the leftmost is CC 101, 0-127; #12 and #13, Sixty-Twos: the same]" },
     { "name": "eq-mid{n}", "panel": "channel{n}.eq_mid", "class": "knob", "type": "cc", "number": 77, "default": 64, "tag": "inferred", "ids": ["MIDI-01"],
       "what": "the mid EQ of the nth channel from the left: Serato maps CC 77-80 and 71-74 to the EQ [read]; which is mid and which low is a guess but for the Sixty-Two, whose MID is CC 77 and 78 [read: Rane's Sixty-Two owner's manual, p. 30]" },
     { "name": "eq-low{n}", "panel": "channel{n}.eq_low", "class": "knob", "type": "cc", "number": 71, "default": 64, "tag": "inferred", "ids": ["MIDI-01"],
       "what": "the low EQ of the nth channel from the left (see eq-mid); the Sixty-Two's is CC 71 and 72 [read: Rane's Sixty-Two owner's manual, p. 30]; the Sixty-Four's leftmost is CC 71 [measured: #8: it went from 65 to 0 as the tester turned LOW all the way down]" },
     { "name": "filter{n}", "panel": "channel{n}.filter", "class": "knob", "type": "cc", "number": 65, "default": 64, "tag": "read", "ids": ["MIDI-01"],
-      "what": "the filter of the nth channel from the left (CC 65-68) [measured: #8, a Sixty-Four: the leftmost is CC 65, 0-127]; the Sixty-Two's are CC 65 and 66 [read: Rane's Sixty-Two owner's manual, p. 30]" },
+      "what": "the filter of the nth channel from the left (CC 65-68) [measured: #8, a Sixty-Four: the leftmost is CC 65, 0-127]; the Sixty-Two's are CC 65 and 66 [read: Rane's Sixty-Two owner's manual, p. 30], the left one CC 65, 0-127 [measured: #13]" },
     { "name": "input{n}", "panel": "channel{n}.source", "class": "switch", "type": "cc", "number": 116, "default": 1, "tag": "read", "ids": ["MIDI-01", "CH-02", "SERATO-04"],
-      "what": "the input selector of the nth channel from the left (CC 116-119); the default is a stand-in, and which value means phono, line or USB isn't known but for the Sixty-Two and Sixty-Four. [measured: #8, a Sixty-Four: CC 116-119 from the left, 1 on the USB position of port A and 2 on PH/CD; by the printed order 3 is AUX and 4 the USB position of port B [inferred]; the panel's sends gives each position's value; #12, a Sixty-Two: CC 116 and 117 from the left, 1 on USB A, 2 and 3 on PH / CD, 4 on USB B]" },
+      "what": "the input selector of the nth channel from the left (CC 116-119); the default is a stand-in, and which value means phono, line or USB isn't known but for the Sixty-Two and Sixty-Four. [measured: #8, a Sixty-Four: CC 116-119 from the left, 1 on the USB position of port A and 2 on PH/CD; by the printed order 3 is AUX and 4 the USB position of port B [inferred]; the panel's sends gives each position's value; #12 and #13, Sixty-Twos: CC 116 and 117 from the left, 1 on USB A, 2 and 3 on PH / CD, 4 on USB B]" },
     { "name": "xfassign{n}", "panel": "channel{n}.xfader_assign", "class": "switch", "type": "cc", "number": 120, "default": 1, "models": ["sixty-eight"], "tag": "read", "ids": ["MIDI-01", "CH-02"],
       "what": "the crossfader assign of the nth channel from the left (CC 120-123); the default is a stand-in" },
     { "name": "cue{n}", "panel": "channel{n}.cue", "class": "button", "type": "note", "number": 48, "tag": "sim", "ids": ["MIDI-01"],
@@ -343,7 +343,7 @@
     { "name": "fx{n}", "panel": "channel{n}.flexfx", "class": "button", "type": "note", "number": 80, "step": 2, "midi_channel": 2, "models": ["sixty-eight"], "tag": "read", "ids": ["MIDI-01", "MIDI-03"],
       "what": "the FLEXFX button of the nth channel from the left: notes 80, 82, 84, 86 on MIDI channel 2 [read: Serato's mapping]; that the mixer sends them so is [inferred]" },
     { "name": "aux", "panel": "aux.level", "class": "knob", "type": "cc", "number": 7, "default": 0, "models": ["sixty-two"], "tag": "read", "ids": ["MIDI-01", "CH-05"],
-      "what": "the USB AUX section's LEVEL: CC 7 [read: Rane's Sixty-Two owner's manual, p. 30] [measured: #12, a Sixty-Two: 0 in the state dump, with the knob all the way down]; not known for the Sixty-One" },
+      "what": "the USB AUX section's LEVEL: CC 7 [read: Rane's Sixty-Two owner's manual, p. 30] [measured: #12, a Sixty-Two: 0 in the state dump, with the knob all the way down; #13, a Sixty-Two: 0 to 69 as the tester turned it up]; not known for the Sixty-One" },
     { "name": "insert", "panel": "fx.usb_insert", "class": "button", "type": "note", "number": 31, "tag": "read", "ids": ["MIDI-01"],
       "what": "the FlexFX bus's USB insert button, printed with the USB symbol and INSERT (A INSERT on the Sixty-Four, 5 INSERT on the Sixty-Eight): note 31 [measured: #12, a Sixty-Two: note 31]" }
   ]

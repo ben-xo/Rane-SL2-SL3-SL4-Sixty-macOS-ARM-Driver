@@ -303,7 +303,8 @@ steps that need the tester, grouped by where the tester is.
    `docs/SIXTY-MIXERS.md`, "Which channel each USB pair reaches"). Play the test tone to each output pair in turn (`chtone`, or Audio MIDI Setup's
    "Configure Speakers"), and note which channel (by its place from the left, and its label as printed) or bus
    plays it. This proves playback, the float sample format, and the output channel order, which is
-   [read] from Rane's manuals and seen on a mixer only on the Sixty-Four, from port A [measured: #8] (CH-01, CH-02).
+   [read] from Rane's manuals and seen on a mixer on the Sixty-Four, from port A [measured: #8], and on the
+   Sixty-Two, from port A [measured: #12] and port B [measured: #13] (CH-01, CH-02).
 4. **Audio in.** Feed one channel at a time a source (a turntable or a CD player), naming the channel by its
    place from the left and its label; watch the control panel's meters, and note which input pair moves. This
    proves capture and the input channel order.

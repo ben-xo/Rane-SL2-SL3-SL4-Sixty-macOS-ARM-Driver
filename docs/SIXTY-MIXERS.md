@@ -21,7 +21,7 @@ descriptions and code, except those measured on a mixer. Each fact is marked:
 
 From #8 [measured: Sixty-Four, firmware 1.11, macOS 27.2.1, Apple silicon, USB port A through one hub, driver and
 test kit 0.1.1; `tools/kit/ingest.py`'s grading, by `docs/OPEN-QUESTIONS.md` question ID], on the Sixty-Four only
-(the Sixty-Eight's report, #11, and the Sixty-Two's, #12, are below):
+(the Sixty-Eight's report, #11, and the two Sixty-Twos', #12 and #13, are below):
 
 - **USB:** product `Rane Sixty-Four`, product ID `0x0017`, serial `RH.01.00`, bcdDevice `0x0100` running its
   firmware (USB-02); the registry's name for it is the product string, which Serato's lookup finds (USB-03); each
@@ -112,9 +112,35 @@ log], on the Sixty-Two only. The run ended at the sleep step, so nothing after t
   connects the first open was refused and the second worked. macOS 26.7.1 hosts the driver in a process of its own
   (SYS-09). Both slices of `SixtyTwoApi` open, give the port status and bring the state dump (API-02, API-03, in part).
 
-Not settled by #12: the loopback, and so glitches and latency, because the channel's fader was down when the tone played
-(CH-06, START-02, LAT-01); what each record pair carries, as no source was playing (CH-03, CH-04); playback 5-6, as
-the `USB AUX` section's `LEVEL` was at 0 (CH-05); sleep (SYS-04); port B; and Serato DJ Pro 2.5.5.
+From #13 [measured: another Sixty-Two, firmware 2.53, macOS 26.6.2, Apple silicon, connected directly, driver and test
+kit 0.2.0; the kit's results by question ID, checked against its captures and the driver's log], on the Sixty-Two only.
+The cable was on USB port A up to Serato's controls step and on port B after it, for all the audio below. Where it asked
+what #12 had, the answers agree, but for the insert's return:
+
+- **Audio:** the loopback works, at +0.94 dB (CH-06). No glitch, gap or level drop in 29 s, idle, with no `0x37`
+  heartbeat (START-02, PLAY-01, in part); no stale audio in 5 runs (START-05, in part); every stream of 42 with only
+  finite samples (FMT-03); two levels 6.02 dB apart come back 6.02 dB apart (FMT-01). The clock ran at 47 998.39 Hz,
+  −33.5 ppm, over 30 s (FMT-05, in part). A stream starts with exact zeros, 2 847 frames of them (START-06).
+- **The round trip** is 7.313 ms at a 32-frame buffer, 8.646 ms at 64, 11.313 ms at 128 and 27.313 ms at 512, 2.4 to
+  2.5 ms of it hidden (LAT-01).
+- **The channels:** playback 1-2 plays on `DECK 1` and 3-4 on `DECK 2` at the `SOURCE` position `B` too (CH-01, CH-02).
+  They come back on `PGM 1 In` and `PGM 2 In`, and both on `Record In`; `Deck 1 In` and `Deck 2 In` don't carry them.
+  Playback 5-6 plays through the `USB AUX` section's `LEVEL` to the main mix and `Record In` (CH-05). The insert's
+  return, 7-8, reached no input this time, though the tester wrote that the main meter showed it: why is [unknown].
+- **The Mac:** it comes back after the Mac sleeps, on the same port (SYS-04), and after an unplug, idle and while
+  streaming; no open was refused (SYS-05). `0x45` `[5]` is 0 on `USB A` and 1 on `USB B` (PORT-01).
+- **Serato DJ Pro 2.5.5:** it offered no install of Rane's driver (SERATO-01) and followed the faders and the input
+  selector (SERATO-04), the selector on port B too (SERATO-05), and the mixer's `FLEXFX` and `CUE` lamps followed it
+  (MIDI-08, in part). The mixer's BPM didn't follow it: the mixer was on its manual BPM source all the time, and
+  it follows Serato only on source `S` [inferred: `docs/SIXTY-MIDI.md`, "The BPM sysex"] (SERATO-07).
+- **The first stream didn't start:** the kit's first start failed after 180 s with CoreAudio's error `0x10004003`, and the
+  driver's log has no start in that time. macOS was holding it for its microphone question [inferred]; the driver had
+  no part in it.
+
+Not settled by #12 or #13: what each record pair carries with a source playing (CH-03, CH-04), and full scale (FMT-02);
+the insert's send, and its return, on which they differ (CH-05); timecode control in Serato DJ Pro 2.5.5 (SERATO-02) and
+the `0x37` challenge (API-01); the mixer's BPM following Serato (SERATO-07); a full-speed link (USB-05); anything under
+load (PLAY-01, LAT-02); and a second computer.
 
 ## The platform is the SL 4's
 
@@ -315,11 +341,11 @@ channel on the position that plays 1-2.
 - **On a Sixty-Four, checked** [measured: #8, "Measured so far"]: the playback pairs, port A's positions, the
   record pairs, and that the input selectors' CCs, 116–119, run from the left; the second fader from the left is
   CC 84, as that order has it.
-- **On a Sixty-Two, checked** [measured: #12, "Measured so far"]: playback 1-2 and 3-4, at port A's positions, and that
-  the faders' and input selectors' CCs run from the left.
+- **On a Sixty-Two, checked** [measured: "Measured so far"]: playback 1-2 and 3-4, at port A's positions (#12) and port
+  B's (#13), and that the faders' and input selectors' CCs run from the left (both).
 - **Still open** (CH-01 to CH-03, MIDI-01): the Sixty-One and Sixty-Eight (#11's Sixty-Eight played through its
-  analogue channels, without the kit's per-channel check); on the Sixty-Two, port B's positions and the record
-  pairs; on the Sixty-Four, port B's positions, and the order of the EQ and filter CCs beyond the leftmost channel's.
+  analogue channels, without the kit's per-channel check); on the Sixty-Two, the record
+  pairs with a source playing; on the Sixty-Four, port B's positions, and the order of the EQ and filter CCs beyond the leftmost channel's.
 
 ### Endpoint names are not panel names
 

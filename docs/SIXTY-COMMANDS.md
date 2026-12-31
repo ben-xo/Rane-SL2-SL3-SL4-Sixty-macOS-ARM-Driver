@@ -31,7 +31,7 @@ Each fact is marked:
   (`RaneSixtyOne_2.0.0b3.pkg`, `RaneSixtyTwo_…`, `RaneSixtyFour_…`, `RaneSixtyEight_…`), their Api
   frameworks (x86_64 slices), their kexts, and the firmware image inside each framework. Where a fact was
   read in the SL 4's binaries and the Sixties' are the same code, both are said.
-- **[measured]**: checked on a mixer, for that model only. #8 was a Sixty-Four's run and #12 a Sixty-Two's; their
+- **[measured]**: checked on a mixer, for that model only. #8 was a Sixty-Four's run, #12 and #13 two Sixty-Twos'; their
   configurations are in `docs/SIXTY-MIXERS.md`, "Measured so far".
 - **[inferred]**: reasoning from what was read.
 
@@ -65,10 +65,10 @@ c.f. the SL 4's, which also has `4A`. No Sixty has `0x4A`, so none reports a sam
 
 | Op | Sent by | Request (bytes 5…) | Reply / effect | Tools |
 |---|---|---|---|---|
-| `0x01` | `RH_get_firmware_version` [read: `SIXTY-EIGHTApi` `0x1FD6`] | — | `[5]` major, `[6]` minor, `[7..10]` a build stamp, big-endian. The updater answers its own version [inferred: SL 4]. A Sixty-Four answered 1.11, build stamp `559af20d` [measured: #8]; a Sixty-Two 2.53, `558ca6c4` [measured: #12] | `sixtydump`, `sixtyflash` |
-| `0x0a` | `RH_get_port_speed` [read: `0x1C2C`] | — | `[5]` USB state: 0 unconfigured, 1 full speed, 2 high speed [inferred: SL 4]. A Sixty-Four and a Sixty-Two gave 2 on a high-speed link [measured: #8, #12] | `sixtydump`, `sixtyflash` |
-| `0x13` | `RH_is_boot_device` [read: `0x2C1B`] | — | `[5]` 0 = running firmware, non-zero = the updater [read: SL 4; inferred for the Sixties]. A Sixty-Four and a Sixty-Two running their firmware gave 0 [measured: #8, #12] | `sixtydump`, `sixtyflash` |
-| `0x45` | `RH_get_usb_port_status` [read: `0x1B05`] | — | `[5]` this port's index (0 = A, 1 = B), `[6]` 1 = a computer on the other port [read]. A Sixty-Four gave `[5]` 0 on port A and 1 on port B [measured: #8], a Sixty-Two 0 on port A [measured: #12] | `sixtydump`, `sixtyflash` |
+| `0x01` | `RH_get_firmware_version` [read: `SIXTY-EIGHTApi` `0x1FD6`] | — | `[5]` major, `[6]` minor, `[7..10]` a build stamp, big-endian. The updater answers its own version [inferred: SL 4]. A Sixty-Four answered 1.11, build stamp `559af20d` [measured: #8]; a Sixty-Two 2.53, `558ca6c4` [measured: #12, #13] | `sixtydump`, `sixtyflash` |
+| `0x0a` | `RH_get_port_speed` [read: `0x1C2C`] | — | `[5]` USB state: 0 unconfigured, 1 full speed, 2 high speed [inferred: SL 4]. A Sixty-Four and a Sixty-Two gave 2 on a high-speed link [measured: #8, #12, #13] | `sixtydump`, `sixtyflash` |
+| `0x13` | `RH_is_boot_device` [read: `0x2C1B`] | — | `[5]` 0 = running firmware, non-zero = the updater [read: SL 4; inferred for the Sixties]. A Sixty-Four and a Sixty-Two running their firmware gave 0 [measured: #8, #12, #13] | `sixtydump`, `sixtyflash` |
+| `0x45` | `RH_get_usb_port_status` [read: `0x1B05`] | — | `[5]` this port's index (0 = A, 1 = B), `[6]` 1 = a computer on the other port [read]. A Sixty-Four gave `[5]` 0 on port A and 1 on port B [measured: #8], and so did a Sixty-Two [measured: #13] | `sixtydump`, `sixtyflash` |
 | `0x15` | `ReadFlashBlock` [read: all four Apis] | `[5..8]` flash address, big-endian, `[9]` count ≤ 54 | updater only: `[5..8]` address, `[9]` count, `[10..]` the bytes; only within 0x4000–0x4FFF, the table sector, else `0xFE` [read: SL 4's boot program; inferred for the Sixties] | `sixtyflash`, `sixtydump` |
 | ⚠ `0x14` | `WriteFlashIfNecessary` [read: all four Apis] | `[5..8]` flash address (32-aligned), `[9..40]` 32 bytes | updater only: eight blocks make a 256-byte page, programmed when the eighth (address …`E0`) arrives, which is the only one answered (`0x14` and the address, `0xFE` refused, `0xFD` the other port owns the update). The first page written to a sector erases it; pages below 0x4000 are refused [read: SL 4's boot program; inferred for the Sixties] | `sixtyflash` only |
 | ⚠ `0x16` | `UpdateFirmware` [read: all four Apis] | — | updater only: `0x16`, then the mixer restarts and its boot program checks every section [read: SL 4; inferred for the Sixties] | `sixtyflash` only |
@@ -94,7 +94,7 @@ The Sixty-Two, Sixty-Four and Sixty-Eight each take two computers, one on each U
 as its selectors turned, with values from 1 to 4 (1 on port A's USB position, 2 on `PH/CD`), and CC 53 = 32 on port A
 [measured: #8]. A Sixty-Two sent CC 116 and 117: 1 on `A`, 2 and 3 on `PH / CD`, 4 on `B`. With a knob on `B` it also sent
 `F0 17 52 01 00 01 F7` (the left) or `F0 17 52 00 01 00 F7` (the right), and `F0 17 52 00 00 00 F7` with neither there
-[measured: #12].
+[measured: #12, #13], and `F0 17 52 01 01 01 F7` with both [measured: #13].
 
 **Bridge packets.** `0x42` carries 59 bytes, `[5..63]`, to the other port's computer, which gets them as a `0x43`
 report. The firmware delivers one only if that computer has its reports on (`0x36`), and refuses it (`0xFE`) when four

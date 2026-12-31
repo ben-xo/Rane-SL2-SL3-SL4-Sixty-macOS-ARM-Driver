@@ -34,7 +34,7 @@ Serato reads every mixer's controls as MIDI, even on the Api models:
 
 - input source and thru state (CC 116/117 conditions in the descriptions);
 - fader and EQ positions;
-- BPM sysex;
+- BPM sysex, each way ("The BPM sysex", below);
 - the active USB port (Sixty-Eight).
 
 The rest of what travels is Hidi, `init_midi_string` and the Sixty-Four's handshake, each below.
@@ -109,6 +109,31 @@ them for its clients, but its MIDI keeps the channels the mixer sends on whateve
 `F0 17 04 F7` asks the mixer for every control's state (Rane's `RH_SYSEX_COMMAND_GET_ALL`), as on the SL 4. The other three mean
 something to the firmware alone; what they do needs a mixer to find out. The driver passes them through as they
 are, in one Hidi message.
+
+### The BPM sysex
+
+- **From the mixer:** `F0 17 54`, eight data bytes, `F7`: in the state dump, at each change of the BPM by hand, and at
+  each step of the beat multiplier [measured: #12, #13]. Counting `F0` as byte 0:
+
+  | Byte | What |
+  |---|---|
+  | 3 | 0 in all of them [measured] |
+  | 4 | the BPM's source: 0 manual (`*`), 1 Serato (`S`) [inferred: 0 with every tapped BPM; 1 only after a `FLEXFX` button, which the manual says selects `S`] |
+  | 5–8 | the BPM × 100, a nibble a byte, the highest first: `02 06 05 02` is 98.10 [measured: it fits the tapped tempos and the beat clock's rate; Serato reads the same four, as "Nibble Bytes" [read: its Sixty-Two and Sixty-Four descriptions]] |
+  | 9 | 0 in all of them [measured] |
+  | 10 | the beat multiplier, by its place in the manual's list from 1/16 = 0 to 64/1 = 11, so 5 is 1/1 [inferred: one step at each press of the `BEAT` joystick] |
+
+- **To the mixer:** Serato sends its decks' BPMs as `F0 17 53 …` [read: its Sixty-Two, Sixty-Four and Sixty-Eight
+  descriptions, sysex key `1753`]. It hasn't been seen on a mixer: the test kit can't see what another program sends.
+- **When the mixer follows it:** the Sixty-Two and Sixty-Four show the source after the BPM, `*`, `S`, `A` or `B`, and
+  follow Serato only on `S`. Two things select it: a `FLEXFX` button with no other one on, on a channel playing a track
+  with a BPM in Serato; or `TAP` held and the `BEAT` joystick moved. Tapping a tempo goes back to `*` [read: Rane's
+  Sixty-Two owner's manual, p. 12; Rane's Sixty-Four owner's manual, pp. 18-19]. The Sixty-Eight has no source letter: with no
+  other channel on the FlexFX, a channel's `FLEXFX` button makes it follow, and its `*` flashes while it does [read:
+  Rane's Sixty-Eight owner's manual, p. 11].
+- **120.00 on source 1 isn't Serato's BPM.** Two Sixty-Twos gave exactly that after a `FLEXFX` button with Serato closed,
+  one of them in a run that never opened it [measured: #12, #13]: it is what the mixer shows on `S` with no BPM from
+  Serato [inferred].
 
 ## The Sixty-Four's handshake
 
@@ -295,22 +320,22 @@ configurations).
 
 **The driver's own paths:**
 - Its devices appear, go offline when the mixer goes, and keep their unique IDs across a restart of MIDIServer. On the
-  Sixty-Four: it appeared, and kept its unique ID across a replug [measured: #8].
+  Sixty-Four and Sixty-Two: it appeared, and kept its unique ID across a replug [measured: #8, #12, #13].
 - Inside MIDIServer's sandbox: reading `'sixq'`, `'sixs'` and `'sixc'`, writing `'sixh'`, and receiving the
-  `'sixq'` notifications. On the Sixty-Four: it works [measured: #8].
+  `'sixq'` notifications. On the Sixty-Four and Sixty-Two: it works [measured: #8, #12, #13].
 - Whether a restart of coreaudiod leaves the transport's device listeners in place. If not, the safety-net read
   says so in the log.
 - The cross-process part of the push latency.
 
 **The mixer's MIDI:**
 - The IORegistry name of each mixer's USB device is its product string, so Serato's lookup finds it. The
-  Sixty-Four's is [measured: #8].
-- What `F0 17 20 01 F7`, `F0 17 55 00 F7` and `B0 2E 7F` do. The Sixty-Four sends `B0 2E 7F` back, and its tester saw
-  nothing change [measured: #8].
+  Sixty-Four's and Sixty-Two's are [measured: #8, #12, #13].
+- What `F0 17 20 01 F7`, `F0 17 55 00 F7` and `B0 2E 7F` do. The Sixty-Four and Sixty-Two send `B0 2E 7F` back, and
+  the Sixty-Two answers `F0 17 55 00 F7` with `B0 36 00`; their testers saw nothing change [measured: #8, #12, #13].
 - Which channels the Sixty-One and Sixty-Eight send on before the channel handling (1, and 2 for the
   Sixty-Eight's FlexFX buttons, by Serato's mappings), and whether the mixers use running status (the
-  Sixty-Four doesn't [measured: #8]).
+  Sixty-Four and Sixty-Two don't [measured: #8, #12, #13]).
 - Whether the firmware joins a sysex cut across two Hidi messages, and how it sends one longer than 58 bytes
-  (the Sixty-Four's longest was 26 bytes [measured: #8]).
+  (the Sixty-Four's longest was 26 bytes [measured: #8], the Sixty-Two's 12 [measured: #12, #13]).
 - How Serato picks the Sixty-Four's audio device (its description's `mac_audio_device_name` is empty) isn't
   traced, though with this driver it plays through "Rane Sixty-Four" [measured: #8].
