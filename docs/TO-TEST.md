@@ -30,6 +30,9 @@ tested").
 - A Mac with only USB 2 ports: streams start and stop with no late input counted, and `sixtypanel safety 1.5` brings the warning of a low input safety offset (bug catalogue entries 16, 18, 19, 22, 23, 25 and 27).
 - The latency tools' stop when the device goes away or its rate changes (`tools/latency/README.md`, "Tools", `run.h`).
 - `sixtyflash` on a mixer, in a run plan Ben approves: an update, and recovery from an interrupted one (FW-03 to FW-06), and `--leave-updater` (FW-07) (`docs/OPEN-QUESTIONS.md`, "Later: a guided flasher test with a volunteer").
+- macOS's question about the microphone, on a user account that hasn't been asked: `make hwtest` and the test kit announce it, wait, and carry on once it's allowed; whether it stays on screen after the first stream gives up (180 s in #13); and its buttons' names, in English and Spanish.
+- The same, refused: both say so, and how to allow it.
+- `tools/mic.sh`'s `mic_status` on macOS 12: one of its four answers, not "not known".
 
 ### Sixty-One
 

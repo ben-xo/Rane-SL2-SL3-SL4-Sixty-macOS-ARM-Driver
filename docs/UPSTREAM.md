@@ -452,6 +452,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `tools/latency/sinetest.c`, `tools/latency/README.md`, `tools/test-hwtest.sh` | the SL 2's `fix/meters-1.5.1`: `2844908` | a glitch test whose tone doesn't come back is a failure; the new case `captools` runs the real latency tools on a stand-in CoreAudio | none |
 | `tools/latency/run.h`, `chancheck.c`, `chrec.c`, `chtone.c`, `rtlat.c`, `sinetest.c`, `tools/latency/README.md`, `tools/test-hwtest.sh` | the SL 2's `fix/meters-1.5.1`: `8c0f125` | a stream that doesn't start is said, with CoreAudio's error, and is exit status 1 (`start_stream`) | none |
 | `tools/sixtypanel.m` | the SL 2's `fix/meters-1.5.1`: `9d409b9` | `stream` gives CoreAudio's error when a stream can't start | the names |
+| `tools/mic.sh`, `tools/hwtest.sh`, `tools/validate.sh`, `tools/validate-together.sh`, `tools/standin-box.sh`, `tools/test-hwtest.sh`, `tools/test-together.sh`, `tools/check-package.sh`, `Installer/build-pkg.sh`, `docs/PLATFORM.md`, `docs/TEST-DESIGN.md`, `docs/TO-TEST.md`, `AGENTS.md` | the SL 2's `fix/meters-1.5.1`: `0ab91c1`, `c40ff31` | macOS's question about the microphone is announced, waited for and recorded by hwtest and validate (`tools/mic.sh`) | its kit's part isn't taken: sixtykit has its own (`kit_microphone`, `tools/kit/kit.m`) |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and

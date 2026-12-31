@@ -150,7 +150,7 @@ KIT_SH=
 ZIP_SCRIPTS=(tools/kit/sixtydiag.sh)
 # tools/device.sh: the install, uninstall and control panel commands and the diagnostic read it; tools/facts.sh: the
 # diagnostic.
-ZIP_FILES=("${ZIP_SCRIPTS[@]}" tools/kit/sixtykit tools/device.sh tools/facts.sh)
+ZIP_FILES=("${ZIP_SCRIPTS[@]}" tools/kit/sixtykit tools/device.sh tools/facts.sh tools/mic.sh)
 ZIP_TREES=()
 ES_COMMANDS=(Instalar:Install Desinstalar:Uninstall Panel-de-Control:Control-Panel Pruebas:Test-Kit)
 # What writes a mixer's flash or changes how it enumerates, as a pattern no line of ZIP_SCRIPTS may have: the commands
@@ -429,7 +429,7 @@ check_tools_zip() {
         [ -f "$P/usr/local/bin/$t" ] || fail "/usr/local/bin/$t isn't in the package"
     done
     if [ -d "$WORK/zip" ]; then
-        for f in tools/device.sh tools/facts.sh; do
+        for f in tools/device.sh tools/facts.sh tools/mic.sh; do
             [ ! -f "$TOP/$f" ] || cmp -s "$TOP/$f" "$ROOT/$f" || fail "the zip's $f isn't the repository's"
         done
         # The scripts an owner runs: their version stamped in, and nothing in them that writes firmware.
