@@ -151,9 +151,11 @@
 
 - (NSString *)microphoneRefusal {
     if ([_answers[@"sim.mic"] isEqual:@"refused"] || ([_answers[@"sim.mic"] isEqual:@"refused_at_prompt"] && _streamed))
-        return @"macOS has refused the microphone to the app running the kit (System Settings > Privacy & Security > Microphone), so every capture is silence";
+        return @"macOS has refused the microphone to the app running the kit (System Settings → Privacy & Security → Microphone), so every capture is silence";
     return nil;
 }
+- (NSString *)microphoneStatus { return [self microphoneRefusal] ? @"refused" : @"allowed"; }
+- (void)askMicrophone {}
 
 /* ---- The panel ---- */
 

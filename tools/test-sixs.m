@@ -318,7 +318,8 @@ static void check_replay(void) {
         [[NSString stringWithFormat:@"   +0.500 ms  40 hidi: f8\n%@  +27.500 ms  40 hidi: f8\n", dump] writeToFile:dp atomically:YES encoding:NSUTF8StringEncoding error:nil];
         edit_json([root stringByAppendingPathComponent:@"results.json"], ^(NSMutableDictionary *j) {
             [j[@"config"] addEntriesFromDictionary:@{ @"firmware": @"1.23", @"firmware_build_stamp": @"0badcafe", @"usb_port": @"B",
-                                                       @"hub_depth": @1, @"usb_link": @"full speed" }];
+                                                       @"hub_depth": @1, @"usb_link": @"full speed",
+                                                       @"microphone_question": @{ @"answered": @YES, @"seconds": @4.5 } }];
             j[@"records"][@"FW-02"][@"value"] = [@{ @"boot_device": @{ @"byte5": @3 } } mutableCopy];
             j[@"records"][@"PORT-01"][@"value"][@"start_port"][@"other_port_byte"] = @1;
             j[@"records"][@"HID-02"][@"value"][@"round_trip"][@"queries"][@"0x01"][@"median_ms"] = @4.5;

@@ -8,6 +8,7 @@
  * driver's CoreMIDI device. The Api frameworks are probed in a child process (sixtykit --api-probe), so their
  * own 'sixq' reader doesn't take this process's reports.
  */
+#include <stdatomic.h>
 #import "kit.h"
 #import "SixtyPassthrough.h"
 #import <AVFoundation/AVFoundation.h>
@@ -730,7 +731,7 @@ static void on_event(const HidiEvent *ev, void *ctx) { ump_from_event(ev, on_wor
         free(_io.in); free(_io.cycles);
         _io.in = NULL; _io.cycles = NULL;
         _spec = nil;
-        return [NSString stringWithFormat:@"IO didn't start (error %d)", (int)e];
+        return kit_start_error((int)e);
     }
     _adev = dev;
     return nil;
@@ -742,10 +743,42 @@ static void on_event(const HidiEvent *ev, void *ctx) { ump_from_event(ev, on_wor
 - (NSString *)microphoneRefusal {
     AVAuthorizationStatus s = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
     if (s == AVAuthorizationStatusDenied)
-        return @"macOS has refused the microphone to the app running the kit (System Settings > Privacy & Security > Microphone), so every capture is silence";
+        return @"macOS has refused the microphone to the app running the kit (System Settings → Privacy & Security → Microphone), so every capture is silence";
     if (s == AVAuthorizationStatusRestricted)
         return @"macOS restricts the microphone on this Mac (a configuration profile or Screen Time), so every capture is silence";
     return nil;
+}
+
+- (NSString *)microphoneStatus {
+    switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]) {
+    case AVAuthorizationStatusNotDetermined: return @"undecided";
+    case AVAuthorizationStatusRestricted: return @"restricted";
+    case AVAuthorizationStatusDenied: return @"refused";
+    case AVAuthorizationStatusAuthorized: return @"allowed";
+    }
+    return @"allowed";
+}
+
+/* The stream that has macOS ask: silence out, its input dropped. A start rather than requestAccessForMediaType:, with
+   which macOS ends the program if the app responsible for it gives no reason for using the microphone. AudioDeviceStart
+   returns when macOS has its answer or gives up, so it runs away from the kit's own thread. */
+static OSStatus silent_proc(AudioObjectID dev, const AudioTimeStamp *now, const AudioBufferList *in, const AudioTimeStamp *inTime,
+                            AudioBufferList *out, const AudioTimeStamp *outTime, void *ctx) {
+    for (UInt32 i = 0; out && i < out->mNumberBuffers; i++) memset(out->mBuffers[i].mData, 0, out->mBuffers[i].mDataByteSize);
+    return noErr;
+}
+- (void)askMicrophone {
+    static atomic_bool asking;
+    AudioObjectID dev = find_mixer();
+    if (dev == kAudioObjectUnknown || atomic_exchange(&asking, true)) return;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        AudioDeviceIOProcID proc = NULL;
+        if (AudioDeviceCreateIOProcID(dev, silent_proc, NULL, &proc) == noErr) {
+            if (AudioDeviceStart(dev, proc) == noErr) AudioDeviceStop(dev, proc);
+            AudioDeviceDestroyIOProcID(dev, proc);
+        }
+        atomic_store(&asking, false);
+    });
 }
 
 - (KitCapture *)audioStop {

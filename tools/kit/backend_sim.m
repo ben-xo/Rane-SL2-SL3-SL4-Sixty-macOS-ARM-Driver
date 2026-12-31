@@ -63,8 +63,11 @@
     NSString *_mic;                 /* the answer sim.mic: refused, macOS has refused the kit the microphone from the start;
                                        refused_at_prompt, it refuses at the first capture, as a tester's "Don't Allow" does;
                                        refused_at_answer:<key>, once the prompt <key> is answered, as a "Don't Allow" left
-                                       until then. Every capture is silence either way */
-    BOOL _micAnswered;              /* refused_at_answer's prompt has been answered */
+                                       until then. Every capture is silence either way. Or undecided, not
+                                       asked yet: allowed once the tester answers the kit's prompt about it (<step>.microphone);
+                                       undecided_refused, refused then. A stream started before that is held, then fails */
+    BOOL _micAnswered;              /* the prompt that answers macOS (refused_at_answer's, or undecided's) has been answered */
+    int _startsFail;                /* the answer sim.start_fails: n: the first n streams fail as one macOS holds does */
     NSMutableArray<SimEvent *> *_due;
     void (^_reports)(double, NSData *);
     void (^_midi)(double, NSData *);
@@ -111,6 +114,7 @@
         _sameLocation = [_answers[@"sim.usb_location"] isEqual:@"same"];
         _clockToHost = [_answers[@"sim.beat_clock_send"] isEqual:@"on"];
         _mic = [_answers[@"sim.mic"] isKindOfClass:[NSString class]] ? _answers[@"sim.mic"] : nil;
+        _startsFail = [_answers[@"sim.start_fails"] intValue];
         _lastFrames = (uint64_t)([_answers[@"sim.earlier_stream_s"] doubleValue] * KIT_RATE);
         _connectedAt = -600;
         _due = [NSMutableArray array];
@@ -432,6 +436,7 @@
     NSString *a = [self answerFor:key kind:KitAskDo];
     printf("  [simulated tester] %s -> %s\n", key.UTF8String, a ? "(done)" : "(can't do this)");
     if (!a) return NO;
+    if ([key hasSuffix:@".microphone"] && [_mic hasPrefix:@"undecided"]) _micAnswered = YES;
     /* The mixer connected at the kit's first prompt. */
     if ([key isEqual:@"start.plug"]) {
         _attached = YES;
@@ -604,13 +609,24 @@
 
 /* As the real backend gives it: refused from the start, or once the first capture has asked (sim.mic). */
 - (NSString *)microphoneRefusal {
-    if ([_mic isEqual:@"refused"] || ([_mic isEqual:@"refused_at_prompt"] && _streams + (_spec != nil) > 0) || _micAnswered)
-        return @"macOS has refused the microphone to the app running the kit (System Settings > Privacy & Security > Microphone), so every capture is silence";
+    if ([_mic isEqual:@"refused"] || ([_mic isEqual:@"refused_at_prompt"] && _streams + (_spec != nil) > 0) || (_micAnswered && ![_mic isEqual:@"undecided"]))
+        return @"macOS has refused the microphone to the app running the kit (System Settings → Privacy & Security → Microphone), so every capture is silence";
     return nil;
 }
+- (NSString *)microphoneStatus {
+    if ([self microphoneRefusal]) return @"refused";
+    return [_mic hasPrefix:@"undecided"] && !_micAnswered ? @"undecided" : @"allowed";
+}
+- (void)askMicrophone {}
 
 - (NSString *)audioStart:(KitAudioSpec *)spec {
     if (!_attached || _noDriver) return @"no device";
+    /* macOS holds a stream while its question isn't answered, and CoreAudio gives up on it (#13: after 180 s). */
+    if ([[self microphoneStatus] isEqual:@"undecided"] || _startsFail > 0) {
+        if (_startsFail > 0) _startsFail--;
+        [self sleep:180];
+        return kit_start_error(0x10004003);
+    }
     _spec = spec;
     _audioStart = _t;
     [self log:[NSString stringWithFormat:@"Streaming started on %s (48000 Hz)", _sm->product] at:_t];
@@ -694,7 +710,7 @@
         }
     }
     /* macOS refusing the microphone: the input is silence, every sample 0, whatever the mixer sent. */
-    if (_mic) memset(c.samples.mutableBytes, 0, c.samples.length);
+    if (_mic && ![_mic isEqual:@"undecided"]) memset(c.samples.mutableBytes, 0, c.samples.length);
     return c;
 }
 

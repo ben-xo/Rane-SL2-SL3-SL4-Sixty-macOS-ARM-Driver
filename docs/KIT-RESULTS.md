@@ -94,9 +94,12 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
     `don't know`, or, where Serato has fewer decks for the mixer and offers no numbering, `two channels` (the Sixty-One
     and Sixty-Two). It is there once the tester has opened Serato DJ Pro 2.5.5;
   - `tester_language`, `test_level_dbfs`;
-  - `microphone`: `refused` when macOS refused the microphone to the app running the kit, so every capture was
-    silence and the steps that measure one were skipped (`docs/COMMUNITY-TESTING.md`, section 8, "The microphone");
-    absent otherwise.
+  - `microphone`: whether macOS lets the app running the kit use the microphone, which it takes the mixer's input for:
+    `allowed`; `refused` or `restricted`, so every capture was silence and the steps that measure one were skipped; or
+    `undecided`, its question not answered, so no stream was started (`docs/COMMUNITY-TESTING.md`, section 8, "The
+    microphone"). A run of 0.2.0 or earlier has it only when it was `refused`;
+  - `microphone_question`: when macOS hadn't been told yet, whether its question was `answered`, and the `seconds` until
+    then.
 - **`validation`**: the checks of what is built, as hwtest makes them: `pass`, `fail` or `skip`, and a detail. Two
   say why a run tested less than it could: `a Sixty-series mixer, running its firmware, alone on USB` (passed by the
   start, failed by a safety stop, the steps after which are `not-run`) and `the driver has a device for the mixer`

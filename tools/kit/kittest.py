@@ -986,10 +986,73 @@ def check_mic_refused(model, date, box="sixty", extra=None, cable=False):
               f"{tag} the config says the microphone was refused, and one check names it" + (f" ({mic})" if len(mic) != 1 else ""))
         again = [k_ for k_ in re.findall(r"; ([a-z0-9._-]+\.again)\)$", r.stdout, re.M)]
         check(not again, f"{tag} the tester isn't asked to check a set-up again for a capture macOS silenced" + (f" (asked: {again})" if again else ""))
-        told = [l for l in r.stdout.splitlines() if "Privacy & Security > Microphone" in l and not l.startswith("    ")]
+        told = [l for l in r.stdout.splitlines() if "Privacy & Security → Microphone" in l and not l.startswith("    ")]
         check(len(told) == 1, f"{tag} the tester is told once how to allow it ({len(told)} times)")
         check_prompts(tag, r.stdout)
         check_results(tag, r.stdout)
+
+
+def check_mic_question():
+    """macOS hasn't been told about the microphone (sim.mic: undecided): the kit asks in its first step, waits for the answer,
+    and measures as usual once it is allowed; refused or not answered, each step that measures the capture is skipped, and
+    nothing is answered or passed from silence. A first start that fails is tried again (sim.start_fails)."""
+    want = capture_steps("sixty")
+
+    def run(tag, answers):
+        with tempfile.TemporaryDirectory() as tmp:
+            ans = pathlib.Path(tmp) / "a.json"
+            ans.write_text(json.dumps(answers))
+            r = subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
+                               stdin=subprocess.DEVNULL, timeout=300)
+            z = results_zip(pathlib.Path(tmp), "rane-sixty-results-sixty-two")
+            if not check(r.returncode == 0 and z.exists(), f"{tag} the run finishes, its zip written"):
+                return None, None, None
+            check_prompts(tag, r.stdout)
+            check_results(tag, r.stdout)
+            res = json.loads(zipfile.ZipFile(z).read(f"{z.stem}/results.json"))
+            return r.stdout, res, [l for l in r.stdout.splitlines() if l.startswith(">>> When macOS asks about the microphone")]
+
+    # Allowed at the question: asked once, in the first step, and every stream then starts at once.
+    tag = "the microphone, undecided then allowed:"
+    out, res, asked = run(tag, {"sim.mic": "undecided"})
+    if out:
+        c = res["config"]
+        check(len(asked) == 1 and "s for the change; start.microphone)" in out, f"{tag} asked once, in the start step ({len(asked)} times)")
+        check(c.get("microphone") == "allowed" and c.get("microphone_question", {}).get("answered") is True, f"{tag} the config has the answer ({c.get('microphone')}, {c.get('microphone_question')})")
+        st = res["records"]["START-01"]["value"]["start"]["starts"]
+        check(len(st) == 1 and st[0]["error"] is None and st[0]["seconds"] < 5, f"{tag} the first stream starts at once ({st})")
+        check(res["records"]["CH-06"]["status"] == "answered" and not any("microphone" in v["name"].lower() for v in res["validation"]), f"{tag} the captures are measured")
+
+    # Refused at the question, or never answered: nothing measured from silence.
+    for name, answers, state, why in (("refused", {"sim.mic": "undecided_refused"}, "refused", MIC_WHY),
+                                      ("not answered", {"sim.mic": "undecided", "start.microphone": "nobody"}, "undecided", "macOS's question about the microphone wasn't answered")):
+        tag = f"the microphone, undecided then {name}:"
+        out, res, asked = run(tag, answers)
+        if not out:
+            continue
+        c = res["config"]
+        check(len(asked) == 1 and c.get("microphone") == state and c["microphone_question"]["answered"] is (state == "refused"),
+              f"{tag} asked once, and the config has it ({len(asked)} times, {c.get('microphone')}, {c.get('microphone_question')})")
+        blocks = step_blocks(out)
+        bad = [k_ for k_ in want if k_ in blocks and not any(l.startswith("    SKIP  ") and why in l for l in blocks[k_])]
+        passed = [k_ for k_ in want if any(l.startswith("    PASS  ") for l in blocks.get(k_, []))]
+        check(not bad and not passed, f"{tag} each step that measures the capture ends SKIP with the reason" + (f" (not: {bad[:4]}; passed: {passed[:4]})" if bad or passed else ""))
+        fails = [v for v in res["validation"] if "microphone" in v["name"].lower()]
+        check(len(fails) == 1 and fails[0]["result"] == "fail" and why in fails[0]["detail"], f"{tag} one check names it ({len(fails)})")
+        told = [l for l in out.splitlines() if "Privacy & Security → Microphone" in l and not l.startswith("    ")]
+        check(len(told) == 1, f"{tag} the tester is told once how to allow it ({len(told)} times)")
+        if state == "undecided":
+            check(res["records"]["START-01"]["status"] == "skipped" and "0x10004003" not in out, f"{tag} no stream is started, to wait on macOS ({res['records']['START-01']['status']})")
+
+    # A start CoreAudio gives up on, as #13's first was: named in words, and tried again.
+    for n, status in ((1, "answered"), (2, "failed")):
+        tag = f"a stream's start fails {n} time{'s' if n > 1 else ''}:"
+        out, res, _ = run(tag, {"sim.start_fails": n})
+        if out:
+            r, v = res["records"]["START-01"], res["records"]["START-01"]["value"]["start"]
+            check(r["parts"]["start"] == status and len(v["starts"]) == 2 and "0x10004003" in v["starts"][0]["error"] and "microphone" in v["starts"][0]["error"]
+                  and v["starts"][0]["seconds"] >= 180, f"{tag} both starts are recorded, the error in words ({r['parts']['start']}, {len(v['starts'])} starts)")
+            check((res["records"]["CAP-02"]["parts"].get("early_read") == "answered") == (n == 1), f"{tag} the early read is judged only with a stream")
 
 
 # The SL boxes' tables: their models, and the words their prompts may use in capitals outside a label (Serato's deck
@@ -1562,6 +1625,8 @@ def main():
     # ... and refused only as the loopback's set-up captures (a "Don't Allow" left until then): that step's results are set
     # aside, and the tester isn't asked to check the set-up again.
     check_mic_refused("sixty-four", date, extra={"sim.mic": "refused_at_answer:loop.setup"})
+    # ... and not told yet: the kit has it ask, and waits for the answer.
+    check_mic_question()
     # 3b3. The SL boxes' tables, simulated; and Serato's deck numbering in each.
     check_boxes(date)
     check_box_numbering()

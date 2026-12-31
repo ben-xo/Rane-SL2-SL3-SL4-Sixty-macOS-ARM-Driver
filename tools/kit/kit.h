@@ -254,6 +254,12 @@ double kit_gate_wait(void);
    then silence, whatever the box sends (docs/COMMUNITY-TESTING.md, "The microphone"). nil while it is allowed, or not
    asked yet (macOS asks at the first capture); otherwise why, for the results. Reading it raises no prompt. */
 - (NSString *)microphoneRefusal;
+/* The same status in a word, for the results: "allowed", "refused", "restricted", or "undecided": not asked yet, or asked
+   and not answered. While it is undecided, no stream starts until the question is answered. */
+- (NSString *)microphoneStatus;
+/* Has macOS ask its question, if it is undecided: a silent stream on the mixer, which macOS holds while it asks, started
+   away from the caller and stopped as soon as it runs. Called again while one is still held, it does nothing. */
+- (void)askMicrophone;
 /* Audio on the mixer's device: start IO (nil = started, else why not); stop it and take the capture. */
 - (NSString *)audioStart:(KitAudioSpec *)spec;
 - (KitCapture *)audioStop;
@@ -392,6 +398,8 @@ void kit_stop_with_kit(NSTask *t);
                                               prompt and the first change it sees time the steps at the mixer */
 @property NSString *micRefused;            /* set once macOS is seen to refuse the kit the microphone (the backend's
                                               microphoneRefusal): why every step that measures the capture is skipped */
+@property BOOL micAsked;                   /* this session has asked the tester to answer macOS's question about the
+                                              microphone (kit_microphone) */
 @property NSMutableArray *stepCheckNames;  /* the names of the checks the running step has made */
 @property const KitStep *step;             /* the running step's row: a step that serves several boxes reads its facts */
 
@@ -634,6 +642,11 @@ uint16_t kit_preflight(id<KitBackend> be, const KitBox *b, NSString *dir);
 /* Whether macOS has refused the kit the microphone, so every capture is silence: "not run: <why>", or nil (kit.m). The
    first time it is seen, the tester is told how to put it right, and the config and a check say so. */
 NSString *kit_mic_refused(KitRun *k);
+/* If macOS hasn't been told whether the kit may use the microphone, has it ask and waits for the answer, in the prompt
+   <step>.microphone; the answer and its time go in the config. Asks once a session, and not with nobody there. */
+void kit_microphone(KitRun *k, NSString *step);
+/* Why a stream didn't start, from AudioDeviceStart's error: in words where the kit knows them, with the number. */
+NSString *kit_start_error(int e);
 /* The results file's records, from the parts recorded (kit.m). */
 NSDictionary *kit_records(KitRun *k);
 

@@ -585,6 +585,8 @@ static void step_start(KitRun *k) {
     [k part:@"SYS-09" name:@"host" status:found ? ANS : FLD
       value:@{ @"host": host[@"case"], @"name": host[@"name"], @"macos": mac[@"macos"] ?: @"" } evidence:nil
       notes:found ? @"" : @"no \"Core Audio Driver (SixtyDevice.driver)\" process: macOS isn't running the driver"];
+    /* macOS's question about the microphone, while the tester is at the Mac: the automatic steps next start a stream. */
+    kit_microphone(k, @"start");
     [k check:KIT_CHECK_MIXER(k) result:@"pass"
       detail:[NSString stringWithFormat:@"%s, firmware %@", k.model->title, fw]];
 }
@@ -1664,14 +1666,30 @@ static void step_loop_setup(KitRun *k) {
     [k part:@"CH-06" name:@"setup" status:SKP value:nil evidence:nil notes:@"the loopback wasn't set up or didn't work"];
 }
 
-/* A stream starts, and the early read and late input after 3.5 s (START-01, CAP-02). */
+/* A stream starts, and the early read and late input after 3.5 s (START-01, CAP-02). A start that fails is tried once
+   more, and both are recorded, with the time each took. */
 static void step_loop_start(KitRun *k) {
     RaneStatusPacket s0, s;
     [k statusNow:&s0];
     KitAudioSpec *spec = [KitAudioSpec new];
     spec.maxSeconds = 5;
-    NSString *err = [k audioStart:spec];
-    if (err) { [k part:@"START-01" name:@"start" status:FLD value:nil evidence:nil notes:err]; return; }
+    if ([kit_mic_refused(k) containsString:@"wasn't answered"]) {
+        for (NSString *q in @[ @"START-01", @"CAP-02" ]) [k part:q name:@"loop.start" status:SKP value:nil evidence:nil notes:kit_mic_refused(k)];
+        return;
+    }
+    NSMutableArray *starts = [NSMutableArray array];
+    NSString *err = nil;
+    for (int i = 0; i < 2 && (!i || err); i++) {
+        double ts = [k.be now];
+        err = [k audioStart:spec];
+        [starts addObject:@{ @"seconds": num([k.be now] - ts), @"error": err ?: [NSNull null] }];
+    }
+    if (err) {
+        [k part:@"START-01" name:@"start" status:FLD value:@{ @"starts": starts } evidence:nil notes:err];
+        [k check:@"a stream starts (the frame counts rise within a second)" result:@"fail" detail:err];
+        return;
+    }
+    [k statusNow:&s0];
     /* The driver counts each stream's frames from 0, and keeps the last stream's counts after it stops: a count below
        the one read before the start is this stream's, from 0 (an earlier stream, the kit's or another app's, left the
        higher one: #8). */
@@ -1686,7 +1704,7 @@ static void step_loop_start(KitRun *k) {
     [k.be sleep:3.5];
     [k statusNow:&s];
     note_capture([k.be audioStop]);
-    [k part:@"START-01" name:@"start" status:rose >= 0 ? ANS : FLD value:@{ @"counters_rose_after_s": num(rose) } evidence:nil
+    [k part:@"START-01" name:@"start" status:rose >= 0 ? ANS : FLD value:@{ @"counters_rose_after_s": num(rose), @"starts": starts } evidence:nil
       notes:@"0x36 at connect and alternate setting 1 only: the captured and played frame counts rose within a second"];
     [k check:@"a stream starts (the frame counts rise within a second)" result:rose >= 0 ? @"pass" : @"fail" detail:rose >= 0 ? [NSString stringWithFormat:@"%.2f s", rose] : @""];
     /* The driver judges the early read from the USB timing, so against the simulated mixer, which has no USB, it is

@@ -455,13 +455,19 @@ we're prepared to risk.
 - **A step that needs a source hears one, or answers nothing.** If what it recorded holds no source (nothing above
   -45 dBFS, or -20 dBFS where a loud one is asked for), it asks once more; with none still, its questions are skipped,
   not answered with the level of silence.
-- **The microphone.** macOS asks whether Terminal, the app running the kit, may use the microphone at the first
-  capture, and from then on gives an app it refused silence, whatever the mixer sends. A silent capture never
+- **The microphone.** macOS asks whether Terminal, the app running the kit, may use the microphone when the first
+  stream starts, and holds the stream until it is answered. Left unanswered, the start fails minutes later with
+  `0x10004003`, no reply in time [measured: the kit run with nobody to answer, 2026-12-04; macOS's log had the question and no
+  answer]; #13's first start failed so, after 180 s, probably for that reason [inferred]. So where macOS hasn't been told yet,
+  the first step says to click Allow, starts a silent stream to have it ask, and waits up to 900 s for the answer
+  (`start.microphone`). Not answered, nothing that needs a stream is run, and the kit says so and how to put it right. A
+  first start that fails all the same is tried once more, and START-01's record has both, with the time each took.
+  From then on macOS gives an app it refused silence, whatever the mixer sends. A silent capture never
   passes a check or answers a question: each step that measures a recording (its table row's `capture`) is skipped,
   saying macOS refused the microphone, once the kit sees it refused (AVFoundation's authorization status for audio,
   which only reads it and raises no prompt); a step during which it is refused has what it recorded set aside, and
   isn't followed by a request to check the set-up. The first time, the kit says how to allow it (turn on Terminal in
-  System Settings > Privacy & Security > Microphone, quit Terminal, run the kit again: the run carries on with the
+  System Settings → Privacy & Security → Microphone, quit Terminal, run the kit again: the run carries on with the
   skipped steps), and the results' config and a failed check, "macOS lets the kit record", say so. Where silence
   itself would pass, the glitch test and the stale-audio check also fail when the tone they measure didn't come
   back at all.

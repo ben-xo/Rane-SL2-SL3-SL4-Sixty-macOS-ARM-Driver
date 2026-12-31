@@ -515,6 +515,8 @@ void kit_stop_with_kit(NSTask *t) {
 /* ---- Audio ---- */
 
 - (NSString *)audioStart:(KitAudioSpec *)spec {
+    /* With macOS's question left unanswered, a start would only wait on it, for minutes. */
+    if (self.micAsked && [[self.be microphoneStatus] isEqual:@"undecided"]) return @"not started: macOS's question about the microphone wasn't answered";
     NSString *err = [self.be audioStart:spec];
     if (!err) self.scratch[@"streams_run"] = @([self.scratch[@"streams_run"] intValue] + 1);
     return err;
@@ -1139,11 +1141,56 @@ static BOOL wait_driver(KitRun *k) {
 /* ---- The microphone ---- */
 
 /* The check that names macOS's refusal, in the results; and what the tester is told. */
-static NSString *const kMicCheck = @"macOS lets the kit record (System Settings > Privacy & Security > Microphone)";
+static NSString *const kMicCheck = @"macOS lets the kit record (System Settings → Privacy & Security → Microphone)";
 
 /* Whether the step's results come from the capture: always, or with the loopback cable in. */
 static BOOL measures_capture(const KitStep *s) {
     return s->capture == KitCaptureAlways || (s->capture == KitCaptureCable && kit_leave_out(@"listening"));
+}
+
+static NSString *const kMicUnanswered = @"not run: macOS's question about the microphone wasn't answered, so no stream can start";
+
+void kit_microphone(KitRun *k, NSString *step) {
+    if (k.micAsked || k.noDriver) return;
+    NSString *before = [k.be microphoneStatus];
+    if (![before isEqual:@"undecided"]) { k.config[@"microphone"] = before; return; }
+    k.micAsked = YES;
+    /* macOS asks as a stream starts. One it gave up on is started again, so that its question is there for as long as the
+       kit waits. */
+    double t0 = [k.be now];
+    BOOL answered = NO;
+    if (!k.nobody) {
+        [k.be askMicrophone];
+        __weak KitRun *w = k;
+        answered = [k waitFor:[step stringByAppendingString:@".microphone"]
+                           en:@"When macOS asks about the microphone, click Allow (or OK): macOS treats the mixer's input as one."
+                           es:@"Cuando macOS pregunte por el micrófono, haz clic en Permitir (u OK): macOS trata la entrada del mezclador como uno."
+                        until:^BOOL {
+                            if (![[w.be microphoneStatus] isEqual:@"undecided"]) return YES;
+                            [w.be askMicrophone];
+                            return NO;
+                        } timeout:kit_gate_wait()];
+    }
+    k.config[@"microphone"] = [k.be microphoneStatus];
+    k.config[@"microphone_question"] = @{ @"answered": @(answered), @"seconds": @(round(([k.be now] - t0) * 10) / 10) };
+    if (!answered) {
+        [k.validation addObject:@{ @"name": kMicCheck, @"result": @"fail",
+                                   @"detail": [[kMicUnanswered substringFromIndex:9] stringByAppendingString:@"; the steps that need one were skipped"] }];
+        [k sayEn:@"macOS's question about the microphone wasn't answered, so the steps that need audio from the mixer are skipped. To include them, answer "
+                  "it, or turn on Terminal in System Settings → Privacy & Security → Microphone, quit Terminal, and run the kit again: it carries on where it was."
+              es:@"No se ha contestado a la pregunta de macOS sobre el micrófono, así que se saltan los pasos que necesitan audio del mezclador. Para incluirlos, "
+                  "contéstala, o activa Terminal en Ajustes del Sistema → Privacidad y seguridad → Micrófono, cierra Terminal y vuelve a ejecutar el kit: sigue donde estaba."];
+    }
+    [k save];
+}
+
+/* AudioDeviceStart's own timeout is Mach's (mach/message.h, MACH_RCV_TIMED_OUT): coreaudiod didn't answer. An unanswered
+   question about the microphone gives it [measured: this kit run with nobody to answer, 2026-12-04: macOS's log has the
+   question and no answer]. */
+NSString *kit_start_error(int e) {
+    if (e == 0x10004003)
+        return @"IO didn't start: CoreAudio gave no answer in time (error 268451843, 0x10004003), as when macOS is waiting for its question about the microphone to be answered";
+    return [NSString stringWithFormat:@"IO didn't start (error %d, 0x%08x)", e, (unsigned)e];
 }
 
 /* Whether macOS has refused the kit the microphone, asked of the backend until it says so (macOS asks at the first
@@ -1153,6 +1200,8 @@ static BOOL measures_capture(const KitStep *s) {
 NSString *kit_mic_refused(KitRun *k) {
     if (k.micRefused) return k.micRefused;
     NSString *why = [k.be microphoneRefusal];
+    /* Asked, and still not answered: the same for the steps, for as long as that lasts. */
+    if (!why && k.micAsked && [[k.be microphoneStatus] isEqual:@"undecided"]) return kMicUnanswered;
     if (!why) return nil;
     k.micRefused = [@"not run: " stringByAppendingString:why];
     k.config[@"microphone"] = @"refused";
@@ -1160,10 +1209,10 @@ NSString *kit_mic_refused(KitRun *k) {
                                @"detail": [why stringByAppendingString:@"; the steps that measure a recording were skipped"] }];
     flush_skips();
     [k sayEn:@"\nmacOS has refused the microphone to the app running the kit, so everything it records is silence: the steps that measure a recording are "
-              "skipped. To include them, turn on Terminal in System Settings > Privacy & Security > Microphone, quit Terminal, and run the kit again: it "
+              "skipped. To include them, turn on Terminal in System Settings → Privacy & Security → Microphone, quit Terminal, and run the kit again: it "
               "carries on where it was."
           es:@"\nmacOS ha negado el micrófono a la app que ejecuta el kit, así que todo lo que graba es silencio: se saltan los pasos que miden una "
-              "grabación. Para incluirlos, activa Terminal en Ajustes del Sistema > Privacidad y seguridad > Micrófono, cierra Terminal y vuelve a "
+              "grabación. Para incluirlos, activa Terminal en Ajustes del Sistema → Privacidad y seguridad → Micrófono, cierra Terminal y vuelve a "
               "ejecutar el kit: sigue donde estaba."];
     [k save];
     return k.micRefused;
@@ -1210,12 +1259,13 @@ NSString *kit_serato_pair(KitRun *k, int first, BOOL ofMixer, BOOL es, BOOL reco
 /* A step that measures the capture, during which macOS refused the microphone: what it recorded came from silence, so
    each part it recorded is skipped and each check it made, with the reason, and it says so last. */
 static void set_aside(KitRun *k, NSArray<NSDictionary *> *parts, NSArray<NSString *> *checks) {
+    NSString *why = kit_mic_refused(k);
     for (NSDictionary *p in parts)
-        k.parts[p[@"qid"]][p[@"name"]] = @{ @"status": @"skipped", @"value": [NSNull null], @"evidence": @[], @"notes": k.micRefused };
+        k.parts[p[@"qid"]][p[@"name"]] = @{ @"status": @"skipped", @"value": [NSNull null], @"evidence": @[], @"notes": why };
     for (NSUInteger i = 0; i < k.validation.count; i++)
         if ([checks containsObject:k.validation[i][@"name"]])
-            k.validation[i] = @{ @"name": k.validation[i][@"name"], @"result": @"skip", @"detail": k.micRefused };
-    printf("    SKIP  %s; what this step recorded is set aside\n", [k.micRefused substringFromIndex:9].UTF8String);
+            k.validation[i] = @{ @"name": k.validation[i][@"name"], @"result": @"skip", @"detail": why };
+    printf("    SKIP  %s; what this step recorded is set aside\n", [why substringFromIndex:9].UTF8String);
     fflush(stdout);
 }
 
@@ -1330,7 +1380,11 @@ NSString *kit_run_all(KitRun *k) {
                 k.step = s;
                 g_in_step = YES;
                 kit_check_stop();
-                s->run(k);
+                /* A step that measures the capture, with macOS's question not asked yet: asked now, and with no answer the step
+                   has nothing to measure. */
+                if (measures_capture(s)) kit_microphone(k, key);
+                if (measures_capture(s) && kit_mic_refused(k)) skip_step(k, s, kit_mic_refused(k));
+                else s->run(k);
                 g_in_step = NO;
             } @catch (NSException *e) {
                 g_in_step = NO;

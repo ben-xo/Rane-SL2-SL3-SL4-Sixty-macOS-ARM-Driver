@@ -232,6 +232,7 @@ static NSDictionary *scrub_config(NSDictionary *cfg, NSMutableArray *notes) {
             @"kit_version": @"[0-9]+\\.[0-9]+\\.[0-9]+", @"tester_language": @"en|es",
             @"serato_version": @"[0-9]{1,3}(\\.[0-9]{1,4}){0,3}|not installed",
             @"serato_deck_numbering": @"[ab]: decks 1-2 [a-z]+ pair, 3-4 [a-z]+ pair|don't know|two channels",
+            @"microphone": @"allowed|refused|restricted|undecided", @"microphone_question": @"#question",
             @"test_level_dbfs": @"#number", @"simulator": @"SIMULATED[A-Z ]*: [A-Za-z0-9 ,;:'()./-]{1,300}",
         };
     });
@@ -243,7 +244,9 @@ static NSDictionary *scrub_config(NSDictionary *cfg, NSMutableArray *notes) {
             [notes addObject:[NSString stringWithFormat:@"config: %@: not a key the kit writes; not kept", js_match(k, @"^[a-z_]{1,32}$") ? k : @"a key"]];
             continue;
         }
-        BOOL ok = [form isEqual:@"#integer"] ? js_integer(v) : [form isEqual:@"#number"] ? (js_number(v) || v == [NSNull null])
+        /* macOS's question about the microphone: whether it was answered, and after how long. */
+        BOOL ok = [form isEqual:@"#question"] ? [v isKindOfClass:[NSDictionary class]] && [v count] == 2 && js_bool(v[@"answered"]) && js_number(v[@"seconds"])
+                : [form isEqual:@"#integer"] ? js_integer(v) : [form isEqual:@"#number"] ? (js_number(v) || v == [NSNull null])
                 : [v isKindOfClass:[NSString class]] && js_match(v, [NSString stringWithFormat:@"^(%@)$", form]) && ![v containsString:@"/Users"];
         if (ok) out[k] = v;
         else {
