@@ -357,8 +357,10 @@ static int stream(AudioObjectID dev, const RaneModel *m, double secs, int pair) 
                                       kAudioObjectPropertyElementMain };
     AudioObjectAddPropertyListener(dev, &aa, stream_listen, NULL);
     AudioDeviceIOProcID proc = NULL;
-    if (AudioDeviceCreateIOProcID(dev, stream_io, NULL, &proc) != noErr || AudioDeviceStart(dev, proc) != noErr) {
-        printf("Error: could not start a stream on the %s.\n", m->title);
+    OSStatus err = AudioDeviceCreateIOProcID(dev, stream_io, NULL, &proc);
+    if (!err) err = AudioDeviceStart(dev, proc);
+    if (err) {
+        printf("Error: could not start a stream on the %s (error %d, 0x%08x).\n", m->title, (int)err, (unsigned)err);
         if (proc) AudioDeviceDestroyIOProcID(dev, proc);
         AudioObjectRemovePropertyListener(dev, &aa, stream_listen, NULL);
         return 1;
