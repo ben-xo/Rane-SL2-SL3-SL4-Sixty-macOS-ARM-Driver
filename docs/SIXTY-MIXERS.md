@@ -131,8 +131,9 @@ what #12 had, the answers agree, but for the insert's return:
   streaming; no open was refused (SYS-05). `0x45` `[5]` is 0 on `USB A` and 1 on `USB B` (PORT-01).
 - **Serato DJ Pro 2.5.5:** it offered no install of Rane's driver (SERATO-01) and followed the faders and the input
   selector (SERATO-04), the selector on port B too (SERATO-05), and the mixer's `FLEXFX` and `CUE` lamps followed it
-  (MIDI-08, in part). The mixer's BPM didn't follow it: the mixer was on its manual BPM source all the time, and
-  it follows Serato only on source `S` [inferred: `docs/SIXTY-MIDI.md`, "The BPM sysex"] (SERATO-07).
+  (MIDI-08, in part). The mixer's BPM didn't follow it: the mixer was on its manual BPM source
+  while Serato ran [inferred: byte 4 of its BPM sysex], and it follows Serato only on source `S` [read: Rane's Sixty-Two
+  owner's manual, p. 20], so that is the cause [inferred] (SERATO-07; `docs/SIXTY-MIDI.md`, "The BPM sysex").
 - **The first stream didn't start:** the kit's first start failed after 180 s with CoreAudio's error `0x10004003`, and the
   driver's log has no start in that time. macOS was holding it for its microphone question [inferred]; the driver had
   no part in it.

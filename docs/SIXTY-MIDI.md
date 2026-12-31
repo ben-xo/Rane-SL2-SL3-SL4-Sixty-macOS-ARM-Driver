@@ -128,9 +128,9 @@ are, in one Hidi message.
 - **When the mixer follows it:** the Sixty-Two and Sixty-Four show the source after the BPM, `*`, `S`, `A` or `B`, and
   follow Serato only on `S`. Two things select it: a `FLEXFX` button with no other one on, on a channel playing a track
   with a BPM in Serato; or `TAP` held and the `BEAT` joystick moved. Tapping a tempo goes back to `*` [read: Rane's
-  Sixty-Two owner's manual, p. 12; Rane's Sixty-Four owner's manual, pp. 18-19]. The Sixty-Eight has no source letter: with no
+  Sixty-Two owner's manual, p. 20; Rane's Sixty-Four owner's manual, pp. 19-20]. The Sixty-Eight has no source letter: with no
   other channel on the FlexFX, a channel's `FLEXFX` button makes it follow, and its `*` flashes while it does [read:
-  Rane's Sixty-Eight owner's manual, p. 11].
+  Rane's Sixty-Eight owner's manual, p. 18].
 - **120.00 on source 1 isn't Serato's BPM.** Two Sixty-Twos gave exactly that after a `FLEXFX` button with Serato closed,
   one of them in a run that never opened it [measured: #12, #13]: it is what the mixer shows on `S` with no BPM from
   Serato [inferred].
