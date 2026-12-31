@@ -313,15 +313,18 @@ static NSString *date_today(void) {
     return [f stringFromDate:[NSDate date]];
 }
 
-/* Whether the run in folder p stopped early, at a safety stop or by the tester (its state's scratch says so). */
-static BOOL stopped_run(NSString *p) {
+/* What the run in folder p kept for a later one: its state's part under key, a dictionary (empty if there is none). */
+static NSDictionary *run_kept(NSString *p, NSString *key) {
     NSData *d = [NSData dataWithContentsOfFile:[p stringByAppendingPathComponent:@".kit-state.json"]];
     NSDictionary *s = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
-    return [s isKindOfClass:[NSDictionary class]] && [s[@"scratch"] isKindOfClass:[NSDictionary class]] && s[@"scratch"][@"stopped"] != nil;
+    return [s isKindOfClass:[NSDictionary class]] && [s[key] isKindOfClass:[NSDictionary class]] ? s[key] : @{};
 }
+/* Whether it stopped early, at a safety stop or by the tester. */
+static BOOL stopped_run(NSString *p) { return run_kept(p, @"scratch")[@"stopped"] != nil; }
 
-/* The folder for this model: an unfinished one to carry on with (unless fresh), or a new one. */
-static NSString *results_folder(NSString *dir, const KitModelName *m, BOOL fresh, id<KitBackend> be, BOOL *resume) {
+/* The folder for this model: an unfinished one to carry on with (unless fresh), or a new one. *only: the steps of a new run
+   of what the last one, finished with this version of the kit, left out, if that is all the tester wants to do. */
+static NSString *results_folder(NSString *dir, const KitModelName *m, BOOL fresh, id<KitBackend> be, BOOL *resume, NSArray **only) {
     /* A run against a debug driver's simulator says so in its name; against a replay, both ways. */
     NSString *base = [NSString stringWithFormat:@"rane-%s-results-%s%s-", m->box->slug,
                       [be replayMixer] ? "SIMULATED-REPLAY-" : [be simulatedMixer] ? "SIMULATED-" : "", m->key];
@@ -329,11 +332,21 @@ static NSString *results_folder(NSString *dir, const KitModelName *m, BOOL fresh
     *resume = NO;
     if (!fresh) {
         NSArray *names = [[fm contentsOfDirectoryAtPath:dir error:nil] sortedArrayUsingSelector:@selector(compare:)];
+        BOOL newest = YES;
         for (NSString *n in names.reverseObjectEnumerator) {
             NSString *p = [dir stringByAppendingPathComponent:n];
             if (![n hasPrefix:base] || [n hasSuffix:@".zip"] || ![fm fileExistsAtPath:[p stringByAppendingPathComponent:@".kit-state.json"]]) continue;
             /* A finished run has its zip; so does one that stopped early (a safety stop), which can be carried on. */
-            if ([fm fileExistsAtPath:[p stringByAppendingPathExtension:@"zip"]] && !stopped_run(p)) continue;
+            if ([fm fileExistsAtPath:[p stringByAppendingPathExtension:@"zip"]] && !stopped_run(p)) {
+                NSArray *left = run_kept(p, @"scratch")[@"left"];
+                NSString *what = newest && [left isKindOfClass:[NSArray class]] && [run_kept(p, @"config")[@"kit_version"] isEqual:@SIXTY_VERSION]
+                               ? kit_steps_named(m->box, left) : @"";
+                newest = NO;
+                if (what.length && [[be ask:@"start.left" text:kit_l([NSString stringWithFormat:@"Your last run, %@, left these out: %@. Do only those this time?", n, what],
+                                                                    [NSString stringWithFormat:@"Tu última prueba, %@, dejó esto sin hacer: %@. ¿Quieres hacer solo eso esta vez?", n, what])
+                                          kind:KitAskYesNo] isEqual:@"y"]) { *only = left; break; }
+                continue;
+            }
             NSString *a = [be ask:@"start.resume" text:kit_l([NSString stringWithFormat:@"An unfinished run is in %@. Carry on with it?", n],
                                                             [NSString stringWithFormat:@"Hay una prueba sin terminar en %@. ¿Quieres continuarla?", n])
                              kind:KitAskYesNo];
@@ -369,7 +382,9 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *variant, 
     k.sm = !strcmp(m->box->key, "sixty") ? sixty_model_for_pid(m->pid) : NULL;
     k.level = pow(10.0, level / 20.0);
     BOOL resume = NO;
-    k.outDir = results_folder(dir, m, fresh, be, &resume);
+    NSArray *only = nil;
+    k.outDir = results_folder(dir, m, fresh, be, &resume, &only);
+    k.scratch[@"only"] = only;
     if (resume && ![k load]) resume = NO;
     k.config[@"model_variant"] = variant;   /* asked again in each session: this one's answer */
     printf("%s\n", kit_l([NSString stringWithFormat:@"Results: %@%@", k.outDir, resume ? @" (carrying on)" : @""],
@@ -393,6 +408,10 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *variant, 
                   : kit_l(@"Done.", @"Terminado.");
     NSString *again = k.stopped ? kit_l(@"\nTo carry on later from where it stopped, run Test-Kit.command again.",
                                         @"\nPara seguir más tarde desde donde se detuvo, ejecuta otra vez Pruebas.command.") : @"";
+    NSString *left = kit_steps_named(k.box, k.scratch[@"left"]);
+    if (!k.stopped && left.length)
+        again = kit_l([NSString stringWithFormat:@"\nNot done: %@. To do only those later, run Test-Kit.command again and answer y when it asks.", left],
+                      [NSString stringWithFormat:@"\nSin hacer: %@. Para hacer solo eso más tarde, ejecuta otra vez Pruebas.command y responde s cuando lo pregunte.", left]);
     if (k.simulatedMixer) {
         printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done: SIMULATED, for checking the kit; never attach it to an issue.\nResults: %@ and %@",
                                 k.outDir, zip],

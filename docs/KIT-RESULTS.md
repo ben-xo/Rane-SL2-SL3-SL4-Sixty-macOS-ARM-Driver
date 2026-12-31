@@ -114,7 +114,8 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
     - `skipped`: the tester couldn't do it, or the step didn't run: nobody was at the mixer (the notes say
       `not run: nobody at the mixer:` and which prompt saw nothing within its wait), or the driver had no device
       for the mixer (`not run: the driver had no device for the mixer`), or macOS refused the microphone to the app
-      running the kit, so the step's capture was silence (`not run: macOS has refused the microphone ...`);
+      running the kit, so the step's capture was silence (`not run: macOS has refused the microphone ...`), or the run
+      did only what the run before it left out (`not in this run, which did only what the run before it left out`);
     - `not-asked`: an unsafe or none question, or one that doesn't apply to the model, or a guided one whose
       row says why no step asks it; its notes start `not asked:` and give the reason;
     - `failed`: the step ran and the measurement failed (no answer, IO didn't start);

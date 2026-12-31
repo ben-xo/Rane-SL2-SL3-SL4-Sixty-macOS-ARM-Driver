@@ -865,7 +865,8 @@ NSDictionary *kit_records(KitRun *k) {
             r[@"notes"] = [NSString stringWithFormat:@"not asked: applies to %@ only", kit_models_text(k.box, q->models)];
         } else if (!parts.count) {
             r[@"status"] = @"skipped";
-            r[@"notes"] = @"not reached: the step that answers it didn't run";
+            r[@"notes"] = k.scratch[@"only"] ? @"not in this run, which did only what the run before it left out"
+                                             : @"not reached: the step that answers it didn't run";
         } else {
             /* The parts, in a stable order, and the record's status from theirs. */
             NSMutableDictionary *value = [NSMutableDictionary dictionary], *pst = [NSMutableDictionary dictionary];
@@ -1276,6 +1277,46 @@ static void write_driver_log(KitRun *k) {
     [k writeText:[k.be driverLogSince:-1800] name:@"driver-log.txt"];
 }
 
+/* The steps for the tester, which a run of only what an earlier one left out (scratch only) takes from that run; every
+   other step runs again, as they need what it finds and take about a minute. */
+static BOOL for_tester(const KitStep *s) { return s->phase != KitPhaseStart && (s->kind == 'g' || s->after); }
+static BOOL left_out_here(KitRun *k, const KitStep *s) {
+    NSArray *only = k.scratch[@"only"];
+    return only && for_tester(s) && ![only containsObject:@(s->key)];
+}
+
+/* What this run asked of the tester and didn't get, by step key: the steps not run, and those with a part skipped. With one
+   of Serato's, opening and quitting it too; with the loopback's set-up, what measures it. */
+static NSArray<NSString *> *steps_left(KitRun *k) {
+    NSMutableSet *left = [NSMutableSet set];
+    BOOL serato = NO;
+    for (size_t i = 0; i < k.box->nSteps; i++) {
+        const KitStep *s = &k.box->steps[i];
+        NSString *key = @(s->key);
+        if (!applies(s, k.model) || !for_tester(s) || left_out_here(k, s) || (k.simulatedMixer && s->simSkip)) continue;
+        if (k.stepState[key] && ![k.stepState[key][@"skipped"] boolValue]) continue;
+        [left addObject:key];
+        serato |= [key hasPrefix:@"serato."];
+    }
+    NSMutableArray *out = [NSMutableArray array];
+    for (size_t i = 0; i < k.box->nSteps; i++) {
+        const KitStep *s = &k.box->steps[i];
+        NSString *key = @(s->key);
+        if (applies(s, k.model) && ([left containsObject:key] || (serato && ([key isEqual:@"serato.open"] || [key isEqual:@"serato.quit"])) || (s->after && [left containsObject:@(s->after)])))
+            [out addObject:key];
+    }
+    return out;
+}
+
+NSString *kit_steps_named(const KitBox *b, NSArray *keys) {
+    NSMutableArray *names = [NSMutableArray array];
+    for (size_t i = 0; i < b->nSteps; i++) {
+        const KitStep *s = &b->steps[i];
+        if ([keys containsObject:@(s->key)] && !s->after && strcmp(s->key, "serato.open") && strcmp(s->key, "serato.quit")) [names addObject:kit_l(@(s->en), @(s->es))];
+    }
+    return [names componentsJoinedByString:@"; "];
+}
+
 NSString *kit_run_all(KitRun *k) {
     /* Against the driver's simulator: stamped from the first file on; against a replay, both ways. */
     k.simulatedMixer = k.simulatedMixer || [k.be simulatedMixer];
@@ -1304,7 +1345,7 @@ NSString *kit_run_all(KitRun *k) {
         NSMutableArray<NSValue *> *todo = [NSMutableArray array];
         for (size_t i = 0; i < k.box->nSteps; i++) {
             const KitStep *s = &k.box->steps[i];
-            if (s->phase == ph && applies(s, k.model) && !k.stepState[@(s->key)] && (!k.stopped || closes_run(s)))
+            if (s->phase == ph && applies(s, k.model) && !k.stepState[@(s->key)] && !left_out_here(k, s) && (!k.stopped || closes_run(s)))
                 [todo addObject:[NSValue valueWithPointer:s]];
         }
         if (!todo.count) continue;
@@ -1415,13 +1456,15 @@ NSString *kit_run_all(KitRun *k) {
             }
             /* macOS refused the microphone while it ran (its prompt, at the first capture): its results are set aside,
                saying so as its result line. */
-            if (measures_capture(s) && kit_mic_refused(k)) set_aside(k, k.stepParts, k.stepCheckNames);
+            BOOL aside = measures_capture(s) && kit_mic_refused(k), skipped = aside;
+            for (NSDictionary *p in k.stepParts) skipped |= [p[@"status"] isEqual:@"skipped"];
+            if (aside) set_aside(k, k.stepParts, k.stepCheckNames);
             else if (!g_lastWasResult) print_step_result(k.stepParts, k.stepChecks);
             k.stepParts = nil;
             k.stepChecks = nil;
             k.stepCheckNames = nil;
             k.step = NULL;
-            k.stepState[key] = @{ @"status": status, @"seconds": @(round(([k.be now] - t0) * 10) / 10) };
+            k.stepState[key] = @{ @"status": status, @"seconds": @(round(([k.be now] - t0) * 10) / 10), @"skipped": @(skipped) };
             k.forTester = NO;
             if (forTester && k.scratch[@"at_box_start"]) k.scratch[@"at_box_end"] = @([k.be now] - k.runStart);
             [k save];
@@ -1431,6 +1474,8 @@ NSString *kit_run_all(KitRun *k) {
 
     /* The results, then the zip beside the folder. */
     if (k.stopped || k.noDriver) write_driver_log(k);
+    /* What the next run can do alone (sixtykit.m, results_folder); a run with no driver device has it all still to do. */
+    k.scratch[@"left"] = k.noDriver ? @[] : steps_left(k);
     [k save];
     NSString *zip = [k.outDir stringByAppendingPathExtension:@"zip"];
     [[NSFileManager defaultManager] removeItemAtPath:zip error:nil];

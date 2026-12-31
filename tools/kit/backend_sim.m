@@ -303,7 +303,7 @@
     if ([key isEqual:@"phys.change.ready"]) return _answers[@"sim.second_mac"] ? @"y" : nil;
     if (kind == KitAskDo) return @"";
     if ([key isEqual:@"serato.bpm.star"]) return _bpmSource ? @"y" : @"n";
-    if (kind == KitAskYesNo) return [key isEqual:@"serato.offer"] ? @"n" : @"y";
+    if (kind == KitAskYesNo) return [key isEqual:@"serato.offer"] || [key isEqual:@"start.left"] ? @"n" : @"y";
     /* Text: what a tester would type, given the layout the docs expect. */
     if ([key hasPrefix:@"out.pairs.check"]) return @"ok";
     if ([key hasPrefix:@"out.pair"]) {

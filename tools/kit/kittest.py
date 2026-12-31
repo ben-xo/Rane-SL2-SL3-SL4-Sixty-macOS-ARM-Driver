@@ -84,6 +84,7 @@
    Answers put right, and what isn't an answer (check_corrections): an output pair asked again before the step ends (CH-01),
    the USB insert with no answer and no signal (CH-05), a hub whose link stays at high speed (USB-05), and the input counts
    before an unplug from a stream apart from what the unplug made (SYS-05).
+   What a run left out (check_left_out): named at its end, and done alone by the next, if the tester wants, in a zip of its own.
    In the SL 4's run (check_box_answers): its Serato step and its changeover with no answer, one the kit can't read and
    a "no": only a "no" is recorded as one, and with no answer to any question the step is skipped.
    Then the paths that test less, each leaving one file to attach: a run whose driver never has a device for the
@@ -1126,6 +1127,39 @@ def check_corrections():
             check(recs["USB-05"]["parts"]["full_speed"] == want, f"a hub with the link at speed {v['registry_speed']}: full speed is {want} (got {recs['USB-05']['parts']['full_speed']})")
 
 
+def check_left_out():
+    """A run names what it left out at its end, and the next offers to do only that: a run of its own, with its own zip, that asks
+    the tester for nothing else, Serato opened and quit round its steps."""
+    skip = {"serato.dvs1": "x", "serato.dvs2": "x", "in.channel1": "x", "in.channel2": "x"}
+    for es in (False, True):
+        tag = f"what a run leaves out, in {'Spanish' if es else 'English'}:"
+        with tempfile.TemporaryDirectory() as tmp:
+            def run(answers):
+                ans = pathlib.Path(tmp) / "a.json"
+                ans.write_text(json.dumps(answers))
+                env = {**os.environ, "UI_LANG": "es" if es else "en"}
+                r = subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
+                                   stdin=subprocess.DEVNULL, timeout=300, env=env)
+                zips = sorted(pathlib.Path(tmp).glob("*.zip"), key=lambda p: p.stat().st_mtime_ns)
+                res = json.loads(zipfile.ZipFile(zips[-1]).read(f"{zips[-1].stem}/results.json"))
+                return r.stdout, {x["key"]: x["status"] for x in res["steps"]}, res["records"], len(zips)
+            said, ask = ("Sin hacer: ", "; start.left)") if es else ("Not done: ", "; start.left)")
+            out, _, recs, _ = run(skip)
+            line = next((l for l in out.splitlines() if l.startswith(said)), "")
+            check(ask not in out and line and recs["SERATO-02"]["status"] == "skipped", f"{tag} the first run offers nothing, and ends by naming them ({line[:160]})")
+            check_prompts(tag, out)
+            out, steps, recs, n = run({**skip, "start.left": "y", "serato.dvs2": "y", "serato.dvs1": "y"})
+            check(ask in out and n == 2, f"{tag} the next offers to do only those, in a zip of its own ({n} zips)")
+            check_prompts(tag, out)
+            ran = {k for k, v in steps.items() if v == "done"}
+            check({"start", "serato.open", "serato.dvs", "serato.quit", "in.channels", "end.analysis", "end.diagnostic", "midi.device"} <= ran
+                  and not ran & {"serato.controls", "serato.bpm", "loop.setup", "loop.glitch", "out.pairs", "midi.controls", "phys.replug", "phys.sleep"},
+                  f"{tag} that run does them, with Serato opened and quit, and asks for nothing else (ran {sorted(ran)})")
+            check(recs["SERATO-02"]["status"] == "answered" and recs["CH-01"]["status"] == "skipped" and recs["CH-01"]["notes"].startswith("not in this run"), f"{tag} what it did is answered, and the rest says it wasn't in this run ({recs['SERATO-02']['status']}, {recs['CH-01']['notes']!r})")
+            out, steps, _, n = run({})
+            check(ask in out and steps["loop.setup"] == "done" and n == 3, f"{tag} with a no, the run after is a whole one")
+
+
 # The SL boxes' tables: their models, and the words their prompts may use in capitals outside a label (Serato's deck
 # modes, the SL 4's thru).
 SL_BOXES = ["sl2", "sl3", "sl4"]
@@ -1702,6 +1736,8 @@ def main():
     check_bpm()
     # 3b2c. Answers put right, and what isn't an answer.
     check_corrections()
+    # 3b2d. What a run left out, done alone by the next.
+    check_left_out()
     # 3b3. The SL boxes' tables, simulated; and Serato's deck numbering in each.
     check_boxes(date)
     check_box_numbering()

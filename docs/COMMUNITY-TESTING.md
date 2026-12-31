@@ -79,6 +79,9 @@ You need:
 
 If you close the window or press Control-C, the kit stops. Run `Test-Kit.command` again and it carries on from the
 step it stopped in, and writes the zip at the end.
+
+If you skipped something, the kit names it at the end. To do only that later, run `Test-Kit.command` again and answer
+**y** when it asks. It writes a second zip, to attach to the same issue.
 <!-- } -->
 
 ## 4. What each step asks, and what to expect
@@ -474,6 +477,10 @@ we're prepared to risk.
 - Every step can be skipped ("x": I can't do this), and the skip is recorded. A step that fails or is
   skipped never stops the run. It took 18 minutes on #8's Sixty-Four, the optional steps skipped. A run stopped at any point carries on from
   there when the kit is run again, at the step it stopped in.
+- **A finished run names what the tester skipped, and the next run offers to do only that** (`start.left`; `steps_left`,
+  `tools/kit/kit.m`). It is a run of its own, with its own folder and zip, so its clock, its logs and its USB counts are
+  one session's. The steps that need no tester run again, in about a minute, and Serato is opened and quit round its
+  own steps. It is offered only with the same version of the kit, from the newest run in the folder.
 - **Ending early still leaves the zip.** Ctrl-C, or closing the window, ends the step under way undone; the kit then
   takes the diagnostic and the driver's log and makes the zip, as after a safety stop (below). Ctrl-C once more ends it
   at once, without the zip. However it ends, the `log stream` it started ends with it.

@@ -625,6 +625,10 @@ void kit_set_leave_out(NSArray<NSString *> *what);
    tester does, and the totals. */
 void kit_print_plan(const KitModelName *m);
 
+/* The steps of these keys as the tester knows them, in their language: "Timecode on each deck; The BPM both ways". Not
+   Serato's opening and quitting, nor an automatic step that follows a guided one. */
+NSString *kit_steps_named(const KitBox *b, NSArray *keys);
+
 /* Run every step, phase by phase, resuming from the folder's state; then the records, the results file and the
    zip. There is no gate: each guided group's first prompt is one (an answer, or a change seen within
    kit_gate_wait). If nobody is there, every guided step from then on is skipped, not failed, with that reason.
