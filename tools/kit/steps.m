@@ -1321,36 +1321,60 @@ static void step_out_pairs(KitRun *k) {
     settle(k, @"out.setup", need, nneed, nil);
     NSMutableDictionary *v = [NSMutableDictionary dictionary], *places = [NSMutableDictionary dictionary];
     NSMutableArray *evs = [NSMutableArray array];
-    int answered = 0, npairs = k.sm->nch_out / 2;
-    for (int p = 0; p < npairs; p++) {
+    int npairs = k.sm->nch_out / 2;
+    /* A pair's tone, and where the tester sees it; asked again, its first answer is kept beside the new one. */
+    void (^pair)(int) = ^(int p) {
         NSString *pn = pair_name(k.sm->out_names, p);
+        NSDictionary *was = v[pn];
         KitAudioSpec *spec = [KitAudioSpec new];
         spec.generator = tone(3u << (2 * p), 440.0, k.level);
         spec.maxSeconds = 600;
         NSString *err = [k audioStart:spec];
-        if (err) { v[pn] = @{ @"error": err }; continue; }
-        NSString *ans = ask_t(k, [NSString stringWithFormat:@"out.pair%d", p + 1], 1,
+        if (err) { if (!was) v[pn] = @{ @"error": err }; return; }
+        NSString *ans = ask_t(k, [NSString stringWithFormat:was ? @"out.pair%d.again" : @"out.pair%d", p + 1], 1,
                               [NSString stringWithFormat:@"A quiet tone is playing on the Mac's USB output channels %d-%d. Which of the mixer's channels "
                                "shows it on its meter? Type its place from the left and its label as printed on the mixer (for {ch1.place}: 1 {ch1.label}), "
-                               "or \"none\".", 2 * p + 1, 2 * p + 2],
+                               "\"main\" if only the main meter shows it, or \"none\".", 2 * p + 1, 2 * p + 2],
                               [NSString stringWithFormat:@"Suena un tono suave en los canales de salida USB %d-%d del Mac. ¿Qué medidor de canal se mueve? "
                                "Escribe su posición desde la izquierda y su etiqueta tal como está impresa en el mezclador (para {ch1.place}: 1 {ch1.label}), "
-                               "o \"none\".", 2 * p + 1, 2 * p + 2], KitAskText);
+                               "\"main\" si solo se mueve el medidor principal, o \"none\".", 2 * p + 1, 2 * p + 2], KitAskText);
         KitCapture *cap = [k.be audioStop];
         note_capture(cap);
+        if (was && !ans) return;
         size_t a = cap.frames > 24000 ? cap.frames - 24000 : 0;
         NSString *wav = [k writeWav:cap from:a frames:12000 name:[NSString stringWithFormat:@"out-pair%d.wav", p + 1]];
-        if (wav) [evs addObject:wav];
+        if (wav && ![evs containsObject:wav]) [evs addObject:wav];
         NSScanner *sc = ans ? [NSScanner scannerWithString:ans] : nil;
         NSInteger place = 0;
         BOOL hasPlace = sc && [sc scanInteger:&place];
         /* The inputs that carried the tone, from the capture; macOS refusing the microphone makes it silence. */
         NSString *refused = kit_mic_refused(k);
-        v[pn] = @{ @"answer": ans ?: [NSNull null], @"place_from_left": hasPlace ? @(place) : [NSNull null],
-                   @"inputs_with_signal": refused ? (id)refused : cap ? pairs_with_signal(k, cap, a, cap.frames) : @[] };
-        if (ans) answered++;
+        NSMutableDictionary *now = [@{ @"answer": ans ?: [NSNull null], @"place_from_left": hasPlace ? @(place) : [NSNull null],
+                                       @"inputs_with_signal": refused ? (id)refused : cap ? pairs_with_signal(k, cap, a, cap.frames) : @[] } mutableCopy];
+        if (was) now[@"first_answer"] = was[@"first_answer"] ?: was[@"answer"] ?: [NSNull null];
+        v[pn] = now;
         if ([pn hasPrefix:@"Deck "] && ans) places[pn] = hasPlace ? @(place) : ans;
+    };
+    for (int p = 0; p < npairs; p++) pair(p);
+    /* The answers, to put right before the step ends: a tester sees where to look only once a pair has shown there. */
+    for (int round = 1; round <= npairs; round++) {
+        NSMutableArray *said = [NSMutableArray array];
+        for (int p = 0; p < npairs; p++) {
+            id ans = v[pair_name(k.sm->out_names, p)][@"answer"];
+            if (ans && ans != [NSNull null]) [said addObject:[NSString stringWithFormat:@"%d-%d: \"%@\"", 2 * p + 1, 2 * p + 2, ans]];
+        }
+        if (!said.count) break;
+        NSString *list = [said componentsJoinedByString:@"; "];
+        NSString *a = [k ask:round == 1 ? @"out.pairs.check" : [NSString stringWithFormat:@"out.pairs.check%d", round]
+                          en:[NSString stringWithFormat:@"Your answers: %@. To hear a pair again and change its answer, type its first channel (1, 3, 5...). If they are right, type ok.", list]
+                          es:[NSString stringWithFormat:@"Tus respuestas: %@. Para volver a oír un par y cambiar su respuesta, escribe su primer canal (1, 3, 5...). Si son correctas, escribe ok.", list]
+                        kind:KitAskText];
+        int ch = a.intValue;
+        if (ch < 1 || ch > 2 * npairs) break;
+        pair((ch - 1) / 2);
     }
+    int answered = 0;
+    for (NSString *pn in v) answered += v[pn][@"answer"] && v[pn][@"answer"] != [NSNull null];
     [k part:@"CH-01" name:@"pairs" status:answered == npairs ? ANS : answered ? PAR : SKP value:v evidence:evs
       notes:@"the tester's answer for each output pair, and which inputs carried the tone meanwhile"];
     [k part:@"CH-02" name:@"deck_places" status:places.count ? ANS : SKP value:places evidence:evs
@@ -1372,9 +1396,9 @@ static void step_aux_insert(KitRun *k) {
             level_up = settle(k, @"out.aux", &up, 1, nil);
             if (level_up)
                 ans = ask_t(k, @"out.aux", 1, @"A quiet tone is playing on the Mac's USB output channels 5-6. With {aux.level} up a little, where is the tone "
-                            "seen or heard (a meter, headphones in {front.phones_jacks}, an output)? Type it, or \"none\".",
+                            "seen or heard (a channel's meter, the main meter, headphones in {front.phones_jacks}, an output)? Type it, or \"none\".",
                             @"Suena un tono suave en los canales de salida USB 5-6 del Mac. Con {aux.level} un poco arriba, ¿dónde se ve o se oye el tono "
-                            "(un medidor, unos auriculares en {front.phones_jacks}, una salida)? Escríbelo, o \"none\".", KitAskText);
+                            "(el medidor de un canal, el medidor principal, unos auriculares en {front.phones_jacks}, una salida)? Escríbelo, o \"none\".", KitAskText);
             note_capture([k.be audioStop]);
         }
         [k part:@"CH-05" name:@"aux" status:ans ? ANS : SKP value:@{ @"answer": ans ?: [NSNull null] } evidence:nil
@@ -1390,26 +1414,38 @@ static void step_aux_insert(KitRun *k) {
         [k part:@"CH-05" name:@"insert" status:SKP value:nil evidence:nil notes:nil];
         return;
     }
-    NSString *err = nil;
-    KitCapture *cap = play(k, tone(3u << io, 440.0, k.level), 2.0, 0, &err);
-    NSString *ans = ask_t(k, @"out.insert.heard", 1,
-                          [NSString stringWithFormat:@"While the kit played a tone to the Mac's USB output channels %d-%d (the USB insert's return), did anything "
-                           "change at the mixer (a meter, or in headphones in {front.phones_jacks} with {phones.level} up a little)? Type it, or \"no\".", io + 1, io + 2],
-                          [NSString stringWithFormat:@"Mientras el kit tocaba un tono en los canales de salida USB %d-%d del Mac (el retorno del USB insert), ¿cambió "
-                           "algo en el mezclador (un medidor, o en unos auriculares en {front.phones_jacks} con {phones.level} un poco arriba)? Escríbelo, o \"no\".", io + 1, io + 2],
-                          KitAskText);
+    /* The tone plays until the tester has answered. */
+    KitAudioSpec *spec = [KitAudioSpec new];
+    spec.generator = tone(3u << io, 440.0, k.level);
+    spec.maxSeconds = 600;
+    NSString *err = [k audioStart:spec], *ans = nil;
+    KitCapture *cap = nil;
+    if (!err) {
+        [k.be sleep:1.0];
+        ans = ask_t(k, @"out.insert.heard", 1,
+                    [NSString stringWithFormat:@"A quiet tone is playing on the Mac's USB output channels %d-%d (the USB insert's return). Where is it "
+                     "seen or heard (a channel's meter, the main meter, headphones in {front.phones_jacks} with {phones.level} up a little)? Type it, or \"none\".", io + 1, io + 2],
+                    [NSString stringWithFormat:@"Suena un tono suave en los canales de salida USB %d-%d del Mac (el retorno del USB insert). ¿Dónde se ve "
+                     "o se oye (el medidor de un canal, el medidor principal, unos auriculares en {front.phones_jacks} con {phones.level} un poco arriba)? Escríbelo, o \"none\".", io + 1, io + 2],
+                    KitAskText);
+        cap = [k.be audioStop];
+    }
     ask_t(k, @"out.insert.off", 1, @"Turn the USB insert off again: {proc.usb_insert_off}. Press Return.",
           @"Desactiva otra vez el USB insert: {proc.usb_insert_off}. Pulsa Retorno.", KitAskDo);
     if (cap) note_capture(cap);
     double pk = 0;
-    if (cap) level(cap, (UInt32)ii, cap.frames / 2, cap.frames, &pk, NULL);
-    NSString *wav = cap ? [k writeWav:cap from:cap.frames / 2 frames:12000 name:@"insert.wav"] : nil;
+    size_t from = cap.frames > 24000 ? cap.frames - 24000 : 0;
+    if (cap) level(cap, (UInt32)ii, from, cap.frames, &pk, NULL);
+    NSString *wav = cap ? [k writeWav:cap from:from frames:12000 name:@"insert.wav"] : nil;
     /* The insert's send, from the capture; macOS refusing the microphone makes it silence, so only the tester's answer is kept. */
     NSString *refused = kit_mic_refused(k);
-    [k part:@"CH-05" name:@"insert" status:cap ? ANS : FLD
+    NSArray *heard = refused || !cap ? @[] : pairs_with_signal(k, cap, from, cap.frames);
+    /* With no answer and the tone on no input, nothing says whether the insert works. */
+    BOOL nothing = cap && !ans && !heard.count;
+    [k part:@"CH-05" name:@"insert" status:!cap ? FLD : nothing ? PAR : ANS
       value:@{ @"insert_in_peak_dbfs": refused ? (id)refused : num(dbfs(pk)), @"played_dbfs": num(dbfs(k.level)), @"answer": ans ?: [NSNull null],
-               @"inputs_with_signal": refused ? (id)refused : cap ? pairs_with_signal(k, cap, cap.frames / 2, cap.frames) : @[] }
-   evidence:wav ? @[ wav ] : @[] notes:err ?: @"the FlexFX bus's USB insert, with the leftmost channel on the bus: the tone played to its return, its send recorded"];
+               @"inputs_with_signal": refused ? (id)refused : heard }
+   evidence:wav ? @[ wav ] : @[] notes:err ?: nothing ? @"no answer, and no input carried the tone: whether the insert works isn't known" : @"the FlexFX bus's USB insert, with the leftmost channel on the bus: the tone played to its return, its send recorded"];
 }
 
 /* ============================================================================
@@ -1969,6 +2005,13 @@ static BOOL survived(KitRun *k, NSDictionary *host0, int ca0, NSMutableDictionar
 }
 
 /* A replug while a silent stream runs (SYS-05). */
+/* The driver's counts of input gone wrong, by cause, since the mixer connected; null with no driver device. */
+static id input_counts(KitRun *k) {
+    RaneStatusPacket st;
+    if (![k statusNow:&st]) return [NSNull null];
+    return @{ @"late": @(st.in_late), @"lost": @(st.in_lost), @"damaged": @(st.in_damaged) };
+}
+
 static void step_replug_stream(KitRun *k) {
     NSDictionary *host0 = [k.be driverHost];
     int pid0 = [k.be coreaudiodPid];
@@ -1978,6 +2021,9 @@ static void step_replug_stream(KitRun *k) {
     NSString *err = [k audioStart:spec];
     if (err) { [k part:@"SYS-05" name:@"streaming" status:FLD value:nil evidence:nil notes:err]; return; }
     [k.be sleep:1.0];
+    /* The counts start again at each connect, so these are the ones no unplug made; what an unplug itself counts is in the
+       driver's log alone. */
+    id before = input_counts(k);
     double tBack = 0;
     BOOL did = replug(k, @"phys.stream", @"A silent stream is running: unplug the mixer's USB cable.", @"Hay un stream en silencio: desconecta el cable USB del mezclador.", nil, nil, &tBack, NULL);
     [k.be audioStop];
@@ -1991,6 +2037,9 @@ static void step_replug_stream(KitRun *k) {
     BOOL ended = [log containsString:@"Streaming stopped (box disconnected)"];
     NSUInteger starts = [log componentsSeparatedByString:@"Streaming started"].count - 1;
     NSMutableDictionary *v = [@{ @"stream_end_logged": @(ended), @"streams_started": @(starts), @"new_stream_after_replug": @((BOOL)(after != nil)) } mutableCopy];
+    NSMutableArray *faults = [NSMutableArray array];
+    for (NSString *l in [log componentsSeparatedByString:@"\n"]) if ([l containsString:@"Capture: packets that failed"] && faults.count < 20) [faults addObject:[k scrub:l]];
+    v[@"input_counts"] = @{ @"before_the_unplug": before, @"after_the_replug": input_counts(k), @"log_lines": faults };
     NSString *what = nil;
     BOOL kept = survived(k, host0, pid0, v, &what);
     BOOL pass = after && kept && ended && starts >= 2;
@@ -2118,8 +2167,11 @@ static void step_usb11(KitRun *k) {
     BOOL ok = [k.be driverDevice:NULL] && [k query:0x0a reply:r];
     NSMutableArray *ifs = [NSMutableArray array];
     for (NSDictionary *i in dev[@"interfaces"]) [ifs addObject:@{ @"number": i[@"bInterfaceNumber"] ?: [NSNull null], @"class": i[@"bInterfaceClass"] ?: [NSNull null] }];
-    [k part:@"USB-05" name:@"full_speed" status:ANS
-      value:@{ @"registry_speed": dev[@"props"][@"Device Speed"] ?: [NSNull null], @"interfaces": ifs, @"0x0a": ok ? @(r[5]) : [NSNull null] } evidence:nil notes:nil];
+    /* A hub that isn't USB 1.1 leaves the link at high speed, which says nothing of full speed. */
+    BOOL full = [dev[@"props"][@"Device Speed"] intValue] == 1;
+    [k part:@"USB-05" name:@"full_speed" status:full ? ANS : SKP
+      value:@{ @"registry_speed": dev[@"props"][@"Device Speed"] ?: [NSNull null], @"interfaces": ifs, @"0x0a": ok ? @(r[5]) : [NSNull null] } evidence:nil
+      notes:full ? nil : @"the mixer wasn't on a full-speed link through the hub, so it isn't a USB 1.1 hub"];
     replug(k, @"phys.usb11.back", @"Unplug the mixer from the hub.", @"Desconecta el mezclador del hub.",
            @"Connect the mixer to the Mac as it was before, without the hub.", @"Vuelve a conectar el mezclador al Mac como estaba, sin el hub.", NULL, NULL);
 }

@@ -49,6 +49,8 @@
     double _sourceAmp;
     double _connectedAt;            /* when the mixer was last connected */
     double _clockAt;                /* the Sixty-Four's next beat-clock report */
+    BOOL _streamCut;                /* the mixer has been unplugged from a stream */
+    BOOL _fullSpeed;                /* the mixer is on a full-speed link, through a USB 1.1 hub */
     BOOL _bpmSysex;                 /* the answer sim.bpm_sysex: on: the state dump starts with the BPM sysex, as #8's had one */
     double _bpm;                    /* the mixer's BPM, and its source: 0 manual, 1 Serato. The simulated tester's track plays at
                                        128; the answer sim.bpm: manual: the mixer never leaves its manual source; own: on
@@ -303,6 +305,7 @@
     if ([key isEqual:@"serato.bpm.star"]) return _bpmSource ? @"y" : @"n";
     if (kind == KitAskYesNo) return [key isEqual:@"serato.offer"] ? @"n" : @"y";
     /* Text: what a tester would type, given the layout the docs expect. */
+    if ([key hasPrefix:@"out.pairs.check"]) return @"ok";
     if ([key hasPrefix:@"out.pair"]) {
         /* Pair p on the pth channel from the left, by its place and its label as printed (the panel data). */
         int p = [key substringFromIndex:8].intValue;
@@ -376,7 +379,8 @@
         if ([key hasPrefix:@"in.set.base"]) [self setAll:@[ @"fader1", @"up" ]];
     }
     else if ([key isEqual:@"in.stop"] || [key isEqual:@"in.clip.done"] || [key isEqual:@"in.set.done"]) _source = 0;
-    else if ([key isEqual:@"out.insert"]) _insert = YES;
+    /* The answer sim.insert: none: the insert never works, whatever the tester presses. */
+    else if ([key isEqual:@"out.insert"]) _insert = ![_answers[@"sim.insert"] isEqual:@"none"];
     else if ([key isEqual:@"out.insert.off"]) _insert = NO;
     else if ([key isEqual:@"end.uninstall"]) _uninstalled = YES;
     else if ([key isEqual:@"serato.open"] || [key isEqual:@"phys.change.setup"]) [self seratoUp:YES];   /* opened by the kit, or else by the tester */
@@ -466,7 +470,8 @@
     else if ([key hasSuffix:@".unplug"] || [key isEqual:@"phys.swap"]) {
         _attached = NO; _midiOffline = YES;
         [self log:[NSString stringWithFormat:@"%s USB disconnected", _sm->product] at:_t];
-        if (_spec) { [self log:@"Streaming stopped (box disconnected)" at:_t]; }
+        if (_spec && _answers[@"sim.input_lost"]) [self log:@"Capture: packets that failed, filled with silence: 3 damaged on the way (counted 1), 0 the Mac didn't collect" at:_t];
+        if (_spec) { [self log:@"Streaming stopped (box disconnected)" at:_t]; _streamCut = YES; }
     } else if ([key hasSuffix:@".replug"] || [key isEqual:@"phys.swap.back"]) {
         /* The other model leaves as the first goes back. */
         if ([key isEqual:@"phys.swap.back"]) [self log:[NSString stringWithFormat:@"%s USB disconnected", _sm->product] at:_t];
@@ -476,6 +481,8 @@
         _connectedAt = _t + 1.0;
         [self log:[NSString stringWithFormat:@"%s opened on attempt 2", _sm->product] at:_t + 1.0];
         [self log:[NSString stringWithFormat:@"%s USB connected", _sm->product] at:_t + 1.0];
+        /* The answer sim.usb11: yes: the tester's hub is a USB 1.1 one, so the link through it is full speed. */
+        if ([key hasPrefix:@"phys.usb11"]) _fullSpeed = [key isEqual:@"phys.usb11.replug"] && [_answers[@"sim.usb11"] isEqual:@"yes"];
     } else if ([key isEqual:@"phys.sleep"]) {
         [_power addObject:@{ @"t": @(_t + 1), @"e": @"Sleep" }];
         [_power addObject:@{ @"t": @(_t + 16), @"e": @"Wake" }];
@@ -535,7 +542,16 @@
 
 - (NSArray<NSDictionary *> *)usbDevices {
     if (!_attached) return @[];
-    return @[ kit_sim_usb_entry(_sm, _sameLocation ? 0 : _port, _spec != nil, _m->bit == KM62Z ? @"SIMULATED-SERIAL-0042" : @SIMDATA_SERIAL) ];
+    NSDictionary *d = kit_sim_usb_entry(_sm, _sameLocation ? 0 : _port, _spec != nil, _m->bit == KM62Z ? @"SIMULATED-SERIAL-0042" : @SIMDATA_SERIAL);
+    if (_fullSpeed) {
+        /* Only the HID interface, as the firmware's full-speed configuration is thought to be. */
+        NSMutableDictionary *full = [d mutableCopy], *props = [d[@"props"] mutableCopy];
+        props[@"Device Speed"] = @1;
+        full[@"props"] = props;
+        full[@"interfaces"] = @[ [d[@"interfaces"] lastObject] ];
+        d = full;
+    }
+    return @[ d ];
 }
 
 - (NSDictionary *)nameMatch:(NSString *)name {
@@ -568,6 +584,8 @@
     st->cap_frames = _spec ? (uint64_t)(fmax(0, run) * KIT_RATE) : _lastFrames;
     st->play_frames = st->cap_frames;
     st->in_safety_us = 1500;
+    /* The answer sim.input_lost: n: the driver has counted n gaps in the input, until the mixer is unplugged from a stream. */
+    st->in_lost = _streamCut ? 0 : (uint32_t)[_answers[@"sim.input_lost"] intValue];
     /* The driver's simulator has no USB timing to judge the early read by: never judged there. */
     st->early_read = _driverSim ? 0 : run > 1.0 || _streams ? 1 : 0;
     st->usb_link = 2;

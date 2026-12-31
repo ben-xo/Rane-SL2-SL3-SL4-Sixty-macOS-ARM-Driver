@@ -81,6 +81,9 @@
    is a Z is recorded as a Sixty-Two with the Z not known, in the drafted tag too, and the run asks what a Sixty-Two's does.
    The mixer's BPM against Serato's (check_bpm, SERATO-07): what each model is asked to get it to follow, and that only a
    match answers it, not the mixer's own 120.00, a mixer left on its manual BPM, or a track too near 120.
+   Answers put right, and what isn't an answer (check_corrections): an output pair asked again before the step ends (CH-01),
+   the USB insert with no answer and no signal (CH-05), a hub whose link stays at high speed (USB-05), and the input counts
+   before an unplug from a stream apart from what the unplug made (SYS-05).
    In the SL 4's run (check_box_answers): its Serato step and its changeover with no answer, one the kit can't read and
    a "no": only a "no" is recorded as one, and with no answer to any question the step is skipped.
    Then the paths that test less, each leaving one file to attach: a run whose driver never has a device for the
@@ -1088,6 +1091,41 @@ def check_bpm():
                   and v["serato_bpm_now"] == 128.2 and v["difference_bpm"] == 0.2 and v["buttons_pressed"], f"{tag} both BPMs, before and after, and the buttons are recorded")
 
 
+def check_corrections():
+    """What #13's run recorded wrongly or not at all: where a pair is heard, asked with the main meter and put right before the
+    step ends (CH-01); the USB insert with no answer and no signal (CH-05); full speed through a hub that isn't USB 1.1
+    (USB-05); and the input counts before an unplug apart from what the unplug made (SYS-05)."""
+    def run(model, answers):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = run_sim(model, answers, tmp)
+            z = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{model}")
+            if not check(r.returncode == 0 and z.exists(), f"{model} {answers}: the run finishes, its zip written"):
+                return r.stdout, None
+            return r.stdout, json.loads(zipfile.ZipFile(z).read(f"{z.stem}/results.json"))["records"]
+    out, recs = run("sixty-two", {"out.pair4": "none", "out.pairs.check": "7", "out.pair4.again": "main", "out.pairs.check2": "3", "out.pair2.again": "x",
+                                  "sim.input_lost": 2})
+    if recs:
+        v = recs["CH-01"]["value"]["pairs"]
+        check(v["USB Insert Out"]["answer"] == "main" and v["USB Insert Out"]["first_answer"] == "none" and recs["CH-01"]["status"] == "answered",
+              f"an output pair's answer is put right before the step ends, its first kept ({v['USB Insert Out']})")
+        check(v["Deck 2 Out"]["answer"].startswith("2 ") and "first_answer" not in v["Deck 2 Out"], f"asked again and not answered, a pair keeps its answer ({v['Deck 2 Out']})")
+        check('7-8: "none"' in out and '7-8: "main"' in out and out.count("the main meter") >= len(v), "the pairs' prompts name the main meter, and the check gives the answers as they stand")
+        c = recs["SYS-05"]["value"]["streaming"]["input_counts"]
+        check(c["before_the_unplug"] == {"late": 0, "lost": 2, "damaged": 0} and c["after_the_replug"]["lost"] == 0 and len(c["log_lines"]) == 1,
+              f"the input counts before an unplug are apart from what the unplug made ({c})")
+        check(recs["CH-05"]["parts"]["insert"] == "answered", "the USB insert, answered")
+    for answers, want in (({"out.insert.heard": "x", "sim.insert": "none"}, "partial"), ({"out.insert.heard": "main meter"}, "answered")):
+        _, recs = run("sixty-two", answers)
+        if recs:
+            v = recs["CH-05"]["value"]["insert"]
+            check(recs["CH-05"]["parts"]["insert"] == want, f"the USB insert, {v['answer']!r} with {v['inputs_with_signal']}: {want} (got {recs['CH-05']['parts']['insert']})")
+    for answers, want in (({"phys.usb11.unplug": "ok"}, "skipped"), ({"phys.usb11.unplug": "ok", "sim.usb11": "yes"}, "answered")):
+        _, recs = run("sixty-one", answers)
+        if recs:
+            v = recs["USB-05"]["value"]["full_speed"]
+            check(recs["USB-05"]["parts"]["full_speed"] == want, f"a hub with the link at speed {v['registry_speed']}: full speed is {want} (got {recs['USB-05']['parts']['full_speed']})")
+
+
 # The SL boxes' tables: their models, and the words their prompts may use in capitals outside a label (Serato's deck
 # modes, the SL 4's thru).
 SL_BOXES = ["sl2", "sl3", "sl4"]
@@ -1662,6 +1700,8 @@ def main():
     check_mic_question()
     # 3b2b. The mixer's BPM against Serato's (SERATO-07).
     check_bpm()
+    # 3b2c. Answers put right, and what isn't an answer.
+    check_corrections()
     # 3b3. The SL boxes' tables, simulated; and Serato's deck numbering in each.
     check_boxes(date)
     check_box_numbering()
