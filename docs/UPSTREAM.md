@@ -449,6 +449,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `tools/hwtest.sh`, `tools/validate.sh`, `tools/test-hwtest.sh`, `tools/standin-box.sh`, `tools/shared.txt`, `Makefile`, `CHANGELOG.md` | the SL 2's `fix/meters-1.5.1`: `e7f4451`, `6417bea` (`ca2f041` changes only the SL kit's test) | one step sets up the loopback before each group of tests that uses it, and a box's rate is read before it's asked for | the bodies are the SL 2's; the device block's `setup_reported` is the Sixty's, from `sixtykit --check-loopback` (`kit_loopback_wrong`, `tools/kit/steps.m`), so `make hwtest` and `make validate` build the kit; `test-hwtest.sh`'s own case is `fader`; the rate is fixed, so the rate's part never runs |
 | `tools/hwtest.sh`, `tools/test-hwtest.sh`, `tools/standin-box.sh`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `fe8f6f3` | a loopback problem is prompted for once, however its gain moves | none |
 | `CREDITS.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `2238ffd` | cllewelyn25 is credited for testing the Sixty-Two | none |
+| `tools/latency/sinetest.c`, `tools/latency/README.md`, `tools/test-hwtest.sh` | the SL 2's `fix/meters-1.5.1`: `2844908` | a glitch test whose tone doesn't come back is a failure; the new case `captools` runs the real latency tools on a stand-in CoreAudio | none |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and
