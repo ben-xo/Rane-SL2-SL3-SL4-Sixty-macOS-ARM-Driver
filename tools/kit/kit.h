@@ -617,7 +617,7 @@ NSString *kit_subst(NSString *tmpl, NSDictionary<NSString *, NSString *> *vars);
 NSDictionary *kit_step_args(const KitStep *s);
 /* What the run leaves out (sixtykit --leave-out FILE, the file tools/validate.sh writes beside the kit): "listening",
    the loopback cable is in, so nothing is to be heard and the audio checks measure through it; "serato", the Serato
-   step. */
+   step; "heard", the optional question at the end. The mixers' table has no step that the first two change. */
 BOOL kit_leave_out(NSString *what);
 void kit_set_leave_out(NSArray<NSString *> *what);
 

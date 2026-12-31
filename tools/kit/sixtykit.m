@@ -61,7 +61,7 @@ static void help(FILE *f) {
         "                   driver, CoreAudio, CoreMIDI and the tester; opens no device. The SL boxes' tables (sl2, sl3,\n"
         "                   sl4) simulate the same way, for make kittest\n"
         "  --leave-out FILE what a maintainer's validation does itself, one word a line: listening (the loopback\n"
-        "                   cable is in, so a step that listens measures through it instead), serato\n"
+        "                   cable is in, so a step that listens measures through it instead), serato, heard\n"
         "  --answers FILE   with --simulate: a JSON object of prompt keys and answers (\"x\" = can't do this;\n"
         "                   \"nobody\" on a prompt that watches for a change = nobody comes)\n"
         "  --driver-simulator\n"
@@ -486,8 +486,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--fresh")) fresh = YES;
         else if (!strcmp(a, "--check-loopback")) checkLoopback = YES;
         else if (!strcmp(a, "--leave-out") && more) {
-            /* The parts of the run a maintainer's validation does itself: one word a line (listening: the loopback cable is
-               in; serato). */
+            /* The parts of the run a maintainer's validation does itself or doesn't need: one word a line (listening: the
+               loopback cable is in; serato; heard: the optional question). */
             NSString *t = [NSString stringWithContentsOfFile:@(argv[++i]) encoding:NSUTF8StringEncoding error:nil];
             if (!t) { fprintf(stderr, "sixtykit: --leave-out takes a file it can read\n"); return 2; }
             NSMutableArray *w = [NSMutableArray array];

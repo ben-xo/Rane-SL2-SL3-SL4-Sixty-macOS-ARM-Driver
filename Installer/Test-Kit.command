@@ -37,7 +37,10 @@ echo ""
 DIR=$(cd "$(dirname "$0")" && pwd)
 if [ -x "$DIR/tools/kit/sixtykit" ]; then
     xattr -dr com.apple.quarantine "$DIR/tools/kit" 2>/dev/null || true
-    "$DIR/tools/kit/sixtykit"
+    # What a maintainer's validation leaves out of the run (tools/validate.sh writes the file); a download has none.
+    set --
+    [ ! -f "$DIR/tools/kit/leave-out" ] || set -- --leave-out "$DIR/tools/kit/leave-out"
+    "$DIR/tools/kit/sixtykit" "$@"
 else
     msg "The test kit isn't here: keep this command in the download's folder, beside its tools folder." \
         "El kit de pruebas no está aquí: deja este comando en la carpeta de la descarga, junto a su carpeta tools."

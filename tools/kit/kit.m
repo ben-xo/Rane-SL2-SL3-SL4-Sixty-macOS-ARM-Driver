@@ -1319,12 +1319,12 @@ static NSArray<NSString *> *steps_left(KitRun *k) {
 
 /* Where the tester heard of the project: not a test, so no result and no question of docs/OPEN-QUESTIONS.md. Asked once,
    after every test and before the offer to uninstall; not in a run that ended early, with nobody there or no driver
-   device, that does only what an earlier one left out, or that is a maintainer's (validate's, or against the driver's
-   simulator). The answer is kept as typed, less the characters that would break its line, and up to KIT_HEARD_MAX
+   device, that does only what an earlier one left out, or that is a maintainer's (validate's, by its leave-out file, or against
+   the driver's simulator). The answer is kept as typed, less the characters that would break its line, and up to KIT_HEARD_MAX
    characters of it. */
 #define KIT_HEARD_MAX 300
 static void ask_heard(KitRun *k) {
-    if (g_leave_out || k.scratch[@"heard"] || k.scratch[@"only"] || k.stopped || k.nobody || k.noDriver || k.simulatedMixer) return;
+    if (kit_leave_out(@"heard") || k.scratch[@"heard"] || k.scratch[@"only"] || k.stopped || k.nobody || k.noDriver || k.simulatedMixer) return;
     printf("\n");
     NSString *a = [k ask:@"end.heard" en:@"Optional: where did you hear about this project? Type your answer, or press Return to skip."
                       es:@"Opcional: ¿dónde oíste hablar de este proyecto? Escribe tu respuesta, o pulsa Retorno para saltarla." kind:KitAskOptional];

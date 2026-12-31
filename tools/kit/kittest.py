@@ -138,6 +138,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import socket
 import signal
 import subprocess
@@ -1189,6 +1190,29 @@ def check_heard():
               and "Return to skip.\n    (waits for your answer; end.heard)" in out, "where they heard of it: asked once, before the offer to uninstall")
         check_prompts("where they heard of it:", out)
         check_results("where they heard of it:", out)
+    # Left out by name, as validate does.
+    for word, asked in (("listening\nheard\n", 0), ("listening\n", 1)):
+        with tempfile.TemporaryDirectory() as tmp:
+            ans, leave = pathlib.Path(tmp) / "a.json", pathlib.Path(tmp) / "leave-out"
+            ans.write_text("{}")
+            leave.write_text(word)
+            r = subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp, "--leave-out", str(leave)],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+            check(r.returncode == 0 and r.stdout.count("; end.heard)") == asked, f"where they heard of it, leaving out {word.split()}: {'asked' if asked else 'not asked'}")
+    # Test-Kit.command gives the kit the file validate writes beside it, and nothing where there is none.
+    for leave in (False, True):
+        with tempfile.TemporaryDirectory() as tmp:
+            top = pathlib.Path(tmp).resolve()
+            (top / "tools" / "kit").mkdir(parents=True)
+            shutil.copy(ROOT / "Installer" / "Test-Kit.command", top)
+            stub = top / "tools" / "kit" / "sixtykit"
+            stub.write_text('#!/bin/bash\necho "args: [$*]"\n')
+            stub.chmod(0o755)
+            if leave:
+                (top / "tools" / "kit" / "leave-out").write_text("heard\n")
+            r = subprocess.run(["/bin/bash", str(top / "Test-Kit.command")], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+            want = f"args: [--leave-out {top}/tools/kit/leave-out]" if leave else "args: []"
+            check(want in r.stdout, f"Test-Kit.command, {'a' if leave else 'no'} leave-out file: {want.replace(str(top), '...')}")
     # Typed at the terminal, as the real kit reads it (the answer "nobody"): a long line is one answer, cut short, and its rest
     # doesn't answer the next prompt.
     for typed, want in (("w" * 3000 + "\n", "w" * 300 + "..."), ("\n", None), ("  \t\n", None), ("caf\u00e9\n".encode("latin-1"), "caf\u00e9")):
