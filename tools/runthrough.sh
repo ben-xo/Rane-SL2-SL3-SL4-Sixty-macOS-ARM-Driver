@@ -35,7 +35,9 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-VERSION=$(tr -d '[:space:]' < VERSION)
+# The version the release package must have: VERSION from the environment for a test package built with its own (make package
+# VERSION=x.y.z), else the file. The run-through package is built with it too.
+VERSION=${VERSION:-$(tr -d '[:space:]' < VERSION)}
 # The device's facts: the package's file and receipt (device.sh), and the mixers' USB IDs (facts.sh, from the model
 # table).
 . "$ROOT/tools/device.sh"

@@ -156,6 +156,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - The test tools and the download's diagnostic take the mixers' facts that the model table holds (their USB IDs, rate, decks and switches, and that none reports a power supply) from `tools/facts.sh`, which `make facts` writes from `plugin/SixtyModels.h`, instead of keeping copies in `tools/device.sh` and hwtest's device block; `make factstest` (first in `make hosttests`) fails where the committed file isn't what `make facts` writes, the download carries it beside `tools/device.sh`, and `make package` no longer compares `tools/device.sh`'s USB IDs with the table, nor its `REPORTS_POWER` with the rows (check 23).
 - The test kit's tables for the SL 2 and SL 3 (`tools/kit/boxes/sl2.json`, `sl3.json`) list each box's alternate USB ID (`0x0014`, `0x0003`), as their drivers' model tables do, so the kit recognises either box at it.
 - `make format` lays out the Swift, to the settings in `.swift-format`; the C and Objective-C are still laid out by hand.
+- `make runthrough` takes the version it expects of the release package from `VERSION` in the environment, as `make validate` does, else from the file: a test package built with its own version (`make package VERSION=x.y.z`) failed its receipt and log checks.
 
 ## [0.2.0] — 2026-12-17
 

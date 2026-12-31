@@ -380,7 +380,8 @@ togethertest:
 # walks through the simulated mixer (sixtysim's scripts, the control panel, the test kit), uninstalls it, then
 # installs and checks the release package and uninstalls it, and compares a snapshot of the Mac before and
 # after. It restarts coreaudiod and MIDIServer at each install and uninstall. ARGS="--no-kit" leaves out the kit;
-# ARGS="--package FILE" tests that release package instead of building one.
+# ARGS="--package FILE" tests that release package instead of building one, with VERSION=x.y.z before make for one built
+# with its own version.
 runthrough:
 	tools/runthrough.sh $(ARGS)
 
