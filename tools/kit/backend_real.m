@@ -249,7 +249,7 @@ static double host_seconds(uint64_t t, uint64_t t0) {
         kit_check_stop();
         if (late) { kit_say_no_answer(limit); return nil; }
         if (!a || [a.lowercaseString isEqual:@"x"]) return nil;
-        if (kind == KitAskDo) return @"";
+        if (kind == KitAskDo || kind == KitAskOptional) return kind == KitAskDo ? @"" : a;
         if (kind == KitAskText) { if (a.length) return a; continue; }
         NSString *l = a.lowercaseString;
         if ([l hasPrefix:@"y"] || [l hasPrefix:@"s"]) return @"y";

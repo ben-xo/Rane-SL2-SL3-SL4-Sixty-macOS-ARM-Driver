@@ -71,7 +71,7 @@
     if ([a isKindOfClass:[NSString class]]) return a;
     /* The changeover needs a second Mac: only where the answers say there is one. */
     if ([key isEqual:@"special.changeover.ready"]) return _answers[@"sim.second_mac"] ? @"y" : nil;
-    if (kind == KitAskDo) return @"";
+    if (kind == KitAskDo || kind == KitAskOptional) return @"";
     if (kind == KitAskYesNo) return @"y";
     return @"no";
 }

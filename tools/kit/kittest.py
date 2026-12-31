@@ -85,6 +85,8 @@
    the USB insert with no answer and no signal (CH-05), a hub whose link stays at high speed (USB-05), and the input counts
    before an unplug from a stream apart from what the unplug made (SYS-05).
    What a run left out (check_left_out): named at its end, and done alone by the next, if the tester wants, in a zip of its own.
+   Where the tester heard of the project (check_heard): asked once, and never a test; an answer with quotes, accents and control
+   characters is in results.json and on one line of the summary without them, and a skip leaves nothing.
    In the SL 4's run (check_box_answers): its Serato step and its changeover with no answer, one the kit can't read and
    a "no": only a "no" is recorded as one, and with no answer to any question the step is skipped.
    Then the paths that test less, each leaving one file to attach: a run whose driver never has a device for the
@@ -286,6 +288,10 @@ def check_results(tag, out):
         if line.startswith("=== ") or re.match(r"^(Done|Terminado)[.:,]|^(Stopped early|Detenido antes de tiempo):", line):
             cur = None
             continue
+        # The optional question between two steps (check_heard) is part of neither.
+        if line.startswith((">>> Optional: where did you hear", ">>> Opcional: ¿dónde oíste")):
+            cur = None
+            continue
         if line.startswith("-- "):
             cur = (line, [])
             blocks.append(cur)
@@ -404,7 +410,7 @@ def parse_plan(plan_out):
 def parse_run(out):
     """A run's output: the steps as run, in order: [(key, phase, [(key, wait or None) of its prompts])], the prompts
     outside any step, and the phase banners. A step's prompts are the ones between its "-- [key]" line and the next
-    step or phase."""
+    step or phase; the optional question before the last step (check_heard) is outside any."""
     lines = out.splitlines()
     steps, loose, banners, cur = [], [], [], None
     for i, line in enumerate(lines):
@@ -421,7 +427,7 @@ def parse_run(out):
         if line.startswith(">>>") and i + 1 < len(lines) and WAITS_RE.match(lines[i + 1]):
             w = WAITS_RE.match(lines[i + 1])
             p = (w.group(2), int(w.group(1)) if w.group(1) else None)
-            (cur[2] if cur is not None else loose).append(p)
+            (cur[2] if cur is not None and p[0] != "end.heard" else loose).append(p)
     return steps, loose, banners
 
 
@@ -1160,6 +1166,48 @@ def check_left_out():
             check(ask in out and steps["loop.setup"] == "done" and n == 3, f"{tag} with a no, the run after is a whole one")
 
 
+def check_heard():
+    """Where the tester heard of the project: asked once, before the offer to uninstall, as no test. The answer is in results.json
+    and on one line of the summary, as typed less its control characters, up to 300 characters; a skip leaves nothing, and a run that ends early or has nobody there isn't asked."""
+    awkward = "a friend's \"DJ\" forum: ¿dónde? \\ 100% %@ %s\t\x1b[31mred\x07\u2028next {box} ñ"
+    kept = "a friend's \"DJ\" forum: ¿dónde? \\ 100% %@ %s[31mrednext {box} ñ"
+    def run(answers, model="sixty-two", tmp=None):
+        r = run_sim(model, answers, tmp)
+        z = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{model}")
+        if not check(r.returncode in (0, 1) and z.exists(), f"where they heard of it, {list(answers)}: the run finishes, its zip written"):
+            return r.stdout, {}, ""
+        z = zipfile.ZipFile(z)
+        top = z.namelist()[0].split("/")[0]
+        return r.stdout, json.loads(z.read(f"{top}/results.json")), z.read(f"{top}/summary.txt").decode()
+    with tempfile.TemporaryDirectory() as tmp:
+        out, res, summary = run({"end.heard": awkward}, tmp=tmp)
+        lines = [l for l in re.split("[\n\r\u2028\u2029\x85]", summary) if l.startswith("Heard about the project: ")]
+        check(res.get("heard_about") == kept, f"where they heard of it: in results.json as typed, less its control characters ({res.get('heard_about')!r})")
+        check(lines == ["Heard about the project: " + kept] and not re.search("[\x00-\x09\x0b-\x1f]", summary)
+              and "Everything here is in results.json" in summary, "where they heard of it: one line of the summary, with nothing that breaks it")
+        check(out.count("; end.heard)") == 1 and out.index("; end.heard)") < out.index("; end.uninstall)")
+              and "Return to skip.\n    (waits for your answer; end.heard)" in out, "where they heard of it: asked once, before the offer to uninstall")
+        check_prompts("where they heard of it:", out)
+        check_results("where they heard of it:", out)
+    # Typed at the terminal, as the real kit reads it (the answer "nobody"): a long line is one answer, cut short, and its rest
+    # doesn't answer the next prompt.
+    for typed, want in (("w" * 3000 + "\n", "w" * 300 + "..."), ("\n", None), ("  \t\n", None), ("caf\u00e9\n".encode("latin-1"), "caf\u00e9")):
+        with tempfile.TemporaryDirectory() as tmp:
+            ans = pathlib.Path(tmp) / "a.json"
+            ans.write_text(json.dumps({"end.heard": "nobody"}))
+            subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], input=typed if isinstance(typed, bytes) else typed.encode(),
+                           stdout=subprocess.DEVNULL, timeout=300)
+            z = results_zip(pathlib.Path(tmp), "rane-sixty-results-sixty-two")
+            got = json.loads(zipfile.ZipFile(z).read(f"{z.stem}/results.json")).get("heard_about") if z.exists() else "no zip"
+            check(got == want, f"where they heard of it, {len(typed)} bytes typed: {'as typed' if want else 'Return alone skips it'} (got {str(got)[:20]!r})")
+    for answers, asked in (({}, 1), ({"end.heard": "x"}, 1), ({"phys.idle.unplug": "nobody"}, 0), ({"sim.driver_device": "never"}, 0)):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, res, summary = run(answers, tmp=tmp)
+            check(out.count("; end.heard)") == asked and "heard_about" not in res and "Heard about" not in summary
+                  and not any("heard" in v["name"].lower() for v in res.get("validation", [])),
+                  f"where they heard of it, {answers or 'skipped with Return'}: {'asked once' if asked else 'not asked'}, and nothing recorded")
+
+
 # The SL boxes' tables: their models, and the words their prompts may use in capitals outside a label (Serato's deck
 # modes, the SL 4's thru).
 SL_BOXES = ["sl2", "sl3", "sl4"]
@@ -1738,6 +1786,8 @@ def main():
     check_corrections()
     # 3b2d. What a run left out, done alone by the next.
     check_left_out()
+    # 3b2e. Where the tester heard of the project.
+    check_heard()
     # 3b3. The SL boxes' tables, simulated; and Serato's deck numbering in each.
     check_boxes(date)
     check_box_numbering()

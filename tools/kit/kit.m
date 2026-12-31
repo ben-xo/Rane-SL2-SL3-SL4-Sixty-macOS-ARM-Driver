@@ -174,7 +174,7 @@ void kit_prompt_ask(NSString *key, NSString *text, KitAskKind kind) {
     NSString *keys = kind == KitAskDo ? kit_l(@"[Return when done; x and Return if you can't do this]", @"[Retorno cuando termines; x y Retorno si no puedes hacerlo]")
                    : kind == KitAskYesNo ? kit_l(@"[y or n, then Return; x if you can't tell]", @"[s o n, y Retorno; x si no lo sabes]")
                                          : kit_l(@"[type your answer and Return; x if you can't do this]", @"[escribe tu respuesta y Retorno; x si no puedes hacerlo]");
-    kit_prompt(key, [NSString stringWithFormat:@"%@ %@", one_line(text), keys], @"waits for your answer");
+    kit_prompt(key, kind == KitAskOptional ? one_line(text) : [NSString stringWithFormat:@"%@ %@", one_line(text), keys], @"waits for your answer");
 }
 
 void kit_prompt_wait(NSString *key, NSString *text, double seconds) {
@@ -209,11 +209,15 @@ NSString *kit_read_line(double limit, BOOL *late) {
             return nil;
         }
     }
-    /* The line, trimmed. */
-    char buf[1024];
-    if (!fgets(buf, sizeof buf, stdin)) return nil;
-    NSString *s = [@(buf) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    return s ?: @"";
+    /* The line, trimmed: the whole of it, or its rest would answer the next prompt. Bytes that aren't UTF-8 are read as Latin-1. */
+    char *buf = NULL;
+    size_t cap = 0;
+    ssize_t n = getline(&buf, &cap, stdin);
+    NSString *s = nil;
+    if (n >= 0) s = [[NSString alloc] initWithBytes:buf length:(NSUInteger)n encoding:NSUTF8StringEncoding]
+                 ?: [[NSString alloc] initWithBytes:buf length:(NSUInteger)n encoding:NSISOLatin1StringEncoding] ?: @"";
+    free(buf);
+    return [s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
 void kit_say_no_answer(double limit) {
@@ -947,6 +951,9 @@ static NSArray *folder_files(NSString *dir) {
     if (start && end) results[@"at_box_seconds"] = @(atBoxSecs = round((end.doubleValue - start.doubleValue) * 10) / 10);
     if (prompt) results[@"at_box_prompt_seconds"] = @(round(prompt.doubleValue * 10) / 10);
     if (prompt && start) results[@"at_box_wait_seconds"] = @(round((start.doubleValue - prompt.doubleValue) * 10) / 10);
+    /* Where the tester heard of the project (ask_heard). */
+    NSString *heard = self.scratch[@"heard"];
+    if (heard.length) results[@"heard_about"] = heard;
     [self writeJSON:results name:@"results.json"];
 
     /* summary.txt: the same, for a person to read before attaching the zip. */
@@ -971,6 +978,8 @@ static NSArray *folder_files(NSString *dir) {
         NSString *note = [[r[@"notes"] componentsSeparatedByString:@"\n"] firstObject];
         [t appendFormat:@"  %-10s %-9@ %@\n", self.box->questions[i].id, r[@"status"], note ?: @""];
     }
+    if (heard.length)
+        [t appendFormat:@"\nHeard about the project: %@\n", heard];
     [t appendString:@"\nEverything here is in results.json and the captures folder: read them before you attach the zip.\n"];
     [self writeText:t name:@"summary.txt"];
 }
@@ -1308,6 +1317,27 @@ static NSArray<NSString *> *steps_left(KitRun *k) {
     return out;
 }
 
+/* Where the tester heard of the project: not a test, so no result and no question of docs/OPEN-QUESTIONS.md. Asked once,
+   after every test and before the offer to uninstall; not in a run that ended early, with nobody there or no driver
+   device, that does only what an earlier one left out, or that is a maintainer's (validate's, or against the driver's
+   simulator). The answer is kept as typed, less the characters that would break its line, and up to KIT_HEARD_MAX
+   characters of it. */
+#define KIT_HEARD_MAX 300
+static void ask_heard(KitRun *k) {
+    if (g_leave_out || k.scratch[@"heard"] || k.scratch[@"only"] || k.stopped || k.nobody || k.noDriver || k.simulatedMixer) return;
+    printf("\n");
+    NSString *a = [k ask:@"end.heard" en:@"Optional: where did you hear about this project? Type your answer, or press Return to skip."
+                      es:@"Opcional: ¿dónde oíste hablar de este proyecto? Escribe tu respuesta, o pulsa Retorno para saltarla." kind:KitAskOptional];
+    NSMutableCharacterSet *breaks = [NSMutableCharacterSet controlCharacterSet];
+    [breaks formUnionWithCharacterSet:[NSCharacterSet newlineCharacterSet]];
+    a = [[a componentsSeparatedByCharactersInSet:breaks] componentsJoinedByString:@""];
+    a = [a stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if (a.length > KIT_HEARD_MAX)
+        a = [[a substringWithRange:[a rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, KIT_HEARD_MAX)]] stringByAppendingString:@"..."];
+    k.scratch[@"heard"] = a ?: @"";
+    [k save];
+}
+
 NSString *kit_steps_named(const KitBox *b, NSArray *keys) {
     NSMutableArray *names = [NSMutableArray array];
     for (size_t i = 0; i < b->nSteps; i++) {
@@ -1363,6 +1393,7 @@ NSString *kit_run_all(KitRun *k) {
         for (NSValue *v in todo) {
             const KitStep *s = v.pointerValue;
             if (k.stopped && !closes_run(s)) continue;
+            if (!strcmp(s->key, "end.uninstall")) ask_heard(k);
             NSString *key = @(s->key);
             /* Against a debug driver's simulated mixer, a step its row says can't test anything there isn't run, saying
                why (its row's against_simulator: no USB device to unplug, a driver an install would replace, a panel to
@@ -1473,6 +1504,7 @@ NSString *kit_run_all(KitRun *k) {
     flush_skips();
 
     /* The results, then the zip beside the folder. */
+    ask_heard(k);
     if (k.stopped || k.noDriver) write_driver_log(k);
     /* What the next run can do alone (sixtykit.m, results_folder); a run with no driver device has it all still to do. */
     k.scratch[@"left"] = k.noDriver ? @[] : steps_left(k);

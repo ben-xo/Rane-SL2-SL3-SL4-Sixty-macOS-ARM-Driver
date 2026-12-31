@@ -105,6 +105,8 @@ port), so `ingest.py` refuses it whatever the options, and `sixtysim replay` ref
   start, failed by a safety stop, the steps after which are `not-run`) and `the driver has a device for the mixer`
   (failed when the driver had no device for the mixer within a minute, after which only the steps that need no
   driver run).
+- **`heard_about`**: where the tester heard of the project, as typed, less any control characters and cut at 300; only if
+  they answered. It isn't a test: it has no question and no result.
 - **`records`**: one per question in `docs/OPEN-QUESTIONS.md`, keyed by its ID, every ID present:
   - `id`; `kind`, as the document classes it (`a` auto, `g` guided, `u` unsafe, `n` none);
   - `status`:

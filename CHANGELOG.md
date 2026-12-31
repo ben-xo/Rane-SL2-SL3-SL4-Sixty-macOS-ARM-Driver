@@ -17,6 +17,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 **If Rane's original driver is installed, the installer removes it: this driver replaces it.** Uninstalling removes this one, and you can then put Rane's back if your Mac can run it.
 
 ### Added
+- The test kit asks, once and optionally, where you heard about the project.
 - The test kit names what you skipped at the end of a run, and the next run offers to do only that, in a zip of its own.
 - The test kit reads the mixer's settings before each step that depends on them, and asks for any that is wrong, that one alone, until the mixer reports it right: before the loopback, the left channel's input selector and fader, its `FILTER`, the crossfader and the other faders; and the selectors, the fader and the USB aux's `LEVEL` where the later steps need them. A Sixty-Two's loopback had come back silent with the channel's fader down, and the kit hadn't said why (#12).
 - The diagnostic gives the counts macOS keeps for each USB port between the Mac and the mixer (connections, failed enumerations, failed addresses and overcurrents), where macOS has them, and the test kit compares them at its start and end (USB-06): a poor cable, plug or port shows there.

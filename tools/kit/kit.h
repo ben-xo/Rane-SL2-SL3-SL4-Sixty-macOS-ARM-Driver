@@ -127,6 +127,7 @@ typedef struct { double in_sample, out_sample; uint64_t host_ns; UInt32 frames; 
 typedef enum {
     KitAskDo,         /* do something, then Return */
     KitAskText,       /* type an answer */
+    KitAskOptional,   /* the same, where Return alone skips it: its text says so */
     KitAskYesNo,      /* y/s or n */
 } KitAskKind;
 

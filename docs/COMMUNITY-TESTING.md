@@ -116,6 +116,7 @@ The whole run takes about 18 min on a Sixty-Four, without the optional steps.
   - What's normal: the mixer comes back each time.
 - **To finish.** An optional reinstall; the kit then reads the whole run's log and MIDI and takes the diagnostic by
   itself; then an optional uninstall.
+  - **"Where did you hear about this project?"** Optional: press Return to skip it. Your answer goes in the zip.
   - **"Did you unplug the mixer?"** Only if it was disconnected during the test when no step asked for it. Type **y** if
     you unplugged it, **n** if not.
   - What's normal: you aren't asked that.

@@ -9,6 +9,7 @@
     "schema": { "const": "rane-sixty-kit-results" },
     "schema_version": { "const": 1 },
     "simulated": { "type": "boolean" },
+    "heard_about": { "type": "string" },
     "config": {
       "type": "object",
       "required": ["model", "model_key", "product_id", "firmware", "macos", "arch", "mac_model", "usb_port", "hub_depth",

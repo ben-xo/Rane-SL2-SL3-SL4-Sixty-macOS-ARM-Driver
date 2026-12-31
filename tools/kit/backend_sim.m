@@ -301,7 +301,7 @@
     if ([key isEqual:@"phys.swap"] || [key isEqual:@"phys.usb11.unplug"]) return nil;
     /* The changeover needs a second Mac: only where the answers say there is one (sim.second_mac). */
     if ([key isEqual:@"phys.change.ready"]) return _answers[@"sim.second_mac"] ? @"y" : nil;
-    if (kind == KitAskDo) return @"";
+    if (kind == KitAskDo || kind == KitAskOptional) return @"";
     if ([key isEqual:@"serato.bpm.star"]) return _bpmSource ? @"y" : @"n";
     if (kind == KitAskYesNo) return [key isEqual:@"serato.offer"] || [key isEqual:@"start.left"] ? @"n" : @"y";
     /* Text: what a tester would type, given the layout the docs expect. */
