@@ -95,7 +95,7 @@ The whole run takes about 18 min on a Sixty-Four, without the optional steps.
   - which deck numbering you use (Sixty-Four and Sixty-Eight);
   - whether timecode works on each deck (not asked on the Sixty-Four);
   - whether the controls work;
-  - the BPM (not asked on the Sixty-One).
+  - the BPM Serato shows for a track, and whether the mixer follows it (not asked on the Sixty-One).
   - What's normal: Serato finds the mixer without offering Rane's driver.
 - **At the mixer.**
   - Set up the loopback: the leftmost channel's selector on the position that plays USB 1-2 from the Mac (the kit names

@@ -79,6 +79,8 @@
    first Mac's track told from no answer about it.
    Which model it is, where the product ID leaves two (check_which_model): a Sixty-Two whose tester doesn't say whether it
    is a Z is recorded as a Sixty-Two with the Z not known, in the drafted tag too, and the run asks what a Sixty-Two's does.
+   The mixer's BPM against Serato's (check_bpm, SERATO-07): what each model is asked to get it to follow, and that only a
+   match answers it, not the mixer's own 120.00, a mixer left on its manual BPM, or a track too near 120.
    In the SL 4's run (check_box_answers): its Serato step and its changeover with no answer, one the kit can't read and
    a "no": only a "no" is recorded as one, and with no answer to any question the step is skipped.
    Then the paths that test less, each leaving one file to attach: a run whose driver never has a device for the
@@ -1055,6 +1057,37 @@ def check_mic_question():
             check((res["records"]["CAP-02"]["parts"].get("early_read") == "answered") == (n == 1), f"{tag} the early read is judged only with a stream")
 
 
+def check_bpm():
+    """SERATO-07: the kit gets the mixer to follow Serato's BPM, then compares the two. Only a match answers it: the mixer's own
+    120.00, or a mixer that never leaves its manual source, doesn't, and a track near 120 is asked for again."""
+    for model, answers, status, result, asked in (
+            ("sixty-two", {}, "answered", "matched", ["", ".source", ".flexfx", ".source2", ".now", ".off"]),
+            ("sixty-four", {}, "answered", "matched", ["", ".source", ".flexfx", ".source2", ".now", ".off"]),
+            ("sixty-eight", {}, "answered", "matched", ["", ".flexfx", ".star", ".now", ".off"]),
+            ("sixty-two", {"sim.bpm": "manual"}, "partial", "never reached S", ["", ".source", ".flexfx", ".source2", ".tap", ".source3", ".off"]),
+            ("sixty-eight", {"sim.bpm": "manual"}, "partial", "the asterisk never flashed", ["", ".flexfx", ".star", ".off"]),
+            ("sixty-two", {"sim.bpm": "own"}, "partial", "on S but not matched", ["", ".source", ".flexfx", ".source2", ".now", ".off"]),
+            ("sixty-eight", {"sim.bpm": "own"}, "partial", "the asterisk flashed but not matched", ["", ".flexfx", ".star", ".now", ".off"]),
+            ("sixty-two", {"serato.bpm": "119.6"}, "answered", "matched", ["", ".other", ".source", ".flexfx", ".source2", ".now", ".off"]),
+            ("sixty-two", {"serato.bpm": "120", "serato.bpm.other": "121,0"}, "partial", "not compared", ["", ".other"]),
+            ("sixty-two", {"sim.bpm": "own", "serato.bpm.now": "120.4"}, "partial", "not compared", ["", ".source", ".flexfx", ".source2", ".now", ".off"]),
+            ("sixty-two", {"serato.bpm": "x"}, "skipped", None, [""])):
+        tag = f"{model}'s BPM {answers or ''}:"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = run_sim(model, answers, tmp)
+            z = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{model}")
+            if not check(r.returncode == 0 and z.exists(), f"{tag} the run finishes, its zip written"):
+                continue
+            rec = json.loads(zipfile.ZipFile(z).read(f"{z.stem}/results.json"))["records"]["SERATO-07"]
+        keys = re.findall(r"; serato\.bpm([a-z0-9.]*)\)$", r.stdout, re.M)
+        v = (rec["value"] or {}).get("bpm") or {}
+        check(rec["parts"]["bpm"] == status and (result is None or v.get("result") == result), f"{tag} {status}, {result} ({rec['parts']['bpm']}, {v.get('result')})")
+        check(keys == asked, f"{tag} what it asks, in order ({keys})")
+        if result == "matched":
+            check(v["mixer_before"]["bpm"] == 98.1 and v["mixer_before"]["source_byte"] == 0 and v["mixer_after"]["bpm"] == 128 and v["mixer_after"]["source_byte"] == 1
+                  and v["serato_bpm_now"] == 128.2 and v["difference_bpm"] == 0.2 and v["buttons_pressed"], f"{tag} both BPMs, before and after, and the buttons are recorded")
+
+
 # The SL boxes' tables: their models, and the words their prompts may use in capitals outside a label (Serato's deck
 # modes, the SL 4's thru).
 SL_BOXES = ["sl2", "sl3", "sl4"]
@@ -1627,6 +1660,8 @@ def main():
     check_mic_refused("sixty-four", date, extra={"sim.mic": "refused_at_answer:loop.setup"})
     # ... and not told yet: the kit has it ask, and waits for the answer.
     check_mic_question()
+    # 3b2b. The mixer's BPM against Serato's (SERATO-07).
+    check_bpm()
     # 3b3. The SL boxes' tables, simulated; and Serato's deck numbering in each.
     check_boxes(date)
     check_box_numbering()

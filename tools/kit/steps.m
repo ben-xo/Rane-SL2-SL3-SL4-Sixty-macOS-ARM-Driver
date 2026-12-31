@@ -2535,16 +2535,113 @@ static void step_serato_controls(KitRun *k) {
     }
 }
 
+/* The mixer's BPM, from the last BPM sysex in msgs: F0 17 54, eight data bytes, F7 (docs/SIXTY-MIDI.md, "The BPM sysex").
+   The BPM x 100 is the low nibbles of bytes 5 to 8 [measured: #12, #13]; byte 4 is its source, 0 manual and 1 Serato, and
+   byte 10 the beat multiplier [inferred], so they are recorded as they came. nil if there was none. */
+static NSDictionary *mixer_bpm(NSArray<NSDictionary *> *msgs) {
+    NSDictionary *out = nil;
+    for (NSDictionary *s in sysexes(msgs)) {
+        NSData *d = s[@"bytes"];
+        const uint8_t *b = d.bytes;
+        if (d.length != 12 || b[1] != 0x17 || b[2] != 0x54) continue;
+        int v = 0;
+        for (int i = 5; i <= 8; i++) v = v << 4 | (b[i] & 15);
+        out = @{ @"bpm": @(v / 100.0), @"source_byte": @(b[4]), @"multiplier_byte": @(b[10]), @"sysex": hexd(d) };
+    }
+    return out;
+}
+/* Ask the mixer for its state, and take the BPM from what comes. */
+static id bpm_now(KitRun *k) {
+    double t0 = [k.be now];
+    ask_state(k, t0);
+    return mixer_bpm(midi_messages([k reportsFrom:t0 to:INFINITY])) ?: [NSNull null];
+}
+/* The first number in what the tester typed, with a point or a comma; 0 if there is none. */
+static double typed_number(NSString *a) {
+    NSRange r = a ? [a rangeOfString:@"[0-9]+([.,][0-9]+)?" options:NSRegularExpressionSearch] : NSMakeRange(NSNotFound, 0);
+    return r.location == NSNotFound ? 0 : [[a substringWithRange:r] stringByReplacingOccurrencesOfString:@"," withString:@"."].doubleValue;
+}
+/* The mixer shows 120.00 on source S with no BPM from Serato [inferred: #12 and #13 both gave it with Serato closed], so a
+   track within KIT_BPM_CLEAR of it proves nothing. KIT_BPM_TOLERANCE allows for the pitch moving between the tester's
+   reading and the mixer's answer, and for rounding. */
+#define KIT_BPM_OWN 120.0
+#define KIT_BPM_CLEAR 1.0
+#define KIT_BPM_TOLERANCE 0.5
+
+/* The mixer's BPM follows Serato's (SERATO-07). It follows only once it is told to, by a FLEXFX button or, on the Sixty-Two
+   and Sixty-Four, by choosing source S; so the kit gets it there first, then compares the BPM Serato shows, which the
+   tester types, with the one the mixer sends. */
 static void step_serato_bpm(KitRun *k) {
     if (!serato_tried(k)) { [k part:@"SERATO-07" name:@"bpm" status:SKP value:nil evidence:nil notes:@"Serato not tried"]; return; }
-    double t0 = [k.be now];
-    NSString *a = ask_t(k, @"serato.bpm", 1, @"Play a track in Serato ({phones.level} down): does the BPM on {fx.display} follow the track?",
-                        @"Reproduce un tema en Serato ({phones.level} abajo): ¿sigue al tema el BPM de {fx.display}?", KitAskYesNo);
-    NSArray *sx = sysexes(midi_messages([k reportsFrom:t0 to:[k.be now]]));
-    NSMutableArray *ex = [NSMutableArray array];
-    for (NSDictionary *s in sx) if (ex.count < 8) [ex addObject:hexd(s[@"bytes"])];
-    [k part:@"SERATO-07" name:@"bpm" status:a ? PAR : SKP value:@{ @"mixer_follows": a ? @([a isEqual:@"y"]) : [NSNull null], @"sysex_from_mixer": ex }
-   evidence:nil notes:@"the sysex from the mixer as the kit read it; Serato's to the mixer goes through the MIDI driver, which the kit can't see"];
+    BOOL letters = k.model->bit != KM68;   /* the Sixty-Eight shows no source letter, only a flashing asterisk */
+    NSMutableDictionary *v = [NSMutableDictionary dictionary];
+    v[@"mixer_before"] = bpm_now(k);
+    /* A track whose BPM can't be the mixer's own 120.00. */
+    NSString *a = ask_t(k, @"serato.bpm", 1, @"Play a track with a BPM in Serato, with {phones.level} down, and leave it playing. Type the BPM Serato shows for it.",
+                        @"Reproduce en Serato un tema con BPM, con {phones.level} abajo, y déjalo sonando. Escribe el BPM que muestra Serato.", KitAskText);
+    if (a && fabs(typed_number(a) - KIT_BPM_OWN) <= KIT_BPM_CLEAR)
+        a = ask_t(k, @"serato.bpm.other", 1, @"The mixer can show 120 by itself, so play a track with another BPM, and leave it playing. Type the BPM Serato shows for it.",
+                  @"El mezclador puede mostrar 120 por sí solo, así que reproduce un tema con otro BPM y déjalo sonando. Escribe el BPM que muestra Serato.", KitAskText);
+    double track = typed_number(a);
+    v[@"serato_bpm"] = track > 0 ? @(track) : [NSNull null];
+    if (track <= 0 || fabs(track - KIT_BPM_OWN) <= KIT_BPM_CLEAR) {
+        v[@"result"] = @"not compared";
+        [k part:@"SERATO-07" name:@"bpm" status:a ? PAR : SKP value:v evidence:nil
+          notes:!a ? @"no track played" : track > 0 ? @"the track's BPM is within 1 of 120, which the mixer shows by itself" : @"no BPM typed"];
+        return;
+    }
+    /* Get the mixer to follow: as it is, then the FLEXFX button, then TAP and BEAT. */
+    NSString *flexEn = @"With no other {q:ch.flexfx} button on, press the one on the channel the track plays on (if it is on already, press it off and on again). Press Return.";
+    NSString *flexEs = @"Sin ningún otro botón {q:ch.flexfx} encendido, pulsa el del canal en el que suena el tema (si ya está encendido, apágalo y enciéndelo otra vez). Pulsa Retorno.";
+    BOOL on = NO, flex = NO;
+    NSMutableArray *shown = [NSMutableArray array];
+    if (letters) {
+        NSString *askEn = @"Which character does {fx.display} show just after the BPM: *, S, A or B? Type it.";
+        NSString *askEs = @"¿Qué carácter muestra {fx.display} justo después del BPM: *, S, A o B? Escríbelo.";
+        for (int way = 0; way < 3 && !on; way++) {
+            if (way == 1 && !(flex = ask_t(k, @"serato.bpm.flexfx", 1, flexEn, flexEs, KitAskDo) != nil)) continue;
+            if (way == 2 && !ask_t(k, @"serato.bpm.tap", 1, @"Hold {fx.tap} and push {fx.beat} until {fx.display} shows S after the BPM (if the word BPM flashes, press the joystick in once first). Press Return.",
+                                   @"Mantén pulsado {fx.tap} y empuja {fx.beat} hasta que {fx.display} muestre S después del BPM (si la palabra BPM parpadea, pulsa antes el joystick una vez). Pulsa Retorno.", KitAskDo)) continue;
+            NSString *c = ask_t(k, way ? [NSString stringWithFormat:@"serato.bpm.source%d", way + 1] : @"serato.bpm.source", 1, askEn, askEs, KitAskText);
+            [shown addObject:@{ @"after": way == 0 ? @"nothing" : way == 1 ? @"the FLEXFX button" : @"TAP and BEAT", @"shows": c ?: [NSNull null], @"mixer": bpm_now(k) }];
+            on = [c.uppercaseString hasPrefix:@"S"];
+        }
+    } else if ((flex = ask_t(k, @"serato.bpm.flexfx", 1, flexEn, flexEs, KitAskDo) != nil)) {
+        NSString *c = ask_t(k, @"serato.bpm.star", 1, @"Does an asterisk (*) flash by the BPM on {fx.display}?", @"¿Parpadea un asterisco (*) junto al BPM en {fx.display}?", KitAskYesNo);
+        [shown addObject:@{ @"after": @"the FLEXFX button", @"shows": [c isEqual:@"y"] ? @"* flashing" : [c isEqual:@"n"] ? @"no flashing *" : [NSNull null], @"mixer": bpm_now(k) }];
+        on = [c isEqual:@"y"];
+    }
+    v[@"display_source"] = shown;
+    /* The two BPMs at the same moment. */
+    double now = on ? typed_number(ask_t(k, @"serato.bpm.now", 1, @"With the track still playing, type the BPM Serato shows for it now.",
+                                         @"Con el tema todavía sonando, escribe el BPM que muestra Serato ahora.", KitAskText)) : 0;
+    id after = bpm_now(k);
+    double mixer = after == [NSNull null] ? 0 : [after[@"bpm"] doubleValue];
+    v[@"serato_bpm_now"] = now > 0 ? @(now) : [NSNull null];
+    v[@"mixer_after"] = after;
+    /* 120.00 never counts as a match, as the pitch may have brought the track to it. */
+    BOOL compared = on && now > 0 && mixer > 0 && fabs(now - KIT_BPM_OWN) > KIT_BPM_CLEAR;
+    BOOL matched = compared && fabs(now - mixer) <= KIT_BPM_TOLERANCE;
+    v[@"result"] = matched ? @"matched" : !on ? (letters ? @"never reached S" : @"the asterisk never flashed")
+                 : compared ? (letters ? @"on S but not matched" : @"the asterisk flashed but not matched") : @"not compared";
+    if (compared) v[@"difference_bpm"] = @(round(fabs(now - mixer) * 100) / 100);
+    /* The buttons pressed since Serato opened, FLEXFX and TAP among them, and the mixer's own BPM messages. */
+    double opened = [k.scratch[@"serato_t0"] doubleValue];
+    NSArray *msgs = midi_messages([k reportsFrom:opened <= [k.be now] ? opened : 0 to:[k.be now]]);
+    NSMutableArray *notes = [NSMutableArray array], *sx = [NSMutableArray array];
+    for (NSDictionary *m in msgs) {
+        const uint8_t *b = [m[@"bytes"] bytes];
+        if (![m[@"sysex"] boolValue] && [m[@"bytes"] length] == 3 && (b[0] & 0xF0) == 0x90 && b[2] && notes.count < 60)
+            [notes addObject:@{ @"t": num([m[@"t"] doubleValue]), @"channel": @((b[0] & 15) + 1), @"note": @(b[1]) }];
+        else if ([m[@"sysex"] boolValue] && [m[@"bytes"] length] == 12 && b[2] == 0x54 && ![sx containsObject:hexd(m[@"bytes"])] && sx.count < 20)
+            [sx addObject:hexd(m[@"bytes"])];
+    }
+    v[@"buttons_pressed"] = notes;
+    v[@"sysex_from_mixer"] = sx;
+    if (flex) ask_t(k, @"serato.bpm.off", 1, @"Press that {q:ch.flexfx} button again, so it is off. Press Return.", @"Pulsa otra vez ese botón {q:ch.flexfx}, para apagarlo. Pulsa Retorno.", KitAskDo);
+    [k part:@"SERATO-07" name:@"bpm" status:matched ? ANS : PAR value:v evidence:nil
+      notes:[NSString stringWithFormat:@"%@: the BPM Serato showed against the mixer's own BPM message, within %.1f; what Serato sends the mixer goes through the MIDI driver, which the kit can't see",
+             v[@"result"], KIT_BPM_TOLERANCE]];
 }
 
 /* Serato quits before the steps at the mixer, on every model: nothing else may talk to the mixer while the kit does.

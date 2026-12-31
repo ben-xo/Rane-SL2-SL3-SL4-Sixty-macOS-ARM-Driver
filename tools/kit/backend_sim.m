@@ -50,6 +50,10 @@
     double _connectedAt;            /* when the mixer was last connected */
     double _clockAt;                /* the Sixty-Four's next beat-clock report */
     BOOL _bpmSysex;                 /* the answer sim.bpm_sysex: on: the state dump starts with the BPM sysex, as #8's had one */
+    double _bpm;                    /* the mixer's BPM, and its source: 0 manual, 1 Serato. The simulated tester's track plays at
+                                       128; the answer sim.bpm: manual: the mixer never leaves its manual source; own: on
+                                       Serato's source it shows its own 120.00, as with no BPM from Serato */
+    int _bpmSource;
     BOOL _sameLocation;             /* the answer sim.usb_location: same: the mixer is at one USB location on either jack */
     BOOL _noDump;                   /* the answer sim.dump: never: the mixer sends no state dump, and its clock goes on */
     NSMutableDictionary<NSString *, NSNumber *> *_cc;   /* where each control the tester has set stands, by its name in the
@@ -111,6 +115,7 @@
         _toneLost = [_answers[@"sim.tone"] isEqual:@"lost"];
         _noSource = [_answers[@"sim.source"] isEqual:@"none"];
         _bpmSysex = [_answers[@"sim.bpm_sysex"] isEqual:@"on"];
+        _bpm = 98.10;
         _sameLocation = [_answers[@"sim.usb_location"] isEqual:@"same"];
         _clockToHost = [_answers[@"sim.beat_clock_send"] isEqual:@"on"];
         _mic = [_answers[@"sim.mic"] isKindOfClass:[NSString class]] ? _answers[@"sim.mic"] : nil;
@@ -216,7 +221,10 @@
 - (void)stateDumpAt:(double)t {
     if (![self reportsOn:t] || _noDump) return;
     NSMutableArray<NSData *> *msgs = [NSMutableArray array];
-    if (_bpmSysex) [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xF0, 0x17, 0x54, 0x00, 0xF7 } length:5]];
+    if (_bpmSysex || (_seratoUp && _m->bit != KM61)) {
+        int v = (int)lround(_bpm * 100);
+        [msgs addObject:[NSData dataWithBytes:(const uint8_t[]){ 0xF0, 0x17, 0x54, 0x00, (uint8_t)_bpmSource, v >> 12 & 15, v >> 8 & 15, v >> 4 & 15, v & 15, 0x00, 0x05, 0xF7 } length:12]];
+    }
     SimdataCtl ctl[64];
     int n = simdata_controls(_sm, ctl, 64);
     uint8_t (^at)(const SimdataCtl *) = ^uint8_t(const SimdataCtl *c) { NSNumber *v = self->_cc[@(c->name)]; return v ? v.unsignedCharValue : c->c->def; };
@@ -292,6 +300,7 @@
     /* The changeover needs a second Mac: only where the answers say there is one (sim.second_mac). */
     if ([key isEqual:@"phys.change.ready"]) return _answers[@"sim.second_mac"] ? @"y" : nil;
     if (kind == KitAskDo) return @"";
+    if ([key isEqual:@"serato.bpm.star"]) return _bpmSource ? @"y" : @"n";
     if (kind == KitAskYesNo) return [key isEqual:@"serato.offer"] ? @"n" : @"y";
     /* Text: what a tester would type, given the layout the docs expect. */
     if ([key hasPrefix:@"out.pair"]) {
@@ -307,6 +316,8 @@
         const SimdataLabel *l = panel_label(_sm->uid, [key substringFromIndex:6].UTF8String);
         return l && l->guess[0] ? @(l->guess) : @"none";
     }
+    if ([key hasPrefix:@"serato.bpm.source"]) return _bpmSource ? @"S" : @"*";
+    if ([key hasPrefix:@"serato.bpm"]) return [key hasSuffix:@".now"] ? @"128,2" : @"128";
     if ([key isEqual:@"serato.numbering"]) return @"b";
     if ([key isEqual:@"serato.lamps"]) return @"the FLEXFX lamp of the leftmost channel";
     if ([key isEqual:@"phys.twomacs"]) return @"this";
@@ -342,6 +353,14 @@
     double t = _t;
     if ([key hasPrefix:@"loop.setup"]) {
         [self setAll:@[ @"input1", @"usb", @"fader1", @"up", @"xfader", @"middle", @"filter1", @"middle", @"fader2", @"down", @"fader3", @"down", @"fader4", @"down" ]];
+    }
+    else if ([key isEqual:@"serato.bpm.flexfx"] || [key isEqual:@"serato.bpm.tap"]) {
+        SimdataCtl c;
+        if (simdata_find(_sm, "fx1", &c)) {
+            uint8_t press[3] = { c.status, c.number, 64 };
+            [self queue:[self report:0x40 hidi:press length:3] at:t + 0.05];
+        }
+        if (![_answers[@"sim.bpm"] isEqual:@"manual"]) { _bpmSource = 1; _bpm = [_answers[@"sim.bpm"] isEqual:@"own"] ? 120.0 : 128.0; }
     }
     else if ([key isEqual:@"out.setup"]) [self setAll:@[ @"input1", @"usb", @"input2", @"usb", @"input3", @"usb", @"input4", @"usb" ]];
     else if ([key isEqual:@"in.set.fader"]) [self setAll:@[ @"fader1", @"down" ]];

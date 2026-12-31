@@ -587,8 +587,8 @@
       "phase": "mac",
       "kind": "g",
       "est": 54,
-      "plan_en": "Play a track in Serato: does the BPM on {fx.display} follow it?",
-      "plan_es": "Reproduce un tema en Serato: ¿lo sigue el BPM de {fx.display}?"
+      "plan_en": "Play a track in Serato, set {fx.display} to follow its BPM, and type the BPM Serato shows.",
+      "plan_es": "Reproduce un tema en Serato, pon {fx.display} a seguir su BPM, y escribe el BPM que muestra Serato."
     },
     {
       "key": "serato.quit",
