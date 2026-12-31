@@ -187,6 +187,8 @@ device gives it (`run.h`'s `channel_arg`); a tool without the device's rate stop
 driver reloaded) or its rate changes while they run, rather than report what they measured after it: run the
 tool again. `chrec` with `-` for the WAV only holds a stream open, so it runs on through a rate change and
 stops only if the device goes away. `run.h` has this, the same in all four drivers.
+
+A stream that doesn't start is said, with CoreAudio's error, and is exit status 1: `run.h`'s `start_stream`.
 <!-- per-device { -->
 
 On a mixer, this is [inferred]. `chancheck` isn't for a mixer: the loop through it is taken as one channel, so hwtest

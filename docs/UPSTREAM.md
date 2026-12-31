@@ -450,6 +450,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `tools/hwtest.sh`, `tools/test-hwtest.sh`, `tools/standin-box.sh`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `fe8f6f3` | a loopback problem is prompted for once, however its gain moves | none |
 | `CREDITS.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `2238ffd` | cllewelyn25 is credited for testing the Sixty-Two | none |
 | `tools/latency/sinetest.c`, `tools/latency/README.md`, `tools/test-hwtest.sh` | the SL 2's `fix/meters-1.5.1`: `2844908` | a glitch test whose tone doesn't come back is a failure; the new case `captools` runs the real latency tools on a stand-in CoreAudio | none |
+| `tools/latency/run.h`, `chancheck.c`, `chrec.c`, `chtone.c`, `rtlat.c`, `sinetest.c`, `tools/latency/README.md`, `tools/test-hwtest.sh` | the SL 2's `fix/meters-1.5.1`: `8c0f125` | a stream that doesn't start is said, with CoreAudio's error, and is exit status 1 (`start_stream`) | none |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and
