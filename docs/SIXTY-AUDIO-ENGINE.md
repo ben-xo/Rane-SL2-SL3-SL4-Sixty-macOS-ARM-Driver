@@ -58,7 +58,8 @@ for what the SL 4 has unchanged, the SL 2's.
 
 **ReadInput doesn't wait for completions (the early read).** [early-read.html][early-read] shows it in an interactive
 diagram: GitHub shows the page as code, so download it and open it in a browser. The mixers' own part is the fill mark
-("Capture samples", below).
+("Capture samples", below). On a USB 2 (EHCI) controller it takes only the packets the kernel has finished, by the
+kernel's count (`cap_frames_finished`, entry 52).
 
 **Input that goes wrong is counted by its cause.** The HAL gets silence for all of it, but the cure differs:
 
@@ -82,8 +83,6 @@ diagram: GitHub shows the page as code, so download it and open it in a browser.
   ready, its FX2 sends an empty packet by itself (the EZ-USB FX2LP's Technical Reference Manual, "EP2ISOINPKTS"), which
   arrives with no error. Each model's 2.0.0b3 FX2 code sets the capture endpoint up at power-up, as capture's alternate
   setting is selected and as it leaves USB, and leaves it alone while capture runs.
-- Where nothing is read early (USB 2), a stall longer than the capture queue counts as both late and missed, as both
-  happened.
 
 The samples are in "Capture samples", below.
 
@@ -96,7 +95,7 @@ The samples are in "Capture samples", below.
 
 At 48 kHz the driver reports:
 
-- **Input:** a safety offset of 1.5 ms (72 frames; 6 ms on a USB 2 controller, where input can't be read early), and 32
+- **Input:** a safety offset of 1.5 ms (72 frames; 6 ms on a USB 2 controller, where only finished packets can be read early), and 32
   frames of device latency.
 - **Output:** a safety offset of 2 ms (96 frames), 74 frames of device latency (1.5 ms, and the two-sample playback
   reserve), and 0.6 ms (29 frames) of stream latency.
@@ -560,7 +559,8 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    on a 2010 MacBook Air (macOS 12.7.6), 13 to 31 glitches in 40 s with an input safety offset of 2 ms. Cause: the early
    capture read doesn't work on an EHCI controller: at 48 kHz most of what it placed was wrong [measured there; inferred for
    a mixer, whose fill template differs]. Why isn't known. Fix: on one (`AppleUSBEHCI` among the mixer's ancestors in the
-   registry) the driver reads nothing early and chooses 6 ms by itself, the smallest with no glitch there, idle and busy.
+   registry) the driver reads nothing early (entry 52: now only the packets the kernel has finished) and chooses 6 ms by
+   itself, the smallest with no glitch there, idle and busy.
    It is decided when the mixer is opened, before the device is listed, so no app sees it change. A setting somebody chose
    comes first, and setting the driver's own value gives the choice back to it. Every other Mac keeps 1.5 ms.
    What load 6 ms takes [measured on the same SL 2 and Air: the debug build, a 128-frame buffer, a glitch test on a loop while
@@ -1021,5 +1021,26 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     the audio is the same: only the count changes. Test: `make faulttest`, "late input: a stream whose playback hasn't
     started yet": a short read before playback has started, and one just after, count nothing (both fail on the code
     before); one after capture has caught up counts. From the SL 2's `60f288e` (its entry 141). Not run on a mixer.
+52. **On a USB 2 controller, a completion handler started late would leave a gap in the input.** Symptom: none seen on a
+    mixer; on an SL 2 on a 2010 MacBook Air (EHCI, macOS 12.7.6), 12 of 13 runs of 30 s with its control panel open had 3 to
+    16 gaps, about every 5.5 s, and none of 8 with it closed had any [measured there, 2027-01-01]. Input Late went up with
+    them, and each new count had the panel draw its window again, which made the next gap. Cause: with nothing read early
+    there (entry 16), ReadInput waited for the completion handler, which was started up to about 30 ms late while the panel
+    drew. The USB side was on time: in all 488 late reads traced, the kernel had already finished every packet wanted
+    [measured there]. This driver waited the same way [read]. The early read was off because a packet's end can't be seen
+    there: a packet is written in whole 64-byte blocks, and the rest of its last block held, where it could be traced, audio of
+    earlier packets [measured there; inferred for a mixer]. On the SL 2 such a packet read as longer than it is; a mixer's,
+    of 48-byte frames, would end off a frame's edge, and be left to the completion. Fix: on such a controller ReadInput reads
+    the packets the kernel has finished, by the kernel's count (`cap_frames_finished`), once the top byte of each of their
+    samples has replaced the fill template's 0xFF. A packet with no count yet, an error, or a sample still to come is left to
+    the completion. The 6 ms offset and the latency are as they were. Each stream is judged there too: if over 5% of the
+    transfers read early turn out different at their completion, the driver logs it and reads nothing early until the mixer
+    is connected again (`g_er_off`). The status says "finished packets only". On every controller: a request's packets start
+    with the status `kIOReturnInvalid`, which Apple's header says the kernel sets anyway, so a count seen before its status is
+    left to the completion; and a packet whose count isn't whole frames is too, as the completion fills it with silence.
+    Test: `make faulttest`, "on a USB 2 controller, the packets the kernel has finished are read before their completion, by
+    its count" (it fails on the code before), and the checks after it, and "the early read judged there". On a mixer, on a Mac
+    with a USB 2 controller: hwtest's "early capture read" *(debug)*, and the glitch test with the Sixty Control Panel open.
+    From the SL 2's `6e582ec` (its entry 142). Not run on a mixer.
 
 [early-read]: early-read.html
