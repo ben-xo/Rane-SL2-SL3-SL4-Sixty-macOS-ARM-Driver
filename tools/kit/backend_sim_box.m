@@ -88,7 +88,7 @@
 - (NSString *)ask:(NSString *)key text:(NSString *)text kind:(KitAskKind)kind {
     kit_prompt_ask(key, text, kind);
     NSString *a = [self answerFor:key kind:kind];
-    printf("  [simulated tester] %s -> %s\n", key.UTF8String, a ? (a.length ? a.UTF8String : "(done)") : "(can't do this)");
+    kit_print("  [simulated tester] %s -> %s\n", key.UTF8String, a ? (a.length ? a.UTF8String : "(done)") : "(can't do this)");
     if (a) [self act:key];
     [self sleep:1.0];
     return a;
@@ -97,19 +97,19 @@
 - (BOOL)waitFor:(NSString *)key text:(NSString *)text until:(BOOL (^)(void))cond timeout:(double)seconds {
     kit_prompt_wait(key, text, seconds);
     if ([_answers[key] isEqual:@"nobody"]) {
-        printf("  [simulated tester] %s -> (nobody comes)\n", key.UTF8String);
+        kit_print("  [simulated tester] %s -> (nobody comes)\n", key.UTF8String);
         [self sleep:seconds];
         return NO;
     }
     NSString *a = [self answerFor:key kind:KitAskDo];
-    printf("  [simulated tester] %s -> %s\n", key.UTF8String, a ? "(done)" : "(can't do this)");
+    kit_print("  [simulated tester] %s -> %s\n", key.UTF8String, a ? "(done)" : "(can't do this)");
     if (!a) return NO;
     [self act:key];
     [self sleep:2.0];
     return cond();
 }
 
-- (void)say:(NSString *)text { printf("%s\n", text.UTF8String); }
+- (void)say:(NSString *)text { kit_print("%s\n", text.UTF8String); }
 
 /* ---- The Mac ---- */
 

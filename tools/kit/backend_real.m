@@ -238,7 +238,7 @@ static double host_seconds(uint64_t t, uint64_t t0) {
 
 /* ---- The tester ---- */
 
-- (void)say:(NSString *)text { printf("%s\n", text.UTF8String); fflush(stdout); }
+- (void)say:(NSString *)text { kit_print("%s\n", text.UTF8String); fflush(stdout); }
 
 - (NSString *)ask:(NSString *)key text:(NSString *)text kind:(KitAskKind)kind {
     double limit = kit_ask_wait(self);
@@ -272,7 +272,7 @@ static double host_seconds(uint64_t t, uint64_t t0) {
             if (!l || [l.lowercaseString isEqual:@"x"]) return NO;
         }
     }
-    printf("    %s\n", kit_l(@"(timed out)", @"(tiempo agotado)").UTF8String);
+    kit_print("    %s\n", kit_l(@"(timed out)", @"(tiempo agotado)").UTF8String);
     fflush(stdout);
     return NO;
 }

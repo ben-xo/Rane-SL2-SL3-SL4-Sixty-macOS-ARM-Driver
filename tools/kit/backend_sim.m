@@ -440,24 +440,24 @@
         return a.length && ![a.lowercaseString isEqual:@"x"] ? a : nil;
     }
     NSString *a = [self answerFor:key kind:kind];
-    printf("  [simulated tester] %s -> %s\n", key.UTF8String, a ? (a.length ? a.UTF8String : "(done)") : "(can't do this)");
+    kit_print("  [simulated tester] %s -> %s\n", key.UTF8String, a ? (a.length ? a.UTF8String : "(done)") : "(can't do this)");
     if (a) [self act:key];
     [self sleep:1.0];
     return a;
 }
 
-- (void)say:(NSString *)text { printf("%s\n", text.UTF8String); }
+- (void)say:(NSString *)text { kit_print("%s\n", text.UTF8String); }
 
 /* "nobody" in the answers: nobody comes, and the wait runs out. */
 - (BOOL)waitFor:(NSString *)key text:(NSString *)text until:(BOOL (^)(void))cond timeout:(double)seconds {
     kit_prompt_wait(key, text, seconds);
     if ([_answers[key] isEqual:@"nobody"]) {
-        printf("  [simulated tester] %s -> (nobody comes)\n", key.UTF8String);
+        kit_print("  [simulated tester] %s -> (nobody comes)\n", key.UTF8String);
         [self sleep:seconds];
         return NO;
     }
     NSString *a = [self answerFor:key kind:KitAskDo];
-    printf("  [simulated tester] %s -> %s\n", key.UTF8String, a ? "(done)" : "(can't do this)");
+    kit_print("  [simulated tester] %s -> %s\n", key.UTF8String, a ? "(done)" : "(can't do this)");
     if (!a) return NO;
     if ([key hasSuffix:@".microphone"] && [_mic hasPrefix:@"undecided"]) _micAnswered = YES;
     /* The mixer connected at the kit's first prompt. */

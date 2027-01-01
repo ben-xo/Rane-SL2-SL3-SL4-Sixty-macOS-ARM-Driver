@@ -71,6 +71,66 @@ static NSString *one_line(NSString *s) {
     return [[s componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]] componentsJoinedByString:@" "];
 }
 
+/* ---- What the tester reads, 80 columns wide (kit.h) ---- */
+
+/* A space of kit_keep's, until the line is printed. */
+#define KEPT_SPACE @"\x1f"
+
+NSString *kit_keep(NSString *text) { return [text stringByReplacingOccurrencesOfString:@" " withString:KEPT_SPACE]; }
+
+/* A line's columns: an accented letter is one, however it is encoded (a file's name can hold it as two characters). */
+static NSUInteger columns(NSString *s) { return s.precomposedStringWithCanonicalMapping.length; }
+
+static void wrap_line(NSString *line, NSMutableString *to) {
+    static NSRegularExpression *leads, *words;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        /* What the next lines are indented by: the spaces and the mark a line starts with. A word holds the spaces before it,
+           and a "..." stays with the word before it. */
+        leads = [NSRegularExpression regularExpressionWithPattern:@"^ *((-+|=+|>>>|PASS|FAIL|SKIP|DONE) +)?" options:0 error:nil];
+        words = [NSRegularExpression regularExpressionWithPattern:@" *[^ ]+( \\.\\.\\.)?" options:0 error:nil];
+    });
+    while ([line hasSuffix:@" "]) line = [line substringToIndex:line.length - 1];
+    if (columns(line) <= KIT_COLUMNS) { [to appendString:line]; return; }
+    NSUInteger lead = [leads firstMatchInString:line options:0 range:NSMakeRange(0, line.length)].range.length;
+    NSMutableString *cur = [[line substringToIndex:lead] mutableCopy];
+    BOOL first = YES;
+    for (NSTextCheckingResult *m in [words matchesInString:line options:0 range:NSMakeRange(lead, line.length - lead)]) {
+        NSString *word = [line substringWithRange:m.range];
+        /* Room is left for the space that ends a line carrying on. */
+        if (!first && columns(cur) + columns(word) >= KIT_COLUMNS) {
+            [to appendFormat:@"%@ \n", cur];
+            word = [word stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" "]];
+            [cur setString:lead + columns(word) >= KIT_COLUMNS ? @"" : [@"" stringByPaddingToLength:lead withString:@" " startingAtIndex:0]];
+        }
+        [cur appendString:word];
+        first = NO;
+    }
+    [to appendString:cur];
+}
+
+NSString *kit_wrap(NSString *text) {
+    NSMutableString *to = [NSMutableString string];
+    NSArray<NSString *> *lines = [text componentsSeparatedByString:@"\n"];
+    for (NSUInteger i = 0; i < lines.count; i++) {
+        if (i) [to appendString:@"\n"];
+        wrap_line(lines[i], to);
+    }
+    return [to stringByReplacingOccurrencesOfString:KEPT_SPACE withString:@" "];
+}
+
+void kit_print(const char *fmt, ...) {
+    char *text = NULL;
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vasprintf(&text, fmt, ap);
+    va_end(ap);
+    if (n < 0) return;
+    NSString *s = @(text);   /* nil if it isn't UTF-8: printed as it is */
+    fputs(s ? kit_wrap(s).UTF8String : text, stdout);
+    free(text);
+}
+
 /* ---- The boxes' tables (KitBoxes.h, in steps.m) ---- */
 
 NSString *kit_subst(NSString *tmpl, NSDictionary<NSString *, NSString *> *vars) {
@@ -144,18 +204,18 @@ void kit_print_intro(const KitModelName *m, BOOL simulated) {
     BOOL timed = tm && m && !strcmp(m->key, tm->key);
     if (!g_reminder_en) { g_reminder_en = @(b->texts[KT_REMINDER_DEFAULT].en); g_reminder_es = @(b->texts[KT_REMINDER_DEFAULT].es); }
     if (simulated) {
-        printf("%s\n", kit_text(b, KT_INTRO_SIMULATED).UTF8String);
+        kit_print("%s\n", kit_text(b, KT_INTRO_SIMULATED).UTF8String);
     } else {
-        printf("%s\n%s\n%s %s %s\n",
-               (timed ? kit_subst(kit_text(b, KT_INTRO_TIMED), @{ @"total": minutes(automatic + guided), @"auto": minutes(automatic),
-                                                                   @"guided": minutes(guided) })
-                      : kit_subst(kit_text(b, KT_INTRO_UNTIMED), @{ @"timed_total": minutes(timedTotal),
-                                                                     @"timed_model": tm ? @(tm->title) : @"" })).UTF8String,
-               kit_text(b, KT_INTRO_NEED).UTF8String,
-               kit_l(@"What to do: follow each line that starts >>>.", @"Qué hacer: sigue cada línea que empieza por >>>.").UTF8String,
-               kit_l(g_reminder_en, g_reminder_es).UTF8String,
-               kit_l(@"To skip a step: x and Return. To stop: Ctrl-C; run the kit again to carry on.",
-                     @"Para saltar un paso: x y Retorno. Para parar: Ctrl-C; vuelve a ejecutar el kit para seguir.").UTF8String);
+        kit_print("%s\n%s\n%s %s %s\n",
+                   (timed ? kit_subst(kit_text(b, KT_INTRO_TIMED), @{ @"total": minutes(automatic + guided), @"auto": minutes(automatic),
+                                                                       @"guided": minutes(guided) })
+                          : kit_subst(kit_text(b, KT_INTRO_UNTIMED), @{ @"timed_total": minutes(timedTotal),
+                                                                         @"timed_model": tm ? @(tm->title) : @"" })).UTF8String,
+                   kit_text(b, KT_INTRO_NEED).UTF8String,
+                   kit_l(@"What to do: follow each line that starts >>>.", @"Qué hacer: sigue cada línea que empieza por >>>.").UTF8String,
+                   kit_l(g_reminder_en, g_reminder_es).UTF8String,
+                   kit_l(@"To skip a step: x and Return. To stop: Ctrl-C; run the kit again to carry on.",
+                         @"Para saltar un paso: x y Retorno. Para parar: Ctrl-C; vuelve a ejecutar el kit para seguir.").UTF8String);
     }
     fflush(stdout);
 }
@@ -166,7 +226,7 @@ static BOOL g_lastWasResult;
 
 static void kit_prompt(NSString *key, NSString *text, NSString *waits) {
     g_lastWasResult = NO;
-    printf("\n>>> %s\n    (%s; %s)\n", one_line(text).UTF8String, waits.UTF8String, key.UTF8String);
+    kit_print("\n>>> %s\n    (%s; %s)\n", one_line(text).UTF8String, waits.UTF8String, key.UTF8String);
     fflush(stdout);
 }
 
@@ -221,8 +281,8 @@ NSString *kit_read_line(double limit, BOOL *late) {
 }
 
 void kit_say_no_answer(double limit) {
-    printf("    %s\n", [NSString stringWithFormat:kit_l(@"(no answer within %.0f s: the run goes on as if x was typed)",
-                                                         @"(sin respuesta en %.0f s: la prueba sigue como si se hubiera escrito x)"), ceil(limit)].UTF8String);
+    kit_print("    %s\n", [NSString stringWithFormat:kit_l(@"(no answer within %.0f s: the run goes on as if x was typed)",
+                                                             @"(sin respuesta en %.0f s: la prueba sigue como si se hubiera escrito x)"), ceil(limit)].UTF8String);
     fflush(stdout);
 }
 
@@ -309,7 +369,7 @@ BOOL kit_has_message(const uint8_t *bytes, size_t n) {
 
 /* A send the gate refused is a bug in the kit, never a reason to try something else: stop at once. */
 static void kit_safety_abort(NSString *why) {
-    fprintf(stderr, "sixtykit: refusing to send %s. Nothing was sent; stopping.\n", why.UTF8String);
+    fprintf(stderr, "%s\n", kit_wrap([NSString stringWithFormat:@"sixtykit: refusing to send %@. Nothing was sent; stopping.", why]).UTF8String);
     exit(3);
 }
 
@@ -461,7 +521,7 @@ void kit_stop_with_kit(NSTask *t) {
 }
 
 - (void)resultLine:(NSString *)mark text:(NSString *)text {
-    printf("    %s  %s\n", mark.UTF8String, text.UTF8String);
+    kit_print("    %s  %s\n", mark.UTF8String, text.UTF8String);
     [self.stepChecks addObject:mark];
     g_lastWasResult = YES;
 }
@@ -477,7 +537,7 @@ void kit_stop_with_kit(NSTask *t) {
     [self.stepChecks addObject:@(mark)];
     [self.stepCheckNames addObject:name];
     g_lastWasResult = YES;
-    printf("    %s  %s%s%s\n", mark, name.UTF8String, detail.length ? "  — " : "", detail.length ? detail.UTF8String : "");
+    kit_print("    %s  %s%s%s\n", mark, name.UTF8String, detail.length ? "  — " : "", detail.length ? detail.UTF8String : "");
 }
 
 /* ---- What goes to the mixer ---- */
@@ -1012,8 +1072,8 @@ static void print_phase_plan(const KitModelName *m, int port, KitPhase ph, int *
         if (s->kind == 'a' && !s->after && ph != KitPhaseFinish) { if (autoSecs) *autoSecs += step_secs(s); continue; }
         int w = step_wait(s, m);
         NSString *wait = s->kind == 'a' ? @"auto" : w ? [NSString stringWithFormat:@"wait=%ds", w] : @"wait=none";
-        printf("     - %-22s ~%-7s %-10s %s\n", s->key, (s->est == KIT_UNTIMED ? kit_l(@"untimed", @"sin medir") : minutes(s->est)).UTF8String, wait.UTF8String,
-               kit_fill(m, port, 1, kit_l(@(s->planEn ?: s->en), @(s->planEs ?: s->es)), g_kit_es).UTF8String);
+        kit_print("     - %-22s ~%-7s %-10s %s\n", s->key, (s->est == KIT_UNTIMED ? kit_l(@"untimed", @"sin medir") : minutes(s->est)).UTF8String, wait.UTF8String,
+                   kit_fill(m, port, 1, kit_l(@(s->planEn ?: s->en), @(s->planEs ?: s->es)), g_kit_es).UTF8String);
         if (s->kind == 'g') { if (guided) (*guided)++; if (guidedSecs) *guidedSecs += step_secs(s); }
         else if (autoSecs) *autoSecs += step_secs(s);
         if (longest && w > *longest) *longest = w;
@@ -1022,42 +1082,42 @@ static void print_phase_plan(const KitModelName *m, int port, KitPhase ph, int *
 
 void kit_print_plan(const KitModelName *m) {
     int guided = 0, guidedSecs = 0, autoSecs = 0, longest = 0;
-    printf("\n== [plan] %s\n", [NSString stringWithFormat:kit_l(@"The run, for the %s: what you will be asked to do, and when",
-                                                               @"La prueba, para el %s: lo que se te pedirá, y cuando"), m->title].UTF8String);
+    kit_print("\n== [plan] %s\n", [NSString stringWithFormat:kit_l(@"The run, for the %s: what you will be asked to do, and when",
+                                                                   @"La prueba, para el %s: lo que se te pedirá, y cuando"), m->title].UTF8String);
     const KitBox *b = m->box;
-    printf("   %s\n", kit_text(b, KT_PLAN_LEGEND).UTF8String);
+    kit_print("   %s\n", kit_text(b, KT_PLAN_LEGEND).UTF8String);
     for (KitPhase ph = 0; ph < KitNPhases; ph++) {
         if (ph == KitPhaseAuto) {
             int a = 0;
             for (size_t i = 0; i < b->nSteps; i++)
                 if (b->steps[i].phase == KitPhaseAuto && applies(&b->steps[i], m)) a += step_secs(&b->steps[i]);
             autoSecs += a;
-            printf("   [auto] %s (%s %s)\n", phase_title(b, ph).UTF8String, kit_l(@"about", @"unos").UTF8String,
-                   minutes(a).UTF8String);
+            kit_print("   [auto] %s (%s %s)\n", phase_title(b, ph).UTF8String, kit_l(@"about", @"unos").UTF8String,
+                       minutes(a).UTF8String);
             continue;
         }
         /* A phase with no step for the model isn't listed. */
         BOOL any = NO;
         for (size_t i = 0; i < b->nSteps; i++) any |= b->steps[i].phase == ph && applies(&b->steps[i], m);
         if (!any) continue;
-        printf("   [%s] %s%s\n", kPhaseTags[ph], phase_title(b, ph).UTF8String,
-               phase_guided(ph) ? [NSString stringWithFormat:kit_l(@" (its first step that watches for a change waits up to %.0f s)",
-                                                                  @" (su primer paso que espera un cambio espera hasta %.0f s)"), kit_gate_wait()].UTF8String : "");
+        kit_print("   [%s] %s%s\n", kPhaseTags[ph], phase_title(b, ph).UTF8String,
+                   phase_guided(ph) ? [NSString stringWithFormat:kit_l(@" (its first step that watches for a change waits up to %.0f s)",
+                                                                      @" (su primer paso que espera un cambio espera hasta %.0f s)"), kit_gate_wait()].UTF8String : "");
         print_phase_plan(m, 0, ph, &guided, &guidedSecs, &autoSecs, &longest);
     }
     /* Your time: none to give where no guided step has a time of its own (they are named below). */
     NSString *yours = guided && !guidedSecs ? kit_l(@"no time given for them", @"sin tiempo dado para ellos")
                                             : [NSString stringWithFormat:kit_l(@"about %@ of your time", @"unos %@ de tu tiempo"), minutes(guidedSecs)];
-    printf("   %s\n", [NSString stringWithFormat:kit_l(@"In all: %d guided steps, %@; about %@ of automatic checks, all before the first guided "
-                                                      "group except the measurements named above. The longest wait for you: %d s; a typed answer waits until you give it.",
-                                                      @"En total: %d pasos guiados, %@; unos %@ de pruebas automáticas, todas antes del primer grupo "
-                                                      "guiado salvo las medidas indicadas arriba. La espera más larga: %d s; una respuesta escrita espera hasta que la des."),
-                                guided, yours, minutes(autoSecs), longest].UTF8String);
+    kit_print("   %s\n", [NSString stringWithFormat:kit_l(@"In all: %d guided steps, %@; about %@ of automatic checks, all before the first guided "
+                                                          "group except the measurements named above. The longest wait for you: %d s; a typed answer waits until you give it.",
+                                                          @"En total: %d pasos guiados, %@; unos %@ de pruebas automáticas, todas antes del primer grupo "
+                                                          "guiado salvo las medidas indicadas arriba. La espera más larga: %d s; una respuesta escrita espera hasta que la des."),
+                                    guided, yours, minutes(autoSecs), longest].UTF8String);
     NSMutableArray<NSString *> *untimed = [NSMutableArray array];
     for (size_t i = 0; i < b->nSteps; i++) if (applies(&b->steps[i], m) && b->steps[i].est == KIT_UNTIMED) [untimed addObject:@(b->steps[i].key)];
-    if (untimed.count) printf("   %s\n", [NSString stringWithFormat:kit_l(@"With no time of their own, so left out of those times: %@.", @"Sin tiempo propio, así que fuera de esos tiempos: %@."),
-                                                                   [untimed componentsJoinedByString:@", "]].UTF8String);
-    printf("== [plan] end\n");
+    if (untimed.count) kit_print("   %s\n", [NSString stringWithFormat:kit_l(@"With no time of their own, so left out of those times: %@.", @"Sin tiempo propio, así que fuera de esos tiempos: %@."),
+                                                                       [untimed componentsJoinedByString:@", "]].UTF8String);
+    kit_print("== [plan] end\n");
     fflush(stdout);
 }
 
@@ -1092,21 +1152,21 @@ static void print_step_result(NSArray<NSDictionary *> *parts, NSArray<NSString *
                                                          [m isEqual:@"PASS"] ? @"passed" : [m isEqual:@"FAIL"] ? @"failed" : @"skipped"]];
         [groups addObject:[@"checks: " stringByAppendingString:[c componentsJoinedByString:@", "]]];
     }
-    if (!order.count && !checks.count) { printf("    DONE  %s\n", kit_l(@"nothing to record", @"nada que registrar").UTF8String); return; }
+    if (!order.count && !checks.count) { kit_print("    DONE  %s\n", kit_l(@"nothing to record", @"nada que registrar").UTF8String); return; }
     NSSet *quiet = [NSSet setWithArray:@[ @"skipped", @"not-asked" ]];
     BOOL allQuiet = order.count > 0 && !checks.count, failed = [counted countForObject:@"FAIL"] > 0;
     for (NSString *q in order) { allQuiet &= [quiet containsObject:worst[q]]; failed |= [worst[q] isEqual:@"failed"]; }
     if (allQuiet) {
         NSString *why = parts[0][@"notes"];
         for (NSString *pre in @[ @"not run: ", @"not asked: " ]) if ([why hasPrefix:pre]) why = [why substringFromIndex:pre.length];
-        printf("    SKIP  %s\n", (why.length ? why : kit_l(@"skipped", @"saltado")).UTF8String);
+        kit_print("    SKIP  %s\n", (why.length ? why : kit_l(@"skipped", @"saltado")).UTF8String);
         return;
     }
     for (NSString *st in @[ @"failed", @"partial", @"answered", @"skipped", @"not-asked" ]) {
         NSArray *qs = [order filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *q, NSDictionary *b) { return [worst[q] isEqual:st]; }]];
         if (qs.count) [groups addObject:[NSString stringWithFormat:@"%@: %@", st, [qs componentsJoinedByString:@", "]]];
     }
-    printf("    %s  %s\n", failed ? "FAIL" : "DONE", [groups componentsJoinedByString:@"; "].UTF8String);
+    kit_print("    %s  %s\n", failed ? "FAIL" : "DONE", [groups componentsJoinedByString:@"; "].UTF8String);
 }
 
 /* Steps not run, one after another for the same reason, are said once: their keys, then SKIP and the reason. */
@@ -1115,10 +1175,10 @@ static NSString *g_skipWhy, *g_skipTitle;
 static void flush_skips(void) {
     if (!g_skipKeys.count) return;
     NSString *why = [g_skipWhy hasPrefix:@"not run: "] ? [g_skipWhy substringFromIndex:9] : g_skipWhy;
-    if (g_skipKeys.count == 1) printf("\n-- [%s] %s\n", g_skipKeys[0].UTF8String, g_skipTitle.UTF8String);
-    else printf("\n-- %s: %s\n", [NSString stringWithFormat:kit_l(@"%lu steps", @"%lu pasos"), (unsigned long)g_skipKeys.count].UTF8String,
-                [g_skipKeys componentsJoinedByString:@", "].UTF8String);
-    printf("    SKIP  %s\n", why.UTF8String);
+    if (g_skipKeys.count == 1) kit_print("\n-- [%s] %s\n", g_skipKeys[0].UTF8String, g_skipTitle.UTF8String);
+    else kit_print("\n-- %s: %s\n", [NSString stringWithFormat:kit_l(@"%lu steps", @"%lu pasos"), (unsigned long)g_skipKeys.count].UTF8String,
+                    [g_skipKeys componentsJoinedByString:@", "].UTF8String);
+    kit_print("    SKIP  %s\n", why.UTF8String);
     fflush(stdout);
     g_lastWasResult = YES;
     [g_skipKeys removeAllObjects];
@@ -1275,7 +1335,7 @@ static void set_aside(KitRun *k, NSArray<NSDictionary *> *parts, NSArray<NSStrin
     for (NSUInteger i = 0; i < k.validation.count; i++)
         if ([checks containsObject:k.validation[i][@"name"]])
             k.validation[i] = @{ @"name": k.validation[i][@"name"], @"result": @"skip", @"detail": why };
-    printf("    SKIP  %s; what this step recorded is set aside\n", [why substringFromIndex:9].UTF8String);
+    kit_print("    SKIP  %s; what this step recorded is set aside\n", [why substringFromIndex:9].UTF8String);
     fflush(stdout);
 }
 
@@ -1325,7 +1385,7 @@ static NSArray<NSString *> *steps_left(KitRun *k) {
 #define KIT_HEARD_MAX 300
 static void ask_heard(KitRun *k) {
     if (kit_leave_out(@"heard") || k.scratch[@"heard"] || k.scratch[@"only"] || k.stopped || k.nobody || k.noDriver || k.simulatedMixer) return;
-    printf("\n");
+    kit_print("\n");
     NSString *a = [k ask:@"end.heard" en:@"Optional: where did you hear about this project? Type your answer, or press Return to skip."
                       es:@"Opcional: ¿dónde oíste hablar de este proyecto? Escribe tu respuesta, o pulsa Retorno para saltarla." kind:KitAskOptional];
     NSMutableCharacterSet *breaks = [NSMutableCharacterSet controlCharacterSet];
@@ -1386,7 +1446,7 @@ NSString *kit_run_all(KitRun *k) {
             for (NSValue *v in todo) a += step_secs(v.pointerValue);
             title = [NSString stringWithFormat:@"%@ (%@ %@)", title, kit_l(@"about", @"unos"), minutes(a)];
         }
-        printf("\n=== [%s] %s\n", kPhaseTags[ph], title.UTF8String);
+        kit_print("\n=== [%s] %s\n", kPhaseTags[ph], title.UTF8String);
         fflush(stdout);
         /* No gate and no list (docs/TEST-DESIGN.md, goal 2): the group's first prompt is its gate. */
         if (phase_guided(ph) && !k.nobody) k.awaitingTester = @(kPhaseTags[ph]);
@@ -1404,7 +1464,7 @@ NSString *kit_run_all(KitRun *k) {
             NSString *why = k.stopped ? nil : [k usbProblem];
             if (why) {
                 flush_skips();
-                printf("\n%s\n", why.UTF8String);
+                kit_print("\n%s\n", why.UTF8String);
                 [k sayEn:@"The kit has stopped. It saves what it has found, with the diagnostic and the driver's log, in a zip to attach to your report."
                       es:@"El kit se ha detenido. Guarda lo encontrado, con el diagnóstico y el registro del driver, en un zip para adjuntar a tu informe."];
                 k.stopped = YES;
@@ -1435,7 +1495,7 @@ NSString *kit_run_all(KitRun *k) {
                 continue;
             }
             flush_skips();
-            printf("\n-- [%s] %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String);
+            kit_print("\n-- [%s] %s\n", s->key, kit_l(@(s->en), @(s->es)).UTF8String);
             fflush(stdout);
             /* Run it; a step that fails is recorded and the run goes on. The steps for the tester (the guided phases'
                guided steps, and the ones that measure a guided setup) are the time at the mixer: from the first change
@@ -1539,11 +1599,11 @@ uint16_t kit_preflight(id<KitBackend> be, const KitBox *b, NSString *dir) {
     }
     /* It never came right: the diagnostic, to attach to an issue, so the tester still has a file to send. */
     u = usb_state(b, [be usbDevices], NULL);
-    printf("\n%s\n", usb_why(b, u).UTF8String);
+    kit_print("\n%s\n", usb_why(b, u).UTF8String);
     /* Say what comes next: the diagnostic reads the Mac's log and USB, about 2 minutes on a 2010 MacBook Air [measured:
        121 and 122 s, 0.2.0]. */
-    printf("%s\n", kit_l(@"Taking the diagnostic instead, to attach to an issue: up to about 2 minutes...",
-                          @"Tomando el diagnóstico en su lugar, para adjuntarlo a un issue: hasta unos 2 minutos...").UTF8String);
+    kit_print("%s\n", kit_l(@"Taking the diagnostic instead, to attach to an issue: up to about 2 minutes...",
+                              @"Tomando el diagnóstico en su lugar, para adjuntarlo a un issue: hasta unos 2 minutos...").UTF8String);
     fflush(stdout);
     NSDateFormatter *f = [NSDateFormatter new];
     f.dateFormat = @"yyyy-MM-dd-HHmmss";
@@ -1552,13 +1612,13 @@ uint16_t kit_preflight(id<KitBackend> be, const KitBox *b, NSString *dir) {
                                                           [be isSimulation] ? @"SIMULATED-" : @"", [f stringFromDate:[NSDate date]]]];
     NSString *d = [be diagnosticNow];
     if (!d.length || ![d writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]) {
-        printf("%s\n", [NSString stringWithFormat:kit_l(@"The diagnostic couldn't be taken: run Diagnostic-Capture.command, and attach the file it writes to your Desktop to a new issue at "
-                                                         "https://github.com/%s/issues",
-                                                         @"No se ha podido tomar el diagnóstico: ejecuta Diagnostic-Capture.command, y adjunta el archivo que deja en tu Escritorio a un "
-                                                         "issue nuevo en https://github.com/%s/issues"), b->repo].UTF8String);
+        kit_print("%s\n", [NSString stringWithFormat:kit_l(@"The diagnostic couldn't be taken: run Diagnostic-Capture.command, and attach the file it writes to your Desktop to a new issue at "
+                                                             "https://github.com/%s/issues",
+                                                             @"No se ha podido tomar el diagnóstico: ejecuta Diagnostic-Capture.command, y adjunta el archivo que deja en tu Escritorio a un "
+                                                             "issue nuevo en https://github.com/%s/issues"), b->repo].UTF8String);
         return 0;
     }
-    printf("%s\n", kit_subst(kit_text(b, KT_DIAG_SAVED), @{ @"path": path, @"repo": @(b->repo) }).UTF8String);
+    kit_print("%s\n", kit_subst(kit_text(b, KT_DIAG_SAVED), @{ @"path": kit_keep(path), @"repo": @(b->repo) }).UTF8String);
     fflush(stdout);
     [be reveal:path];
     return 0;

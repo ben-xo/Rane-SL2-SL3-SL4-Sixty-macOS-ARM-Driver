@@ -1184,7 +1184,7 @@ static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSS
         untilEnter = YES;
     } else if (untilEnter) {
         if (![k ask:key en:en es:es kind:KitAskDo]) {
-            printf("    %s: %s\n", [key substringFromIndex:9].UTF8String, kit_l(@"skipped", @"saltado").UTF8String);
+            kit_print("    %s: %s\n", [key substringFromIndex:9].UTF8String, kit_l(@"skipped", @"saltado").UTF8String);
             return nil;
         }
         [k.be sleep:0.3];
@@ -1207,14 +1207,14 @@ static NSDictionary *capture_control(KitRun *k, NSString *key, NSString *en, NSS
         BOOL own = untilEnter || [m[@"sysex"] boolValue] || ([m[@"bytes"] length] > 1 && [moved containsObject:@(b[0] << 8 | b[1])]);
         [own ? moves : rest addObject:m];
     }
-    if (!untilEnter && !moved.count) { printf("    %s: %s\n", name.UTF8String, kit_l(@"skipped", @"saltado").UTF8String); return nil; }
+    if (!untilEnter && !moved.count) { kit_print("    %s: %s\n", name.UTF8String, kit_l(@"skipped", @"saltado").UTF8String); return nil; }
     NSArray *midi = [k midiFrom:t0 to:t1];
     NSMutableArray *delivered = [NSMutableArray array];
     for (NSDictionary *m in midi) if (delivered.count < 64) [delivered addObject:hexd(m[@"bytes"])];
     NSArray *raw = control_summary(moves);
     /* The control's result, as it goes: what the kit sent the simulated mixer, if it did, and what came back. */
-    printf("    %s: %s%s %s\n", name.UTF8String, sent ? [NSString stringWithFormat:kit_l(@"sent %@; ", @"enviado %@; "), sent].UTF8String : "",
-           kit_l(@"got", @"recibido").UTF8String, control_line(raw).UTF8String);
+    kit_print("    %s: %s%s %s\n", name.UTF8String, sent ? [NSString stringWithFormat:kit_l(@"sent %@; ", @"enviado %@; "), sent].UTF8String : "",
+               kit_l(@"got", @"recibido").UTF8String, control_line(raw).UTF8String);
     return @{ @"raw": raw, @"also_sent": control_summary(rest), @"raw_reports": @(reps.count), @"coremidi": delivered, @"log": report_lines(all, t0) };
 }
 
@@ -1645,7 +1645,7 @@ static void step_loop_setup(KitRun *k) {
         /* Against the driver's simulator the kit opens the loopback itself, and there is no one to ask to check it. */
         if (!attempt) {
             NSString *sent = simulator_drive(k, @[ @[ @"fader", @"1", @"127" ] ]);
-            if ((driven = sent != nil)) printf("    %s\n", [NSString stringWithFormat:kit_l(@"sent %@: the simulated leftmost fader up", @"enviado %@: el fader de la izquierda simulado arriba"), sent].UTF8String);
+            if ((driven = sent != nil)) kit_print("    %s\n", [NSString stringWithFormat:kit_l(@"sent %@: the simulated leftmost fader up", @"enviado %@: el fader de la izquierda simulado arriba"), sent].UTF8String);
         }
         else if (driven) break;
         NSString *a = driven ? @""

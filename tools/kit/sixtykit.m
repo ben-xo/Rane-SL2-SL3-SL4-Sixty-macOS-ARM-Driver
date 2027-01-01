@@ -221,6 +221,20 @@ static int self_test(void) {
     ha[12] = 0x10;
     EXPECT("a handshake answer with a byte past a nibble is taken for one", !kit_is_handshake_answer(ha, 26));
     EXPECT("the BPM sysex is taken for the handshake's answer", !kit_is_handshake_answer((const uint8_t[]){ 0xF0, 0x17, 0x54, 0x00, 0xF7 }, 5));
+    /* Lines at 80 columns (kit_wrap): broken at spaces and carried on under their own text, each broken line ending in a space;
+       an accented letter is one column; a kept path isn't broken, nor a word cut; and a short line is left as it is. */
+    NSString *w = @"palabra áéí ";   /* 12 columns */
+    NSString *w6 = [@"" stringByPaddingToLength:72 withString:w startingAtIndex:0], *w5 = [@"" stringByPaddingToLength:60 withString:w startingAtIndex:0];
+    EXPECT("a prompt isn't carried on under its instruction", [kit_wrap([NSString stringWithFormat:@">>> %@%@b\n    (waits; k)", w6, w6])
+           isEqual:[NSString stringWithFormat:@">>> %@\n    %@b\n    (waits; k)", w6, w6]]);
+    EXPECT("a result isn't carried on under its text", [kit_wrap([NSString stringWithFormat:@"    PASS  %@palabra áéí b", w5])
+           isEqual:[NSString stringWithFormat:@"    PASS  %@palabra \n          áéí b", w5]]);
+    EXPECT("a letter with its accent apart isn't one column", [kit_wrap([w6 stringByAppendingString:@"e\u0301e\u0301e\u0301e\u0301 bbb"])
+           isEqual:[w6 stringByAppendingString:@"e\u0301e\u0301e\u0301e\u0301 bbb"]]);
+    EXPECT("a kept path is broken", [kit_wrap([w6 stringByAppendingString:kit_keep(@"/A folder/A file")]) isEqual:[w6 stringByAppendingString:@"\n/A folder/A file"]]);
+    NSString *path = [@"/" stringByPaddingToLength:90 withString:@"a" startingAtIndex:0];
+    EXPECT("a long path is cut", [kit_wrap([NSString stringWithFormat:@"    at %@ now", path]) isEqual:[NSString stringWithFormat:@"    at \n%@ \n    now", path]]);
+    EXPECT("a short line is changed", [kit_wrap(@"   a  b\n\n  c") isEqual:@"   a  b\n\n  c"]);
     printf("sixtykit self-test: %s (%d failures)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;
 }
@@ -387,15 +401,15 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *variant, 
     k.scratch[@"only"] = only;
     if (resume && ![k load]) resume = NO;
     k.config[@"model_variant"] = variant;   /* asked again in each session: this one's answer */
-    printf("%s\n", kit_l([NSString stringWithFormat:@"Results: %@%@", k.outDir, resume ? @" (carrying on)" : @""],
-                         [NSString stringWithFormat:@"Resultados: %@%@", k.outDir, resume ? @" (continuando)" : @""]).UTF8String);
+    kit_print("%s\n", kit_l([NSString stringWithFormat:@"Results: %@%@", kit_keep(k.outDir), resume ? @" (carrying on)" : @""],
+                         [NSString stringWithFormat:@"Resultados: %@%@", kit_keep(k.outDir), resume ? @" (continuando)" : @""]).UTF8String);
     kit_catch_stop();
     NSString *zip = kit_run_all(k);
     if (!zip) {
-        printf("\n%s\n", kit_l([NSString stringWithFormat:@"The results zip couldn't be made. Attach the files in %@ to a new issue at "
-                                 "https://github.com/%s/issues", k.outDir, k.box->repo],
-                                [NSString stringWithFormat:@"No se ha podido crear el zip de resultados. Adjunta los archivos de %@ a un issue nuevo en "
-                                 "https://github.com/%s/issues", k.outDir, k.box->repo]).UTF8String);
+        kit_print("\n%s\n", kit_l([NSString stringWithFormat:@"The results zip couldn't be made. Attach the files in %@ to a new issue at "
+                                     "https://github.com/%s/issues", kit_keep(k.outDir), k.box->repo],
+                                    [NSString stringWithFormat:@"No se ha podido crear el zip de resultados. Adjunta los archivos de %@ a un issue nuevo en "
+                                     "https://github.com/%s/issues", kit_keep(k.outDir), k.box->repo]).UTF8String);
         return 1;
     }
     /* The last lines: what to do now. A run against the driver's simulator is for checking the kit, never for an issue
@@ -413,13 +427,13 @@ static int run_kit(id<KitBackend> be, const KitModelName *m, NSString *variant, 
         again = kit_l([NSString stringWithFormat:@"\nNot done: %@. To do only those later, run Test-Kit.command again and answer y when it asks.", left],
                       [NSString stringWithFormat:@"\nSin hacer: %@. Para hacer solo eso más tarde, ejecuta otra vez Pruebas.command y responde s cuando lo pregunte.", left]);
     if (k.simulatedMixer) {
-        printf("\n%s\n", kit_l([NSString stringWithFormat:@"Done: SIMULATED, for checking the kit; never attach it to an issue.\nResults: %@ and %@",
-                                k.outDir, zip],
-                               [NSString stringWithFormat:@"Terminado: SIMULADO, para comprobar el kit; no lo adjuntes nunca a un issue.\nResultados: %@ y %@",
-                                k.outDir, zip]).UTF8String);
+        kit_print("\n%s\n", kit_l([NSString stringWithFormat:@"Done: SIMULATED, for checking the kit; never attach it to an issue.\nResults: %@ and %@",
+                                    kit_keep(k.outDir), kit_keep(zip)],
+                                   [NSString stringWithFormat:@"Terminado: SIMULADO, para comprobar el kit; no lo adjuntes nunca a un issue.\nResultados: %@ y %@",
+                                    kit_keep(k.outDir), kit_keep(zip)]).UTF8String);
         return 0;
     }
-    printf("\n%s\n", kit_subst(kit_text(k.box, KT_WHAT_NOW), @{ @"how": how, @"dir": k.outDir, @"zip": zip, @"repo": @(k.box->repo),
+    kit_print("\n%s\n", kit_subst(kit_text(k.box, KT_WHAT_NOW), @{ @"how": how, @"dir": kit_keep(k.outDir), @"zip": kit_keep(zip), @"repo": @(k.box->repo),
                                                               @"again": again }).UTF8String);
     fflush(stdout);
     [be reveal:zip];
@@ -511,7 +525,7 @@ int main(int argc, char **argv) {
             if (![ans isKindOfClass:[NSDictionary class]]) { fprintf(stderr, "sixtykit: %s isn't a JSON object of answers\n", answers); return 2; }
         }
         if (checkLoopback) return check_loopback(kit_sim_backend(m, ans, driverSim), m);
-        printf("sixtykit %s: %s\n", SIXTY_VERSION, kit_subst(kit_text_en(m->box, KT_SIM_HEADER), @{ @"model": @(m->title) }).UTF8String);
+        kit_print("sixtykit %s: %s\n", SIXTY_VERSION, kit_subst(kit_text_en(m->box, KT_SIM_HEADER), @{ @"model": @(m->title) }).UTF8String);
         id<KitBackend> be = kit_sim_backend(m, ans, driverSim);
         NSString *dir = out ? @(out) : [[NSFileManager defaultManager] currentDirectoryPath];
         if (!kit_preflight(be, m->box, dir)) return 1;
@@ -530,7 +544,7 @@ int main(int argc, char **argv) {
         return check_loopback(kit_real_backend(kit_default_box()), NULL);
     }
     const KitBox *box = kit_default_box();
-    printf("%s\n", kit_text(box, KT_WELCOME).UTF8String);
+    kit_print("%s\n", kit_text(box, KT_WELCOME).UTF8String);
     id<KitBackend> be = kit_real_backend(box);
     NSString *dir = out ? @(out) : [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop"];
     /* The model, from the product ID; which of two with the same one, once the intro is printed (which_model). */

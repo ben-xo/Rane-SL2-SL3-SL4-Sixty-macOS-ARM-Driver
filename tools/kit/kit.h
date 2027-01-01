@@ -163,8 +163,21 @@ typedef enum {
 #define KIT_SOURCE_DBFS (-45.0)
 #define KIT_LOUD_DBFS   (-20.0)
 
+/* Everything the kit shows a tester is printed with kit_print: whole lines, as printf would print them, none over
+   KIT_COLUMNS columns, the width of a new Terminal window (docs/LOCALISATION.md, "80 columns"). A longer line is broken
+   at its spaces and carries on under its own text, past a prompt's >>>, a result's PASS or a list's dash, as wrap80
+   does for the download's commands; the kit does it itself, since a line that is piped arrives late. A word is never cut:
+   one longer than a line, as a path can be, has a line to itself. A line that carries on ends with a space, which
+   doesn't show, and no other does: kittest.py puts the lines together again by it. What a program reads (--probe,
+   --list-ids, --check-loopback) is printed with printf.
+   kit_keep(text): text, in a line for kit_print, isn't broken at its own spaces: for a path. */
+#define KIT_COLUMNS 80
+void kit_print(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+NSString *kit_wrap(NSString *text);
+NSString *kit_keep(NSString *text);
+
 /* Every prompt, whichever backend shows it, in the format shared by the kit and the hwtest scripts
-   (docs/TEST-DESIGN.md, goals 5 and 6; docs/LOCALISATION.md): two lines from one printf, newline-terminated and
+   (docs/TEST-DESIGN.md, goals 5 and 6; docs/LOCALISATION.md): two lines from one print, newline-terminated and
    flushed before the kit waits,
        >>> <instruction>
            (waits up to <n> s for the change; <key>)      or      (waits for your answer; <key>)

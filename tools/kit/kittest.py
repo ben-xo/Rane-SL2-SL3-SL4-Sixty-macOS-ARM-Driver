@@ -58,6 +58,9 @@
      set-up, the whole run's analysis), and no automatic step prompts; every step after the automatic checks
      is in the plan; the first prompt of each guided group that watches for a change waits the gate wait
      (900 s), and no other prompt waits longer than the plan says for its step.
+   - 80 columns (check_columns, run_kit; docs/LOCALISATION.md): no line of any run here is over the width of a new Terminal
+     window, but for a path alone on its line; and for every model, in English and Spanish, neither is one of the plan, of a
+     whole run, of one with no driver device, or of one with no mixer.
    - the language: sixtykit speaks Spanish only when UI_LANG is es (what the download's Español/Pruebas.command
      sets), English otherwise; and the time the download's texts give for the kit ("about 18 min on a
      Sixty-Four", and nothing beside it on the other models, in both halves of README.md, Test-Kit.command
@@ -144,6 +147,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -171,6 +175,56 @@ def check(ok, what):
     if not ok:
         FAILS.append(what)
     return ok
+
+
+# The kit's lines over 80 columns, and how many runs and lines were looked at (run_kit).
+COLUMNS = 80
+WIDE, READ = [], {"runs": 0, "lines": 0}
+
+
+def too_wide(out):
+    """The lines of a run's output over 80 columns, a new Terminal window's width, but for one that is a single word, as a
+    path is never cut; a space at the end doesn't show. An accented letter is one column."""
+    return [line for line in out.split("\n")
+            if len(unicodedata.normalize("NFC", line).rstrip(" ")) > COLUMNS and " " in line.strip(" ")]
+
+
+def whole_lines(out):
+    """A run's output with each line the kit broke at 80 columns put together again: it ends with a space, and no other
+    line does (tools/kit/kit.h, kit_print)."""
+    return re.sub(r" \n *", " ", out)
+
+
+def run_kit(args, **kw):
+    """subprocess.run for a run of the kit: its lines checked against 80 columns, and then, in what it returns, whole."""
+    r = subprocess.run(args, **kw)
+    if isinstance(r.stdout, str):
+        READ["runs"] += 1
+        READ["lines"] += r.stdout.count("\n")
+        WIDE.extend(too_wide(r.stdout))
+        r.stdout = whole_lines(r.stdout)
+    return r
+
+
+def check_columns():
+    """Everything the kit prints fits 80 columns, for every mixer, in English and Spanish: the plan, a whole run, a run whose
+    driver has no device for the mixer, and one with no mixer, which saves the diagnostic instead; and every run above. The
+    check first finds a long line, and not a long path alone on one."""
+    stand_in = "    PASS  " + "word " * 20 + "\n  /" + "a" * 90 + "\n" + "á" * 79 + " a\n" + "a" * 80 + " \n"
+    check(len(too_wide(stand_in)) == 2, "the 80-column check finds the 2 long lines of its stand-in")
+    short = []
+    prompt_lines = lambda out: [line for line in out.split("\n") if line.startswith(">>> ")]
+    for model in MODELS:
+        for lang in ("en", "es"):
+            env = dict(os.environ, UI_LANG=lang)
+            run_kit([str(KIT), "--plan", model], capture_output=True, text=True, check=True, env=env)
+            for answers in ({}, {"sim.driver_device": "never"}, {"sim.usb": "late", "start.plug": "nobody"}):
+                with tempfile.TemporaryDirectory() as tmp:
+                    r = run_sim(model, answers, tmp, env=env)
+                    if not prompt_lines(r.stdout):
+                        short.append(f"{model} {lang} {answers}")
+    check(not WIDE and not short, f"every line the kit prints fits 80 columns, in every mixer's runs, in English and Spanish "
+          f"({READ['lines']} lines of {READ['runs']} runs)" + (f" (not: {WIDE[:3]})" if WIDE else "") + (f" (cut short: {short[:3]})" if short else ""))
 
 
 def doc_questions():
@@ -778,7 +832,7 @@ def check_language_and_time():
         env = {k: v for k, v in os.environ.items() if k != "UI_LANG"}
         if lang is not None:
             env["UI_LANG"] = lang
-        return subprocess.run([str(KIT), "--plan", model], capture_output=True, text=True, check=True, env=env).stdout
+        return run_kit([str(KIT), "--plan", model], capture_output=True, text=True, check=True, env=env).stdout
     langs = {lang: ("En total:" in out, "In all:" in out) for lang in (None, "en", "es", "es_ES", "fr")
              for out in [plan("sixty-one", lang)]}
     check(langs == {None: (False, True), "en": (False, True), "es": (True, False), "es_ES": (False, True), "fr": (False, True)},
@@ -810,12 +864,12 @@ def results_zip(folder, stem):
     return found[0] if len(found) == 1 else pathlib.Path(folder) / f"{stem}-<no single zip>.zip"
 
 
-def run_sim(model, answers, out):
+def run_sim(model, answers, out, env=None):
     """A simulated run with these answers into out, as make kittest runs every other."""
     ans = pathlib.Path(out) / "answers.json"
     ans.write_text(json.dumps(answers))
-    return subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", str(out)],
-                          capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+    return run_kit([str(KIT), "--simulate", model, "--answers", str(ans), "--out", str(out)],
+                   capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300, env=env)
 
 
 def check_one_file(date):
@@ -970,7 +1024,7 @@ def check_mic_refused(model, date, box="sixty", extra=None, cable=False):
         if cable:
             (pathlib.Path(tmp) / "leave-out").write_text("listening\n")
             args += ["--leave-out", str(pathlib.Path(tmp) / "leave-out")]
-        r = subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+        r = run_kit(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
         tag = (f"{model}, the microphone refused{' (' + ', '.join(f'{k}: {v}' for k, v in extra.items()) + ')' if extra else ''}"
                f"{', the loopback cable in' if cable else ''}:")
         zips = list(pathlib.Path(tmp).glob("*.zip"))
@@ -1015,7 +1069,7 @@ def check_mic_question():
         with tempfile.TemporaryDirectory() as tmp:
             ans = pathlib.Path(tmp) / "a.json"
             ans.write_text(json.dumps(answers))
-            r = subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
+            r = run_kit([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
                                stdin=subprocess.DEVNULL, timeout=300)
             z = results_zip(pathlib.Path(tmp), "rane-sixty-results-sixty-two")
             if not check(r.returncode == 0 and z.exists(), f"{tag} the run finishes, its zip written"):
@@ -1145,7 +1199,7 @@ def check_left_out():
                 ans = pathlib.Path(tmp) / "a.json"
                 ans.write_text(json.dumps(answers))
                 env = {**os.environ, "UI_LANG": "es" if es else "en"}
-                r = subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
+                r = run_kit([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
                                    stdin=subprocess.DEVNULL, timeout=300, env=env)
                 zips = sorted(pathlib.Path(tmp).glob("*.zip"), key=lambda p: p.stat().st_mtime_ns)
                 res = json.loads(zipfile.ZipFile(zips[-1]).read(f"{zips[-1].stem}/results.json"))
@@ -1196,7 +1250,7 @@ def check_heard():
             ans, leave = pathlib.Path(tmp) / "a.json", pathlib.Path(tmp) / "leave-out"
             ans.write_text("{}")
             leave.write_text(word)
-            r = subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp, "--leave-out", str(leave)],
+            r = run_kit([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp, "--leave-out", str(leave)],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
             check(r.returncode == 0 and r.stdout.count("; end.heard)") == asked, f"where they heard of it, leaving out {word.split()}: {'asked' if asked else 'not asked'}")
     # Test-Kit.command gives the kit the file validate writes beside it, and nothing where there is none.
@@ -1219,7 +1273,7 @@ def check_heard():
         with tempfile.TemporaryDirectory() as tmp:
             ans = pathlib.Path(tmp) / "a.json"
             ans.write_text(json.dumps({"end.heard": "nobody"}))
-            subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], input=typed if isinstance(typed, bytes) else typed.encode(),
+            run_kit([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], input=typed if isinstance(typed, bytes) else typed.encode(),
                            stdout=subprocess.DEVNULL, timeout=300)
             z = results_zip(pathlib.Path(tmp), "rane-sixty-results-sixty-two")
             got = json.loads(zipfile.ZipFile(z).read(f"{z.stem}/results.json")).get("heard_about") if z.exists() else "no zip"
@@ -1285,7 +1339,7 @@ def check_box_run(box, r, zpath, schema, private, tag, cable=False, es=False):
     check_prompts(tag, r.stdout)
     check_results(tag, r.stdout)
     env = dict(os.environ, UI_LANG="es") if es else {k: v for k, v in os.environ.items() if k != "UI_LANG"}
-    plan_out = subprocess.run([str(KIT), "--plan", box], capture_output=True, text=True, check=True, env=env).stdout
+    plan_out = run_kit([str(KIT), "--plan", box], capture_output=True, text=True, check=True, env=env).stdout
     check_phases(tag, r.stdout, plan_out, gated=box == "sl4" and not cable)
     # Each control a prompt or the plan names: quoted, as its table's panel prints it; no placeholder left unfilled.
     printed = {p["label"] for p in t["panel"]}
@@ -1328,7 +1382,7 @@ def check_box_numbering():
                 ans.write_text(json.dumps({"guided.serato.numbering": n}))
                 args += ["--answers", str(ans)]
             env = dict(os.environ, UI_LANG="es") if lang == "es" else {k: v for k, v in os.environ.items() if k != "UI_LANG"}
-            r = subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300, env=env)
+            r = run_kit(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300, env=env)
             zpath = results_zip(pathlib.Path(tmp), f"rane-{box}-results-{box}")
             tag = f"{box} deck numbering{' ' + n if n else ''} ({lang}):"
             res = check_box_run(box, r, zpath, schema, private, tag, es=lang == "es")
@@ -1413,7 +1467,7 @@ def check_box_answers():
         with tempfile.TemporaryDirectory() as tmp:
             ans = pathlib.Path(tmp) / "answers.json"
             ans.write_text(json.dumps(answers))
-            r = subprocess.run([str(KIT), "--simulate", "sl4", "--answers", str(ans), "--out", tmp],
+            r = run_kit([str(KIT), "--simulate", "sl4", "--answers", str(ans), "--out", tmp],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
             zpath = results_zip(pathlib.Path(tmp), "rane-sl4-results-sl4")
             if not check(r.returncode == 0 and zpath.exists(), f"sl4, {name}: the run finishes, its zip written"):
@@ -1441,7 +1495,7 @@ def check_boxes(date):
                     (pathlib.Path(tmp) / "leave-out").write_text("listening\n")
                     args += ["--leave-out", str(pathlib.Path(tmp) / "leave-out")]
                 env = dict(os.environ, UI_LANG="es") if variant == "es" else {k: v for k, v in os.environ.items() if k != "UI_LANG"}
-                r = subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300, env=env)
+                r = run_kit(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300, env=env)
                 zpath = results_zip(pathlib.Path(tmp), f"rane-{box}-results-{box}")
                 res = check_box_run(box, r, zpath, schema, private, f"{box} ({variant}):", cable=variant == "cable", es=variant == "es")
                 if res and variant == "cable":
@@ -1469,7 +1523,7 @@ def check_settings():
         with tempfile.TemporaryDirectory() as tmp:
             ans = pathlib.Path(tmp) / "a.json"
             ans.write_text(json.dumps(answers))
-            r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
+            r = run_kit([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
                                stdin=subprocess.DEVNULL, timeout=300, env={**os.environ, "UI_LANG": "es" if es else "en"})
             zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{model}")
             if not zpath.exists():
@@ -1554,7 +1608,7 @@ def check_pad_byte():
         with tempfile.TemporaryDirectory() as tmp:
             ans = pathlib.Path(tmp) / "a.json"
             ans.write_text(json.dumps({} if stream else {"sim.stream": "none"}))
-            subprocess.run([str(KIT), "--simulate", "sl2", "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
+            run_kit([str(KIT), "--simulate", "sl2", "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
                            stdin=subprocess.DEVNULL, timeout=300)
             zpath = results_zip(pathlib.Path(tmp), "rane-sl2-results-sl2")
             recs = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))["records"]
@@ -1585,7 +1639,7 @@ def check_no_host(diag):
                   f"sixtydiag, host processes: {name}: {line or r.stderr[-200:]}")
         ans = pathlib.Path(tmp) / "a.json"
         ans.write_text(json.dumps({"sim.host": "none"}))
-        subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
+        run_kit([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
                        stdin=subprocess.DEVNULL, timeout=300)
         zpath = results_zip(pathlib.Path(tmp), "rane-sixty-results-sixty-two")
         res = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))
@@ -1601,7 +1655,7 @@ def check_serato_stream():
             with tempfile.TemporaryDirectory() as tmp:
                 ans = pathlib.Path(tmp) / "a.json"
                 ans.write_text(json.dumps({} if stream else {"sim.serato_stream": "none"}))
-                subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
+                run_kit([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp], capture_output=True, text=True,
                                stdin=subprocess.DEVNULL, timeout=300)
                 zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{model}")
                 recs = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))["records"]
@@ -1644,10 +1698,11 @@ def check_ended_early():
             rest, _ = p.communicate(timeout=120)
             zpath = results_zip(pathlib.Path(tmp), "rane-sixty-results-sixty-two")
             check(len(was) == 1 and not streaming(), f"{tag} the log stream ran, and stopped with the kit (running at the prompt: {len(was)})")
-            if not check(p.returncode == 1 and zpath.exists() and "Stopped early" in rest, f"{tag} the zip is made, and the kit says it stopped early (exit {p.returncode})"):
+            if not check(p.returncode == 1 and zpath.exists() and "Stopped early" in whole_lines(rest), f"{tag} the zip is made, and the kit says it stopped early (exit {p.returncode})"):
                 print(rest[-2000:])
                 continue
-            check_results(tag, out + rest)
+            WIDE.extend(too_wide(out + rest))
+            check_results(tag, whole_lines(out + rest))
             z = zipfile.ZipFile(zpath)
             res = json.loads(z.read(f"{zpath.stem}/results.json"))
             st = {x["key"]: x["status"] for x in res["steps"]}
@@ -1655,7 +1710,7 @@ def check_ended_early():
                   and f"{zpath.stem}/driver-log.txt" in z.namelist(),
                   f"{tag} what was found, the diagnostic and the driver's log are in it, and the step under way isn't done ({st.get('out.pairs')})")
             p = start(tmp, {})
-            again, _ = p.communicate(timeout=300)
+            again = whole_lines(p.communicate(timeout=300)[0])
             res = json.loads(zipfile.ZipFile(zpath).read(f"{zpath.stem}/results.json"))
             check(p.returncode == 0 and "start.resume" in again and "-- [out.pairs]" in again and "-- [midi.controls]" not in again
                   and res["records"]["CH-01"]["status"] == "answered", f"{tag} run again, it carries on from that step (exit {p.returncode})")
@@ -1712,7 +1767,7 @@ def main():
         for model in MODELS:
             out = pathlib.Path(tmp) / model
             out.mkdir()
-            r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", str(out)],
+            r = run_kit([str(KIT), "--simulate", model, "--answers", str(ans), "--out", str(out)],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
             zpath = results_zip(out, f"rane-sixty-results-{model}")
             if not check(r.returncode == 0 and zpath.exists(), f"{model}: the simulated run finishes and writes {zpath.name}"):
@@ -1737,7 +1792,7 @@ def main():
             check(ctl and not entered and moved and not empty,
                   f"{model}: each control step ({len(ctl)}) waits for the control, with no Return (the record source with Return), and captures what it sent"
                   + (f" (not: {(entered + empty)[:3]})" if entered or empty else ""))
-            plan_out = subprocess.run([str(KIT), "--plan", model], capture_output=True, text=True, check=True).stdout
+            plan_out = run_kit([str(KIT), "--plan", model], capture_output=True, text=True, check=True).stdout
             check_names(f"{model}:", plan_out + r.stdout)
             check_labels(f"{model}:", model, plan_out + r.stdout)
             want = {f"panel.{lid}" for lid in panel_unconfirmed().get("sixty-two" if model == "sixty-two-z" else model, {})}
@@ -1764,12 +1819,12 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"
         ans.write_text(json.dumps({"phys.idle.unplug": "nobody"}))
-        r = subprocess.run([str(KIT), "--simulate", "sixty-eight", "--answers", str(ans), "--out", tmp],
+        r = run_kit([str(KIT), "--simulate", "sixty-eight", "--answers", str(ans), "--out", tmp],
                            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
         zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-eight")
         tag = "nobody at the mixer:"
         if check(r.returncode == 0 and zpath.exists(), f"{tag} a run with nobody at the physical steps finishes, its zip written"):
-            plan_out = subprocess.run([str(KIT), "--plan", "sixty-eight"], capture_output=True, text=True, check=True).stdout
+            plan_out = run_kit([str(KIT), "--plan", "sixty-eight"], capture_output=True, text=True, check=True).stdout
             check_prompts(tag, r.stdout)
             check_names(tag, plan_out + r.stdout)
             check_labels(tag, "sixty-eight", plan_out + r.stdout)
@@ -1821,7 +1876,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"
         ans.write_text(json.dumps({"sim.nonfinite": "3"}))
-        r = subprocess.run([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp],
+        r = run_kit([str(KIT), "--simulate", "sixty-two", "--answers", str(ans), "--out", tmp],
                            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
         zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-two")
         if check(r.returncode == 0 and zpath.exists(), "FMT-03 with the driver's line: the run finishes, its zip written"):
@@ -1855,7 +1910,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             ans = pathlib.Path(tmp) / "answers.json"
             ans.write_text(json.dumps(answers))
-            r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp],
+            r = run_kit([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
             zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{model}")
             tag = f"the changeover, {name} ({model}):"
@@ -1898,7 +1953,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             ans = pathlib.Path(tmp) / "answers.json"
             ans.write_text(json.dumps(answers))
-            r = subprocess.run([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
+            r = run_kit([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
             zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-four")
             tag = f"{name}:"
@@ -1935,7 +1990,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             ans = pathlib.Path(tmp) / "answers.json"
             ans.write_text(json.dumps({"sim.safety_net": said}))
-            r = subprocess.run([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
+            r = run_kit([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
             zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-four")
             tag = f"the safety net's line, {said}:"
@@ -1983,7 +2038,7 @@ def main():
             out = out or tmp
             ans = pathlib.Path(tmp) / "a.json"
             ans.write_text(json.dumps(answers))
-            r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", str(out)], capture_output=True, text=True,
+            r = run_kit([str(KIT), "--simulate", model, "--answers", str(ans), "--out", str(out)], capture_output=True, text=True,
                                stdin=subprocess.DEVNULL, timeout=300, env={**os.environ, "UI_LANG": "es" if es else "en"})
             zpath = results_zip(pathlib.Path(out), f"rane-sixty-results-{model}")
             if not zpath.exists():
@@ -2041,7 +2096,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"
         ans.write_text(json.dumps({"sim.serato_stays": {"start.quit": 1, "serato.quit": 2}}))
-        r = subprocess.run([str(KIT), "--simulate", "sixty-eight", "--answers", str(ans), "--out", tmp],
+        r = run_kit([str(KIT), "--simulate", "sixty-eight", "--answers", str(ans), "--out", tmp],
                            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
         zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-eight")
         tag = "Serato still running:"
@@ -2078,7 +2133,7 @@ def main():
             env = {k: v for k, v in os.environ.items() if k != "UI_LANG"}
             if lang == "es":
                 env["UI_LANG"] = "es"
-            r = subprocess.run([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp],
+            r = run_kit([str(KIT), "--simulate", model, "--answers", str(ans), "--out", tmp],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300, env=env)
             zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{model}")
             tag = f"Serato by bundle ID, {name}:"
@@ -2130,11 +2185,12 @@ def main():
     check_one_file(date)
     # 3d. The language, and the kit's time as the download gives it.
     check_language_and_time()
+    check_columns()
     # 4. The ingest helper on a simulated zip: every question shown, a [measured] tag drafted, nothing changed.
     with tempfile.TemporaryDirectory() as tmp:
         ans = pathlib.Path(tmp) / "answers.json"
         ans.write_text("{}")
-        subprocess.run([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
+        run_kit([str(KIT), "--simulate", "sixty-four", "--answers", str(ans), "--out", tmp],
                        capture_output=True, stdin=subprocess.DEVNULL, timeout=300)
         zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-sixty-four")
         watched = [p for p in sorted((ROOT / "docs").glob("*.md")) + [ROOT / "plugin" / "SixtyModels.h"]]
@@ -2166,7 +2222,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             ans = pathlib.Path(tmp) / "answers.json"
             ans.write_text("{}")
-            r = subprocess.run([str(KIT), "--simulate", "sixty-eight", flag, "--answers", str(ans), "--out", tmp],
+            r = run_kit([str(KIT), "--simulate", "sixty-eight", flag, "--answers", str(ans), "--out", tmp],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
             zpath = results_zip(pathlib.Path(tmp), f"rane-sixty-results-{prefix}sixty-eight")
             if not check(r.returncode == 0 and zpath.exists(), f"{what}: the run finishes and writes {zpath.name}"):
@@ -2238,11 +2294,11 @@ def main():
         for flag in ("--driver-simulator", None):
             rfd, wfd = os.pipe()
             try:
-                r = subprocess.run([str(KIT), "--simulate", "sixty-eight"] + ([flag] if flag else []) + ["--answers", str(ans), "--out", tmp],
+                r = run_kit([str(KIT), "--simulate", "sixty-eight"] + ([flag] if flag else []) + ["--answers", str(ans), "--out", tmp],
                                    capture_output=True, text=True, stdin=rfd, timeout=300 if flag else 10, env=env)
                 out, finished = r.stdout, r.returncode == 0
             except subprocess.TimeoutExpired as e:
-                out, finished = (e.stdout.decode() if isinstance(e.stdout, bytes) else e.stdout or ""), False
+                out, finished = whole_lines(e.stdout.decode() if isinstance(e.stdout, bytes) else e.stdout or ""), False
             finally:
                 os.close(rfd)
                 os.close(wfd)
