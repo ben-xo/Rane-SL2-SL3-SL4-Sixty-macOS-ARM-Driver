@@ -72,9 +72,11 @@ PRE_CHECKS=('! ./sixtypanel status 2>/dev/null | grep -q "SIMULATED MIXER" || { 
 EXTRA_CHECKS=()                              # commands, after the debug hwtest: none (hwtest runs the stop stress)
 SERATO=""                                    # the client's process name, for the Serato step ("" = none): the
                                              # body's Serato check is about thru, which the mixers don't have
-RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/$REPO/releases/download/v0.2.0/$PKG_FILE && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
-                                             # printed (never run) if anything fails: puts the released driver back,
-                                             # the current release's, by its tag: GitHub's releases/latest skips
+RESTORE="curl -fLo /tmp/$PKG_FILE https://github.com/$REPO/releases/download/v0.2.0/$PKG_FILE && '$ROOT/Installer/Uninstall.command' < /dev/null && sudo installer -pkg /tmp/$PKG_FILE -target / && { sudo killall -9 AirPlayXPCHelper 2>/dev/null || true; }"
+                                             # printed (never run) if anything fails: puts the released driver back. The
+                                             # uninstall comes first: 0.2.0's package and earlier ones, over a newer
+                                             # version, leave no driver. /dev/null answers its "Press Return". The package
+                                             # is the current release's, by its tag: GitHub's releases/latest skips
                                              # pre-releases, and every Sixty release is one. docs/RELEASING.md, step 5,
                                              # moves the tag with each release. AirPlayXPCHelper restarts
                                              # after coreaudiod, as in the SL drivers' block, whose released

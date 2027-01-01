@@ -133,8 +133,9 @@ Center, QuickLookUIService). Reopen Audio MIDI Setup if it was open. To try the 
 To try the built MIDI driver, `make midi` and then `sudo tools/install-sixty.sh --midi`, which also restarts <!-- per-device: the Api framework and the install script -->
 MIDIServer: MIDI stops in every app for a moment. <!-- per-device: the Api framework and the install script -->
 
-To go back to the released driver, run `Installer/Install.command` from `main` again. To remove the driver
-completely, run `Installer/Uninstall.command`.
+To go back to the released driver, run `Installer/Uninstall.command`, then `Installer/Install.command` from `main`
+again. Uninstall first: a release's installer can leave no driver on the Mac if a newer version is there. To remove
+the driver completely, run `Installer/Uninstall.command` alone.
 
 ## 4. Read the driver's log
 
