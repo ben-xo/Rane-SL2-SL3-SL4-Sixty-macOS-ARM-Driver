@@ -76,7 +76,8 @@ diagram: GitHub shows the page as code, so download it and open it in a browser.
   one, counts once, and a constant one keeps climbing. The log has every gap, and at a stream's stop one line with the
   packets that failed, by status.
 - A failed packet counts only once a good one follows it: an unplug can fail the requests still queued, and that is no
-  fault of the cable. The stream's start doesn't count either, nor what is unresolved when a stream stops.
+  fault of the cable. The stream's start doesn't count either (input is late only once playback has started and capture
+  has caught up with ReadInput), nor what is unresolved when a stream stops.
 - **A mixer answers every capture request, so one with no answer is never the mixer's doing** [read]: with no audio
   ready, its FX2 sends an empty packet by itself (the EZ-USB FX2LP's Technical Reference Manual, "EP2ISOINPKTS"), which
   arrives with no error. Each model's 2.0.0b3 FX2 code sets the capture endpoint up at power-up, as capture's alternate
@@ -591,9 +592,9 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    doesn't help. Cause: what counted was any read capture couldn't fill, from the stream's first capture on. On such a
    controller nothing is read early (entry 16), and the stream's first read comes before its input has caught up with
    it: the stream is starting, not late. This driver counts the same way [read]. Fix: a read capture can't fill counts
-   only once capture has filled one in this stream (`g_rd_served`). Test: `make faulttest`, "damaged, missed, late":
-   nothing before capture has caught up, one for a short read after; both fail on the code before. From the SL 2's
-   `80aa1e1`. Not run on a mixer.
+   only once capture has filled one in this stream (`g_rd_served`). That alone isn't enough: entry 51. Test: `make
+   faulttest`, "damaged, missed, late": nothing before capture has caught up, one for a short read after; both fail on
+   the code before. From the SL 2's `80aa1e1`. Not run on a mixer.
 19. **On a USB 2 controller, the HAL could keep the 1.5 ms input offset after coreaudiod started with the mixer attached.**
    Symptom: none seen on a mixer. The SL 4 saw it on a USB 2 Mac after an install: a round trip of 8.8 to 9.1 ms at 64 frames,
    the 1.5 ms figure, while its driver logged and reported 6 ms; at 1.5 ms that Mac's input comes too late [measured there,
@@ -1008,5 +1009,17 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     counts each, constant faults count once a second, and an unplug, a stream's start and another stream's short read count
     nothing (fails before). On a mixer: `sixtydbg errpkts 20` makes packets damaged, `sixtydbg lose 50` missed ones (debug
     build). From the SL 2's `54ebc9b` (its entry 140).
+51. **On a USB 2 controller, a stream's start could still count as late input.** Symptom: none seen on a mixer; on an SL 2
+    on a 2010 MacBook Air (EHCI, macOS 12.7.6), hwtest's "early capture read working" failed with input late once in its
+    3 s, and 38 of 47 streams counted one at their start [measured there, 2027-01-01]. The Control Panel would have told
+    the owner to raise the input safety offset, which doesn't help. Cause: once about 8 ms of input has come, `dp_start`
+    queues playback's 256 slots on the queue that handles capture's completions. That took about 25 ms there, with the
+    count of captured frames standing still. Nothing is read early on such a controller (entry 16), so a read in that time
+    comes up short, and entry 18's guard had opened on a read just before it, which capture could fill. This driver starts
+    playback and counts the same way [read]. Fix: the guard (`g_rd_served`) opens only on a read capture can fill once
+    playback has started (`g_dp_started`, now atomic, as the IO thread reads it). The start takes as long as before, and
+    the audio is the same: only the count changes. Test: `make faulttest`, "late input: a stream whose playback hasn't
+    started yet": a short read before playback has started, and one just after, count nothing (both fail on the code
+    before); one after capture has caught up counts. From the SL 2's `60f288e` (its entry 141). Not run on a mixer.
 
 [early-read]: early-read.html
