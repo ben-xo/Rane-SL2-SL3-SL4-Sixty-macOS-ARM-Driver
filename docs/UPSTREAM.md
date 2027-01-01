@@ -463,6 +463,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `CONTRIBUTING.md`, `tools/validate.sh`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `9823f98` | going back to a release: uninstall first | `tools/validate.sh`'s command fetches the release by its tag, as before; the CHANGELOG already says it |
 | `docs/LOCALISATION.md`, `docs/TEST-DESIGN.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `e18a9ad` | which part of a prompt's second line is translated, in each kit | none |
 | `docs/PLATFORM.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `fadf6ba` | the USB 2 controller the measurements were made on | none |
+| `tools/test-faults.inc.m`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `ef34b19` | the two quick settings changes are made while the HAL's queue is held | none |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and
