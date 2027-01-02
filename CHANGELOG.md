@@ -61,6 +61,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 
 ### Fixed
 - On macOS Monterey (12), Ventura (13) and Sonoma (14), the driver could crash if the mixer was unplugged or lost its connection while in use, and the sound stopped until macOS started the driver again. It no longer does (bug catalogue entry 55).
+- On macOS 12 to 15, an app's audio could fail to start if the Mac was very busy at that moment. The driver now keeps trying for up to half a second (bug catalogue entry 57).
 - On macOS 12 to 14, `sixtyflash` and `sixtydump` no longer crash if the mixer is unplugged while they have it open in its firmware updater. They end with an error, and `sixtyflash --update` says to run it again.
 - With two mixers of different models attached to one Mac, unplugging the one in use could bring noise, or stop the Mac's audio for a moment, as the driver moved to the other one. The driver now waits half a second before it does (bug catalogue entry 56).
 - After macOS's audio system restarted with the mixer attached, its faders, knobs and buttons could reach apps late and in clumps until it was replugged. They no longer do (bug catalogue entry 54).

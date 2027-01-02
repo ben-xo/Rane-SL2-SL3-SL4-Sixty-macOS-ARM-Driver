@@ -714,8 +714,8 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    found (`FN_OVERDUE_MS`), `dp_ref_from_frames` waits up to 1.3 ms for the next (entry 11's clock); one not found, or too wide
    to use, left nothing to say it had just been tried, and the next completion, often in the same millisecond, looked again.
    This driver's frame clock is the same [read]. Fix: after an overdue look that finds none it can use, the next waits
-   `FN_RETRY_MS` (2 ms). Not changed: the stream's first reference, the tightest of three frame starts, isn't held to
-   `FN_WIDTH_MS`; whether a Mac's frame starts are ever all that wide isn't measured (`sixtydbg oldclock`'s counts would show
+   `FN_RETRY_MS` (2 ms). Not changed: the stream's first reference isn't held to `FN_WIDTH_MS` if none is
+   found as tight (entry 57); whether a Mac's frame starts are ever all that wide isn't measured (`sixtydbg oldclock`'s counts would show
    it). Test: `make faulttest`: with the frame number stuck after an overdue look, the next 5 completions ask for it 0
    times, one after 2 ms does; on the code before, 311966 times. From the SL 2's `0df6d3c` (its entry 108). Not yet shown on a
    Sixty-series mixer.
@@ -1111,5 +1111,18 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     cut that short: it took the device out of the list before, for its own 500 ms. Test: `make faulttest`, "one mixer
     unplugged with another model's attached" (on the code before, the device is back after 0 ms). The shared part is the
     SL 2's `63db033`. Not run on a mixer.
+57. **On macOS 12 to 15, a stream could fail to start on a very busy Mac.** Symptom: none seen on a mixer. In the shared `make
+    faulttest` on an overloaded Mac, StartIO now and then failed, with "macOS's USB frame number didn't change within 4 ms" in
+    the log. It had changed: the driver had missed it. Cause: the stream's first clock reference took three looks for a
+    frame's start, of 1.3 ms each (`dp_ref_from_frames`). Where the thread loses its turn in all three, for about 1 ms or more
+    each time, it sees the number go up by two or more and can't say when, and the stream was refused. Fix (shared,
+    `plugin/engine/frame-clock.inc.m`): it looks on while the number changes between looks, for 500 ms at most
+    (`FN_FIRST_MS`), until three frame starts are found within `FN_WIDTH_MS`, and else takes the tightest it has. A number that
+    stays the same for 50 ms (`FN_STILL_MS`) is refused. Each refusal has its own line in the log. With nothing in the way a
+    start takes as long as before: three frames. `g_mutex` is held meanwhile, as through the whole of a stream's start:
+    another app's start or stop, a command, a status read and the hot-plug queue (an unplug, a wake) wait for it. Audio
+    doesn't: no stream runs, and it isn't on the USB queue. Test: `make faulttest`: a start whose first looks each miss the
+    change (refused on the code before), with every call held up by 1.4 ms, and with one held up by 80 ms; the clock with every
+    call held up by 0.3 ms; and both refusals. From the SL 2's `63768a3` (its entry 145). Not run on a mixer.
 
 [early-read]: early-read.html
