@@ -92,6 +92,10 @@ The samples are in "Capture samples", below.
 - `frame-clock.inc.m`: the USB frame clock (`dp_ref_*`).
 - `playback-start.inc.m`: starting the playback and steering it (`dp_start`, `dp_track_capture`).
 
+Queueing transfers well ahead and writing the audio into them late comes from Apple DTS
+([developer forums thread 853369](https://developer.apple.com/forums/thread/853369)) and from the
+[E-MU Tracker Pre plug-in](https://github.com/bbatarelo/emu-apple-silicon) (MIT), which plays this way.
+
 ### 4. Reported properties
 
 At 48 kHz the driver reports:
