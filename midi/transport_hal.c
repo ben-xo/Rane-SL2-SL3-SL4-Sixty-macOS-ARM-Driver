@@ -135,14 +135,25 @@ static void tp_read_settings(bool always) {
     g_tp_cb.settings(pid, &b.s);
 }
 
+/* The listeners on the present mixer's device: its queue and its settings. */
+static void tp_listen(AudioObjectID dev) {
+    AudioObjectPropertyAddress q = tp_addr(kSixtyPropUnsolQueue), c = tp_addr(kSixtyPropMidiSettings);
+    OSStatus e1 = AudioObjectAddPropertyListenerBlock(dev, &q, g_tp_q, g_tp_on_queue);
+    OSStatus e2 = AudioObjectAddPropertyListenerBlock(dev, &c, g_tp_q, g_tp_on_settings);
+    if (e1 || e2) os_log_error(tp_log(), "listening to the HAL device failed (%d, %d): the mixer's MIDI comes only every %d ms",
+                               (int)e1, (int)e2, TP_BACKSTOP_MS);
+}
+static void tp_unlisten(AudioObjectID dev) {
+    AudioObjectPropertyAddress q = tp_addr(kSixtyPropUnsolQueue), c = tp_addr(kSixtyPropMidiSettings);
+    AudioObjectRemovePropertyListenerBlock(dev, &q, g_tp_q, g_tp_on_queue);
+    AudioObjectRemovePropertyListenerBlock(dev, &c, g_tp_q, g_tp_on_settings);
+}
+
 /* Stop listening to the present mixer's device and say it went. */
 static void tp_detach(void) {
     int pid = atomic_load(&g_tp_pid);
     if (!pid) return;
-    AudioObjectID dev = atomic_load(&g_tp_dev);
-    AudioObjectPropertyAddress q = tp_addr(kSixtyPropUnsolQueue), c = tp_addr(kSixtyPropMidiSettings);
-    AudioObjectRemovePropertyListenerBlock(dev, &q, g_tp_q, g_tp_on_queue);
-    AudioObjectRemovePropertyListenerBlock(dev, &c, g_tp_q, g_tp_on_settings);
+    tp_unlisten(atomic_load(&g_tp_dev));
     atomic_store(&g_tp_pid, 0);
     atomic_store(&g_tp_dev, kAudioObjectUnknown);
     os_log(tp_log(), "%{public}s: MIDI offline", sixty_model_for_pid(pid)->midi_name);
@@ -153,11 +164,7 @@ static void tp_detach(void) {
    first read also gives this process its place in the queue), and say it came, and whether the driver's
    simulator stands in for it. */
 static void tp_attach(AudioObjectID dev, int pid, uint32_t sim) {
-    AudioObjectPropertyAddress q = tp_addr(kSixtyPropUnsolQueue), c = tp_addr(kSixtyPropMidiSettings);
-    OSStatus e1 = AudioObjectAddPropertyListenerBlock(dev, &q, g_tp_q, g_tp_on_queue);
-    OSStatus e2 = AudioObjectAddPropertyListenerBlock(dev, &c, g_tp_q, g_tp_on_settings);
-    if (e1 || e2) os_log_error(tp_log(), "listening to the HAL device failed (%d, %d): the mixer's MIDI comes only every %d ms",
-                               (int)e1, (int)e2, TP_BACKSTOP_MS);
+    tp_listen(dev);
     tp_read_data(dev, kSixtyPropUnsolQueue, NULL, 0);
     atomic_store(&g_tp_dev, dev);
     atomic_store(&g_tp_pid, pid);
@@ -207,8 +214,18 @@ static void tp_rescan(void) {
         if (!usable) tp_rescan_later(n >= 0 && st.boot_mode ? TP_BOOT_MS : TP_RETRY_MS);
     }
     if (!usable) { dev = kAudioObjectUnknown; pid = 0; }
+    /* The same one: its listeners are put on again, as a restart of coreaudiod or the driver can give the same ID to a
+       new device, with none of the old listeners; then the queue and the settings are read, as a report or a change
+       while there was no listener brought no notification. */
+    if (dev == atomic_load(&g_tp_dev) && pid == atomic_load(&g_tp_pid) && (!pid || sim == g_tp_sim)) {
+        if (!pid) return;
+        tp_unlisten(dev);
+        tp_listen(dev);
+        tp_read_queue();
+        tp_read_settings(false);
+        return;
+    }
     /* Follow a change: the old one goes, the new one comes. */
-    if (dev == atomic_load(&g_tp_dev) && pid == atomic_load(&g_tp_pid) && (!pid || sim == g_tp_sim)) return;
     tp_detach();
     if (pid) tp_attach(dev, pid, sim);
 }

@@ -1062,5 +1062,15 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     samples", above), so the wait has a limit. Later in a stream such a transfer would still be counted as before; none has
     been seen there. Test: `make faulttest`, "a stream's start" and the six cases after it (five of the seven fail on the code
     before), and "a NaN in every transfer". From the SL 2's `e6c430e` (its entry 143). Not run on a mixer.
+54. **After coreaudiod or the driver restarted, the mixer's MIDI could come late and in clumps.** Symptom: none seen; it
+    comes from the code and from the stand-in in `make midipushtest`. The mixer's faders, knobs and buttons would reach
+    an app up to 250 ms late, several at a time, until the mixer was replugged. Cause: the MIDI driver looks at the device
+    again when the HAL's device list changes, and did nothing if it found the same model with the same object ID
+    (`tp_rescan`, `midi/transport_hal.c`). A restart can give the new device the old one's ID by the time the MIDI driver
+    looks, with none of the old listeners [inferred; the Api frameworks allow for it: `ev_listen_device`,
+    `tools/RaneApiCore.inc.m`], and then only the read every 250 ms brought the MIDI. Fix: for the same device, the
+    listeners are taken off and put on again, and its queue and settings are read, for what came while there was no
+    listener. The mixer doesn't go offline to apps. Test: `make midipushtest`, the restart that gives the device the same
+    ID (on the code before, no report comes by push). Not run on a mixer.
 
 [early-read]: early-read.html

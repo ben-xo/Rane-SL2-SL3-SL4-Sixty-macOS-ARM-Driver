@@ -17,7 +17,8 @@
  * the status's port_a has been read by then. Then, with the Sixty-Four's beat clock running (an F8 every 27 ms) and
  * each notification 2 ms on its way, as it is between processes, the safety-net read must log no lost notification in
  * 10 s, though it finds reports whose notification is still coming; and with the notifications lost, it must log it,
- * and still bring the MIDI. Then the safety-net read is stopped, so every report has to come by push.
+ * and still bring the MIDI. Then the safety-net read is stopped, so every report has to come by push: first after a
+ * restart of coreaudiod or the driver that gives the device the same ID and none of its listeners (restarted).
  *
  * What it measures: from unsol_push to MIDIReceivedEventList, through the engine's notification queue,
  * the listener's queue, the 'sixq' read, the parser and the event list: everything of this project's on
@@ -220,10 +221,51 @@ static void safety_net(void) {
     if (!g_fails) printf("the safety net, a beat clock running: quiet while notifications arrive, logged when they are lost\n");
 }
 
+/* coreaudiod or the driver restarted with the mixer attached, and the device back with the same ID by the time the
+   transport looks: the new device has none of its listeners. A report then still comes by push, with the safety net
+   stopped, and the mixer doesn't go offline and come back. */
+static _Atomic int g_presents;
+static void restarted(void) {
+    os_unfair_lock_lock(&g_listeners_lock);
+    AudioObjectPropertyListenerBlock devices = nil;
+    dispatch_queue_t q = NULL;
+    for (int i = 0; i < 8; i++) {
+        if (!g_listeners[i].used) continue;
+        if (g_listeners[i].obj == kObjDevice) { g_listeners[i].used = false; g_listeners[i].b = nil; }
+        else if (g_listeners[i].sel == kAudioHardwarePropertyDevices) { devices = g_listeners[i].b; q = g_listeners[i].q; }
+    }
+    os_unfair_lock_unlock(&g_listeners_lock);
+    CHECK(devices != nil, "the transport doesn't listen to the device list");
+    if (!devices) return;
+    int presents = atomic_load(&g_presents);
+    static const AudioObjectPropertyAddress a = { kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    dispatch_sync(q, ^{ devices(1, &a); });
+    push(0);
+    for (int i = 0; i < 100 && atomic_load(&g_ngot) < 1; i++) usleep(1000);
+    CHECK(atomic_load(&g_ngot) == 1, "after a restart that gives the device the same ID, no report came by push in 100 ms");
+    CHECK(atomic_load(&g_presents) == presents, "after such a restart the mixer's MIDI went offline and came back");
+    int device_listeners = 0;
+    for (int i = 0; i < 8; i++) device_listeners += g_listeners[i].used && g_listeners[i].obj == kObjDevice;
+    CHECK(device_listeners == 2, "after such a restart the device has %d listeners, not 2", device_listeners);
+    /* A report queued while the device had no listeners brought no notification: read as they go back. */
+    if (atomic_load(&g_ngot) == 1) {
+        atomic_store(&g_notify_lost, true);
+        push(1);
+        usleep(50 * 1000);
+        atomic_store(&g_notify_lost, false);
+        dispatch_sync(q, ^{ devices(1, &a); });
+        CHECK(atomic_load(&g_ngot) == 2, "a report queued with no listener on the device wasn't read when the listeners went back");
+    }
+    atomic_store(&g_ngot, 0);
+    g_next = 0;
+    g_got[0] = g_got[1] = 0;
+}
+
 /* The mixer present or not: here its source is live at once (the driver makes its device on MIDIServer's
    main thread, which this test has no use for). */
 static void present_now(int pid, bool present, uint32_t simulated) {
     (void)simulated;
+    atomic_fetch_add(&g_presents, 1);
     int i = port_index(pid);
     if (i < 0) return;
     if (present) hidi_in_reset(&g_ports[i].in);
@@ -256,6 +298,7 @@ int main(void) {
     if (found) safety_net();
     /* Now nothing but the push may bring its MIDI: stop the safety net. */
     dispatch_sync(g_tp_q, ^{ dispatch_source_cancel(g_tp_timer); });
+    if (found) restarted();
 
     run("single reports, 5 ms apart", 0, 400, 1, 5000);
     run("one report every 1 ms", 400, 2400, 1, 1000);

@@ -273,7 +273,9 @@ add its period and its jitter to every move (the Api frameworks listen too: `too
 comes by push:
 - the engine calls `PropertiesChanged` for `'sixq'` as reports arrive (`prop_notify` in `plugin/engine/usb-close.inc.m`),
   from a queue of its own, never the USB queue or the IO thread, with one notification per burst;
-- the transport listens (`AudioObjectAddPropertyListenerBlock`) and reads the queue in the listener;
+- the transport listens (`AudioObjectAddPropertyListenerBlock`) and reads the queue in the listener; it puts its
+  listeners on the device again each time the HAL's device list changes, as a restart of coreaudiod or the driver can
+  give a new device the old one's ID and none of its listeners;
 - the driver passes the messages to `MIDIReceivedEventList` straight away, stamped with the time of the read.
 
 A read every 250 ms also takes anything a lost notification left queued. It says so in the log, once per
@@ -301,7 +303,7 @@ They come on top of the figures above.
 | Test | What it checks |
 |---|---|
 | `make miditest` | The byte handling: the 58-byte cut, sysex across messages both ways, running status, the channel handling on every channel against Rane's byte for byte, a setting outside 0–16, and MIDI off per model, the channels Serato's Sixty-One and Sixty-Eight descriptions map (the Sixty-Eight's FlexFX notes on channel 2), real-time gating per model and setting, the handshake both ways byte for byte (through the packets too), each model's `init_midi_string` in one Hidi message, and the packet conversion |
-| `make midipushtest` | The mixer's MIDI from the engine to `MIDIReceivedEventList` by push alone, every report in order, and its latency |
+| `make midipushtest` | The mixer's MIDI from the engine to `MIDIReceivedEventList` by push alone, every report in order, and its latency; also after a restart that gives the device the same ID |
 | `make midi` | Both slices build, and each exports the factory |
 
 ## Checked on a Mac
@@ -323,8 +325,8 @@ configurations).
   Sixty-Four and Sixty-Two: it appeared, and kept its unique ID across a replug [measured: #8, #12, #13].
 - Inside MIDIServer's sandbox: reading `'sixq'`, `'sixs'` and `'sixc'`, writing `'sixh'`, and receiving the
   `'sixq'` notifications. On the Sixty-Four and Sixty-Two: it works [measured: #8, #12, #13].
-- Whether a restart of coreaudiod leaves the transport's device listeners in place. If not, the safety-net read
-  says so in the log.
+- Whether a restart of coreaudiod leaves the transport's device listeners in place: it puts them on again as
+  the device list changes. If not, the safety-net read says so in the log.
 - The cross-process part of the push latency.
 
 **The mixer's MIDI:**
