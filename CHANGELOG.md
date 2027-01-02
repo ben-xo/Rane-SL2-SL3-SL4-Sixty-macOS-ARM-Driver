@@ -59,6 +59,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - `Install.command` says which version it replaces and with which, and the installed version at the end, and says the installation failed if the driver on the Mac isn't the package's; the installer's log (`/var/log/install.log`) has the versions too.
 
 ### Fixed
+- On a Mac with USB 2, a fault that could make playback go silent for a moment, just after it starts, is fixed (bug catalogue entry 53).
 - `sixtypanel stream` gives CoreAudio's error when a stream can't start.
 - The glitch test (`make hwtest`, `make validate`) fails when its tone doesn't come back at all; it passed on silence.
 - The test kit asks about the main meter too when it asks where a tone shows, plays the USB insert's tone while it asks, and lets you put an answer right before the step ends (#13).
