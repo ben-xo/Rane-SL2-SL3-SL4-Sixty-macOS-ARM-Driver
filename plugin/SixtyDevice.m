@@ -590,8 +590,8 @@ static bool first_seen(uint32_t seen[8], uint8_t v) {
 #define CMD_EEPROM_WRITE 0x02
 #include "engine/hid-rules.inc.m"
 
-/* An unsolicited report from the box: note what it says about the box, and queue it for clients. */
 static bool port_report(const uint8_t *b);    /* engine/hw-status.inc.m, below */
+/* An unsolicited report from the box: note what it says about the box, and queue it for clients. */
 static void hid_report(const uint8_t b[HID_REPORT_LEN]) {
     if (b[0] == SIXTY_REPORT_HIDI) {
         /* The mixer's MIDI-style messages, [5] bytes long: for clients only. */
@@ -877,7 +877,7 @@ static _Atomic int      g_dp_writers;         /* WriteMix calls currently inside
 static _Atomic uint64_t g_dp_x0, g_dp_F0;     /* current anchor: first position / frame */
 static _Atomic uint64_t g_dp_newest;          /* newest published frame: where WriteMix starts looking */
 
-/* The schedule's bookkeeping, used only on g_q (reset by usb_open_all before capture starts). */
+/* The schedule's bookkeeping, used on g_q but for g_dp_started (set for each stream by dp_alloc, dp_start and dp_anchor). */
 static TxList   g_dp_tx[DP_SLOTS];            /* each slot's transaction list (TxList: one aligned block) */
 static int      g_dp_slots = DP_SLOTS;        /* this stream's slots: DP_SLOTS, or a debug hook's (dp_alloc) */
 static bool     g_dp_far_logged;              /* a slot left out as too far ahead was logged this stream (g_q) */
@@ -1880,10 +1880,10 @@ static dispatch_queue_t usb_queue_create(void) {
     return dispatch_queue_create(DRIVER_ID ".usb", qa);
 }
 
+static bool g_hid_reconfigured;   /* usb_ensure_hid has set the configuration again for this device */
 /* Open the box's interface ifnum (its bInterfaceNumber) if it is there and nobody else holds it. *there
    says whether it is there at all; if the open fails, *err gets why and *holder (if given) the name of
    the client holding the interface (its UsbExclusiveOwner), or nil if nobody does. */
-static bool g_hid_reconfigured;   /* usb_ensure_hid has set the configuration again for this device */
 static IOUSBHostInterface *usb_open_interface(int ifnum, bool *there, NSString **holder, NSError **err) {
     IOUSBHostInterface *found = nil;
     *there = false;
@@ -2341,9 +2341,20 @@ static void usb_stop_streaming(bool box_attached) {
 #define PROP_SETTINGS    kSixtyPropMidiSettings
 #include "engine/usb-close.inc.m"
 
+/* ----------------------------------------------------------------------------
+ * Boot mode detection. The mixers keep their firmware in their main processor's flash, behind a
+ * protected firmware updater, as the SL 4 does [read: the same image format, 0x17 -> 0x15 -> 0x14 ->
+ * 0x16 update flow and updater at bcdDevice 0x9900]. The updater runs instead of the firmware while an
+ * update is in progress (0x17 starts one) and whenever a section of the firmware fails its checksum at
+ * power-up (an update that didn't finish), and the mixer then enumerates with bcdDevice 0x9900 and
+ * passes no audio until the firmware is written again (tools/firmware/sixtyflash). The driver reports
+ * this — in the log (note_bootloader_device, with the box table's SIXTY_LOADER_LOG) and via a boot_mode flag in
+ * the 'sixs' status — and leaves that mixer to the firmware tools.
+ * ---------------------------------------------------------------------------- */
+
 /* The box table (engine/models.inc.m): one row per model, each the SixtyModels.h row's product ID and name, the
    firmware updater's bcdDevice (0x9900) and the running firmware's (0x0100), no bootstrap and no missing product
-   string, the updater's log line, and the SixtyModels.h row itself (sixty: every other fact, which the driver's own
+   string, the updater's log line, and the SixtyModels.h row itself (rane: every other fact, which the driver's own
    code reads). The rows are SixtyModels.h's, in its order, so the facts stay there alone. Over them, the shared file
    gives what a USB device is (svc_model, svc_kind: a mixer of the model driven, running its firmware, the only state
    with the audio interfaces, or in its firmware updater, and with another bcdDevice, or none, neither, SVC_UNKNOWN, and
@@ -2377,17 +2388,6 @@ static bool box_stand_in(void) {
     return false;
 #endif
 }
-
-/* ----------------------------------------------------------------------------
- * Boot mode detection. The mixers keep their firmware in their main processor's flash, behind a
- * protected firmware updater, as the SL 4 does [read: the same image format, 0x17 -> 0x15 -> 0x14 ->
- * 0x16 update flow and updater at bcdDevice 0x9900]. The updater runs instead of the firmware while an
- * update is in progress (0x17 starts one) and whenever a section of the firmware fails its checksum at
- * power-up (an update that didn't finish), and the mixer then enumerates with bcdDevice 0x9900 and
- * passes no audio until the firmware is written again (tools/firmware/sixtyflash). The driver reports
- * this — in the log (note_bootloader_device, with the box table's SIXTY_LOADER_LOG) and via a boot_mode flag in
- * the 'sixs' status — and leaves that mixer to the firmware tools.
- * ---------------------------------------------------------------------------- */
 
 static dispatch_queue_t g_hotplug_q;
 
@@ -2452,10 +2452,10 @@ static void settle_box(const char *why, uint32_t gen) {
     pthread_mutex_unlock(&g_mutex);
 }
 
-/* ... once nothing has streamed for IDLE_RELIST_MS: a check put off because a stream ran (relist_device does nothing while one
-   runs; an app can start IO in the moment between the mixer's open and the queued check). Not at the stop itself: an app's
-   brief stop (Serato at launch, around a reconnect) would lose the device. g_idle_wait, under g_mutex: a later start or
-   stop ends the wait. */
+/* relist_if_hal_stale (engine/lifecycle.inc.m) once nothing has streamed for IDLE_RELIST_MS: a check put off because a
+   stream ran (relist_device does nothing while one runs; an app can start IO in the moment between the mixer's open and
+   the queued check). Not at the stop itself: an app's brief stop (Serato at launch, around a reconnect) would lose the
+   device. g_idle_wait, under g_mutex: a later start or stop ends the wait. */
 #define IDLE_RELIST_MS 1000
 static uint32_t g_idle_wait;
 static void relist_after_idle(void) {
@@ -2557,7 +2557,7 @@ static Boolean SIXTY_HasProperty(AudioServerPlugInDriverRef d, AudioObjectID oid
         }
         return false;
     }
-    /* The device, including the driver's custom properties ('sixh', 'sixs', 'sixq') */
+    /* The device, including the driver's custom properties */
     if (oid == kObjDevice) {
         switch (s) {
             case kAudioObjectPropertyBaseClass:
