@@ -345,10 +345,15 @@ static void release_boxes(box_t *b, int n) { for (int i = 0; i < n; i++) IOObjec
 
 /* ---- the box in its updater, opened directly ---- */
 
+/* The flasher's own view of a USB buffer's memory (iobuf_map, iobuf_unmap), shared with the drivers. */
+#define LOG(format, ...) printf(format "\n", ##__VA_ARGS__)
+#include "engine/io-buffer.inc.m"
+
 static IOUSBHostDevice    *g_dev;
 static IOUSBHostInterface *g_intf;
 static IOUSBHostPipe      *g_in, *g_out;
 static NSMutableData      *g_in_buf, *g_out_buf;   /* the pipes' buffers, from the interface's ioDataWithCapacity: */
+static uint8_t            *g_in_bytes, *g_out_bytes;   /* their bytes (iobuf_map), which stay if the box goes */
 static dispatch_queue_t    g_q;
 static NSMutableArray     *g_reports;     /* IN reports not yet claimed, oldest first */
 static dispatch_semaphore_t g_report_sem;
@@ -358,11 +363,12 @@ static uint32_t            g_tag = 0x53340000;
 /* Keep one read queued on the interrupt IN pipe, as Rane's kext does, and collect every report: a reply nobody waits
    for then never holds up the box's next one. */
 static void read_next(void) {
-    NSMutableData *buf = g_in_buf;   /* one read at a time: each report is copied out before the next is queued */
+    /* One read at a time: each report is copied out before the next is queued. */
     NSError *e = nil;
-    [g_in enqueueIORequestWithData:buf completionTimeout:0 error:&e completionHandler:^(IOReturn st, NSUInteger n) {
+    [g_in enqueueIORequestWithData:g_in_buf completionTimeout:0 error:&e completionHandler:^(IOReturn st, NSUInteger n) {
+        if (atomic_load(&g_closing)) return;   /* updater_close may have let go of g_in_bytes */
         if (st == kIOReturnSuccess && n > 0) {
-            @synchronized (g_reports) { [g_reports addObject:[NSData dataWithBytes:buf.bytes length:n]]; }
+            @synchronized (g_reports) { [g_reports addObject:[NSData dataWithBytes:g_in_bytes length:n]]; }
             dispatch_semaphore_signal(g_report_sem);
         }
         if (atomic_load(&g_closing) || st == kIOReturnAborted || st == kIOReturnNoDevice || st == kIOReturnNotResponding) return;
@@ -411,8 +417,9 @@ static IOUSBHostPipe *interrupt_pipe(uint8_t dir, uint8_t fallback) {
 static void updater_close(void) {
     atomic_store(&g_closing, true);
     if (g_in) [g_in abortWithError:nil];
-    /* Let the aborted read's completion run, then release the buffers before their interface goes. */
-    if (g_q) dispatch_sync(g_q, ^{});
+    /* Let the aborted read's completion run, then release the buffers before their interface goes: on g_q, so no
+       completion is reading one. */
+    if (g_q) dispatch_sync(g_q, ^{ iobuf_unmap(&g_in_bytes, ARM_REPORT); iobuf_unmap(&g_out_bytes, ARM_REPORT); });
     g_in_buf = g_out_buf = nil;
     if (g_intf) [g_intf destroy];
     if (g_dev) [g_dev destroy];
@@ -468,6 +475,9 @@ static bool updater_open(io_service_t svc) {
     g_in_buf  = [g_intf ioDataWithCapacity:ARM_REPORT error:&e];
     g_out_buf = [g_intf ioDataWithCapacity:ARM_REPORT error:&e];
     if (!g_in_buf || !g_out_buf) { printf("cannot allocate the pipes' buffers: %s\n", e.localizedDescription.UTF8String); updater_close(); return false; }
+    g_in_bytes  = iobuf_map(g_in_buf, ARM_REPORT);
+    g_out_bytes = iobuf_map(g_out_buf, ARM_REPORT);
+    if (!g_in_bytes || !g_out_bytes) { updater_close(); return false; }   /* iobuf_map says why */
     read_next();
     return true;
 }
@@ -477,7 +487,7 @@ static bool updater_open(io_service_t svc) {
 static uint32_t updater_send(uint8_t req[ARM_REPORT]) {
     uint32_t tag = ++g_tag;
     memcpy(req + 1, &tag, 4);
-    memcpy(g_out_buf.mutableBytes, req, ARM_REPORT);
+    memcpy(g_out_bytes, req, ARM_REPORT);
     NSUInteger sent = 0;
     NSError *e = nil;
     if (![g_out sendIORequestWithData:g_out_buf bytesTransferred:&sent completionTimeout:REPLY_TIMEOUT error:&e] || sent != ARM_REPORT) {

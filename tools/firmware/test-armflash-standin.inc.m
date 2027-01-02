@@ -27,7 +27,9 @@
  *   FLASH_OUT  if set, where the flash is written when the flasher exits, with the box's state (running, updater or
  *              gone) in FLASH_OUT.state: a second run can start from where the first left the box
  *   FAIL       at most one thing that goes wrong (each named where it is done below): enter, gone, alt, other, stale,
- *              query, open, read, write, port, echo, verify, finish, boot, restart, driver, flag
+ *              query, open, read, write, port, echo, verify, finish, boot, restart, driver, flag; or the cable pulled
+ *              with the box open in its updater: dropped (at the flasher's question), dropped-query (at the first
+ *              command), dropped-reply (that command's reply in, not yet read), dropped-write (between two blocks)
  *   TTY        yes: stdin is a terminal
  * Each command that changes the box (0x17, each 0x14 page by its address, 0x16, and any command the stand-in doesn't
  * know) is logged to the file WROTE, every command sent to SENT, and each look for the box (the USB registry's, the
@@ -40,6 +42,8 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <mach/mach.h>
+#include <sys/mman.h>
 
 #define CMD_VERSION    0x01       /* the commands the stand-in answers: docs/SL4-COMMANDS.md and docs/SIXTY-COMMANDS.md */
 #define CMD_USB_STATE  0x0a
@@ -218,7 +222,9 @@ CFTypeRef fake_prop(io_registry_entry_t e, CFStringRef key, CFAllocatorRef a, IO
     return CFNumberCreate(NULL, kCFNumberIntType, &v);
 }
 int fake_usleep(useconds_t us) { return 0; }
-int fake_isatty(int fd) { return is("TTY", "yes"); }
+static void box_dropped(void);    /* below */
+/* The flasher looks at stdin just before its question: FAIL=dropped pulls the cable there. */
+int fake_isatty(int fd) { if (is("FAIL", "dropped")) box_dropped(); return is("TTY", "yes"); }
 
 /* ---- the driver's passthrough: the running box ---- */
 
@@ -288,6 +294,45 @@ static bool standin_command(uint8_t req[STANDIN_REPORT], uint8_t reply[STANDIN_R
 
 static StandInUSBHostPipe *g_in_pipe;
 
+/* ioDataWithCapacity:'s memory: whole pages of its own. When the box goes, macOS 12 to 14 takes them away from under
+   whoever still has the buffer, which box_dropped does here: touching one then ends the flasher by a signal. */
+#define IO_BUFFERS 8
+static struct { void *p; size_t n; } g_io[IO_BUFFERS];
+static int g_io_n;
+@interface StandInIOData : NSMutableData
+@end
+@implementation StandInIOData {
+    void *_p;
+    NSUInteger _n, _cap;
+}
+- (instancetype)initWithCapacity:(NSUInteger)n {
+    if (!(self = [super init])) return nil;
+    _n = n;
+    _cap = (n + vm_page_size - 1) / vm_page_size * vm_page_size;
+    _p = mmap(NULL, _cap, PROT_READ | PROT_WRITE, MAP_ANON | MAP_SHARED, -1, 0);
+    if (_p == MAP_FAILED || g_io_n == IO_BUFFERS) { printf("stand-in: no memory for a buffer\n"); exit(99); }
+    g_io[g_io_n].p = _p;
+    g_io[g_io_n++].n = _cap;
+    return self;
+}
+- (NSUInteger)length { return _n; }
+- (void)setLength:(NSUInteger)n { _n = n; }
+- (const void *)bytes { return _p; }
+- (void *)mutableBytes { return _p; }
+- (void)dealloc {
+    for (int i = 0; i < g_io_n; i++) if (g_io[i].p == _p) g_io[i] = g_io[--g_io_n];
+    munmap(_p, _cap);
+}
+@end
+/* The cable pulled, if the box is open in its updater: its buffers' memory goes, and every send after it fails. */
+static bool g_dropped;
+static void box_dropped(void) {
+    if (g_state != UPDATER || !g_io_n || g_dropped) return;
+    g_dropped = true;
+    g_state = GONE;
+    for (int i = 0; i < g_io_n; i++) mprotect(g_io[i].p, g_io[i].n, PROT_NONE);
+}
+
 @implementation StandInUSBHostPipe {
     dispatch_queue_t _q;
     NSMutableArray<NSData *> *_replies;
@@ -307,7 +352,7 @@ static StandInUSBHostPipe *g_in_pipe;
     IOUSBHostCompletionHandler h = _handler;
     NSUInteger n = r.length;
     _handler = nil; _buf = nil;
-    dispatch_async(_q, ^{ h(kIOReturnSuccess, n); });
+    dispatch_async(_q, ^{ if (is("FAIL", "dropped-reply")) box_dropped(); h(kIOReturnSuccess, n); });
 }
 - (void)reply:(const uint8_t *)r { @synchronized (self) { [_replies addObject:[NSData dataWithBytes:r length:STANDIN_REPORT]]; [self deliver]; } }
 - (BOOL)clearStallWithError:(NSError **)error { return YES; }
@@ -320,12 +365,20 @@ static StandInUSBHostPipe *g_in_pipe;
 - (BOOL)sendIORequestWithData:(NSMutableData *)data bytesTransferred:(NSUInteger *)sent
             completionTimeout:(NSTimeInterval)timeout error:(NSError **)error {
     uint8_t reply[STANDIN_REPORT];
+    if (is("FAIL", "dropped-query")) box_dropped();
+    if (g_dropped) {
+        if (error) *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:ENXIO userInfo:nil];
+        return NO;
+    }
+    bool third = ((const uint8_t *)data.bytes)[0] == CMD_WRITE && (be32((const uint8_t *)data.bytes + 5) & 0xFF) == 0x40;
     if (updater_answer(data.bytes, reply)) [g_in_pipe reply:reply];
     *sent = data.length;
+    if (third && is("FAIL", "dropped-write")) box_dropped();   /* a page's third block taken */
     return YES;
 }
 - (BOOL)enqueueIORequestWithData:(NSMutableData *)data completionTimeout:(NSTimeInterval)timeout
                            error:(NSError **)error completionHandler:(IOUSBHostCompletionHandler)handler {
+    if (g_dropped) return NO;
     @synchronized (self) { _buf = data; _handler = handler; [self deliver]; }
     return YES;
 }
@@ -367,12 +420,7 @@ static uint8_t g_cfg[9];          /* a configuration descriptor, there so the de
     if (address == 0x81) g_in_pipe = p;
     return p;
 }
-/* Ordinary memory: nothing here reaches the kernel. */
-- (NSMutableData *)ioDataWithCapacity:(NSUInteger)capacity error:(NSError **)error {
-    NSMutableData *d = [NSMutableData data];
-    d.length = capacity;
-    return d;
-}
+- (NSMutableData *)ioDataWithCapacity:(NSUInteger)capacity error:(NSError **)error { return [[StandInIOData alloc] initWithCapacity:capacity]; }
 - (void)destroy {}
 @end
 

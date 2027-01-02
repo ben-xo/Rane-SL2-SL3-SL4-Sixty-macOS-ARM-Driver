@@ -332,6 +332,14 @@ run_ 1 "nothing changed" "" BIN=known BOX=updater FLASH="$T/flash-older-marked" 
 run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/flash-older-marked" -- --update "${F[@]}" --yes
 run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/flash-broken" -- --update "${F[@]}" --yes
 run_ 0 "$DONE" "$ALL 0x16" BIN=known BOX=updater FLASH="$T/flash-marked" ANSWER=yes -- --update "${F[@]}"
+# The cable pulled with the box open in its updater (macOS 12 to 14 takes the buffers' memory away then): at the question,
+# at the first command, with that command's reply unread, between two blocks. Each ends on the flasher's own advice.
+run_ 1 "$FAILED" "" BIN=known BOX=updater FLASH="$T/flash-older-marked" FAIL=dropped ANSWER=yes SAYS="^sending command 0x14 failed: " -- --update "${F[@]}"
+for f in dropped-query dropped-reply; do
+    run_ 1 "$FAILED" "" BIN=known BOX=updater FLASH="$T/flash-older-marked" FAIL=$f SAYS="^could not read the $UNIT's summary table; every section will be written" -- --update "${F[@]}" --yes
+done
+run_ 1 "$FAILED" "" BIN=known BOX=updater FLASH="$T/flash-older-marked" FAIL=dropped-write SAYS="^sending command 0x14 failed: " -- --update "${F[@]}" --yes
+run_ 1 "nothing saved; nothing changed" "" BOX=updater FLASH="$T/flash-marked" FAIL=dropped-query -- --backup-only
 # The recovery path, run by run: an update that stops after 0x17 (the box gone) or part way through its pages (a page
 # refused) leaves the box in its updater; there --check, --backup-only and --update read it, save its table and write
 # every section, and it runs again.
