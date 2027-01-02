@@ -477,6 +477,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `0b786c8` | `AGENTS.md` and `docs/MAINTAINING.md` have their sums of `4cd0eb6` | whole |
 | `tools/firmware/armflash.inc.m`, `tools/firmware/test-armflash-standin.inc.m`, `tools/firmware/test-sixtyflash-standin.sh`'s shared body, `tools/shared.txt`, `CHANGELOG.md` | the SL 4's `eaae9bb`, with the SL 2's `fix/meters-1.5.1`: `91d1de8`'s rows of `tools/shared.txt` | the updater's two buffers are used through the flasher's own mapping (`iobuf_map`), so that a pulled cable ends `sixtyflash` and `sixtydump` with an error, not a crash | whole |
 | `tools/test-faults.inc.m`, `tools/test-usb-faults.m`, `tools/shared.txt`, `docs/SIXTY-AUDIO-ENGINE.md` | the SL 2's `fix/meters-1.5.1`: `213f5a5` | `make faulttest` has the box go at each USB call in turn, whatever the driver is doing, and back or not | whole; it attaches one box, of the first model in the table. The Sixty's own two-mixer case (`swap_case`) waits until the device is listed, as the case before can leave it out of the list for half a second |
+| `CREDITS.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `4d43115` | leonhy-creator is credited for testing the SL 4 | none |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and
