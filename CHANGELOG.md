@@ -60,6 +60,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 - `Install.command` says which version it replaces and with which, and the installed version at the end, and says the installation failed if the driver on the Mac isn't the package's; the installer's log (`/var/log/install.log`) has the versions too.
 
 ### Fixed
+- On macOS Monterey (12), Ventura (13) and Sonoma (14), the driver could crash if the mixer was unplugged or lost its connection while in use, and the sound stopped until macOS started the driver again. It no longer does (bug catalogue entry 55).
 - After macOS's audio system restarted with the mixer attached, its faders, knobs and buttons could reach apps late and in clumps until it was replugged. They no longer do (bug catalogue entry 54).
 - On a Mac with USB 2, a fault that could make playback go silent for a moment, just after it starts, is fixed (bug catalogue entry 53).
 - `sixtypanel stream` gives CoreAudio's error when a stream can't start.

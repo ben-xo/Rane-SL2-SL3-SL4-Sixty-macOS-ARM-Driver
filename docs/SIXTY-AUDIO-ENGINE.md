@@ -148,6 +148,11 @@ The channels' names are in "Channel names are Serato's, not the panel's", below.
   answers `SVC_LOADER`), or from its version once it is open (`g_loader_open`, for a box whose loader enumerates like
   its firmware). A Sixty-series mixer has only the first: its firmware updater (bcdDevice 0x9900) is never opened, so
   `g_loader_open` stays false.
+- `io-buffer.inc.m`: every read and write of a USB buffer goes through a second mapping of its memory, the driver's own
+  (`iobuf_map`; the same in the four drivers, and in their firmware flashers). On macOS 12 to 14 the kernel takes the
+  buffer's own mapping out of the process as the mixer goes, before the driver hears of it: a use of `bytes` or
+  `mutableBytes` after that crashes the driver. The driver's own stays until it lets go of it (`iobuf_unmap`, with the size
+  it was mapped with: a constant, the largest model's), and the requests are still given the buffer itself. Entry 55.
 - `usb-close.inc.m`: closing the mixer and telling the HAL the device list changed (`usb_release_hid` to
   `notify_device_list_changed`), the search for the mixer to open (`find_box_service`: the first device `svc_kind`
   calls the mixer running its firmware), and the one USB matching the hot-plug notifications, the scan of what is
@@ -642,8 +647,8 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
    entry 23). A slot whose request is refused for a frame more than 128 ahead (`DP_FAR`)
    gives the frame back, with its packet sizing as it was (the reserve too, entry 17), and stays out for the stream, logged once:
    the schedule keeps within what the controller takes, with no frame left without a transfer. The buffers still come from
-   `ioDataWithCapacity:`, one per slot, 8 packets of the model's output packet: about 0.6 MB for 256 on the Sixty-Four and
-   Sixty-Eight (280 bytes a packet) [read: `plugin/SixtyModels.h`]; `DP_SCHED_N` is 1024. Test: `make faulttest`: 256 slots;
+   `ioDataWithCapacity:`, one per slot, 8 packets of the largest model's 280 bytes: about 0.6 MB for 256
+   [read: `plugin/SixtyModels.h`]; `DP_SCHED_N` is 1024. Test: `make faulttest`: 256 slots;
    with a stand-in refusing playback more than 150 frames ahead, 143 taken and 113 left out once, the frames and their positions
    in a row; 128 on EHCI; on the code before, 128 are taken and it fails. From the SL 2's `8c3c0af` (its entry 100). Not yet
    shown on a Sixty-series mixer.
@@ -1072,5 +1077,26 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     listeners are taken off and put on again, and its queue and settings are read, for what came while there was no
     listener. The mixer doesn't go offline to apps. Test: `make midipushtest`, the restart that gives the device the same
     ID (on the code before, no report comes by push). Not run on a mixer.
+55. **Unplugging the mixer could crash the driver, on macOS 12 to 14.** Symptom: none seen on a mixer; on an SL 3 on a 2010
+    MacBook Air (macOS 12.7.6), the driver's process ended by SIGSEGV as the box lost contact, in `hid_cmd`'s copy into the
+    command buffer: once as a stream started, and once, in a test that unplugs the box, in a client's command [measured there,
+    2027-01-02]. macOS starts the driver again. Cause: the memory of an `ioDataWithCapacity:` buffer is the kernel's, mapped
+    into the process. On macOS 12 to 14 the kernel's side of IOUSBHost removes that mapping as the box's entry stops, whoever
+    still holds the object [read in Apple's kernel, 12.6 to 14.6.1]. From then until the driver has closed the mixer, `bytes`
+    points at nothing. A check beforehand can't help: the mixer can go between the check and the use. From macOS 15 the
+    mapping stays until the connection is closed [read in 15.0 to 27.2]. This driver used its buffers the same way [read]: for
+    a command, a report's completion, capture's completion, early read and next request, and playback's write and next
+    request. Fix (shared, `plugin/engine/io-buffer.inc.m`): the driver maps each buffer's pages a second time
+    (`mach_vm_remap`) and reads and writes only through that. That mapping holds the memory, so after the mixer has gone a
+    write goes to memory nobody reads, and the request after it is refused. On that MacBook Air, the SL 3's answer to a USB
+    request was read through such a mapping, which kept its contents once the buffer was let go of [measured there,
+    2027-01-02]. Playback's buffers are the largest model's size for every model, as the mapping is let go of with the size it
+    was made with. With it, `usb_fault` waits for WriteMix (`dp_stop`) before it lets go of the playback buffers: a stop whose
+    aborts throw just as playback starts let go of them under it. Not covered: the moment between a buffer being given and its
+    second mapping being made; macOS normally refuses the mapping then, and the open fails with a line in the log. Test: `make
+    faulttest`: "the box goes …" at a buffer, a command and in mid-stream (on the code before, each access ends the test by a
+    signal), "a stream maps each of its USB buffers once", and "a stop whose aborts throw, as playback starts". On a mixer:
+    unplug it while streaming and while idle, with the Sixty Control Panel open, on macOS 12 to 14. From the SL 2's `4cd0eb6`
+    (its entry 144). Not run on a mixer.
 
 [early-read]: early-read.html

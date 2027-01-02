@@ -485,6 +485,9 @@ _Static_assert(PLAY_PKTS <= sizeof(((TxList *)0)->t) / sizeof(IOUSBHostIsochrono
                CAP_PKTS <= sizeof(((TxList *)0)->t) / sizeof(IOUSBHostIsochronousTransaction),
                "a transfer's transactions fit in one block");
 
+/* The driver's own view of a USB buffer's memory (iobuf_map, iobuf_unmap), shared with the other drivers. */
+#include "engine/io-buffer.inc.m"
+
 /* Isoch transfer pools */
 typedef struct {
     NSMutableData *buf;                    /* from the capture interface's ioDataWithCapacity:, per stream (cap_alloc) */
@@ -499,6 +502,7 @@ static uint64_t g_cap_frame = 0;
    long as the mixer is open (usb_ensure_hid to usb_close_all). */
 static NSMutableData *g_hbuf_in;     /* the one read kept queued (hid_read) */
 static NSMutableData *g_hbuf_out;    /* each command's report (hid_cmd, under g_hout_mtx) */
+static uint8_t *g_hin_bytes, *g_hout_bytes;   /* their bytes (iobuf_map) */
 static _Atomic uint32_t g_seq = 1;   /* the tag of the next HID command (hid_cmd) */
 static dispatch_semaphore_t g_hid_sem;
 /* The command hid_cmd is waiting for a reply to (g_hid_mtx serialises commands; hid_read on g_q
@@ -629,7 +633,7 @@ static bool hid_read_queue(NSError **err) {
         if (s == kIOReturnAborted || g_hpipe_in != pipe) return;
         if (s == kIOReturnSuccess && n > 0) {
             /* The report's command byte [0] and its tag [1..4]. */
-            const uint8_t *b = g_hbuf_in.bytes;
+            const uint8_t *b = g_hin_bytes;
             uint32_t rseq = 0;
             memcpy(&rseq, b + 1, 4);
 
@@ -705,7 +709,7 @@ static bool hid_cmd(uint8_t cmd, const uint8_t *pl, size_t plen, uint8_t *reply_
     BOOL ok = NO;
     pthread_mutex_lock(&g_hout_mtx);
     if (g_hpipe_out && g_hbuf_out) {
-        memcpy(g_hbuf_out.mutableBytes, buf, HID_REPORT_LEN);
+        memcpy(g_hout_bytes, buf, HID_REPORT_LEN);
         @try {   /* the locks held here, and the caller's g_mutex, must be let go whatever happens */
             ok = [g_hpipe_out sendIORequestWithData:g_hbuf_out bytesTransferred:&sent completionTimeout:0 error:&e];
         } @catch (NSException *x) {
@@ -872,7 +876,7 @@ typedef struct {
    usb_release_audio, written by dp_submit on g_q. */
 static DPEntry        g_dp_sched[DP_SCHED_N];
 static NSMutableData *g_dp_data[DP_SLOTS];
-static uint8_t       *g_dp_ptr[DP_SLOTS];
+static uint8_t       *g_dp_ptr[DP_SLOTS];      /* their bytes (iobuf_map) */
 static _Atomic bool     g_dp_active;          /* WriteMix writes into the schedule */
 static _Atomic int      g_dp_writers;         /* WriteMix calls currently inside dp_write */
 static _Atomic uint64_t g_dp_x0, g_dp_F0;     /* current anchor: first position / frame */
@@ -1048,9 +1052,10 @@ static bool dp_alloc(void) {
     if (pd) { g_dp_slots = pd < DP_SLOTS ? (int)pd : DP_SLOTS; DBG_LOG("DBG playback depth %d (hook)", g_dp_slots); }
 #endif
     for (int i = 0; i < g_dp_slots; i++) {
-        g_dp_data[i] = [g_play ioDataWithCapacity:PLAY_PKTS * sixty_model()->pkt_out error:&e];
+        g_dp_data[i] = [g_play ioDataWithCapacity:PLAY_PKTS * SIXTY_PKT_OUT_MAX error:&e];
         if (!g_dp_data[i]) { LOG("Deep-schedule playback: buffer allocation failed: %{public}@", e); return false; }
-        g_dp_ptr[i] = g_dp_data[i].mutableBytes;
+        g_dp_ptr[i] = iobuf_map(g_dp_data[i], PLAY_PKTS * SIXTY_PKT_OUT_MAX);
+        if (!g_dp_ptr[i]) return false;
     }
     for (int i = 0; i < DP_SCHED_N; i++) atomic_store(&g_dp_sched[i].frame, 0);
     return true;
@@ -1289,7 +1294,7 @@ static _Atomic uint64_t g_cap_head;     /* timeline position just past the last 
 #define CAP_FAR        64          /* a request refused for a frame further ahead than this was too far ahead, not too late */
 static int  g_cap_nxf = CAP_NXF;   /* this stream's capture transfers: CAP_NXF, or a debug hook's (cap_alloc) */
 static bool g_cap_far_logged;      /* a request too far ahead was logged this stream (g_q) */
-static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes, for the IO thread (cap_alloc) */
+static uint8_t *g_cap_bytes[CAP_NXF];             /* the capture buffers' bytes (iobuf_map, in cap_alloc) */
 static _Atomic uint64_t g_cap_tag[CAP_NXF];       /* USB frame the buffer holds, 0 while refilled */
 static _Atomic int      g_cap_idx_of[CAP_MAP_N];  /* the transfer queued for USB frame f, at [f % CAP_MAP_N] */
 static uint8_t  g_cap_fill[CAP_PKTS * SIXTY_PKT_IN_MAX];   /* fills a capture buffer before it is queued: see above */
@@ -1642,7 +1647,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
        backed-up data of an odd length, or one too long for the transfer (kIOReturnOverrun), follows
        within the same millisecond. None of it is live audio. So is each transfer after it until one is
        whole, 16 at most (cap_start_discard). */
-    if (before == 0 && cap_start_discard(g_cap_xf[idx].buf.bytes, done)) {
+    if (before == 0 && cap_start_discard(g_cap_bytes[idx], done)) {
 #if ENGINE_DEBUG
         if (!dbg_cap_fc0) dbg_cap_fc0 = fc;
         for (int k = 0; k < CAP_PKTS; k++)
@@ -1686,7 +1691,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     g_cap_next_fc = fc + 1;
 
     /* Each packet: convert its frames into the ring, or fill an errored one with silence. */
-    const uint8_t *b = g_cap_xf[idx].buf.bytes;
+    const uint8_t *b = g_cap_bytes[idx];
     const RaneModel *m = sixty_model();
     const int nch = m->nch_in;
     for (int k = first; k < CAP_PKTS; k++) {
@@ -2008,9 +2013,13 @@ static bool usb_ensure_hid_do(void) {
     g_hbuf_in  = [g_hid ioDataWithCapacity:HID_REPORT_LEN error:&e];
     NSMutableData *out = [g_hid ioDataWithCapacity:HID_REPORT_LEN error:&e];
     if (!g_hbuf_in || !out) { LOG("HID: buffer allocation failed: %{public}@", e); return false; }
+    g_hin_bytes = iobuf_map(g_hbuf_in, HID_REPORT_LEN);
+    if (!g_hin_bytes) return false;
     pthread_mutex_lock(&g_hout_mtx);
-    g_hbuf_out = out;
+    g_hout_bytes = iobuf_map(out, HID_REPORT_LEN);
+    if (g_hout_bytes) g_hbuf_out = out;
     pthread_mutex_unlock(&g_hout_mtx);
+    if (!g_hout_bytes) return false;
     memset(g_unknown_reports, 0, sizeof g_unknown_reports);   /* no read is queued on the new pipe yet */
     if (!hid_read_queue(&e)) { LOG("HID: the first read was refused: %{public}@", e); return false; }
     /* The version first, then the rest of the status. */
@@ -2072,7 +2081,7 @@ static void dp_stop(void) {
 /* Release the deep schedule's transfer buffers. They hold the playback interface open, so they
    must go before the next stream claims it. Call on g_q, after the pipes are aborted. */
 static void dp_release(void) {
-    for (int i = 0; i < DP_SLOTS; i++) { g_dp_data[i] = nil; g_dp_ptr[i] = NULL; }
+    for (int i = 0; i < DP_SLOTS; i++) { g_dp_data[i] = nil; iobuf_unmap(&g_dp_ptr[i], PLAY_PKTS * SIXTY_PKT_OUT_MAX); }
     for (int i = 0; i < DP_SCHED_N; i++) atomic_store(&g_dp_sched[i].frame, 0);
     atomic_store(&g_dp_newest, 0);
 }
@@ -2091,7 +2100,8 @@ static bool cap_alloc(void) {
         g_cap_xf[i].buf = [g_cap ioDataWithCapacity:CAP_PKTS * SIXTY_PKT_IN_MAX error:&e];
         if (!g_cap_xf[i].buf) { LOG("Capture: buffer allocation failed: %{public}@", e); return false; }
         g_cap_xf[i].tx = g_cap_tx[i].t;
-        g_cap_bytes[i] = g_cap_xf[i].buf.mutableBytes;
+        g_cap_bytes[i] = iobuf_map(g_cap_xf[i].buf, CAP_PKTS * SIXTY_PKT_IN_MAX);
+        if (!g_cap_bytes[i]) return false;
         atomic_store(&g_cap_tag[i], 0);
     }
     return true;
@@ -2105,7 +2115,7 @@ static void cap_release(void) {
     while (atomic_load_explicit(&g_er_busy, memory_order_seq_cst)) usleep(50);
     for (int i = 0; i < CAP_NXF; i++) {
         atomic_store(&g_cap_tag[i], 0);
-        g_cap_bytes[i] = NULL;
+        iobuf_unmap(&g_cap_bytes[i], CAP_PKTS * SIXTY_PKT_IN_MAX);
         g_cap_xf[i].buf = nil;
     }
 }
