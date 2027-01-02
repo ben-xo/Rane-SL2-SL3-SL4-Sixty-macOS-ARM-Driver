@@ -12,6 +12,7 @@
 //   - input missed in mid-stream, in the status;
 //   - the HAL's offset with a stream running: set up again once nothing has streamed for a second (IDLE_RELIST_MS);
 //   - on a USB 2 controller, the packets the kernel has finished are read before their completion, by its count;
+//   - a stream's start at 48 kHz (the shared cases), and a mixer that sends a NaN in every transfer: it starts all the same;
 //   - the MIDI push tells the HAL of reports only while the device is listed;
 //   - the test hooks (sixtydbg's capture and playback depth and playback reserve): a release build refuses them; a debug
 //     build applies them from the next stream.
@@ -56,6 +57,15 @@ static void slot_with(uint8_t *slot, int k, int frames) {
         float v = (float)(k * 100 + i + 1) / 1000.0f * (i & 1 ? -1 : 1);
         memcpy(slot + 4 * i, &v, 4);
     }
+}
+
+// Packet k of a transfer's buffer with `frames` frames in it, or, with -1, never written but given as full (start_cases): the
+// bytes the kernel says came.
+static int box_slot(uint8_t *slots, int k, int frames) {
+    const RaneModel *m = sixty_model();
+    if (frames < 0) { memcpy(slots + k * m->pkt_in, g_cap_fill + k * m->pkt_in, m->pkt_in); return m->pkt_in; }
+    slot_with(slots + k * m->pkt_in, k, frames);
+    return frames * m->frame_in;
 }
 
 // On a USB 2 controller the early reader reads the packets the kernel has finished, each with the frames the kernel counts,
@@ -145,8 +155,38 @@ static void finished_cases(void) {
     g_er_gen = 0;
 }
 
+// A mixer that sends a NaN in every transfer, its top byte 0xFF as the fill template's: no transfer looks written, so the
+// stream starts at the limit (CAP_START_MAX), with the NaN made silence and the samples after it as they came.
+static void nan_start_case(void) {
+    const RaneModel *m = sixty_model();
+    throw_at = ""; plug_in();
+    bool ran = SIXTY_StartIO(NULL, kObjDevice, 7) == 0;
+    uint32_t gen = atomic_load(&g_stream_gen);
+    uint64_t fc = (uint64_t)dp_frame_at(mach_absolute_time());
+    int dropped = 0;
+    bool right = false;
+    for (; ran && dropped <= CAP_START_MAX && !atomic_load(&g_total_cap_frames); dropped++) {
+        IOUSBHostIsochronousTransaction t[CAP_PKTS] = {0};
+        uint8_t *slots = g_cap_xf[0].buf.mutableBytes;
+        for (int k = 0; k < CAP_PKTS; k++) t[k].completeCount = (uint32_t)box_slot(slots, k, 6);
+        static const uint32_t nan_bits = 0xFFC00000;
+        memcpy(slots, &nan_bits, 4);
+        float next;
+        memcpy(&next, slots + 4, 4);
+        cap_complete(0, fc + (uint64_t)dropped, t, gen);
+        const float *in = &g_in_ring[(g_cap_base & RING_MASK) * m->nch_in];
+        right = atomic_load(&g_total_cap_frames) == 6 * CAP_PKTS && in[0] == 0 && in[1] == next;
+    }
+    SIXTY_StopIO(NULL, kObjDevice, 7);
+    char where[96];
+    snprintf(where, sizeof where, "%d transfers dropped", dropped - 1);
+    check(ran && right && dropped - 1 == CAP_START_MAX, "  a NaN in every transfer: it starts at the limit, the NaN made silence", where);
+}
+
 static void box_cases(void) {
     finished_cases();
+    start_cases(48000);
+    nan_start_case();
 
     // The mixer's settle step (settle_box) for an earlier connection, as when a connection starts between settle_check's
     // test and the hook: nothing sent.

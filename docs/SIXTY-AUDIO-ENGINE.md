@@ -55,6 +55,7 @@ for what the SL 4 has unchanged, the SL 2's.
 
 - `capture-progress.inc.m`: the capture completions' progress, which the early reader reads (`cap_prog_*`, `pfc_get`).
 - `capture-faults.inc.m`: input that goes wrong, counted by its cause (`cap_fault_*`, `cap_count`).
+- `capture-start.inc.m`: which capture transfer a stream starts from (`cap_start_discard`, `cap_first_live`).
 
 **ReadInput doesn't wait for completions (the early read).** [early-read.html][early-read] shows it in an interactive
 diagram: GitHub shows the page as code, so download it and open it in a browser. The mixers' own part is the fill mark
@@ -307,6 +308,10 @@ Rane's Sixty kexts do the same [read]. They also send `31 BB 80`, which has no e
   240–383 bytes) [read]. The pattern, 6 with the odd 5 or 7, is [inferred] from the SL 4, where it is [measured].
 - **The first millisecond of capture is discarded**, as on the SL 4: the FX2 queues two stale capture packets at
   alternate setting 1 [read] ("Capture samples", below).
+  - So is each transfer after it until one is whole: eight packets that came, are live audio and were written
+    (`cap_packet_written`: no sample's top byte reads 0xFF, as the fill template's does). At most 16 in all
+    (`CAP_START_MAX`), after which the stream starts with what there is: on a connection that damages every transfer, or if
+    the mixer sent a NaN in each. A normal stream starts from its second transfer. Entry 53.
 - **The transaction lists** each hold 8 transactions of 28 bytes, 224 bytes in a 256-byte aligned `TxList`. A list's size
   depends on the transaction count, not the packet size, so the SL 4's alignment, its asserts and `make check-txlists`
   hold here unchanged.
@@ -1042,5 +1047,20 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     its count" (it fails on the code before), and the checks after it, and "the early read judged there". On a mixer, on a Mac
     with a USB 2 controller: hwtest's "early capture read" *(debug)*, and the glitch test with the Sixty Control Panel open.
     From the SL 2's `6e582ec` (its entry 142). Not run on a mixer.
+53. **On a USB 2 controller, a stream's second capture transfer could be counted wrong, and too much audio sent.** Symptom:
+    none seen on a mixer: here it comes from the code and from the stand-in in `make faulttest`. On an SL 4 on a 2010
+    MacBook Air (EHCI, macOS 12.7.6), one stream in 45 checked at 96 kHz was silent from 0.56 to 1.97 s after it began
+    [measured there, 2027-01-01]. Cause: macOS finished the stream's second transfer about 0.05 ms into its 1 ms. Its first
+    packet had failed (`kIOReturnOverrun`), and the seven still to come were given as good and full, though six still held
+    only the driver's fill [measured there]. Why isn't known. The driver filled and counted the failed packet, though the
+    timeline starts at the first good one after it (6 samples too many), and counted the full packets as audio (a sample too
+    many each: 7 frames is live audio here). With both, in the stand-in, the clock read up to 900 ppm fast and 13 samples too
+    many were sent, about the two packets an SL 4's playback buffer holds. Fix: a stream starts from the first transfer, after
+    the one always discarded, that is whole, and packets before the timeline's start aren't counted
+    (`plugin/engine/capture-start.inc.m`; "Stream start and the packets", above). Such a stream starts 1 ms later for each
+    transfer discarded; a normal one doesn't change. A mixer could send a NaN whose top byte is the fill's 0xFF ("Capture
+    samples", above), so the wait has a limit. Later in a stream such a transfer would still be counted as before; none has
+    been seen there. Test: `make faulttest`, "a stream's start" and the six cases after it (five of the seven fail on the code
+    before), and "a NaN in every transfer". From the SL 2's `e6c430e` (its entry 143). Not run on a mixer.
 
 [early-read]: early-read.html

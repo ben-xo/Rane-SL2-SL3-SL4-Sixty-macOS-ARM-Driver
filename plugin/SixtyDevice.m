@@ -1225,7 +1225,6 @@ static UInt32 meter_take(pid_t pid, Float32 out[METER_MAX]) {
  * what the box clocked, and the audio that follows lands at its own timeline position.
  * ============================================================================ */
 static uint64_t g_cap_next_fc;          /* USB frame the next capture completion should cover (g_q) */
-static int      g_cap_start_left;       /* capture transfers still to discard at stream start (g_q; see cap_complete) */
 static bool cap_bytes_live(uint32_t bytes);
 static double   g_cap_fill_frac;        /* fraction of a frame carried between silence fills (g_q) */
 static _Atomic uint64_t g_cap_head;     /* timeline position just past the last frame written to the ring */
@@ -1596,6 +1595,15 @@ static void dbg_cap_odd_log(const IOUSBHostIsochronousTransaction *done, int k, 
    the endpoint alone while capture runs]. */
 #include "engine/capture-faults.inc.m"
 
+/* Whether each sample of packet k of a finished transfer (b: its bytes) was written, up to the kernel's count cc: its top
+   byte doesn't read 0xFF, the template's. */
+static bool cap_packet_written(const uint8_t *b, int k, uint32_t cc) {
+    const RaneModel *m = sixty_model();
+    return cap_frames_finished(b + k * m->pkt_in, cc, m->frame_in) > 0;
+}
+/* Which capture transfer a stream starts from (cap_start_discard, cap_first_live), shared with the other Rane drivers. */
+#include "engine/capture-start.inc.m"
+
 /* A capture transfer for USB frame fc completed: put its frames in the ring, keep the clock and the
    playback steering up to date, and queue the transfer again. */
 static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *done, uint32_t gen) {
@@ -1631,9 +1639,9 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
        the box's FX2 sends two packets of its buffer's stale contents first, the end of the previous
        stream's audio (docs/SIXTY-AUDIO-ENGINE.md, "Capture samples"); sometimes a packet of
        backed-up data of an odd length, or one too long for the transfer (kIOReturnOverrun), follows
-       within the same millisecond. None of it is live audio. */
-    if (before == 0 && g_cap_start_left > 0) {
-        g_cap_start_left--;
+       within the same millisecond. None of it is live audio. So is each transfer after it until one is
+       whole, 16 at most (cap_start_discard). */
+    if (before == 0 && cap_start_discard(g_cap_xf[idx].buf.bytes, done)) {
 #if ENGINE_DEBUG
         if (!dbg_cap_fc0) dbg_cap_fc0 = fc;
         for (int k = 0; k < CAP_PKTS; k++)
@@ -1644,12 +1652,13 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
         return;
     }
     /* First capture of the stream after that: place this transfer's first live packet on the
-       timeline (a transfer with none places nothing; the next one tries again). */
+       timeline (a transfer with none places nothing; the next one tries again). A packet before it came
+       before the stream's input starts, so it is neither filled nor counted. */
+    int first = 0;
     if (before == 0) {
-        int k = 0;
-        while (k < CAP_PKTS && !(done[k].status == kIOReturnSuccess && cap_bytes_live(done[k].completeCount))) k++;
-        if (k == CAP_PKTS) { cap_submit(idx, gen); return; }
-        clk_first_capture(usb_frame_time((double)fc + k / 8.0));
+        first = cap_first_live(done);
+        if (first == CAP_PKTS) { cap_submit(idx, gen); return; }
+        clk_first_capture(usb_frame_time((double)fc + first / 8.0));
         g_cap_next_fc = fc;
     }
     uint64_t ring_pos = g_cap_base + before;   /* timeline position of the next frame to write */
@@ -1679,7 +1688,7 @@ static void cap_complete(int idx, uint64_t fc, IOUSBHostIsochronousTransaction *
     const uint8_t *b = g_cap_xf[idx].buf.bytes;
     const RaneModel *m = sixty_model();
     const int nch = m->nch_in;
-    for (int k = 0; k < CAP_PKTS; k++) {
+    for (int k = first; k < CAP_PKTS; k++) {
         /* An errored packet, or one that isn't live audio (cap_bytes_live; this also
            keeps out an impossible completeCount such as 0xFFFFFE00, so the frame loop never runs past
            the packet's slot): the box clocked a packet's worth of frames regardless. */
@@ -2239,7 +2248,7 @@ static bool usb_open_all_do(void) {
     atomic_store(&g_cap_prog_last_pos, 0);
     for (int i = 0; i < CAP_MAP_N; i++) atomic_store(&g_cap_idx_of[i], -1);
     g_cap_next_fc = 0;
-    g_cap_start_left = 1;   /* the first transfer: stale and backed-up data (cap_complete) */
+    g_cap_start_n = 0;
     g_cap_samples = g_cap_nonfinite = 0;
     cap_faults_reset();
     atomic_store(&g_mix_samples, 0);
