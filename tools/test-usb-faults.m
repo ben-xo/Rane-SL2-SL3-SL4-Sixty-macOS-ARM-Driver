@@ -214,8 +214,12 @@ static void swap_case(void) {
     int pid = services_pid, bcd = services_bcd;
     usb_set_model(sixty_model_for_pid(0x0009));
     g_host = &host;
+    // The case before can have left the device out of the list for its own half second (relist_device): listed first.
+    for (int i = 0; i < 200 && atomic_load(&g_unlisted); i++) usleep(10 * 1000);
+    dispatch_sync(g_hotplug_q, ^{});
     box_again();
     hal_sync();
+    bool listed = atomic_load(&g_hal_listed);
     g_host = &swap_host;
     atomic_store(&swap_out_at, 0); atomic_store(&swap_back_at, 0); atomic_store(&swap_back_nch, 0);
     services_pid = 0x0004; services_bcd = kModels[0].audio_bcd;
@@ -225,8 +229,8 @@ static void swap_case(void) {
     dispatch_sync(g_hotplug_q, ^{});
     long long out = atomic_load(&swap_out_at), back = atomic_load(&swap_back_at), ms = back ? (back - out) / 1000000 : -1;
     char where[96];
-    snprintf(where, sizeof where, "back after %lld ms, with %d channels out", ms, atomic_load(&swap_back_nch));
-    check(out && back && ms >= 450 && atomic_load(&swap_back_nch) == 10 && device_published(),
+    snprintf(where, sizeof where, "%sback after %lld ms, with %d channels out", listed ? "" : "not listed before; ", ms, atomic_load(&swap_back_nch));
+    check(listed && out && back && ms >= 450 && atomic_load(&swap_back_nch) == 10 && device_published(),
           "one mixer unplugged with another model's attached: the device is out of the list for half a second, then the other's", where);
     g_host = NULL;
     attached = 0;

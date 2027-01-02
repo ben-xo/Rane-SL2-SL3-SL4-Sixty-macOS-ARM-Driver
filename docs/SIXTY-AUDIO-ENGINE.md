@@ -1096,9 +1096,10 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     aborts throw just as playback starts let go of them under it. Not covered: the moment between a buffer being given and its
     second mapping being made; macOS normally refuses the mapping then, and the open fails with a line in the log. Test: `make
     faulttest`: "the box goes …" at a buffer, a command and in mid-stream (on the code before, each access ends the test by a
-    signal), "a stream maps each of its USB buffers once", and "a stop whose aborts throw, as playback starts". On a mixer:
-    unplug it while streaming and while idle, with the Sixty Control Panel open, on macOS 12 to 14. From the SL 2's `4cd0eb6`
-    (its entry 144). Not run on a mixer.
+    signal), "a stream maps each of its USB buffers once", and "a stop whose aborts throw, as playback starts". And the box
+    gone at each USB call in turn, before it and after it, in each thing the driver does, and back or not: nothing crashes,
+    hangs or stays locked, and the box that is back opens and streams. On a mixer: unplug it while streaming and while idle,
+    with the Sixty Control Panel open, on macOS 12 to 14. From the SL 2's `4cd0eb6` (its entry 144). Not run on a mixer.
 56. **With two mixers of different models attached, unplugging the one in use could leave macOS with the wrong formats.**
     Symptom: none seen; it comes from the code. With a Sixty-One or Sixty-Two in use (8 channels out) and a Sixty-Four or
     Sixty-Eight attached too (10), the HAL could keep the first one's IO buffers for the second one's channels, and the
