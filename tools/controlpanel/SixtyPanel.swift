@@ -80,21 +80,10 @@ enum Midi {
     static func channelName(_ channel: Int) -> String {
         channel == 0 ? "Off" : "\(channel)"
     }
-    /// What the model's settings do to its MIDI (docs/SIXTY-MIDI.md, "Per model"), where they are shown; then where the
-    /// inputs' signals are chosen, on a model whose own menus choose them (sixty_inputs_set_on_mixer); "" if neither.
-    static func note(settings: Bool) -> String {
-        var note = ""
-        if settings && offersChannels {
-            note += "The mixer's MIDI messages reach the computer on the channel from the mixer; Off stops them. Off as the channel to the mixer stops the computer's MIDI reaching it. "
-        }
-        if settings && offersBeatClock {
-            note += "Beat clock (MIDI clock, start, stop and continue) passes only the ways switched on. "
-        }
-        if settings { note += "The settings are kept by the driver, one set for each model. " }
-        if sixty_inputs_set_on_mixer(rane_model_at(Boxes.current)) {
-            note += "Which signal each input carries is chosen on the mixer."
-        }
-        return note.trimmingCharacters(in: .whitespaces)
+    /// The section's note: where the inputs' signals are chosen, on a model whose own menus choose them
+    /// (sixty_inputs_set_on_mixer); "" on the others.
+    static var note: String {
+        sixty_inputs_set_on_mixer(rane_model_at(Boxes.current)) ? "Which signal each input carries is chosen on the mixer." : ""
     }
 }
 
@@ -121,26 +110,16 @@ extension PanelView {
         PanelSection {
             if let midi {
                 if Midi.offersChannels {
-                    Picker(
-                        "Channel from the mixer",
+                    MenuRow(
+                        "Channel from the mixer", Midi.channelChoices(midi[Midi.outChannel]),
                         selection: Binding(
                             get: { midi[Midi.outChannel] },
-                            set: {
-                                model.setMidi(SIXTY_MIDI_FIELD_OUT_CHANNEL, $0)
-                            })
-                    ) {
-                        ForEach(Midi.channelChoices(midi[Midi.outChannel]), id: \.self) { Text(Midi.channelName($0)).tag($0) }
-                    }
-                    Picker(
-                        "Channel to the mixer",
+                            set: { model.setMidi(SIXTY_MIDI_FIELD_OUT_CHANNEL, $0) }), name: Midi.channelName)
+                    MenuRow(
+                        "Channel to the mixer", Midi.channelChoices(midi[Midi.inChannel]),
                         selection: Binding(
                             get: { midi[Midi.inChannel] },
-                            set: {
-                                model.setMidi(SIXTY_MIDI_FIELD_IN_CHANNEL, $0)
-                            })
-                    ) {
-                        ForEach(Midi.channelChoices(midi[Midi.inChannel]), id: \.self) { Text(Midi.channelName($0)).tag($0) }
-                    }
+                            set: { model.setMidi(SIXTY_MIDI_FIELD_IN_CHANNEL, $0) }), name: Midi.channelName)
                 }
                 if Midi.offersBeatClock {
                     SwitchRow(
@@ -160,14 +139,13 @@ extension PanelView {
                 }
             } else {
                 // No settings from the driver: one row saying so, as the panel shows a value it doesn't know, so that the
-                // section isn't an empty box on macOS 12.
+                // section isn't an empty box.
                 LabeledRow("Settings", value: "—")
             }
         } header: {
             Text("MIDI")
         } footer: {
-            let note = Midi.note(settings: midi != nil)
-            if !note.isEmpty { Text(note).foregroundStyle(.secondary) }
+            if !Midi.note.isEmpty { Text(Midi.note).foregroundStyle(.secondary) }
         }
     }
 }

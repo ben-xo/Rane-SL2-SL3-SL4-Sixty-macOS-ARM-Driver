@@ -1,5 +1,5 @@
 #!/bin/bash
-# test-control-panel.sh [--picture yes|no <png> [12] | --picture update|nobox|simulated <png> | --facts]: builds the control
+# test-control-panel.sh [--picture yes|no <png> | --picture update|nobox|simulated <png> | --facts]: builds the control
 # panel's own source with the shared checks (test-panel-core.swift, which stands in for CoreAudio) and the mixer's
 # (test-control-panel.swift), and runs them: no mixer, no driver (make controlpaneltest).
 set -euo pipefail

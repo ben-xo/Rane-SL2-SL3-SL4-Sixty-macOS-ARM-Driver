@@ -340,12 +340,12 @@ restarts coreaudiod and MIDIServer, which stops audio and MIDI in every app for 
      `sixtysim fader 1 127` the leftmost channel's pair comes back on Record In; the other input meters show
      the tones.
    - `sixtysim other-port on`, then `off`: the panel says a computer connected to the other port, and left.
-   - `sixtysim port B`: the device goes and comes back, and the panel shows port B. `sixtysim port A` to go
+   - `sixtysim port B`: the device goes and comes back, and the panel shows This Mac on Port B. `sixtysim port A` to go
      back.
    - Set a MIDI channel in the panel: `sixtypanel midi` shows it.
 4. **Each model.** `sixtysim on 61`, `on 62`, `on 62z`, `on 64` in turn, and `on 68` again: each time the device
    goes and comes back as the model, and the panel shows its view: its channels (8 or 10 out), its firmware,
-   no USB ports section on the Sixty-One (one port), the MIDI channels on the Sixty-One and Sixty-Eight, the beat clock on the
+   no Port A and Port B rows on the Sixty-One (one port), the MIDI channels on the Sixty-One and Sixty-Eight, the beat clock on the
    Sixty-Two and Sixty-Four. `sixtysim controls` lists each model's controls.
 5. **The kit, end to end.** With `sixtysim on 68` (or any model), run the run-through zip's `Test-Kit.command` (or
    `tools/kit/sixtykit` in it, or `./sixtykit` in a checkout).

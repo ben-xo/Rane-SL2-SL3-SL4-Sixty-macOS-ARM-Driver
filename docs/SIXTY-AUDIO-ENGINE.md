@@ -932,7 +932,7 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     `make apicoretest`: a mixer the driver doesn't open is waited for once (2 s), not again for the same arrival, and again
     for a new one (on the core before, FAIL). From the SL 2's `0b4b7fb` and `1b582f9` (its entry 135).
 46. **The status could say a computer was on the mixer's other USB port when it had gone, or none when one had come.**
-    Symptom: [read; no case seen on a mixer] the status's `port_b` (the Sixty Control Panel's "Other port", `sixtypanel
+    Symptom: [read; no case seen on a mixer] the status's `port_b` (the Sixty Control Panel's row for the other port, `sixtypanel
     status`'s "Other Port") is set by `0x45` at connect (`refresh_hw_status`), and then only by the mixer's reports of a
     computer coming to the other port (`0x49`) or going (`0x46`, `port_report`). The mixer sends its reports only while
     they are on (`0x36`) [read, for its `0x43`: `docs/OPEN-QUESTIONS.md`, PORT-04], and doesn't send later what it would

@@ -9,9 +9,9 @@
 //   - each model's meters: as many as its channels in and out, and the driver's meters of that count taken, one short
 //     refused; a model with more channels in place of one with fewer, the window open, and back;
 //   - the MIDI section: for each model, the settings its row offers (the beat clock's switches, or the channels' menus) while
-//     the driver has them, and its footer's sentence on where the inputs' signals are chosen with them or without; a setting
-//     changed writes the one field, for the model shown, and shows the settings read again; a write the driver refuses is
-//     said; the driver's notice of a change ('sixc') has them read again.
+//     the driver has them, and its footer, on where the inputs' signals are chosen; a channel chosen in a menu writes that
+//     menu's field; a setting changed writes the one field, for the model shown, and shows the settings read again; a write
+//     the driver refuses is said; the driver's notice of a change ('sixc') has them read again.
 
 import AppKit
 import CoreAudio
@@ -176,8 +176,8 @@ enum BoxTest {
             open.refresh(); window.layoutSubtreeIfNeeded()
             check("  then the Sixty-One again: its meters drawn", "\(count(MeterBar.self, in: laidOut(open)))", "20")
             // The MIDI section, for each model: its settings' rows while the driver has them (the window taller than with the one
-            // row that says it has none), the beat clock's two switches on a model that offers the beat clock and none on one that
-            // offers the channels (their menus), as its row says.
+            // row that says it has none), the beat clock's two switches on a model that offers the beat clock, and the channels' two
+            // menus on one that offers those, as its row says.
             let offered: [Int: String] = [0x0011: "channels", 0x0009: "beat clock", 0x0017: "beat clock", 0x0004: "channels"]
             for (i, model) in boxModels.enumerated() {
                 listed(i)
@@ -185,21 +185,32 @@ enum BoxTest {
                 let without = laidOut().fittingSize.height
                 BoxStandin.midi = BoxStandin.ranes
                 let view = laidOut()
-                let switches = count(NSSwitch.self, in: view)
-                let drawn = view.fittingSize.height > without ? (switches == 2 ? "beat clock" : switches == 0 ? "channels" : "\(switches) switches") : "no MIDI rows"
+                let switches = count(NSSwitch.self, in: view), menus = channelMenus(view).count
+                let drawn = view.fittingSize.height <= without ? "no MIDI rows" : switches == 2 && menus == 0 ? "beat clock" : switches == 0 && menus == 2 ? "channels" : "\(switches) switches, \(menus) menus"
                 check("the \(model.name)'s MIDI section", drawn, offered[model.productIDs[0]] ?? "none")
             }
-            // Its footer, with the settings and without: where the inputs' signals are chosen, on the Sixty-Two and Sixty-Four,
-            // whose own menus choose them; not a word of it on the others, where only Rane's control panel does.
-            let chosen = "Which signal each input carries is chosen on the mixer."
+            // Its footer: where the inputs' signals are chosen, on the Sixty-Two and Sixty-Four, whose own menus choose them; none on
+            // the others, where only Rane's control panel does.
             for (i, model) in boxModels.enumerated() {
                 listed(i)
                 _ = PanelModel()
                 let onMixer = [0x0009, 0x0017].contains(model.productIDs[0])
-                check("the \(model.name)'s MIDI footer with no settings from the driver", Midi.note(settings: false), onMixer ? chosen : "")
-                let end = Midi.note(settings: true)
-                check("  and its end with them", String(end.suffix(onMixer ? chosen.count : 43)), onMixer ? chosen : "kept by the driver, one set for each model.")
+                check("the \(model.name)'s MIDI footer", Midi.note, onMixer ? "Which signal each input carries is chosen on the mixer." : "")
             }
+            // A channel chosen in each of a Sixty-One's menus: the one field that menu is for, written.
+            listed(one)
+            for (name, field) in [("Channel from the mixer", SIXTY_MIDI_FIELD_OUT_CHANNEL), ("Channel to the mixer", SIXTY_MIDI_FIELD_IN_CHANNEL)] {
+                BoxStandin.midiWrites = []
+                let view = laidOut()
+                let menu = channelMenus(view).first { $0.cell?.accessibilityLabel() == name }
+                menu?.selectItem(withTitle: "5")
+                menu.map { _ = $0.sendAction($0.action, to: $0.target) }
+                check(
+                    "\(name), 5 chosen in its menu: the write",
+                    BoxStandin.midiWrites.map { "fields \($0.fields) channel \(Int($0.fields) == SIXTY_MIDI_FIELD_OUT_CHANNEL ? $0.s.out_channel : $0.s.in_channel)" }.joined(separator: ", "),
+                    "fields \(field) channel 5")
+            }
+            BoxStandin.midi = BoxStandin.ranes
             // A setting changed, on a Sixty-Four: the one field written, for the Sixty-Four, and the settings read again and shown.
             listed(four)
             let panel = PanelModel()
@@ -243,6 +254,10 @@ enum BoxTest {
     @MainActor static func own(_ m: PanelModel) -> String {
         guard case .connected(let box) = m.state else { return "none" }
         return box.own.map { "\($0)" } ?? "none"
+    }
+    /// The MIDI channels' menus in a view's tree: those offering Off and the 16 channels.
+    @MainActor static func channelMenus(_ view: NSView) -> [NSPopUpButton] {
+        ControlPanelTest.menus(view).filter { $0.itemTitles == (0...16).map(Midi.channelName) }
     }
     /// How many views of a class are in a view's tree.
     @MainActor static func count<T: NSView>(_ kind: T.Type, in view: NSView) -> Int {
