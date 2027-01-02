@@ -468,6 +468,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `plugin/engine/capture-start.inc.m`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `40c5768` | a debug line built without `strlen`, and with room for its longest text | |
 | `tools/hwtest.sh`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `3e7c803` | a device block can set the playback reserve above 48 kHz (`RESERVE_96`) | not set here: the mixers have 48 kHz only, so the reserve is 2 |
 | `plugin/engine/hw-status.inc.m`, `plugin/engine/lifecycle.inc.m`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `2389aa9` | comments put back above what they describe, and who defines the box's own part | the same kind in `plugin/SixtyDevice.m` is corrected in a commit of its own (`dff496e`) |
+| `docs/MAINTAINING.md`, `plugin/SixtyDevice.m`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `fadd53a` | one list of the debug command numbers, each with one meaning in the four drivers | no number changes here; of its code only the comment that names the list |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and

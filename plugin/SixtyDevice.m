@@ -105,7 +105,8 @@ enum {
     SIXTY_REJECTED           = 0xFF,   /* reply to a command the box doesn't have */
     SIXTY_REFUSED            = 0xFE,   /* reply to a command the box refused (bad arguments) */
     /* Debug commands (debug build only): handled by the driver, never sent to the box. */
-    SIXTY_CMD_DEBUG_FIRST    = 0xF0,   /* this and above are debug commands; a release build refuses them */
+    SIXTY_CMD_DEBUG_FIRST    = 0xF0,   /* this and above are debug commands; a release build refuses them. One list for the
+                                          Rane drivers: docs/MAINTAINING.md, "Debug command numbers" */
     SIXTY_CMD_DBG_STALL      = 0xF3,   /* [5..6] ms, big-endian: hold the USB queue this long, once */
     SIXTY_CMD_DBG_ERRPKTS    = 0xF4,   /* [5] n: treat the next n capture packets as damaged on the way */
     SIXTY_CMD_DBG_NOEARLY    = 0xF5,   /* [5] 1: the early reader places nothing; 0: back on */
