@@ -143,7 +143,8 @@ The channels' names are in "Channel names are Serato's, not the panel's", below.
   `box_before_open`, `box_connected`, `box_leaving`, `box_left`, and `settle_box`, which turns the reports on again and
   then asks who is on the USB ports, `ports_ask`). A removal knows the device the driver has open by its registry entry
   ID (`g_dev_regid`, set when the device is opened and cleared when it closes), which a terminated service still has,
-  so it needs no lock. A box attached but not running its firmware is one state in the shared code: listed in boot
+  so it needs no lock. When the mixer in use goes and one of another model is attached, the driver takes that one half a
+  second later (`take_other_model`), with the device out of the HAL's list meanwhile (entry 56). A box attached but not running its firmware is one state in the shared code: listed in boot
   mode, never routed, settle-checked or streamed from. It is recognised from USB before the box is opened (`svc_kind`
   answers `SVC_LOADER`), or from its version once it is open (`g_loader_open`, for a box whose loader enumerates like
   its firmware). A Sixty-series mixer has only the first: its firmware updater (bcdDevice 0x9900) is never opened, so
@@ -1098,5 +1099,16 @@ needed to follow the entry. What is still to run on a mixer is in `docs/TO-TEST.
     signal), "a stream maps each of its USB buffers once", and "a stop whose aborts throw, as playback starts". On a mixer:
     unplug it while streaming and while idle, with the Sixty Control Panel open, on macOS 12 to 14. From the SL 2's `4cd0eb6`
     (its entry 144). Not run on a mixer.
+56. **With two mixers of different models attached, unplugging the one in use could leave macOS with the wrong formats.**
+    Symptom: none seen; it comes from the code. With a Sixty-One or Sixty-Two in use (8 channels out) and a Sixty-Four or
+    Sixty-Eight attached too (10), the HAL could keep the first one's IO buffers for the second one's channels, and the
+    driver's IO would run past their end: noise, or a crash of the driver's process. Cause: `on_usb_removed` took the other
+    mixer in the same callback, so the device left the HAL's list and was back at once, under the same object ID. If the HAL
+    read the list only once, it would find the device still there and keep its old formats [inferred]. Fix (shared,
+    `take_other_model` in `plugin/engine/lifecycle.inc.m`): the device stays out of the list for 500 ms, as `relist_device`
+    has it, and then the driver takes the other mixer, if none has arrived meanwhile. A `relist_device` already waiting can't
+    cut that short: it took the device out of the list before, for its own 500 ms. Test: `make faulttest`, "one mixer
+    unplugged with another model's attached" (on the code before, the device is back after 0 ms). The shared part is the
+    SL 2's `63db033`. Not run on a mixer.
 
 [early-read]: early-read.html

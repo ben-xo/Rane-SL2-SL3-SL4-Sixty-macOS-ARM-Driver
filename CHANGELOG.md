@@ -61,6 +61,7 @@ On any Mac, the driver keeps the mixer's input and output going through busy mom
 
 ### Fixed
 - On macOS Monterey (12), Ventura (13) and Sonoma (14), the driver could crash if the mixer was unplugged or lost its connection while in use, and the sound stopped until macOS started the driver again. It no longer does (bug catalogue entry 55).
+- With two mixers of different models attached to one Mac, unplugging the one in use could bring noise, or stop the Mac's audio for a moment, as the driver moved to the other one. The driver now waits half a second before it does (bug catalogue entry 56).
 - After macOS's audio system restarted with the mixer attached, its faders, knobs and buttons could reach apps late and in clumps until it was replugged. They no longer do (bug catalogue entry 54).
 - On a Mac with USB 2, a fault that could make playback go silent for a moment, just after it starts, is fixed (bug catalogue entry 53).
 - `sixtypanel stream` gives CoreAudio's error when a stream can't start.

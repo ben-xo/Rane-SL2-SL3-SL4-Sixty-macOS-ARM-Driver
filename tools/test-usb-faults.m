@@ -183,8 +183,61 @@ static void nan_start_case(void) {
     check(ran && right && dropped - 1 == CAP_START_MAX, "  a NaN in every transfer: it starts at the limit, the NaN made silence", where);
 }
 
+// The HAL as the shared host, noting when it is told of a device list with no device and of one with a device again, and
+// how many channels out the device has then. As the first is told, the mixer of another model that stays attached is
+// there for the driver to find and open.
+static _Atomic uint64_t swap_out_at, swap_back_at;
+static _Atomic int swap_back_nch;
+static OSStatus swap_changed(AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) {
+    for (UInt32 i = 0; i < n; i++) {
+        if (a[i].mSelector != kAudioPlugInPropertyDeviceList) continue;
+        if (!device_published()) {
+            g_dev = (id)[Standin new]; g_hid = (id)[Standin new];
+            attached = 1;
+            atomic_store(&swap_out_at, clock_gettime_nsec_np(CLOCK_UPTIME_RAW));
+        } else if (!atomic_load(&swap_back_at)) {
+            atomic_store(&swap_back_nch, sixty_model()->nch_out);
+            atomic_store(&swap_back_at, clock_gettime_nsec_np(CLOCK_UPTIME_RAW));
+        }
+    }
+    return host_changed(h, o, n, a);
+}
+static const AudioServerPlugInHostInterface swap_host = { .PropertiesChanged = swap_changed, .CopyFromStorage = host_copy,
+    .WriteToStorage = host_write, .DeleteFromStorage = host_delete, .RequestDeviceConfigurationChange = host_request };
+
+// Two mixers attached, a Sixty-Two in use (8 channels out) and a Sixty-Eight (10): the Sixty-Two is unplugged, and the
+// driver takes the Sixty-Eight. The device is out of the list for half a second first, so that the HAL can't miss it and
+// keep the Sixty-Two's buffers for the Sixty-Eight's channels.
+static void swap_case(void) {
+    throw_at = "";
+    const BoxModel *was = box_model();
+    int pid = services_pid, bcd = services_bcd;
+    usb_set_model(sixty_model_for_pid(0x0009));
+    g_host = &host;
+    box_again();
+    hal_sync();
+    g_host = &swap_host;
+    atomic_store(&swap_out_at, 0); atomic_store(&swap_back_at, 0); atomic_store(&swap_back_nch, 0);
+    services_pid = 0x0004; services_bcd = kModels[0].audio_bcd;
+    services = 1; attached = 1;
+    on_usb_removed(NULL, 0);
+    for (int i = 0; i < 200 && !atomic_load(&swap_back_at); i++) usleep(10 * 1000);
+    dispatch_sync(g_hotplug_q, ^{});
+    long long out = atomic_load(&swap_out_at), back = atomic_load(&swap_back_at), ms = back ? (back - out) / 1000000 : -1;
+    char where[96];
+    snprintf(where, sizeof where, "back after %lld ms, with %d channels out", ms, atomic_load(&swap_back_nch));
+    check(out && back && ms >= 450 && atomic_load(&swap_back_nch) == 10 && device_published(),
+          "one mixer unplugged with another model's attached: the device is out of the list for half a second, then the other's", where);
+    g_host = NULL;
+    attached = 0;
+    unplug();
+    services_pid = pid; services_bcd = bcd;
+    atomic_store_explicit(&g_model, was, memory_order_relaxed);
+}
+
 static void box_cases(void) {
     finished_cases();
+    swap_case();
     start_cases(48000);
     nan_start_case();
 
