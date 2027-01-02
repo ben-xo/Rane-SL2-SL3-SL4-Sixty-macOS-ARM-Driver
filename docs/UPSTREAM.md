@@ -465,6 +465,7 @@ From the SL 2 (pepeleedj/Rane-SL2-Macos-ARM-Driver), ported the same way:
 | `docs/PLATFORM.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `fadf6ba` | the USB 2 controller the measurements were made on | none |
 | `tools/test-faults.inc.m`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `ef34b19` | the two quick settings changes are made while the HAL's queue is held | none |
 | `plugin/engine/capture-start.inc.m`, `plugin/SixtyDevice.m`, `tools/test-faults.inc.m`, `tools/test-usb-faults.m`, `docs/MAINTAINING.md`, `docs/SIXTY-AUDIO-ENGINE.md`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `e6c430e` | a stream starts from the first whole capture transfer (its entry 143, entry 53 here) | `cap_packet_written` is this driver's own: the top byte of each float, by `cap_frames_finished`; a case of its own for a NaN in every transfer; one rate |
+| `plugin/engine/capture-start.inc.m`, `tools/shared.txt` | the SL 2's `fix/meters-1.5.1`: `40c5768` | a debug line built without `strlen`, and with room for its longest text | |
 
 `v1.4.0` is the SL 4's 1.4.0 release, tagged on its main at `e092e52`. The port was made from `35ad7ae`, the
 head of its `release/1.4.0` branch then; the tag adds only documentation to it (`CHANGELOG.md`'s date, and
